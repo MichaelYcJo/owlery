@@ -31,6 +31,7 @@ function caseElement(row: FailingRow): HTMLElement {
   copy.className = "quiet copy-issue";
   copy.textContent = COPY_ISSUE;
   copy.title = COPY_ISSUE_SAYS;
+  copy.dataset.keyboard = `copy-issue ${JSON.stringify([row.repositoryId, row.failing.file, row.failing.name])}`;
   copy.addEventListener("click", () => copyIssue(row));
   const words = part("words", "");
   words.append(first, second, branches, ...(row.message === null ? [] : [part("message", row.message)]));

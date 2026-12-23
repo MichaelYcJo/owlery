@@ -1,0 +1,352 @@
+// layer: app
+// Where the keyboard stands once the window has drawn a place again (#1538,
+// #1855), on the real path but for GitHub itself. Each case puts the keyboard
+// on a control, has the daemon send its lists again through the sidebar's
+// refresh, and reads that the control was drawn anew and has the keyboard.
+// The app starts with two repositories in the run folder's
+// `repositories.json`, the second hidden from the sidebar. The first holds
+// three work items whose chain stopped and an archived one, and its clone's
+// shared git folder keeps the records of two failed gate runs, so the inbox
+// holds a failing case. The daemon's `gh` is a stand-in that answers the
+// reads of the drafts and of the runs at the tags with files of the case's,
+// and the program `OWLERY_OPENER` names notes each address the window opens.
+// The look of the run folder holds no work item, so the summary lists each.
+// The cases share one app and run in the order they stand in: the later ones
+// archive work items through a second client of the daemon, which leaves the
+// keyboard of the window where it is.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { keep } from "../scripts/kept-failures.mjs";
+import { WORKFLOW, workflowText } from "../src/daemon/records-place";
+import { Channel, type UpdateState } from "../src/shared/ipc";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
+import { pressRefresh } from "./refresh-press";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+
+const HOUR = 3_600_000;
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+/** The address of the page of the draft whose tag is `tag`. */
+const page = (tag: string): string => `https://github.com/case-owner/project/releases/tag/untagged-${tag}`;
+const RUN = "https://github.com/case-owner/project/actions/runs/91";
+
+const SIDEBAR_LINE = (id: number): string => `#repositories button[data-work-item="${String(id)}"]`;
+const LINE = (id: number): string => `#inbox-lines button.line[data-work-item="${String(id)}"]`;
+const DRAFT = (tag: string): string => `#inbox-lines button.draft[data-draft="${page(tag)}"]`;
+const PUBLISH = (tag: string): string => `#inbox-lines .draft-item:has([data-draft="${page(tag)}"]) button.publish`;
+const FAILED_TAG = `#inbox-lines button.failed-tag[data-run="${RUN}"]`;
+const COPY = "#inbox-lines button.copy-issue";
+const SEARCH = "#search-field";
+
+describe("the keyboard over a draw of the lists in the built app", () => {
+  let app: BuiltApp;
+  let first: ReturnType<typeof temporaryRepository>;
+  let second: ReturnType<typeof temporaryRepository>;
+  let openedFile: string;
+
+  const opened = (): string[] => {
+    try {
+      return readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "");
+    } catch {
+      return [];
+    }
+  };
+  /** The drafts the stand-in `gh` answers with, each by its tag, the first the newest. */
+  const drafts = (...tags: string[]): void => writeFileSync(join(first.base, "drafts.out"), draftsText("ADMIN", tags.map((tag, index) => releaseNode(tag, ago((index + 1) * HOUR), { url: page(tag) }))));
+
+  /** Puts the keyboard on the control `selector` finds, and keeps that element in the page to tell it from the one a draw puts in its place. */
+  async function hold(selector: string): Promise<void> {
+    await app.evaluate(`(() => { window.__held = document.querySelector(${JSON.stringify(selector)}); window.__held.focus(); })()`);
+    expect(await on(selector), `the keyboard on ${selector} before the draw`).toBe(true);
+  }
+  /** Whether the element that has the keyboard is the one `selector` finds. */
+  const on = (selector: string): Promise<boolean> => app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
+  /** What has the keyboard, in words a failure can show. */
+  const keyboardOn = (): Promise<string> => app.evaluate(`document.activeElement === document.body ? "the page" : document.activeElement.dataset.keyboard ?? document.activeElement.id`);
+  /** Waits until the element `hold` kept has left the page. */
+  const drawn = (): Promise<void> => app.until(`!window.__held.isConnected`, "the control drawn anew");
+  /** Has the daemon read again and send its lists, which draws every place of them, with the keyboard left alone. */
+  async function redraw(): Promise<void> {
+    await pressRefresh(app, "page");
+    await drawn();
+  }
+  /** Runs `script` in the page once the next draw of the lines `of` names, by their element's id, has put its elements in, before that draw ends. */
+  const atTheDraw = (script: string, of = "inbox-lines"): Promise<void> =>
+    app.evaluate(`(() => { const lines = document.getElementById("${of}"); lines.replaceChildren = (...nodes) => { delete lines.replaceChildren; lines.replaceChildren(...nodes); ${script} }; })()`);
+  /** Types a query into the search as the window hears it, with the keyboard left alone. */
+  const search = (query: string): Promise<void> => app.evaluate(`(() => { const field = document.querySelector("${SEARCH}"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
+
+  /** Archives a work item through a second client of the daemon, and waits for the daemon's answer. */
+  async function archive(id: number): Promise<void> {
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const socket = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
+        socket.addEventListener("message", (event) => {
+          const message = JSON.parse(String(event.data)) as ServerMessage;
+          if (message.type === "ready") socket.send(JSON.stringify({ type: "archiveWorkItem", requestId: 1, id, running: { panes: [], headless: [] } } satisfies ClientMessage));
+          if (message.type === "done" && message.requestId === 1) resolve();
+          if (message.type === "error" && message.requestId === 1) reject(new Error(`the daemon archived nothing: ${message.message}`));
+        });
+      });
+    } finally {
+      socket.close();
+    }
+  }
+
+  beforeAll(async () => {
+    first = temporaryRepository("project");
+    second = temporaryRepository("second");
+    git(first.repo, "remote", "add", "origin", "https://github.com/case-owner/project");
+    openedFile = join(first.base, "opened");
+    // The records stand in the earlier form and the check is of an older Owlery, so the repository's row holds a button for each.
+    mkdirSync(join(first.repo, "seal"));
+    mkdirSync(join(first.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(first.repo, "seal", "README.md"), "# What AgenticSeal maintains in seal/\n");
+    writeFileSync(join(first.repo, WORKFLOW), workflowText("0.1.0"));
+    git(first.repo, "add", "--all");
+    git(first.repo, "commit", "--quiet", "-m", "chore: the records of an earlier form");
+    for (const branch of ["one", "two"]) {
+      const folder = join(first.base, branch);
+      git(first.repo, "worktree", "add", "--quiet", "-b", `feat/${branch}`, folder);
+      expect(keep({ folder, started: Date.now() - HOUR, pid: 1, words: ["--all"] }, { gate: true, reason: "failed", unhandled: [], files: [{ file: "apps/desktop/test/a.test.ts", errors: [], cases: [{ name: "a group > fails", errors: ["expected 1 to be 2"] }] }] })).toHaveProperty("path");
+    }
+    drafts("v0.7.0", "v0.6.0");
+    writeFileSync(join(first.base, "tags.out"), tagsText(["v0.7.0"], [tagNode("v0.9.0", [suiteNode("v0.9.0", ago(3 * HOUR), { workflowRun: { url: RUN, event: "push", workflow: { id: "W_package", name: "package" } } })])]));
+    const gh = standIn(join(first.base, "gh"), ['case "$(basename "$(pwd -P)") $*" in', `  "project "*refPrefix*) cat '${join(first.base, "tags.out")}' ;;`, `  "project api graphql"*) cat '${join(first.base, "drafts.out")}' ;;`, "  *) echo '[]' ;;", "esac"].join("\n"));
+    const opener = standIn(join(first.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    // The login shell ends at once, so no pane of the person's starts.
+    const shell = standIn(join(first.base, "shell"), "exit 0");
+    const stored = (id: number, title: string, archivedAt: number | null = null) => {
+      const worktree = join(first.root, title.toLowerCase());
+      git(first.repo, "worktree", "add", "--quiet", "-b", `owlery/${title.toLowerCase()}`, worktree);
+      return { id, title, branch: `owlery/${title.toLowerCase()}`, worktree, createdAt: Date.now() - HOUR, baseCommit: null, baseBranch: null, pinned: false, muted: false, groupId: null, archivedAt, chain: { state: "stopped", says: "Stopped.", stages: [], since: Date.now() - 60_000 } };
+    };
+    const repository = { name: null, icon: null, defaultBase: null, addedAt: Date.now() - HOUR, groups: [] };
+    const repositories = [
+      { ...repository, id: 1, folder: first.repo, hidden: false, workItems: [stored(1, "Alpha"), stored(2, "Beta"), stored(3, "Gamma"), stored(4, "Old", Date.now() - HOUR)] },
+      { ...repository, id: 2, folder: second.repo, hidden: true, workItems: [] },
+    ];
+    app = await BuiltApp.start(
+      { SHELL: shell, OWLERY_WORKTREES: first.root, OWLERY_OPENER: opener },
+      {
+        gh,
+        inspectMain: true,
+        writeRun: (runDir) => {
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 3, nextGroupId: 1, repositories }));
+          writeFileSync(join(runDir, "last-look.json"), JSON.stringify({ at: Date.now() - HOUR, sessions: [], workItems: [] }), { mode: 0o600 });
+        },
+      },
+    );
+    // The app starts in the background, and the page of a window without the system's focus raises no focus event.
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelectorAll("#inbox-lines button.line").length === 3 && document.querySelectorAll("#inbox-lines .draft").length === 2 && document.querySelector(${JSON.stringify(FAILED_TAG)}) && document.querySelector("${COPY}")`, "the inbox with its lines and its groups");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    first?.remove();
+    second?.remove();
+  }, STOP_MS);
+
+  it("leaves the keyboard on the same control of the sidebar over a draw, and F10 opens the menu of the work item it was on (K1)", async () => {
+    for (const selector of ["#repositories button.fold", "#repositories button.repository-check:nth-of-type(2)", "#repositories button.repository-check:nth-of-type(3)", "#repositories .repository-add", "#repositories .repository-menu", "#hidden-repositories", SIDEBAR_LINE(2)]) {
+      await hold(selector);
+      await redraw();
+      expect(await on(selector), `the keyboard on ${selector} after the draw, and it is on ${await keyboardOn()}`).toBe(true);
+    }
+    await app.key(SIDEBAR_LINE(2), { code: "F10", key: "F10", windowsVirtualKeyCode: 121, modifiers: 8 });
+    await app.until(`document.querySelector('[role="menu"]')?.getAttribute("aria-label") === "Menu of Beta"`, "the menu of the work item the keyboard was on");
+    await app.key('[role="menu"]', KEYS.Escape);
+    // The button that shows every work item stands while a search leaves none.
+    await search("no such work item");
+    await hold("#show-every");
+    await redraw();
+    expect(await on("#show-every")).toBe(true);
+    await search("");
+    // The notice of a newer release ends the status line, which each draw of the sidebar writes again.
+    const tell = (state: UpdateState): Promise<unknown> => app.evaluateMain(`(electron.BrowserWindow.getAllWindows()[0].webContents.send(${JSON.stringify(Channel.updateChanged)}, ${JSON.stringify(state)}), true)`);
+    await tell({ kind: "downloaded", version: "9.9.5" });
+    await app.until(`document.getElementById("update-notice")`, "the notice of the newer release");
+    await hold("#update-notice");
+    await redraw();
+    expect(await on("#update-notice")).toBe(true);
+    await tell({ kind: "cannot" });
+    await app.until(`document.getElementById("update-notice") === null`, "the notice taken back");
+  });
+
+  it("leaves the keyboard on the same control of the inbox over a draw, and Enter does what that control does for the same subject, also where a row came above it (K2)", async () => {
+    for (const selector of [LINE(2), DRAFT("v0.6.0"), PUBLISH("v0.6.0"), FAILED_TAG, COPY]) {
+      await hold(selector);
+      await redraw();
+      expect(await on(selector), `the keyboard on ${selector} after the draw, and it is on ${await keyboardOn()}`).toBe(true);
+    }
+    await app.key(COPY, KEYS.Enter);
+    await app.until(`document.getElementById("status").textContent.includes("a group > fails is on the clipboard")`, "the status line's sentence of the copied issue");
+    await hold(FAILED_TAG);
+    await redraw();
+    await app.key(FAILED_TAG, KEYS.Enter);
+    await until(() => (opened().length >= 1 ? true : undefined), "the opener's address of the run", { read: opened });
+    // A newer draft takes the place above the one the keyboard is on.
+    await hold(DRAFT("v0.6.0"));
+    drafts("v0.8.0", "v0.7.0", "v0.6.0");
+    await redraw();
+    await app.until(`document.querySelector(${JSON.stringify(DRAFT("v0.8.0"))})`, "the newer draft's row");
+    await app.key(DRAFT("v0.6.0"), KEYS.Enter);
+    await until(() => (opened().length >= 2 ? true : undefined), "the opener's address of the draft", { read: opened });
+    expect(opened()).toEqual([RUN, page("v0.6.0")]);
+    await hold(PUBLISH("v0.6.0"));
+    await redraw();
+    await app.key(PUBLISH("v0.6.0"), KEYS.Enter);
+    await app.until(`document.getElementById("publish-draft-dialog").open && document.getElementById("publish-draft-dialog").textContent.includes("v0.6.0")`, "the dialog that publishes the draft the keyboard was on");
+    await app.key("#publish-draft-dialog", KEYS.Escape);
+    await app.until(`!document.getElementById("publish-draft-dialog").open`, "the dialog closed");
+  });
+
+  it("scrolls neither the sidebar nor the inbox as it gives the keyboard back, and shows a focus ring only where one stood (K14)", async () => {
+    for (const [list, selector] of [["#repositories", "#repositories button.fold"], ["#inbox-lines", LINE(1)]] as const) {
+      await hold(selector);
+      // The list is made too low for its rows and scrolled to its end, away from the control at its top that has the keyboard.
+      const scroll = await app.evaluate<number>(`(() => { const list = document.querySelector("${list}"); list.style.flex = "none"; list.style.height = "60px"; list.scrollTop = 10000; return list.scrollTop; })()`);
+      expect(scroll).toBeGreaterThan(30);
+      await redraw();
+      expect(await on(selector)).toBe(true);
+      expect(await app.evaluate(`document.querySelector("${list}").scrollTop`), `the scroll of ${list}`).toBe(scroll);
+      await app.evaluate(`document.querySelector("${list}").removeAttribute("style")`);
+    }
+    const ring = `document.activeElement.matches(":focus-visible")`;
+    // A press of the mouse puts the keyboard on the button with no ring.
+    await app.click(COPY);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    expect(await app.evaluate(ring)).toBe(false);
+    await redraw();
+    expect([await on(COPY), await app.evaluate(ring)]).toEqual([true, false]);
+    // The Tab key puts it on the next control with one.
+    await app.key(COPY, KEYS.Tab);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    expect([await on(FAILED_TAG), await app.evaluate(ring)]).toEqual([true, true]);
+    await redraw();
+    expect([await on(FAILED_TAG), await app.evaluate(ring)]).toEqual([true, true]);
+  });
+
+  it("leaves a field outside the place drawn its keyboard, its selection and what is typed next, and a field the keyboard went to as the draw ran keeps it (K5)", async () => {
+    await app.click(SEARCH);
+    await app.type(SEARCH, "a");
+    await app.evaluate(`void (window.__held = document.querySelector('${LINE(1)}'))`);
+    await app.evaluate(`document.querySelector("${SEARCH}").setSelectionRange(0, 1)`);
+    await redraw();
+    expect(await app.evaluate(`(({ selectionStart, selectionEnd }) => [selectionStart, selectionEnd])(document.querySelector("${SEARCH}"))`)).toEqual([0, 1]);
+    await app.type(SEARCH, "b");
+    expect(await app.evaluate(`document.querySelector("${SEARCH}").value`)).toBe("b");
+    await search("");
+    await app.until(`document.querySelectorAll("#inbox-lines .draft").length === 3`, "the groups again with the search empty");
+    await hold(DRAFT("v0.6.0"));
+    await atTheDraw(`document.querySelector("${SEARCH}").focus();`);
+    await redraw();
+    expect(await on(SEARCH)).toBe(true);
+  });
+
+  it("gives a text field of the place its selection back with the keyboard", async () => {
+    // No field stands in the inbox's lines, so the case puts one of the same address in the old drawing and in the new.
+    const field = `Object.assign(document.createElement("input"), { value: "typed" })`;
+    const put = `const field = ${field}; field.dataset.keyboard = "case-field"; document.getElementById("inbox-lines").append(field);`;
+    await app.evaluate(`(() => { ${put} })()`);
+    await hold(`[data-keyboard="case-field"]`);
+    await app.evaluate(`document.activeElement.setSelectionRange(1, 3, "backward")`);
+    await atTheDraw(put);
+    await redraw();
+    expect(await on(`[data-keyboard="case-field"]`)).toBe(true);
+    expect(await app.evaluate(`(({ selectionStart, selectionEnd, selectionDirection }) => [selectionStart, selectionEnd, selectionDirection])(document.activeElement)`)).toEqual([1, 3, "backward"]);
+    await hold(LINE(1));
+    await redraw();
+  });
+
+  it("gives the keyboard to no other control where the one it was on is gone, so Space acts on nothing (K4)", async () => {
+    await hold(PUBLISH("v0.6.0"));
+    drafts("v0.8.0", "v0.7.0");
+    await redraw();
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .draft").length`)).toBe(2);
+    expect(await keyboardOn()).toBe("the page");
+    const before = opened().length;
+    await app.key("body", KEYS.Space);
+    expect(await app.evaluate(`document.querySelectorAll('dialog[open], [role="menu"]').length`)).toBe(0);
+    expect(opened()).toHaveLength(before);
+    expect(await app.evaluate(`document.getElementById("inbox-screen").hidden`)).toBe(false);
+  });
+
+  it("selects no line as it gives the keyboard back to one that was not the selected one", async () => {
+    const selected = `document.querySelector("#inbox-lines .line.selected").dataset.workItem`;
+    await hold(LINE(1));
+    expect(await app.evaluate(selected)).toBe("1");
+    // The focus event is what selects a line, so one kept from the page leaves the keyboard on a line and the selection on another.
+    await app.evaluate(`window.addEventListener("focus", (event) => event.stopImmediatePropagation(), { capture: true, once: true })`);
+    await hold(LINE(3));
+    expect(await app.evaluate(selected)).toBe("1");
+    await redraw();
+    expect(await on(LINE(3))).toBe(true);
+    expect([await app.evaluate(selected), await app.evaluate(`document.getElementById("inbox-preview-title").textContent`)]).toEqual(["1", "Alpha"]);
+  });
+
+  it("leaves the keyboard on the line of the archived screen over a draw (K1, K3)", async () => {
+    // The row's two buttons of the records push the menu's past the sidebar's edge, where no pointer reaches it, so the press is the page's own.
+    await app.evaluate(`document.querySelector("#repositories .repository-menu").click()`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Show archived work items").click()`);
+    const line = `#archived-lines button.line[data-work-item="4"]`;
+    await app.until(`document.querySelector('${line}')`, "the archived work item's line");
+    await hold(line);
+    await redraw();
+    expect(await on(line)).toBe(true);
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
+  });
+
+  it("gives the keyboard to the line the inbox selects in place of one that is gone, whose work item Enter opens, and to nothing where no line is left (K2, K3)", async () => {
+    await hold(LINE(2));
+    await archive(2);
+    await drawn();
+    expect(await app.evaluate(`document.querySelector('${LINE(2)}')`)).toBeNull();
+    const selected = Number(await app.evaluate<string>(`document.querySelector("#inbox-lines .line.selected").dataset.workItem`));
+    expect(await on(LINE(selected)), `the keyboard on the selected line, and it is on ${await keyboardOn()}`).toBe(true);
+    await search("no such work item");
+    expect(await keyboardOn()).toBe("the page");
+    await search("");
+    await hold(LINE(3));
+    await redraw();
+    await app.key(LINE(3), KEYS.Enter);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Gamma"`, "the view of the work item the keyboard was on");
+  });
+
+  it("leaves the keyboard on the summary's line over a draw, and gives it to the main control where the line or the second control is gone", async () => {
+    const line = (id: number): string => `#summary-lines button[data-work-item="${String(id)}"]`;
+    await app.click("#nav-summary");
+    await app.until(`document.querySelectorAll("#summary-lines button").length === 2 && !document.getElementById("summary-second").hidden`, "the summary with its two lines and its second control");
+    await hold(line(3));
+    await redraw();
+    expect(await on(line(3))).toBe(true);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    await archive(3);
+    await drawn();
+    expect(await on("#summary-main"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    // The second control stands over a draw, which then gives no keyboard back that the page took from it.
+    await app.evaluate(`document.getElementById("summary-second").focus()`);
+    await atTheDraw(`window.__drawn = true; document.activeElement.blur();`, "summary-lines");
+    await pressRefresh(app, "page");
+    await app.until(`window.__drawn === true`, "the summary drawn with its second control standing");
+    expect(await keyboardOn()).toBe("the page");
+    await app.evaluate(`document.getElementById("summary-second").focus()`);
+    await archive(1);
+    await app.until(`document.getElementById("summary-second").hidden`, "the summary with no line and one control");
+    expect(await on("#summary-main"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+  });
+});
