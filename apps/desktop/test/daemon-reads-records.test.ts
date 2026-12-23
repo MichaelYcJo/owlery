@@ -424,13 +424,23 @@ describe("the inspection after a restart of the daemon", () => {
     expect(await state()).toBe("lapsed");
   });
 
-  it("sends the route and the roles once a folder that is copied back holds its `.git`, where its records came back before it, and reads nothing at the same head until then", async () => {
+  it("sends the route and the roles once a folder that is copied back holds both its records and its `.git`, whichever came back first, and reads nothing at the same head until then", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
     const a = stood.workItems[0]!;
     commitInspection(a.worktree, { workItem: "1795396355-cleared-work", branch: branchOf(a), base: a.baseCommit });
     await stood.d.close();
     const link = join(a.worktree, ".git");
     const text = readFileSync(link, "utf8");
+    rmSync(join(a.worktree, "agentory"), { recursive: true });
+    const other = await stood.start();
+    const early = await chainClient(other, cleanups);
+    expect(await early.asked({ type: "readLists", requestId: 1 })).toMatchObject({ type: "done" });
+    expect(early.workItem(a.id)).toMatchObject({ roles: null });
+    git(a.worktree, "checkout", "--", "agentory");
+    early.messages.length = 0;
+    expect(await early.asked({ type: "readLists", requestId: 2 })).toMatchObject({ type: "done" });
+    expect(early.workItem(a.id)).toMatchObject({ route: { route: "whole" }, roles: { planning: expect.any(String) } });
+    await other.d.close();
     rmSync(link);
     // The daemon starts on the folder without its `.git`, so its first read of the head finds the directory there and git fails in it.
     const c = await chainClient(await stood.start(), cleanups);
