@@ -972,7 +972,7 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
-      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole. */
+      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole, and at the end of a row that a reversed decision gives the press that carries it to an issue. */
       #settle-dialog { width: min(720px, 92vw); }
       #settle-dialog .fact { margin-bottom: var(--space-2); font-family: var(--font-fact); color: var(--ink); overflow-wrap: anywhere; }
       #settle-branch { margin-bottom: var(--space-5); }
@@ -983,6 +983,26 @@
       #settle-parts .path { font-family: var(--font-fact); color: var(--ink); white-space: normal; }
       #settle-parts .why { font-size: var(--size-second); color: var(--ink-muted); }
       #settle-parts .says { margin-bottom: 0; }
+      #settle-parts .carries { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+      #settle-parts .carries .why { min-width: 0; overflow-wrap: anywhere; }
+      #settle-carried { overflow-wrap: anywhere; }
+      /* The dialog that carries a reversed decision to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
+      #carry-dialog { width: min(720px, 92vw); }
+      #carry-head, #carry-reading { overflow-wrap: anywhere; }
+      #carry-above { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
+      /* The sentence of a carry under way and the refusal share one place above the foot, which keeps the room of the sentence's two lines, so the buttons stay where they are as the answer is awaited. */
+      #carry-ends { min-height: 2.8em; margin-bottom: var(--space-4); }
+      #carry-ends > * { min-height: 0; margin-bottom: 0; line-height: 1.4; }
+      #carry-read, #carry-ends { display: grid; }
+      #carry-read > *, #carry-ends > * { grid-area: 1 / 1; min-width: 0; }
+      #carry-fields.coming { visibility: hidden; }
+      #carry-body { display: block; flex: 1; box-sizing: border-box; min-width: 0; height: 16rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font-family: var(--font-fact); font-size: var(--size-text); overflow-y: auto; resize: none; user-select: text; }
+      #carry-body:focus { outline: none; }
+      #carry-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #carry-fields .row { align-items: center; }
+      #carry-issue { flex: none; width: 14rem; }
+      #carry-issue-says { min-width: 0; }
+      #carry-fields input:read-only, #carry-body:read-only { color: var(--ink-faint); }
       /* The dialog that publishes a draft release (./publish-draft.ts), as wide as the dialog of the settle: under its heading the repository's name in the secondary colour and the tag in the fixed-width face, the sentence of the note's range wrapped, the note in a field of several lines in the form of a field, which scrolls inside its own box, and the box that marks the release latest in the form of a dialog's choice. */
       #publish-draft-dialog { width: min(720px, 92vw); }
       #publish-draft-repository { margin-bottom: var(--space-1); color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -1870,6 +1890,7 @@
     <dialog id="settle-dialog">
       <form id="settle-form">
         <h2 id="settle-head" class="head"></h2>
+        <p id="settle-carried" class="says" aria-live="polite" hidden></p>
         <p id="settle-scope" class="says"></p>
         <p id="settle-reading" class="says" aria-live="polite" hidden></p>
         <p id="settle-commit" class="fact" hidden></p>
@@ -1880,6 +1901,30 @@
         <div class="row end">
           <button type="button" id="settle-close" class="quiet">Close</button>
           <button type="submit" id="settle-submit" class="primary">Settle</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The dialog that carries a reversed decision to an issue (./carry.ts): what the carry does, why it is blocked, the title and the body of the issue, the number of an issue that exists, and the carry. -->
+    <dialog id="carry-dialog">
+      <form id="carry-form">
+        <h2 id="carry-head" class="head"></h2>
+        <p id="carry-scope" class="says"></p>
+        <p id="carry-above" aria-live="polite" hidden></p>
+        <div id="carry-read">
+          <div id="carry-fields" class="coming">
+            <label>Title<span class="row"><input id="carry-title" spellcheck="false" autocomplete="off" /></span></label>
+            <label>Body<span class="row"><textarea id="carry-body" spellcheck="false"></textarea></span></label>
+            <label>Or an issue that exists<span class="row"><input id="carry-issue" inputmode="numeric" spellcheck="false" autocomplete="off" /><span id="carry-issue-says"></span></span></label>
+          </div>
+          <p id="carry-reading" class="says" aria-live="polite" hidden></p>
+        </div>
+        <div id="carry-ends">
+          <p id="carry-waits" class="says" aria-live="polite"></p>
+          <p id="carry-error" class="refusal" role="alert"></p>
+        </div>
+        <div class="row end">
+          <button type="button" id="carry-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="carry-submit" class="primary">Open the issue and carry</button>
         </div>
       </form>
     </dialog>

@@ -33,7 +33,7 @@ const REVERSED = [
 const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
 const DECIDED = ["decision: 1 scope", "decided: No push.", "grounds: None asked.", "state: decided"];
 const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" };
-const REVERSED_ROW = { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol." };
+const REVERSED_ROW = { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 };
 
 /** The `routing.md` of a work item on a branch. */
 const routing = (branch: string): string => ["# Routing: x", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Destination | open the pull request |", "| Implementation | crafter |", `| Branch | ${branch} |`, ""].join("\n");
