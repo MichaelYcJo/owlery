@@ -364,7 +364,7 @@ export class Daemon {
    * takes no signal, so a `post-checkout` hook of the repository runs to its
    * own end before the close resolves. A commit whose turn comes
    * after that starts nothing, a press whose turn comes after the close began
-   * starts nothing either, and a word it left is found in the tree by
+   * starts nothing either, and a word such a commit left is found in the tree by
    * the next daemon. A pane's process is the person's: the close signals it
    * and does not wait for it. A second close resolves as the first does.
    */
