@@ -146,9 +146,10 @@ async function made({ store, manifest, branch: stored }: EarlierStore, signal: A
  * `limitMs` after the first read began, which the log then says. It gives the
  * issue alone, and no copy, where git no longer holds the commit and the store
  * keeps the files that name the issue, and where the copy cannot be made, as
- * on a full disk, which the log says. It never throws.
+ * on a full disk or where git lacks a file of the directory, which the log
+ * says. It never throws.
  *
- * Where the manifest says no issue, the directory can be another one than the
+ * Where the manifest names no issue, the directory can be another one than the
  * lists read at the archive. A work item renamed after its archive gives
  * nothing where a branch has its earlier branch name again or git cannot say,
  * and is read by another work item's directory where the archived commit or
