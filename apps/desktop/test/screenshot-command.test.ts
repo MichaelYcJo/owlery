@@ -16,7 +16,7 @@ import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
 import { THEMES } from "../src/shared/appearance";
 import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
 import { askedUntilKept } from "./screenshots-kept";
-import { atRest, PANES_PRINTED, takenAtRest } from "./screenshots-rest";
+import { atRest, PANES_PRINTED, sayingWhatStood, takenAtRest } from "./screenshots-rest";
 import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 /** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
@@ -425,6 +425,15 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     const never = "the page never came to rest";
     await expect(takenAtRest("parked", { until: () => Promise.resolve(), evaluate: () => Promise.resolve(never) }, () => Promise.resolve(order.push("captured")))).rejects.toThrow(`the view parked was not captured: ${never}`);
     expect(order).toEqual([lines, "asked", "captured"]);
+  });
+
+  it("adds to the words of a wait that failed what stood in the page, and that it could not be read where the page gave nothing, and reads nothing where the wait came", async () => {
+    const failed = () => Promise.reject(new Error("the window never showed the summary"));
+    await expect(sayingWhatStood(failed(), () => Promise.resolve("Nothing changed / "))).rejects.toThrow("the window never showed the summary; what stood there: Nothing changed / ");
+    await expect(sayingWhatStood(failed(), () => Promise.reject(new Error("the page is gone")))).rejects.toThrow("the window never showed the summary; what stood there: not readable: Error: the page is gone");
+    let reads = 0;
+    await sayingWhatStood(Promise.resolve(), () => Promise.resolve(String(reads++)));
+    expect(reads).toBe(0);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

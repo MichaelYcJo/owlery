@@ -31,6 +31,7 @@ import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
+import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
@@ -221,7 +222,11 @@ const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
-    await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
+    // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.
+    await sayingWhatStood(
+      app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`),
+      () => app.evaluate<string>(`document.getElementById("summary-sentence").textContent + " / " + ${SUMMARY_LINES}.map((line) => line.dataset.workItem + " " + line.querySelector(".mark")?.dataset.inspection).join()`),
+    );
   },
   inbox: async () => {
     // The inbox selects the work item whose view was open last, so the shown one's view opens first and the preview shows its question in each appearance.

@@ -62,6 +62,16 @@ export const atRest = (ms = STATE_MS): string => `(async () => {
  */
 export const PANES_PRINTED = `[...document.querySelectorAll("#stage .pane")].filter((pane) => pane.getClientRects().length > 0 && pane.querySelector(".pane-offer") === null).every((pane) => { const cursor = pane.querySelector(".xterm-helper-textarea")?.style; return cursor !== undefined && Math.round(parseFloat(cursor.top) / parseFloat(cursor.height)) >= 7 && parseFloat(cursor.left) > 0; })`;
 
+/** Waits as `wait` does, and where it fails adds what `read` gives of the page to its words, for a wait whose own words name what was awaited and not what stood in its place. */
+export async function sayingWhatStood(wait: Promise<void>, read: () => Promise<string>): Promise<void> {
+  try {
+    await wait;
+  } catch (error) {
+    const stood = await read().catch((unread: unknown) => `not readable: ${String(unread)}`);
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; what stood there: ${stood}`, { cause: error });
+  }
+}
+
 /** The page as the wait for a view reads it: `until` waits for an expression that `what` names, and `evaluate` gives an expression's value (`BuiltApp`'s). */
 export interface ViewPage {
   until(expression: string, what: string): Promise<void>;
