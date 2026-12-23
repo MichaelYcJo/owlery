@@ -28,6 +28,11 @@
 // `Check inputs` of `agentory/config.json` does not read. The harness is
 // `HARNESS` and each path the `install` entry of `Check inputs` selects: each
 // file runs under it, and the listing names the readers of its text alone.
+// A `package.json` the entry selects and `HARNESS` does not is no path of the
+// harness where the last run's commit and the working tree hold it with its
+// top-level `version` moved and nothing else (`scripts/version-alone.mjs`):
+// no install and no configuration reads that field, and the listing names the
+// files that do. Where either side cannot be read, it stays one.
 // Otherwise the files are each file the listing `Tests reading paths`
 // (`apps/desktop/scripts/tests-reading.mjs`) names for the change's paths,
 // each built-app file where the change holds a path the `test:app` entry of
@@ -81,7 +86,7 @@
 // (`children`). (apps/desktop/test/gate-course.test.ts,
 // apps/desktop/test/gate-reruns.test.ts, apps/desktop/test/repository-gate.test.ts)
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { filesByLayer } from "../apps/desktop/scripts/layers.mjs";
@@ -89,6 +94,7 @@ import { gateLines, keptNames } from "../apps/desktop/scripts/slowdowns.mjs";
 import { AGAIN, lineOf, linesIn, loadNow, loadOf, NO_BASE, since, written } from "./gate-record.mjs";
 import { skippedLineOf } from "./gate-skipped.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
+import { versionAloneMoved } from "./version-alone.mjs";
 
 /** The variable that names the file of a run's failures (`apps/desktop/scripts/test-failures.mjs`). */
 const FAILURES_VARIABLE = "OWLERY_TEST_FAILURES";
@@ -306,6 +312,28 @@ function checkInputs() {
   return { install, app };
 }
 
+/** The text of the file at `path` in the working tree, or null where no regular file stands there or it cannot be read. */
+function textNow(/** @type {string} */ path) {
+  try {
+    return lstatSync(path).isFile() ? readFileSync(path, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The change since the commit `sha` of the suite's harness: `harness`, its
+ * first path of the harness, or undefined where it holds none, and `moved`,
+ * each `package.json` that `install` alone selects and whose version alone
+ * moved between that commit and the working tree, which is no such path.
+ */
+function harnessChanged(/** @type {string} */ sha, /** @type {string[]} */ install) {
+  const paths = changedPaths(sha, [...HARNESS, ...install]);
+  const own = changedPaths(sha, HARNESS);
+  const moved = paths.filter((path) => /(?:^|\/)package\.json$/u.test(path) && !own.includes(path) && versionAloneMoved(asked(["cat-file", "blob", `${sha}:${path}`]), textNow(path)));
+  return { harness: paths.find((path) => !moved.includes(path)), moved };
+}
+
 /** The test files under the app that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
 async function reading(/** @type {string[]} */ paths) {
   // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed. The specifier is a literal, so the listing follows the gate's imports to it (`apps/desktop/scripts/import-closure.mjs`).
@@ -414,7 +442,8 @@ async function taken(
   };
   if (from === null) return every("No remote-tracking branch origin/main or origin/release/* stands and the gate has no last run to read a change from");
   const paths = changedPaths(from.ref);
-  const { word, why } = told(paths, from.named, from.sha);
+  const { word, why: opening } = told(paths, from.named, from.sha);
+  let why = opening;
   const failedBefore = (last?.failed ?? []).filter((file) => file.startsWith(APP) && existsSync(file));
   if (word === "documents" || paths.length === 0) {
     say(`${why}, so the typecheck does not run, and ${failedBefore.length === 0 ? "no test file runs" : `the files the last run failed in run: ${failedBefore.join(", ")}`}.`);
@@ -423,8 +452,9 @@ async function taken(
   if (last === null) return every(`${why}, and the gate has no last run in this work item`);
   const inputs = checkInputs();
   if ("why" in inputs) return every(`${why}; ${inputs.why}`);
-  const [harness] = changedPaths(from.ref, [...HARNESS, ...inputs.install]);
+  const { harness, moved } = harnessChanged(last.sha, inputs.install);
   if (harness !== undefined) return every(`${why}, and it holds ${harness}, a path of the suite's harness`);
+  if (moved.length > 0) why = `${why}, and of ${moved.join(" and ")} the top-level version alone differs`;
   /** @type {string[]} */
   let listed;
   /** @type {string[]} */

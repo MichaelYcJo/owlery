@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { PATH_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { ownFile, ownPath } from "./own-repository";
 
@@ -208,6 +208,31 @@ describe("the test files that read given paths", () => {
     expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   });
 
+  it("names for a `package.json` the files that read it, the imports of a given module beside it as they are, and no file for one that no file reads (S6 of #561)", () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
+    cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+    const files: Record<string, string> = {
+      "package.json": '{ "name": "top" }\n',
+      "pkg/package.json": '{ "name": "pkg" }\n',
+      "pkg/vitest.config.mjs": 'export default { test: { include: ["test/**/*.test.ts"] } };\n',
+      "pkg/src/a.ts": "export const a = 1;\n",
+      "pkg/test/a.test.ts": 'import { a } from "../src/a";\nexport const seen = a;\n',
+      "pkg/test/b.test.ts": "export const b = 1;\n",
+      "pkg/test/c.test.ts": "export const c = 1;\n",
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), text);
+    }
+    // One process lists each group of paths: b.test.ts opens the package's file, which no import names.
+    const groups = [["pkg/package.json"], ["package.json"], ["package.json", "pkg/package.json", "pkg/src/a.ts"]];
+    const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/package.json": ["pkg/test/b.test.ts"] }], within: {} });
+    const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = [];\nfor (const paths of ${JSON.stringify(groups)}) listed.push(await testsReading(paths, ${given}));\nprocess.stdout.write(JSON.stringify(listed));\n`;
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(JSON.parse(ran.stdout)).toEqual([["pkg/test/b.test.ts"], [], ["pkg/test/a.test.ts", "pkg/test/b.test.ts"]]);
+  });
+
   it("names a declared module's readers for a module its imports reach at any depth, and no declared file's that is no module, a declared folder's readers for a path under it and not for a path beside it whose name opens with the folder's, and for a helper that declares a place each test file whose imports reach the helper and no other (S1, S2 and S3)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
@@ -259,6 +284,14 @@ describe("the built-app files and the paths that name nothing", () => {
     expect(lines).toEqual([...new Set(lines)].sort());
     const alone = spawnSync(process.execPath, [SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
+  });
+
+  it("names for the app's own `package.json` each test file `PATH_READERS` declares for it and every built-app file, whose run's app folder holds its copy, and no file that reads none of it (S6 of #561)", () => {
+    const lines = listingOf(handed("apps/desktop/package.json"));
+    const declared = PATH_READERS["apps/desktop/package.json"].filter((file) => file.endsWith(".test.ts"));
+    expect(declared).toEqual(expect.arrayContaining(["version-files", "records-place-workflow-text", "korean-receiver"].map((name) => `apps/desktop/test/${name}.test.ts`)));
+    expect(lines).toEqual(expect.arrayContaining([...declared, ...builtApp()]));
+    expect(lines).not.toContain("apps/desktop/test/heavy-run.test.ts");
   });
 
   it("reaches the built-app files from each entry `apps/desktop/build.mjs` bundles and from a folder that holds a module of theirs, and not from a path no entry's imports reach (A16)", () => {

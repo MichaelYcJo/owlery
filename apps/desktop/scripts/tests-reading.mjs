@@ -46,6 +46,13 @@
 // every file of the layers `process`, `daemon` and `pty`, and a change of a
 // setup file of every project names the whole suite (issue #977).
 //
+// A given `package.json` names the files that read it, as any other path
+// does. Vitest by default reruns every file for a change of one, so the
+// listing hands vitest an empty list of the patterns that rerun every file.
+// The listing is handed no base to compare the file with, so it cannot name
+// the files a changed dependency reaches: the broad gate runs every file for
+// that change (`scripts/gate-course.mjs`, issue #561).
+//
 // For a given path that names no file or folder of the repository, the
 // command says so in one line on its error stream and goes on with the
 // others; what it prints on its standard output and its exit code are as
@@ -184,8 +191,9 @@ export async function setupReading(paths, projects, { top, cache = new Map() }) 
  */
 export async function testsReading(paths, { desktop, top, readers = [SUITE_READERS, PATH_READERS], within = WALK_READERS }) {
   const related = [...paths, ...readersReached(paths, { top, readers, within })].map((path) => resolve(top, path));
+  // Vitest lists every file for a path a trigger of a rerun matches, and a `package.json` is one by default.
   // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
-  const vitest = await createVitest("test", { root: desktop, related, watch: false, run: true, cache: false, configLoader: "runner" });
+  const vitest = await createVitest("test", { root: desktop, related, watch: false, run: true, cache: false, configLoader: "runner", forceRerunTriggers: [] });
   try {
     const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
     const cache = new Map();
