@@ -11,7 +11,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
-import { ASLEEP, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename } from "./daemon-run";
+import { ASLEEP, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, settled } from "./daemon-run";
 import { type Inbox, START, repository, commit, inboxes, looked, lookNow } from "./daemon-inbox-cases";
 import { pause } from "./waits";
 
@@ -104,15 +104,15 @@ describe("the inbox", () => {
     const made = repository();
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Read again");
     const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    // The hello's read waits, at the one process that reads the branch's head and its counts (`branch-since-base.ts#readBranches`), until the release.
-    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
+    // The hello's read has read the branch's head and its counts, in the one process that does (`branch-since-base.ts#readBranches`), and is handed them at the release, so it holds no commit made meanwhile.
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES, true);
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
     await c.until(() => (held.waiting() ? true : undefined));
     commit(workItem.worktree, "two.txt");
     c.send({ type: "readLists", requestId: 1 });
-    // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
-    await pause(100, "the readLists's arrival while the read is held");
+    // The daemon has taken the `readLists` once it answered what the same client sent after it, and the read is still held.
+    await settled(c);
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     const answer = c.messages.at(-2) as Inbox;

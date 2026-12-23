@@ -255,7 +255,7 @@ export async function typedItem(place: Place, item: KoreanItem, at: [number, num
     await showBar(app, barFor(item, at[0], at[1], again));
     await untilNoted(app, (noted) => endedBy(item.endsAt, noted), `the act that ends ${item.name} in the window's editor`);
     if (item.rest.some((act) => act.type === "leave") || item.name === SAVING) {
-      // A wait that measures time on purpose: the input source composes the syllable after the press of its last key, and the keyboard leaves, or the save is asked, while it is composed.
+      // A wait that measures time on purpose, though the syllable it gives time to come is a state: the input source composes it after the press of its last key, and the keyboard leaves, or the save is asked, while it is composed. The page's text would tell of it. The wait stands until the person's run of #1230, since no other run sees a change of it hold.
       await pause(500, "the syllable composed before the keyboard leaves or the save is asked");
       if (item.rest.some((act) => act.type === "leave") && !(await app.evaluate<boolean>(LEAVE))) throw new Error('the "New work item" button did not take the keyboard');
     }

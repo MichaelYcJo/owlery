@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LINE_BYTES, SessionLogWatch } from "../src/daemon/session-log";
+import { logRead, watchArmed } from "./session-log-watch";
 import { pause, until } from "./waits";
 
 // A case refuses `fs.watch` and the read's open, as a full table of watches would. Every other case watches and reads as the system does.
@@ -48,11 +49,12 @@ function watched(before: string | null): { log: string; lines: string[]; failure
 describe("SessionLogWatch", () => {
   it("hands on each line appended after it began once and whole, a line written in two parts among them, and skips a line longer than its bound to its end", async () => {
     const { log, lines, failures, watch } = watched('{"before":1}\n');
-    watch();
-    // A wait that measures time on purpose: each write waits for the read of the one before, so a line spans reads: the watch is armed at the next turn of the loop.
+    const made = watch();
+    await watchArmed();
+    // Each write waits for the read of the one before, so a line spans reads.
     for (const part of ['{"one":', `1}\n{"two":2}\n{"long":"`, "x".repeat(LINE_BYTES), "x".repeat(10), `"}\n{"three":3}\n${"y".repeat(LINE_BYTES)}\n${"z".repeat(LINE_BYTES + 1)}\n{"four":4}\n`]) {
-      await pause(60, "the read of the write before");
       appendFileSync(log, part);
+      await logRead(log, () => made);
     }
     await until(() => (lines.length >= 5 ? true : undefined), "the five lines handed on", { read: () => lines });
     expect(lines).toEqual(['{"one":1}', '{"two":2}', '{"three":3}', "y".repeat(LINE_BYTES), '{"four":4}']);
@@ -79,8 +81,7 @@ describe("SessionLogWatch", () => {
       (error) => ending.failures.push(error),
     );
     cleanups.push(() => ends.end());
-    // A wait that measures time on purpose: the watch is armed at the next turn of the loop.
-    await pause(30, "the watch armed");
+    await watchArmed();
     appendFileSync(ending.log, '{"one":1}\n{"two":2}\n');
     // The read that ended the watch holds both lines, so the second would come with the first.
     await until(() => (ending.lines.length > 0 ? true : undefined), "the first line of the read that ends the watch");

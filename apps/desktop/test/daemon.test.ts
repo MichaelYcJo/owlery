@@ -206,8 +206,9 @@ describe("idle exit", () => {
     const c = await client(url);
     await c.message("ready");
     c.socket.close();
-    // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and a second call of `onIdle` would have come in it too.
-    await pause(400, "the idle limit and a second onIdle");
+    await until(() => (idle > 0 ? true : undefined), "the ask to exit once the client left");
+    // A wait that measures time on purpose: a second call of `onIdle` would have come within it, an idle limit of 100 ms after the first.
+    await pause(300, "no second onIdle");
     expect(idle).toBe(1);
   });
 

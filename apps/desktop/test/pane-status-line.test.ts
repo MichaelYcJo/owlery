@@ -85,6 +85,7 @@ async function endPane(pane: Pane): Promise<void> {
 /** Types a line into the pane, its text and then its Enter apart, as a person does. */
 async function typed(pane: Pane, line: string): Promise<void> {
   pane.session.write(line);
+  // A wait that measures time on purpose: the text and its Enter have to reach the CLI apart, and the CLI gives no sign a case can read that it took the text.
   await pause(500, "the CLI takes a text and its Enter written at once as a paste, and sends nothing");
   pane.session.write("\r");
 }

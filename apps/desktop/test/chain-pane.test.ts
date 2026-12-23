@@ -20,7 +20,7 @@ import { delegated, onOwlChain, viewAt } from "./chain-delegated";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, head, status } from "./chain-work-item";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -135,10 +135,10 @@ describe("a pane of a work item that works, against the work item's chain", () =
     await c.until(() => (c.workItem(a.id)?.pullRequest?.state === "merged" ? true : undefined));
     d.agentEvent(session.id, "Stop", {});
     await c.until(() => (c.workItem(a.id)?.routeOwed === null ? true : undefined));
+    const routeChange = () => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange?: unknown }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === a.id)?.routeChange;
+    await until(() => (routeChange() === null ? true : undefined), "the store to hold no change of the route", { read: routeChange });
     // A wait that measures time on purpose: a commit of the change, or the chain it would start, would land within it.
     await pause(1000, "no commit of the dropped change");
-    const stored = JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange?: unknown }[] }[] };
-    const routeChange = stored.repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === a.id)?.routeChange;
-    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain, routeChange]).toEqual([at, [], rests, null]);
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain, routeChange()]).toEqual([at, [], rests, null]);
   });
 });
