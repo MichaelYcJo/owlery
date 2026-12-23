@@ -5,7 +5,8 @@
 // opened by `openFile`, as the worktree holds it, drawn by ./diff-editor and
 // edited and saved by ./file-edit, under a head that names its path, says
 // where it differs from the side its line was read at, and offers "Open in
-// editor". It reads its folders and its file again where the work item's head
+// editor", and, for a workflow file or an inspector module file, holds the
+// loaders' reading of the text drawn (./workflow-edit). It reads its folders and its file again where the work item's head
 // or changes move or a pane of it changes its state, and at "Refresh", and a
 // read never replaces an unsaved text; it lets everything go when another
 // part comes in front or the view is left, but an unsaved edit, which
@@ -30,6 +31,7 @@ import { lettingGo, readKept } from "./unsaved-edits";
 import { changesKey, REFRESH } from "./view/diff";
 import { differsSays, FILE_READING, fileNotDrawnSays, filesRefusalSays, marksSays } from "./view/files";
 import { listsMark } from "./view/unsaved-edits";
+import { hostReading, readDraftAgain, releaseReading, takeReadingRefusal } from "./workflow-edit";
 
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
@@ -187,8 +189,15 @@ function fileHead(workItem: WorkItem, file: FileShown): { head: HTMLElement; pat
   return { head, path };
 }
 
+/** Holds the loaders' reading of the text drawn in the head of a file the daemon's read names as a workflow file or an inspector module file, and none in another file's, nor where a daemon of an earlier build names none. */
+function hostDraft(workItem: WorkItem, file: FileShown, head: HTMLElement): void {
+  const named = file.read?.draft ?? null;
+  if (named !== null && drawing !== null) hostReading(head, workItem.id, file.path, named, drawing);
+}
+
 /** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. */
 function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+  releaseReading();
   drawing?.destroy();
   drawing = null;
   const file = current.file;
@@ -210,6 +219,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     const workItemId = workItem.id;
     // Drawn at its top with no line marked, whatever line an opening asked for.
     drawing = drawTakenBack({ head, path, body }, workItem, file.read, back, () => readAgain(workItemId));
+    hostDraft(workItem, file, head);
     return;
   }
   if (waiting || file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
@@ -221,6 +231,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     drawing = drawEdited({ head, path, body }, workItem, file.path, { ...file.read, text: file.read.text }, file.line, () => readAgain(workItemId));
     if (file.keep !== null) drawing.scrollLineToTop(file.keep);
     else if (file.line !== null) drawing.scrollToLine(file.line.first);
+    hostDraft(workItem, file, head);
   }
 }
 
@@ -232,6 +243,7 @@ function drawHeadAgain(workItem: WorkItem, current: NonNullable<typeof tab>): vo
   const { head, path } = fileHead(workItem, file);
   placeEdit({ head, path });
   drawn.replaceWith(head);
+  hostDraft(workItem, file, head);
 }
 
 /** Draws the tab again where it is in front. */
@@ -246,23 +258,25 @@ export function takeFolderRead(message: Extract<ServerMessage, { type: "folder" 
   return true;
 }
 
-/** Takes the daemon's `worktreeFile`, and answers whether it answered the tab's file. A read of a file whose drawing holds an unsaved text keeps the drawing, and one whose text the drawing holds draws the head alone again (./file-edit, `editTakes`). */
+/** Takes the daemon's `worktreeFile`, and answers whether it answered the tab's file. A read of a file whose drawing holds an unsaved text keeps the drawing, and one whose text the drawing holds draws the head alone again (./file-edit, `editTakes`). Each asks for the reading of the text drawn again, since the branch's head may have moved. */
 export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktreeFile" }>): boolean {
   if (letGoAsks.delete(message.requestId)) return true;
   const file = tab?.file;
   if (tab === undefined || file == null || file.request !== message.requestId) return false;
-  const { text, binary, tooLarge, link, differs, edit } = message;
-  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }) };
+  const { text, binary, tooLarge, link, differs, edit, draft } = message;
+  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }), ...(draft === undefined ? {} : { draft }) };
   const takes = editTakes(file.path, read);
   tab.file = { ...file, request: null, read, refusal: null };
   if (takes === "drawn") tab.fileVersion += 1;
   else if (takes === "head") tab.headVersion += 1;
+  else readDraftAgain();
   redraw();
   return true;
 }
 
-/** Takes the daemon's refusal of one of the tab's requests, which the tab says in the place of what it asked, and answers whether the request was the tab's. A daemon that does not know the request is said in the Files tab's own words (S9). */
+/** Takes the daemon's refusal of one of the tab's requests, which the tab says in the place of what it asked, and answers whether the request was the tab's. A daemon that does not know the request is said in the Files tab's own words (S9). The refusal of an ask for a reading is said where the reading stands. */
 export function takeFilesRefusal(requestId: number, refusal: { message: string; unknown?: true }): boolean {
+  if (takeReadingRefusal(requestId, refusal)) return true;
   const said = filesRefusalSays(refusal);
   if (takeFolderRefusal(requestId, said)) {
     redraw();
@@ -311,6 +325,7 @@ export function dropFiles(): void {
   dropTree();
   if (tab?.file?.request != null) letGoAsks.add(tab.file.request);
   keepEdit({ since: tab?.file?.since ?? null, line: tab?.file?.line ?? null, top: drawing?.lineInSight() ?? 1 });
+  releaseReading();
   drawing?.destroy();
   drawing = null;
   tab = undefined;

@@ -20,7 +20,8 @@
 // once the person discards it in a dialog. While the text is unsaved its
 // whole text is handed to the daemon as the person types (./unsaved-edits),
 // which keeps it past the page, and the head says the daemon's sentence where
-// it refused a hand-over; an edit the daemon kept is drawn again after a load
+// it refused a hand-over, and the reading of a workflow file or an inspector
+// module file is told of each change of its text (./workflow-edit); an edit the daemon kept is drawn again after a load
 // with its text unsaved (`drawTakenBack`), and the daemon lets it go once the
 // person saves it, undoes it or discards it. An end the person asks for in
 // the window hands every unsaved text over first (`handedOverBeforeEnd`). The daemon
@@ -41,6 +42,7 @@ import { changedOnDiskSays, DISCARD_AND_READ, discardAsks, editIs, keptGo, MESSA
 import { wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
 import { beforeEnd, changedSinceKept, listsMark } from "./view/unsaved-edits";
+import { draftChanged } from "./workflow-edit";
 
 /** The parts of the file's head an edit keeps while its file is drawn again. */
 interface Head {
@@ -254,9 +256,10 @@ function handOverOf(current: Edit): void {
   });
 }
 
-/** Notes a change of the drawing's text: an unsaved text is handed to the daemon, and where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended, and a text that turned saved, as an undo back to the text read, is let go at the daemon (U7). */
+/** Notes a change of the drawing's text: the reading of a workflow file or an inspector module file is asked again once the typing pauses, an unsaved text is handed to the daemon, and where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended, and a text that turned saved, as an undo back to the text read, is let go at the daemon (U7). */
 function changed(current: Edit): void {
   if (edit !== current || current.drawing === null) return;
+  draftChanged();
   const unsaved = current.drawing.edited();
   if (unsaved) handOverOf(current);
   if (unsaved === current.unsaved) return;

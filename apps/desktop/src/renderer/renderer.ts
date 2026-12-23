@@ -59,6 +59,7 @@ import { menuKey, menuTarget } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
+import { takeWorkflowDraft } from "./workflow-edit";
 import { showTerminalColours } from "./screens";
 import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
 import { findable, finding, openFind, stepFind } from "./find-bar";
@@ -689,8 +690,8 @@ const HANDLERS: Handlers = {
   unsavedEditKept: takeUnsavedEditKept,
   unsavedEditDropped: takeUnsavedEditDropped,
   unsavedEdit: takeUnsavedEdit,
-  // The answer to a reading of a workflow file's or an inspector module's draft, which no part of this window asks for.
-  workflowDraft() {},
+  // The loaders' reading of a workflow file's or an inspector module's text, which its file's head in the Files tab says.
+  workflowDraft: takeWorkflowDraft,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
