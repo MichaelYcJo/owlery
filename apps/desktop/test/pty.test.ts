@@ -335,7 +335,7 @@ describe("TerminalSession", () => {
     await pause(1000, "the processor time this process spends while the keys wait");
     const spent = process.cpuUsage(before);
     const stretch = performance.now() - began;
-    // A try at each turn of the event loop spent about a third of the stretch, and node-pty's own write the whole of it.
+    // A try at each turn of the event loop spent about four tenths of the stretch, and node-pty's own write the whole of it.
     expect((spent.user + spent.system) / 1000).toBeLessThan(stretch / 10);
     session.kill();
     await exit;
