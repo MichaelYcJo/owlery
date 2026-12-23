@@ -112,7 +112,15 @@ export class TerminalSession {
     this.proc.resize(Math.max(1, cols), Math.max(1, rows));
   }
 
+  /**
+   * Signals the process, and writes Control-Q, which resumes output a person
+   * stopped with Control-S. The patch of node-pty (`patches/`) makes a pane's
+   * process wait at its end until its output is read, and a stopped terminal
+   * gives a reader none, so without the resume a process with output left would
+   * not end.
+   */
   kill(): void {
     this.proc.kill();
+    this.proc.write("\x11");
   }
 }

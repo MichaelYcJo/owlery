@@ -1,6 +1,6 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,6 +94,51 @@ describe("TerminalSession", () => {
       session.kill();
     }
     expect(await atExit).toContain("unread");
+    rmSync(folder, { recursive: true });
+  });
+
+  // The two cases below start `/bin/zsh`: a shell that opens `/dev/tty` itself, as `/bin/sh` and `/bin/bash` do, holds its terminal without the repository's patch of node-pty.
+  it("gives the whole output of a command that has ended to a daemon that reads it late, and then the command's exit code", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const printed = join(folder, "printed");
+    const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", 'print first; print last; : > "$0"; exit 7', printed], cwd: process.cwd(), cols: 80, rows: 24 });
+    let out = "";
+    session.onData((chunk) => (out += chunk));
+    const atExit = new Promise<[number, string]>((resolve) => session.onExit((code) => resolve([code, out])));
+    // macOS discards what nobody has read 0.6 s after a terminal's last close. This wait holds the thread past that, which a wait of `waits.ts` would give up, so nothing is read meanwhile.
+    try {
+      execFileSync("/bin/sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.01; done; sleep 2', printed], { timeout: STATE_MS });
+    } catch (cause) {
+      throw new Error(`the process wrote no file within the timeout of ${String(STATE_MS)} ms`, { cause });
+    }
+    expect([existsSync(printed), out]).toEqual([true, ""]);
+    expect(await atExit).toEqual([7, "first\r\nlast\r\n"]);
+    rmSync(folder, { recursive: true });
+  });
+
+  it("ends a process whose output a person stopped with Control-S when it is killed", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const go = join(folder, "go");
+    const printed = join(folder, "printed");
+    const script = 'print ready; while [[ ! -e "$1" ]]; do sleep 0.01; done; print more; : > "$2"; exec sleep 30';
+    const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", script, "zsh", go, printed], cwd: process.cwd(), cols: 80, rows: 24 });
+    let out = "";
+    session.onData((chunk) => (out += chunk));
+    let exited = false;
+    session.onExit(() => (exited = true));
+    try {
+      await until(() => (out.includes("ready") ? true : undefined), "the session's first line");
+      session.write("\x13");
+      // What the process prints from here on waits in the stopped terminal, which no reader can take it from.
+      writeFileSync(go, "");
+      await until(() => (existsSync(printed) ? true : undefined), "the process's second print");
+      expect(out).not.toContain("more");
+      session.kill();
+      await until(() => (exited ? true : undefined), "the stopped session's exit");
+    } finally {
+      // Control-Q resumes the output, so a process the kill left waiting ends here.
+      session.write("\x11");
+    }
     rmSync(folder, { recursive: true });
   });
 
