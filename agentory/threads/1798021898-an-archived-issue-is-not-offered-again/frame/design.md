@@ -56,27 +56,45 @@ The work changes no flow a user follows: a press that was offered by mistake is 
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: An archived work item counts where the archive kept its folder. One whose folder the archive removed holds no issue the daemon reads, so the row offers "Hand over" for its issue again, a defect issue #1706 holds.
-  to: An archived work item counts, whether the archive kept its folder or removed it, since a person can restore it. Once a person deletes it, the row offers "Hand over" for its issue again.
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: 목록 파일인 manifest는 맨 마지막에 쓰고 그 판을 적습니다.
+  to: 목록 파일인 manifest는 맨 마지막에 쓰고 그 판을 적습니다. worktree의 `issue.md`가 담고 있던 이슈나 이슈가 없었다는 사실도 적으므로, 폴더가 없어지고 브랜치가 어떻게 되더라도 데몬은 그 작업의 이슈를 압니다. 이전 빌드가 남긴 보관 장소의 manifest에는 그런 기록이 없으므로, 데몬은 시작할 때 보관 장소가 간직한 파일과, git이 아직 가지고 있는 동안에는 보관한 커밋에서 이슈를 읽습니다. 5초가 지나면 데몬은 이 읽기에서 아직 기다리는 git을 끝내고, 그때까지 이슈를 읽지 못한 보관 장소는 다음에 시작할 때까지 이슈가 없습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+  to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 보관한 작업은 보관이 그 폴더를 남겼을 때만 셉니다. 보관이 폴더를 지운 작업에서는 데몬이 이슈를 읽지 못하므로 그 줄은 그 이슈에 "Hand over"를 다시 두며, 이 결함은 이슈 #1706이 맡습니다.
-  to: 보관한 작업은 사람이 되돌릴 수 있으므로, 보관이 그 폴더를 남겼든 지웠든 셉니다. 사람이 그 작업을 삭제하면 그 줄은 그 이슈에 "Hand over"를 다시 둡니다.
+  to: 보관한 작업은 사람이 되돌릴 수 있으므로, 데몬이 그 이슈를 아는 한 보관이 그 폴더를 남겼든 지웠든 셉니다. 사람이 그 작업을 삭제하면, 같은 이슈로 만든 릴리스의 다른 작업이 없는 한 그 줄은 그 이슈에 "Hand over"를 다시 둡니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 - change
   file: docs/architecture.md
   section: State lives in three places
   from: Its manifest is written last and names its version.
-  to: Its manifest is written last and names its version. It also names the issue the worktree's `issue.md` held, so the daemon knows the work item's issue with the folder gone, whatever becomes of the branch. For a store of an earlier build, whose manifest names none, the daemon reads the issue at its start, from the files the store keeps and from the archived commit while git holds it.
+  to: Its manifest is written last and names its version. It also names the issue the worktree's `issue.md` held, or that it held none, so the daemon knows the work item's issue with the folder gone, whatever becomes of the branch. For a store of an earlier build, whose manifest says neither, the daemon reads the issue at its start, from the files the store keeps and from the archived commit while git holds it. After five seconds the daemon ends a git it still waits for there, and a store whose issue it has not read by then has none until the next start.
 - change
-  file: docs/architecture.ko.md
-  section: 상태는 세 곳에 둡니다
-  from: 목록 파일인 manifest는 맨 마지막에 쓰고 그 판을 적습니다.
-  to: 목록 파일인 manifest는 맨 마지막에 쓰고 그 판을 적습니다. worktree의 `issue.md`가 담고 있던 이슈도 적으므로, 폴더가 없어지고 브랜치가 어떻게 되더라도 데몬은 그 작업의 이슈를 압니다. 이전 빌드가 남긴 보관 장소의 manifest에는 이슈가 없으므로, 데몬은 시작할 때 보관 장소가 간직한 파일과, git이 아직 가지고 있는 동안에는 보관한 커밋에서 이슈를 읽습니다.
-
-The `check:` line of each of the two paragraphs, in both editions, gains each test file the build adds for it.
+  file: docs/architecture.md
+  section: State lives in three places
+  from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts
+  to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: An archived work item counts where the archive kept its folder. One whose folder the archive removed holds no issue the daemon reads, so the row offers "Hand over" for its issue again, a defect issue #1706 holds.
+  to: An archived work item whose issue the daemon knows counts, whether the archive kept its folder or removed it, since a person can restore it. Once a person deletes it, the row offers "Hand over" for its issue again, unless another work item of the release was made from that issue.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 
 ## Removes
 
