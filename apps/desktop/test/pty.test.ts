@@ -329,7 +329,7 @@ describe("TerminalSession", () => {
     const exit = exitOf(session);
     session.write(MORE_THAN_FULL);
     // A person types on, and no key adds a try of its own.
-    for (let i = 0; i < 1000; i++) session.write("k");
+    for (let i = 0; i < 5000; i++) session.write("k");
     const before = process.cpuUsage();
     const began = performance.now();
     await pause(1000, "the processor time this process spends while the keys wait");
