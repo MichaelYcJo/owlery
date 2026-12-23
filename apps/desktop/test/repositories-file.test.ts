@@ -1,11 +1,14 @@
 // layer: process
 // The file the repositories' store keeps: where it is written, what a start
 // reads of it, of a file it refuses and of `work-items.json` before it, and
-// the file it keeps aside.
+// the file it keeps aside, and what each write puts back of the fields of the
+// file that the build does not know.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RepositoryStore } from "../src/daemon/repositories";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
 import { partialOf } from "../src/daemon/whole-file";
 import { cleanups, counts, file, OWN, PLACE, PLAIN, runDir, SETUP, UNSET, whole } from "./repositories-cases";
 import { git, temporaryRepository } from "./repositories";
@@ -377,5 +380,130 @@ describe("RepositoryStore, started from work-items.json", () => {
     expect(read(JSON.stringify([{ ...OLD, baseBranch: 7 }]))).toEqual([]);
     expect(read(JSON.stringify([{ ...OLD, repo: 7 }]))).toEqual([]);
     expect(read(JSON.stringify([OLD]))).toHaveLength(1);
+  });
+});
+
+describe("RepositoryStore, on a file with fields this build does not know", () => {
+  const STAGE: Chain["stages"][number] = { kind: "gate", round: 1, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false } };
+  const CHAIN: Chain = { state: "rested", says: "It rests.", stages: [STAGE], since: 3 };
+  const PULL: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [{ name: "unit", state: "passed", link: null }], listCount: 1, readAt: 5, failure: null };
+  const ENDED = { ...SETUP, paneId: null };
+  /** What a later build may write under a name of its own: one of each type a file holds. */
+  const LATER_VALUE = { text: "t", list: [1, null, { deep: true }], none: null };
+  const LATER_FIELDS = { later: LATER_VALUE, laterNone: null };
+  /** Each inner value of a work item, with unknown fields at its top or deeper, and another the daemon stores in its place. */
+  const INNER = {
+    setup: { held: { ...ENDED, ...LATER_FIELDS, failedCopies: [{ ...SETUP.failedCopies[0]!, later: 1 }] }, next: { ...ENDED, startedAt: 9 } },
+    chain: { held: { ...CHAIN, stages: [{ ...STAGE, later: 1, gate: { ...STAGE.gate!, later: 2 } }] }, next: { ...CHAIN, since: 9 } },
+    pullRequest: { held: { ...PULL, list: [{ ...PULL.list[0]!, later: 1 }] }, next: { ...PULL, readAt: 9 } },
+    worktreeSize: { held: { kilobytes: 1, measuredAt: 2, later: 1 }, next: { kilobytes: 3, measuredAt: 4 } },
+    ports: { held: { first: 4000, count: 10, later: 1 }, next: { first: 5000, count: 10 } },
+  };
+  const ROUTE = { route: "whole", destination: "stop", answeredAt: 1, later: 1 };
+  const CHANGE = { grounds: "g", at: 1, later: 1 };
+  const HOTFIX = { workItemId: 1, branch: "b", number: 7, url: "u", at: 1, later: 1 };
+  const item = (id: number, fields: object = {}) => ({ id, ...OWN, createdAt: 1, ...UNSET, ...fields });
+  const repository = (id: number, fields: object = {}) => ({ id, folder: `/r/${String(id)}`, ...PLAIN, addedAt: 1, workItems: [] as object[], ...fields });
+  const COUNTS = { nextWorkItemId: 9, nextRepositoryId: 9, nextGroupId: 9, nextRequestId: 9 };
+
+  /** A run directory whose file holds the value given, and a store on it. */
+  function storeOn(value: unknown): { dir: string; store: RepositoryStore } {
+    const dir = runDir();
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify(value));
+    return { dir, store: new RepositoryStore(dir, () => NOW) };
+  }
+  const written = (dir: string) => whole(dir) as unknown as { repositories: { groups: object[]; workItems: Record<string, unknown>[] }[] };
+  const inner = Object.fromEntries(Object.entries(INNER).map(([key, { held }]) => [key, held]));
+
+  it("writes each back beside the counts, in a repository, a group and a work item, and in an inner value it holds as it read it, at a change of another part and at one of a store started on that file, keeps no file aside for one, and holds none in its objects (B1, B2)", () => {
+    const values = { ...inner, route: ROUTE, routeChange: CHANGE };
+    const held = { ...COUNTS, ...LATER_FIELDS, repositories: [repository(1, { ...LATER_FIELDS, groups: [{ id: 2, name: "Later", ...LATER_FIELDS }], workItems: [item(1, { ...LATER_FIELDS, ...values })], hotfixPullRequests: [HOTFIX], hotfixMerges: [{ ...HOTFIX, number: 8 }] })] };
+    const { dir, store } = storeOn(held);
+    expect([store.setAside(), store.listAwaited(), readdirSync(dir)]).toEqual([null, false, ["repositories.json"]]);
+    expect(JSON.stringify(store.repositories())).not.toContain("later");
+    store.setWorkItem(1, { pinned: true, title: "Named" });
+    store.setRepository(1, { hidden: true });
+    store.addHotfixPullRequest(1, { workItemId: 1, branch: "b", number: 9, url: "u", at: 2 });
+    const after = { ...held, repositories: [{ ...held.repositories[0]!, hidden: true, hotfixPullRequests: [HOTFIX, { workItemId: 1, branch: "b", number: 9, url: "u", at: 2 }], workItems: [item(1, { ...LATER_FIELDS, ...values, pinned: true, title: "Named" })] }] };
+    expect(whole(dir)).toEqual(after);
+    const second = new RepositoryStore(dir, () => NOW);
+    expect(second.setAside()).toBeNull();
+    second.setWorkItem(1, { pinned: false });
+    after.repositories[0]!.workItems = [{ ...after.repositories[0]!.workItems[0]!, pinned: false }];
+    expect(whole(dir)).toEqual(after);
+  });
+
+  it.each(Object.entries(INNER).flatMap(([key, { next }]) => [[key, next], [key, null]] as const))("writes the %s it stores in place of one with unknown fields, %j, with none of them, and leaves the work item's own and those of its other values (B3)", (key, next) => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { workItems: [item(1, { ...LATER_FIELDS, ...inner })] })] });
+    store.setWorkItem(1, { [key]: next });
+    expect(written(dir).repositories[0]!.workItems).toEqual([item(1, { ...LATER_FIELDS, ...inner, [key]: next })]);
+  });
+
+  it("writes a route, and a change of the route, it stores in place of ones with unknown fields with none of them, and no change once a commit holds it (B3)", () => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { workItems: [item(1, { ...LATER_FIELDS, route: ROUTE, routeChange: CHANGE }), item(2, { ...LATER_FIELDS, route: ROUTE, routeChange: CHANGE })] })] });
+    store.setRoute(1, { route: "whole", destination: "merge" }, "Mine");
+    store.routeWritten(2, 1);
+    expect(written(dir).repositories[0]!.workItems).toEqual([
+      item(1, { ...LATER_FIELDS, route: { route: "whole", destination: "merge", answeredAt: NOW }, routeChange: { grounds: "Mine", at: NOW } }),
+      item(2, { ...LATER_FIELDS, route: ROUTE, routeChange: null }),
+    ]);
+  });
+
+  it("writes a chain and a setup its start read as ended, where the file held them running, with no unknown field of theirs, and a chain an earlier build named otherwise as none (B4)", () => {
+    const running = { ...CHAIN, later: 1, state: "running", stages: [{ ...STAGE, later: 1, state: "working", endedAt: null }] };
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { workItems: [item(1, { ...LATER_FIELDS, chain: running, setup: { ...SETUP, state: "running", later: 1 } }), item(2, { chain: { ...CHAIN, state: "sealed", later: 1 } })] })] });
+    store.setWorkItem(2, { pinned: true });
+    const [first, second] = written(dir).repositories[0]!.workItems;
+    expect(first).toEqual(item(1, { ...LATER_FIELDS, chain: expect.objectContaining({ state: "stopped" }) as unknown, setup: expect.objectContaining({ state: "failed" }) as unknown }));
+    expect(JSON.stringify([first!.chain, first!.setup])).not.toContain("later");
+    expect(second).toEqual(item(2, { pinned: true, chain: null }));
+  });
+
+  it("writes a chain with an unknown field without the field an earlier build named the head it rested at in, and one with no unknown field as it holds it", () => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { workItems: [item(1, { chain: { ...CHAIN, reviewedAt: null, later: 1 } }), item(2, { chain: { ...CHAIN, reviewedAt: null, atEnd: false } })] })] });
+    store.setRepository(1, { name: "Named" });
+    expect(written(dir).repositories[0]!.workItems.map(({ chain }) => chain)).toEqual([{ ...CHAIN, later: 1 }, CHAIN]);
+  });
+
+  it("writes nothing of an entry it removed, none in one it added, and the other's as they stood (B5)", () => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { gone: 1, workItems: [item(1, { gone: 1 })] }), repository(2, { kept: 1, groups: [{ id: 1, name: "G", kept: 1 }], workItems: [item(2, { gone: 1 }), item(3, { kept: 1 })] })] });
+    store.removeRepository(1);
+    store.removeWorkItem(2);
+    store.addGroup(2, "New");
+    const { item: added } = store.addWorkItem({ ...PLACE, repo: "/r/2" });
+    expect(file(dir)).toEqual([repository(2, { kept: 1, groups: [{ id: 1, name: "G", kept: 1 }, { id: 9, name: "New" }], workItems: [item(3, { kept: 1 }), added] })]);
+  });
+
+  it("writes no field it knows and leaves out, beside one it does not know (B6)", () => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { settlesReleases: true, paneChain: "both", later: 1 })] });
+    store.setRepository(1, { settlesReleases: false });
+    expect(file(dir)).toEqual([repository(1, { later: 1 })]);
+  });
+
+  it("writes back those of the entries of a file that holds the list alone, in the form with the counts (B9)", () => {
+    const { dir, store } = storeOn([repository(1, { later: 1, workItems: [item(1, { later: 1 })] })]);
+    store.setWorkItem(1, { muted: true });
+    expect(whole(dir)).toEqual({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 1, repositories: [repository(1, { later: 1, workItems: [item(1, { later: 1, muted: true })] })] });
+  });
+
+  it("writes none of a file it could not read, and leaves them all in the one it keeps aside (B11)", () => {
+    const unread = { ...COUNTS, later: 1, repositories: [repository(1, { later: 1, folder: 7 })] };
+    const { dir, store } = storeOn(unread);
+    expect(store.setAside()?.keptAs).toBe(join(dir, KEPT));
+    store.addWorkItem(PLACE);
+    expect(readFileSync(join(dir, "repositories.json"), "utf8")).not.toContain("later");
+    expect(JSON.parse(readFileSync(join(dir, KEPT), "utf8"))).toEqual(unread);
+  });
+
+  it("leaves the file as it stood where a write of it is refused, and writes the fields at the next change (B13)", () => {
+    const held = { ...COUNTS, later: 1, repositories: [repository(1, { later: 1 })] };
+    const { dir, store } = storeOn(held);
+    const partial = partialOf(join(dir, "repositories.json"));
+    mkdirSync(partial);
+    expect(() => store.setRepository(1, { icon: "A" })).toThrow(/EISDIR/);
+    expect(whole(dir)).toEqual(held);
+    rmSync(partial, { recursive: true });
+    store.setRepository(1, { icon: "B" });
+    expect(whole(dir)).toEqual({ ...held, repositories: [repository(1, { later: 1, icon: "B" })] });
   });
 });
