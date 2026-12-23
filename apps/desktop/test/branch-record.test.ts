@@ -203,7 +203,7 @@ describe("the reads of the daemon's start", () => {
     }
     expect(said).toEqual([
       "the records of 1 archived work items were not read in 2000 ms, so those work items have none until a later start of the daemon reads them",
-      "the records of 2 work items whose folders are gone were not read from their branches in 2000 ms, so those work items name no issue until a later start of the daemon reads them, and list no other record until that start or, for one that is not archived, until a pass over the work items reads them",
+      "the records of 2 work items whose folders are gone were not read from their branches in 2000 ms, so those work items start with none: while their folders are gone, a later start of the daemon tries again, and so does a pass over the work items for one that is not archived, but for its issue",
     ]);
     // Nothing of the cut read stays, so a later start reads both.
     rmSync(join(made.base, "cut-store"), { recursive: true });

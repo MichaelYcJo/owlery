@@ -10,9 +10,10 @@
 // and, for a work item that is not archived, in a pass that finds the branch at
 // a commit they were not read at. Until such a read answers, the work item keeps
 // what was last read of it. Its issue is the one it last named in the folder,
-// or, after a start of the daemon, the one its branch named at that start. The root (`daemon.ts#Daemon`) builds it once, and passes it
-// by name the state it reads that other subjects share and the acts of
-// other subjects it calls (`RecordUses`).
+// or, after a start of the daemon, the one its branch named at that start. The
+// root (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`RecordUses`).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Recorded } from "../shared/protocol-chain";
@@ -128,13 +129,14 @@ export class RecordSubject {
    * Reads the records of a work item whose folder is gone by hand at `head`,
    * the commit a pass found its branch `branch` at, within
    * `RecordOptions.branchReadMs`, and answers whether they read otherwise than
-   * what was held. It asks git nothing where a pass read
-   * them at that commit of that branch already, where the folder is not gone by
-   * hand, where the work item is archived and where no branch answers for it.
+   * what was held. It asks git nothing where a pass read them at that commit of
+   * that branch already, where the folder is not gone by hand, where the work
+   * item is archived and where no branch answers for it.
    * What was held stays, with the times of its blocks, where the commit does
    * not say (`branch-record.ts#branchRecord`), and where git failed or had not
-   * answered in that time, which the log says once for a reason while the
-   * folder stays gone, and which the next pass tries again. The issue stays the one the work item last named.
+   * answered in that time. The log says why, and not again while the folder
+   * stays gone and the next reads fail for the same reason, and the next pass
+   * tries again. The issue stays the one the work item last named.
    */
   async readAtHead({ item: { id } }: Held, { branch, head }: { branch: string; head: string }): Promise<boolean> {
     /** The branch to ask as the store and the disk stand now, or null where it is another by now, as after a delete, an archive, a rename or the folder's return. */

@@ -60,10 +60,10 @@ async function inShares(reads: readonly RepositoryRead[], limitMs: number): Prom
  * What each earlier store gives of its work item's records
  * (`archived-record.ts#madeRecord`), and the files of the work item's
  * directory at each branch's head (`branch-record.ts#branchRecord`), each in the
- * order given. A copy that stands
- * in a store is read where it stands, and git is asked nothing for it. Of one
- * repository the stores' reads begin before the branches', since a copy once
- * made asks git for nothing again, and a branch is asked at each start.
+ * order given. A copy that stands in a store is read where it stands, and git
+ * is asked nothing for it. Of one repository the stores' reads begin before the
+ * branches', since a copy once made asks git for nothing again, and a branch is
+ * asked at each start.
  *
  * A store gives nothing and a branch null where the read threw, and so
  * where it had not ended `limitMs` after the first of these reads began, which
@@ -83,6 +83,6 @@ export async function readAtStart(stores: readonly EarlierStore[], branches: rea
     limitMs,
   );
   if (cut.records > 0) console.error(`the records of ${String(cut.records)} archived work items were not read in ${String(limitMs)} ms, so those work items have none until a later start of the daemon reads them`);
-  if (cut.committed > 0) console.error(`the records of ${String(cut.committed)} work items whose folders are gone were not read from their branches in ${String(limitMs)} ms, so those work items name no issue until a later start of the daemon reads them, and list no other record until that start or, for one that is not archived, until a pass over the work items reads them`);
+  if (cut.committed > 0) console.error(`the records of ${String(cut.committed)} work items whose folders are gone were not read from their branches in ${String(limitMs)} ms, so those work items start with none: while their folders are gone, a later start of the daemon tries again, and so does a pass over the work items for one that is not archived, but for its issue`);
   return { records, committed };
 }

@@ -182,8 +182,9 @@ export class ArchiveSubject {
    * here in each store that holds none, and beside it the records of each work
    * item whose folder is gone and that no store gives, archived or not, are
    * read from its branch (`branch-record.ts`), all within one limit
-   * (`start-reads.ts#readAtStart`), and the records of the other archived work
-   * items are read once the stores are known (`daemon-record.ts#RecordSubject.readArchived`),
+   * (`start-reads.ts#readAtStart`), and the records of the archived work items
+   * whose folder stands or whose store stands are read once the stores are
+   * known (`daemon-record.ts#RecordSubject.readArchived`),
    * so the first lists a client is sent carry them. The removals the read leaves to
    * the daemon, which have no bound, are queued behind it, so the daemon
    * listens once the stores are owned and before those removals end, and a
