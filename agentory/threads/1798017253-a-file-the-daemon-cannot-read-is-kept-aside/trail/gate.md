@@ -5,3 +5,11 @@ The run at 80ee6b00ac8a skipped 17 test files whole, so what each reaches stays 
 
 The gate at 80ee6b00ac8a ran 1 test file again, since the run before failed: failed in `apps/desktop/test/settings-budgets.test.ts`. The 1-minute load was 10.63 when the run started and 8.65 when it ended, on 12 cores.
 The run at 80ee6b00ac8a skipped no test file whole.
+
+The gate at d567efc673e5 ran the typecheck and 3 test files for the change since its last run at 80ee6b00ac8a: passed. The 1-minute load was 2.68 when the run started and 3.05 when it ended, on 12 cores.
+The run at d567efc673e5 skipped no test file whole.
+
+```aicd
+run: d567efc67 against 52b3183b8
+plugin: 0.67.0
+```
