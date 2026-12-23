@@ -1,7 +1,8 @@
-// The daemon of `pnpm run role:run:cut` (`role-session.test.ts`), in a
+// The daemon of `pnpm run role:run:cut` (`role-session.test.ts`) and of the
+// crash of `pnpm run role:stopped` (`role-session-stopped.test.ts`), in a
 // process of its own, so the case can end that process with `SIGKILL` while a
 // crafter session the daemon started works, as a crash or `kill -9` ends the
-// app's daemon. The case bundles this file with esbuild and runs it with
+// app's daemon. Each case bundles this file with esbuild and runs it with
 // Electron's Node, the Node the daemon ships on. The environment names the
 // run folder (`OWLERY_CUT_RUN`), the folder the worktrees are made in
 // (`OWLERY_CUT_WORKTREES`), the role bundle (`OWLERY_CUT_BUNDLE`) and the

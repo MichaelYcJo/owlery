@@ -50,15 +50,15 @@ export function toolResults(body: Record<string, unknown> | null): Record<string
 /** What a call used as its answer opens, where a check gives the stand-in no other. */
 const STAND_IN_USAGE: Record<string, unknown> = { input_tokens: 1, output_tokens: 1 };
 
-/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened. */
-function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
-  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
+/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened, and an id of its own for each request, as the API gives one, by which the CLI and Owlery count a call once. */
+function message(id: string, model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
+  return { id, type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
 }
 
 /** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own and `usage` as what the call used as it opened. Where `open`, the answer stays open after its text. */
-function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>, open: boolean): void {
+function streamed(response: ServerResponse, id: string, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>, open: boolean): void {
   const events = [
-    { type: "message_start", message: message(model, [], null, usage) },
+    { type: "message_start", message: message(id, model, [], null, usage) },
     { type: "content_block_start", index: 0, content_block: block.type === "tool_use" ? { ...block, input: {} } : { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: block.type === "tool_use" ? { type: "input_json_delta", partial_json: JSON.stringify(block.input) } : { type: "text_delta", text: block.text } },
     { type: "content_block_stop", index: 0 },
@@ -124,7 +124,7 @@ export async function startModelStandIn(command: () => string, after: () => read
               : later === undefined
                 ? { type: "text", text: STAND_IN_TEXT }
                 : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input });
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body), said !== null && typeof said === "object" && "held" in said);
+        streamed(response, `msg_stand_in_${String(received.length)}`, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body), said !== null && typeof said === "object" && "held" in said);
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.
