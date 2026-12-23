@@ -196,6 +196,7 @@ describe("AccountStore", () => {
       return new AccountStore(at, now).addHanded("Home", handedFolder(), "claude").id;
     };
     for (const nextId of [undefined, "5", 0, 2.5, 1e300, Number.MAX_SAFE_INTEGER, 3]) expect(goesOn({ ...unread, nextId }), String(nextId)).toBe(5);
+    expect(goesOn({ ...unread, nextId: 9 })).toBe(9);
     expect(goesOn({ ...unread, accounts: { id: 9 }, adding: [7, "x"] })).toBe(8);
     for (const accounts of [[], 4, [null, { id: "4" }, { id: 0 }]]) expect(goesOn({ defaultId: 4, accounts }), JSON.stringify(accounts)).toBe(1);
   });
