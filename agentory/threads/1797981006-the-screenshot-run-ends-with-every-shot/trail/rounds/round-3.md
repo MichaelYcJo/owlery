@@ -25,6 +25,11 @@ The number in the case pins the count of the run's views, which is not its fact.
     expect([6, 18, 188].map((count) => drawingLimit(count))).toEqual([90_000, 150_000, 1_000_000]);
 ```
 
+```aicd
+verdict: fixed a2069b76f
+answer: the case reads the limit of counts it writes itself, in the form the finding gives, so no count of the run stands in it; its file passes, 21 cases of 21.
+```
+
 ## Confirmations
 
 ```aicd
