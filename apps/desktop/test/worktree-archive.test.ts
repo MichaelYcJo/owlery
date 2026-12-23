@@ -9,7 +9,7 @@
 // runs git on a temporary repository and starts no daemon.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -638,6 +638,16 @@ describe("the copy of the records in the store", () => {
     const none = await keepInStore(store, await readArchive(made.repo, worktree, { store, sizes: false }), [], { ...ABOUT, repo: made.repo });
     expect([none.record, readManifest(store)?.record, existsSync(join(store, STORE_RECORD)), storedRecord(store, none)]).toEqual([null, null, false, { issue: null, copy: null }]);
     expect(read.removable).toBeNull();
+  });
+
+  it("holds what the work item's directory leads to where the directory is a link, as the lists read it", async () => {
+    const made = repository();
+    const { worktree, at, store, keep } = await worktreeWithRecords(made);
+    renameSync(join(worktree, RECORD), join(worktree, "records"));
+    symlinkSync("../../records", join(worktree, RECORD));
+    expect(readFileSync(at("decisions.md"), "utf8")).toBe("in no commit\n");
+    await keep();
+    expect([lstatSync(join(store, STORE_RECORD, RECORD)).isDirectory(), readFileSync(join(store, STORE_RECORD, RECORD, "decisions.md"), "utf8")]).toEqual([true, "in no commit\n"]);
   });
 
   it("reads a manifest whose field names no directory of records as one of a store that holds no copy", async () => {

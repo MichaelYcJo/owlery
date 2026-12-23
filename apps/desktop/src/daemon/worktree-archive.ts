@@ -307,21 +307,15 @@ async function copyPath(source: string, target: string): Promise<void> {
  * stands: each file, and each link as a link with its target as written,
  * without the directory's own `SHOTS_FOLDER`. A pipe, a socket and a device
  * are passed over, since their copy would refuse the whole and the daemon
- * reads none. A file that went meanwhile is passed over too. It throws where
- * anything else cannot be read or written.
+ * reads none. It throws where anything else cannot be read or written.
  */
 export async function copyRecord(directory: string, folder: string): Promise<void> {
   // The directory may be a link itself, or stand below one, and the copy is to hold what it leads to.
   const source = await realpath(directory);
   const taken = async (path: string): Promise<boolean> => {
     if (path === join(source, SHOTS_FOLDER)) return false;
-    try {
-      const stats = await lstat(path);
-      return stats.isFile() || stats.isDirectory() || stats.isSymbolicLink();
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-      throw error;
-    }
+    const stats = await lstat(path);
+    return stats.isFile() || stats.isDirectory() || stats.isSymbolicLink();
   };
   await cp(source, folder, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: files.COPYFILE_FICLONE, filter: taken });
 }

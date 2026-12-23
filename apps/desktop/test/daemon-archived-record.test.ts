@@ -141,7 +141,7 @@ describe("the records of a work item whose folder an archive removed", () => {
     expect(await restarted()).toEqual([first, before, held]);
   });
 
-  it("are none, with their stored times as they were, where the copy of an earlier build's store cannot be made, and are listed with those times once a later start makes it (R6)", async () => {
+  it("are none, with their stored times as they were, where the copy of an earlier build's store cannot be made or the store does not read, and are listed with those times once a later start makes it (R6)", async () => {
     const s = await working((directory) => writeFileSync(join(directory, RECORD_FILE), withDecision("", decided("Leave the phone out."))));
     const { repo, id, clock, store, times } = s;
     expect(await answerTo(s.c, { type: "readLists" })).toMatchObject({ type: "done" });
@@ -159,6 +159,13 @@ describe("the records of a work item whose folder an archive removed", () => {
     const without = await s.start();
     expect([itemOf(without.ready, id), times()]).toEqual([expect.objectContaining(NO_RECORD), held]);
     await without.d.close();
+    // A manifest this build does not read, as one of a later build.
+    writeFileSync(manifest, JSON.stringify({ ...earlier, version: 2 }));
+    const said = logged();
+    const unread = await s.start();
+    expect([itemOf(unread.ready, id), times()]).toEqual([expect.objectContaining(NO_RECORD), held]);
+    expect(said).toEqual([expect.stringContaining("does not read as this build's")]);
+    await unread.d.close();
     writeFileSync(manifest, JSON.stringify(earlier));
     const later = await s.start();
     expect([recordOf(itemOf(later.ready, id)), times()]).toEqual([before, held]);
