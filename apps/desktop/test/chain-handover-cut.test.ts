@@ -9,7 +9,7 @@
 // starts an agent or reaches GitHub. The other cases of a hand-over stand in
 // `chain-handover.test.ts` and `chain-handover-pane.test.ts`.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -301,18 +301,19 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   const TOTAL: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
   /** What a log says of the calls of a session with no total, as after a process that was killed. */
   const CALLS: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] };
-  /** The adapter of a daemon that has just started: it knows the default login's folder half a second after it is asked for its agent, and its logs say what `says` gives. `asked` keeps what each read of a log was asked, with whether the cut stage's process still ran. */
-  function reads(says: () => LoggedUsage | null, pid: () => number | undefined) {
+  /** The adapter of a daemon that has just started: it knows the default login's folder half a second after it is asked for its agent, or from its start where `known`, and its logs say what `says` gives. `asked` keeps what each read of a log was asked, with whether the cut stage's process still ran. */
+  function reads(says: () => LoggedUsage | null, pid: () => number | undefined, known = false) {
     const asked: [string, string, boolean, boolean][] = [];
     const inner = handed();
-    let folder: string | null = null;
+    const login = "/a/login's/folder";
+    let folder: string | null = known ? login : null;
     const adapter: RoleAdapter = {
       ...inner,
       defaultLoginFolder: () => folder,
       notice: async () => {
         // A wait that measures time on purpose: the look for the agent outlasts the end of the cut stage's process.
         await pause(500, "the adapter's look for its agent");
-        folder = "/a/login's/folder";
+        folder = login;
         return null;
       },
       loggedUsage: (...given) => (asked.push([...given, groupRuns(pid() ?? 0)]), Promise.resolve(says())),
@@ -320,18 +321,23 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     return { adapter, asked };
   }
 
-  it("stores the build's session and its account while it works, and enters the cut stage with both and with what the session's log says once its process has ended, read under the default login's folder that the daemon waits to know (S15 of #141)", async () => {
+  it("stores the build's session and its account while it works, and enters the cut stage with both and with what the session's log says once its process has ended, less what an earlier stage of the session used, read under the default login's folder that the daemon waits to know (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
     const working = await buildNamed(stood, id);
     expect(working.session).toEqual({ id: "cut-1", account: { id: 0, name: "System default" } });
     await crash(stood);
+    // An earlier stage of the work item went on in the same session, which used a part of its total.
+    const [model] = TOTAL.models as [Usage["models"][number]];
+    const part = (inputTokens: number, costUsd: number): Usage => ({ ...TOTAL, costUsd, models: [{ ...model, inputTokens, costUsd }] });
+    const earlier: LedgerEntry = { workItemId: id, repo: stood.made.repo, branch: null, stage: { role: "framer", stage: "frame" }, chain: { kind: "frame", round: 0 }, startedAt: working.startedAt - 1, endedAt: working.startedAt - 1, state: "finished", stopped: null, session: "cut-1", usage: part(4, 0.1) };
+    appendFileSync(join(stood.runDir, "ledger.jsonl"), `${JSON.stringify(earlier)}\n`);
     const { adapter, asked } = reads(() => ({ of: "conversation", usage: TOTAL }), cut.pid);
     const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
     const chain = await c.chain(id, "rested");
     expect(asked).toEqual([["/a/login's/folder", "cut-1", true, false]]);
-    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: working.startedAt, state: "failed", stopped: "daemon", session: "cut-1", resumed: null, account: { id: 0, name: "System default" }, usage: TOTAL });
+    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: working.startedAt, state: "failed", stopped: "daemon", session: "cut-1", resumed: "cut-1", account: { id: 0, name: "System default" }, usage: { ...part(6, 0.15), models: [{ model: "owl-1", inputTokens: 6, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.15 }] } });
     expect(chain.stages.filter((stage) => stage.pid !== undefined || stage.session !== undefined)).toEqual([]);
   });
 
@@ -345,7 +351,8 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
       const session = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1)?.session;
       if (session) session.account = account;
     });
-    const { adapter, asked } = reads(() => ({ of: "conversation", usage: TOTAL }), cut.pid);
+    // The default login's folder is known, and a log of the conversation there is not the account's.
+    const { adapter, asked } = reads(() => ({ of: "conversation", usage: TOTAL }), cut.pid, true);
     const c = await restart(stood, adapter);
     await c.chain(id, "rested");
     expect(asked).toEqual([]);
