@@ -163,13 +163,16 @@ export class PrerequisitesSubject {
    * value of what the hold reads of it, each work item's repository, base,
    * branch, archive, chain's state, marks and sentence of a stop, and its pull
    * request's number, state and merge commit. So a creation, an archive, a
-   * restore, a removal, a chain that rests or stops, and a pull request
-   * stored in another state each owe one, and a sentence the turn
-   * writes again owes none. At a write that leaves no chain at rest on it, what the store held
-   * at an earlier one is forgotten, so the next write that leaves one at rest
-   * owes a turn though the store then holds the same again, as after an
-   * archive of the one work item that waited, for whose chain the turn under
-   * way then does nothing, and its restore.
+   * restore, a removal, a chain that stops, and a pull request stored in
+   * another state each owe one while a chain rests on it, and a sentence the
+   * turn writes again owes none. A run writes its chain's rest before it has
+   * ended, so that write owes one only for another chain at rest, and the
+   * run's end asks for this chain's (`builtAfterAt`). At a write that leaves
+   * no chain at rest on it, what the store held at an earlier one is
+   * forgotten, so the next write that leaves one at rest owes a turn though
+   * the store then holds the same again, as after an archive of the one work
+   * item that waited, for whose chain the turn under way then does nothing,
+   * and its restore.
    */
   private changed(): void {
     if (this.resting().length === 0) {

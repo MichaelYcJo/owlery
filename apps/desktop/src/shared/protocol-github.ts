@@ -102,12 +102,13 @@ export interface ListedIssue {
 
 /**
  * A work item's pull request, as the daemon last stored it from a read of
- * GitHub through the person's `gh`. Of an archived work item, "the last read"
- * below is the last one that stored. While a resting chain waits for it
- * (`daemon/archived-pull-request.ts`), a read that finds the stored pull
- * request still open, or that fails, stores nothing, so `readAt` and `failure`
- * stay as they were, and one that stores adds no event to `failedChecks`, so a
- * check can stand failed in `list` with none.
+ * GitHub through the person's `gh`. "The last read" below is the last one that
+ * stored. The read a running chain makes stores a merge alone
+ * (`daemon/merged-meanwhile.ts`). While a resting chain waits for an archived
+ * work item (`daemon/archived-pull-request.ts`), a read that finds its stored
+ * pull request still open, or that fails, stores nothing, so `readAt` and
+ * `failure` stay as they were, and one that stores adds no event to
+ * `failedChecks`, so a check can stand failed in `list` with none.
  */
 export interface PullRequest {
   number: number;
