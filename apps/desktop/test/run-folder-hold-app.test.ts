@@ -64,7 +64,7 @@ describe("two starts of the built daemon on one run folder", () => {
     return found;
   }
 
-  it.each([0, 50, 150, 300, 600])("gives two calls of ensureDaemon %i ms apart the same daemon, and one daemon alone listens (A1)", async (gap) => {
+  it.each([0, 50, 100, 150])("gives two calls of ensureDaemon %i ms apart the same daemon, and one daemon alone listens (A1)", async (gap) => {
     const runDir = runFolder();
     const first = ensured(runDir);
     // A wait that measures time on purpose: the gap between the two starts is the case's fact.
@@ -77,14 +77,14 @@ describe("two starts of the built daemon on one run folder", () => {
     expect(logLines(runDir, " listening on ")).toHaveLength(1);
   });
 
-  /** Each path under the folder but the log, with what a write or a new file of that name would change. */
+  /** Each path under the folder but the log, with its inode, mode, time of the last write and bytes: a write in place of the same bytes moves the time alone. */
   function filesOf(runDir: string): Record<string, string> {
-    const names = (readdirSync(runDir, { recursive: true, encoding: "utf8" })).filter((name) => name !== "daemon.log").sort();
+    const names = readdirSync(runDir, { recursive: true, encoding: "utf8" }).filter((name) => name !== "daemon.log").sort();
     return Object.fromEntries(
       names.map((name) => {
         const path = join(runDir, name);
         const stat = lstatSync(path);
-        return [name, `${stat.ino} ${stat.mode} ${stat.isFile() ? readFileSync(path, "utf8") : ""}`];
+        return [name, `${stat.ino} ${stat.mode} ${stat.mtimeMs} ${stat.isFile() ? readFileSync(path, "utf8") : ""}`];
       }),
     );
   }

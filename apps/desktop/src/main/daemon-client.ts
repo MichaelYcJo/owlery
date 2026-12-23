@@ -170,9 +170,11 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     }
     if (!asked) await passed(LOOK_MS);
   }
-  const holder = holderOf(runDir);
-  // The last start may have taken the folder from a holder that ended, and then the daemon that did not answer is the app's own.
-  if (refused && holder !== own.pid) throw new Error(silentSays(holder, logFile));
+  if (refused) {
+    const holder = holderOf(runDir);
+    // The last start may have taken the folder from a holder that ended, and then the daemon that did not answer is the app's own.
+    if (holder !== own.pid) throw new Error(silentSays(holder, logFile));
+  }
   throw new Error(`the daemon did not start; see ${logFile}`);
 }
 
