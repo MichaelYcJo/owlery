@@ -6,7 +6,8 @@
 // branch, what the close leaves out meanwhile, what the held work item is
 // told, and what a read of the settle moves the hold to. What the store keeps of it stands in
 // `releases.test.ts`, the reads that begin and lift it in
-// `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, and the
+// `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, the
+// daemon's reads that leave work out in `daemon-release-left-out.test.ts`, and the
 // merges it keeps back in `watch-merge.test.ts` and
 // `daemon-release-hold.test.ts`.
 import { describe, expect, it } from "vitest";
