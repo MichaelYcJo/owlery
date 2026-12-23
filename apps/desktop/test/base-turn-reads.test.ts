@@ -33,13 +33,19 @@ async function held(checksLimitMs?: number) {
   removals.push(made.remove);
   const pullRequest = (number: number): PullRequest => ({ number, url: urlOf(number), state: "open", head: "a", pushed: "a", checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: BASE, held: "Held." });
   const stored = new Map<number, Stored>([HOLDER, OTHER].map((id) => [id, { title: `Work ${String(id)}`, archivedAt: null, chain: null, pullRequest: pullRequest(id), route: { route: "inspection", destination: "merge", answeredAt: NOW } }]));
-  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), checksLimitMs });
+  /** The holds stored through the bring-up's own act. */
+  const stores: (string | null | undefined)[] = [];
+  const storeHeld = (id: number, read: PullRequest): void => {
+    stores.push(read.held);
+    stored.set(id, { ...stored.get(id)!, pullRequest: read });
+  };
+  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), storeHeld, checksLimitMs });
   /** The end of the work item's pull request stage: it takes the turn where it is free, and asks for it otherwise. */
   const stage = (id: number, merge = "Owlery"): Promise<void> => bringUp.onStage({ repository: { folder: made.repo }, item: { id, baseBranch: STORED_BASE } }, { ...ROUTING, merge });
   /** The hold the holder's pull request carries after a read whose own hold is "Held.". */
   const says = (more: Partial<PullRequest> = {}): string | null | undefined => bringUp.heldAfter(HOLDER, { ...pullRequest(HOLDER), ...more }).held;
   await stage(HOLDER);
-  return { bringUp, stored, stage, says, pullRequest };
+  return { bringUp, stored, stores, stage, says, pullRequest };
 }
 
 const passed = (why: PassedWhy): string => `Held. ${passedOverSays(BASE, why)}`;
@@ -122,6 +128,17 @@ describe("a work item its base's turn passed over (#1903)", () => {
     expect(says()).toBe(passed("none"));
     await stage(HOLDER);
     expect(says()).toBe("Held.");
+  });
+
+  it("has the sentence taken off the pull request it stores as it takes the turn again, once, and nothing is stored as a holder whose pull request says no such thing is read or takes the turn (S11)", async () => {
+    const { bringUp, stored, stores, stage, pullRequest } = await over();
+    expect(stores).toEqual([]);
+    stored.set(HOLDER, { ...stored.get(HOLDER)!, pullRequest: { ...pullRequest(HOLDER), held: passed("none") } });
+    await stage(HOLDER);
+    expect([stores, stored.get(HOLDER)?.pullRequest?.held]).toEqual([["Held."], "Held."]);
+    for (let read = 0; read < 3; read += 1) await bringUp.onRead(HOLDER, { ...none, checks: "pending" }, ended);
+    await stage(HOLDER);
+    expect(stores).toEqual(["Held."]);
   });
 
   it("is said so on no other pull request, nor on one that is no longer open", async () => {

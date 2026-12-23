@@ -119,6 +119,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
+      storeHeld: () => undefined,
       hands: (workItemId, at) => {
         asked.push([workItemId, at]);
         return Promise.resolve(hands(workItemId));

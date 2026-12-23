@@ -324,6 +324,23 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
   });
 
+  it("is said lost no more once a read gives it back to the holder it passed over, while the holder's chain merges the base (#1903 S11)", async () => {
+    const s = await started({ checksLimitMs: 1 });
+    await staged(s);
+    await s.readOnce();
+    await s.readOnce();
+    expect(holds(s)[0]?.endsWith(passedOverSays(BASE, "running"))).toBe(true);
+    s.passes(s.a);
+    s.gh.set(`none-${String(s.w.id)}`);
+    s.readAll();
+    const running = await s.c.until(() => {
+      const item = s.c.workItem(s.a.id);
+      return item?.chain?.state === "running" && s.merged(s.a) !== undefined ? item : undefined;
+    });
+    expect(running.pullRequest?.held).toMatch(/^A check on the pull request's head still runs.*lets the merge go\.$/u);
+    await s.c.chain(s.a.id, "rested");
+  });
+
   it("stays the holder's at a read with no check that hands it the merge of the base, though the read before gave nothing either, and its reads count from none again after the merged head is pushed (#1903 S1, H1)", async () => {
     const s = await started();
     await staged(s);

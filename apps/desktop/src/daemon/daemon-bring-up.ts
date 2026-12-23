@@ -56,6 +56,8 @@ export interface BringUpUses {
   hands: (workItemId: number, head: string) => Promise<boolean>;
   /** The sentence of the order of the merges into `base`, as GitHub names it, of the repository whose folder is `folder`, at the base's commit `commit`, or null where it says none (`daemon-merge-leaves.ts#MergeLeavesSubject.says`). */
   listing: (folder: string, base: string, commit: string) => Promise<string | null>;
+  /** Stores the pull request given as the work item's, and sends every client the lists. */
+  storeHeld: (workItemId: number, pullRequest: PullRequest) => void;
   /** How long after the first read that found a holder's checks running a read that finds them so passes it over; `base-bring-up.ts#CHECKS_LIMIT_MS` when absent. */
   checksLimitMs?: number;
 }
@@ -72,6 +74,7 @@ export class BringUpSubject {
   private readonly workItem: BringUpUses["workItem"];
   private readonly hands: BringUpUses["hands"];
   private readonly listing: BringUpUses["listing"];
+  private readonly storeHeld: BringUpUses["storeHeld"];
   // The turn of each base of each repository, which one work item holds at a time (`frame/design.md` H4 of #683), in memory alone.
   private readonly turns = new BaseTurns();
   // The start of a chain for the merge of the base each work item had last, by its id, which the daemon keeps in memory alone: a later read at the same head and the same commit of the base finds the merge not gone through, since the merge would have moved the head, and starts nothing (`frame/design.md` H2's seventh case of #683). A person's start of the chain forgets it, and so does a start of a chain that rested on a hold (`forgetsStart`).
@@ -88,6 +91,7 @@ export class BringUpSubject {
     this.workItem = uses.workItem;
     this.hands = uses.hands;
     this.listing = uses.listing;
+    this.storeHeld = uses.storeHeld;
     this.checksLimitMs = uses.checksLimitMs ?? CHECKS_LIMIT_MS;
   }
 
@@ -255,11 +259,15 @@ export class BringUpSubject {
     if (holder !== null) this.reads.set(holder, { ...(this.reads.get(holder) ?? NO_READS), asked: true });
   }
 
-  /** Gives the work item the turn of `base`, with none of its earlier reads counted, and not passed over. */
+  /** Gives the work item the turn of `base`, with none of its earlier reads counted, and not passed over. Where the pull request it stores says that it was, that sentence goes here, since the read that starts the chain stores nothing. */
   private takes(folder: string, base: string, workItemId: number): void {
     this.turns.take(folder, base, workItemId);
     this.reads.delete(workItemId);
     this.passed.delete(workItemId);
+    const stored = this.workItem(workItemId)?.pullRequest;
+    if (stored?.held == null || stored.base === undefined) return;
+    const held = heldWith(stored.held, stored.base, null);
+    if (held !== stored.held) this.storeHeld(workItemId, { ...stored, held });
   }
 
   /** Frees each turn the work item holds, and forgets its reads. */

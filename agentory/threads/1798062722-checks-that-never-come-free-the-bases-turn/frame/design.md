@@ -13,7 +13,7 @@ In:
 1. **A pull request that conflicts with its base and lacks the check its merge needs has the merge of the base handed over** (S1 to S3). GitHub starts no `pull_request` workflow for such a pull request, so the conflict is what keeps the check away, and the merge of the base ends it. The judgment stands in `apps/desktop/src/daemon/chain/pull-request.ts`: where GitHub says the pull request conflicts and the one hold among the checks is that the check named in `Test runner`, or the check `inspection`, is not listed, the judgment goes on to the conditions after the checks and to the base's tip. A head that lacks the tip is then handed to the bring-up as today. No merge of the pull request is owed on this path, whatever the reads after it give.
 2. **Two reads in a row that show no check, or that GitHub does not answer, end the turn** (S4 to S7), by the rule H1. The rule stands with the turn's other ends in `apps/desktop/src/daemon/base-bring-up.ts`, and its memory with the turns in `apps/desktop/src/daemon/daemon-bring-up.ts`.
 3. **A check that has not ended for six hours ends the turn** (S8, S9), by the rule H2, in the same two files. The length is an option of the daemon beside the watch's own waits, so that a case can shorten it.
-4. **The pull request that was passed over says so** (S10, S11). The sentence follows what `held` already carries, so no field, message or part of the window is added.
+4. **The pull request that was passed over says so** (S10, S11). The sentence follows what `held` already carries, so no field, message or part of the window is added. Where the work item takes the turn again, the bring-up has the stored sentence taken off at once, by the act `storeHeld` it is given.
 5. **The reads tell the turn what H1 and H2 judge**, in `apps/desktop/src/daemon/daemon-pull-request.ts`. That file stands at 989 lines of the 1,000 it may hold, so it gains the calls alone, and the judgments, the memory and the sentence stand in the two files of item 2.
 6. **The comments that state the old fact**: those of the four files above on what frees a turn, on what a failed call of `gh` tells it and on what `mergeOwed` answers, and the one in `apps/desktop/src/shared/protocol-github.ts` that says no merge reads what GitHub says of the merge.
 7. **Cases** for S1 to S11, and the stand-in `turnGh` of `apps/desktop/test/bring-up-world.ts`, which gains a pull request with no check and one in conflict. The daemon cases of S4 to S11 stand in `apps/desktop/test/daemon-stage-turn.test.ts`, and that of S1 in `apps/desktop/test/daemon-merge-pass.test.ts`.
@@ -42,7 +42,7 @@ In S4 to S11 two cleared work items of one base wait for Owlery's merge, the fir
 | S8 A check that never ends | Given a check of the first's head has not ended at reads that lie as far apart as H2 says, when the later one ends, then the turn is freed | a daemon case there, with the length shortened by the option |
 | S9 A long check that ends | Given a check that still runs inside H2's length, or a new head inside it, when the watch reads the first, then the turn stays, and a new head starts the length again | cases of `apps/desktop/test/base-bring-up.test.ts` or `apps/desktop/test/daemon-bring-up.test.ts` |
 | S10 What the person sees | Given the turn was freed by H1 or H2, when the first's view is open, then under its checks stands its hold and after it one sentence that names the base, says that this work item no longer holds its turn, whether or not another waits, and gives why: no check listed, a check not ended in six hours, or GitHub not answering for this pull request. It also says that Owlery goes on reading the pull request | asserted on the stored `held` in the cases of S4, S6 and S8, once at a second read too |
-| S11 The first comes back | Given the turn was freed by H1 or H2, when a read of the first finds its checks passed or failed, or its pull request stage takes a turn again, then the sentence is gone, and the merge is judged as for any work item that holds no turn | a daemon case there |
+| S11 The first comes back | Given the turn was freed by H1 or H2, when a read of the first finds its checks passed or failed, or it takes a turn again, at its pull request stage or at a read held on the base's tip, then the sentence is gone, and the merge is judged as for any work item that holds no turn | a daemon case there |
 | S12 The daemon starts again | Given the daemon ended after S4, S6 or S8, when another starts, then no turn is held and the sentence is gone, since both were kept in memory | the case of a daemon that starts again, which stands |
 
 ## User flow
@@ -71,7 +71,7 @@ The work changes no flow a user follows: no press is added, moved or removed, an
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR 단계, 감시, 누름은 `gh pr view`로 읽어 저장하는 PR마다 GitHub의 `mergeable`과 `mergeStateStatus`도 읽어 PR과 함께 저장하고, 창은 그것을 단추 옆에서 말하며 어떤 머지도 그것을 읽지 않습니다.
-  to: PR 단계, 감시, 누름은 `gh pr view`로 읽어 저장하는 PR마다 GitHub의 `mergeable`과 `mergeStateStatus`도 읽어 PR과 함께 저장하고, 창은 그것을 단추 옆에서 말합니다. 누름은 그것을 읽지 않고, Owlery가 작업을 위해 하는 머지는 그 머지에 필요한 검사가 GitHub의 목록에 없을 때 PR이 base와 충돌하는지만 거기서 읽습니다.
+  to: PR 단계, 감시, 누름은 `gh pr view`로 읽어 저장하는 PR마다 GitHub의 `mergeable`과 `mergeStateStatus`도 읽어 PR과 함께 저장하고, 창은 그것을 단추 옆에서 말합니다. 누름은 그것으로 아무것도 정하지 않고, Owlery가 작업을 위해 하는 머지는 그 머지에 필요한 검사가 GitHub의 목록에 없을 때 PR이 base와 충돌하는지만 거기서 가져옵니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -86,7 +86,7 @@ The work changes no flow a user follows: no press is added, moved or removed, an
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: Each read of a pull request with `gh pr view` that the pull request stage, the watch or the press stores also reads GitHub's `mergeable` and `mergeStateStatus` and stores them with the pull request, which the window says beside the button and no merge reads.
-  to: Each read of a pull request with `gh pr view` that the pull request stage, the watch or the press stores also reads GitHub's `mergeable` and `mergeStateStatus` and stores them with the pull request, which the window says beside the button. The press reads neither, and the merge Owlery makes for a work item reads from them only whether the pull request conflicts with its base, where GitHub does not list a check that merge needs.
+  to: Each read of a pull request with `gh pr view` that the pull request stage, the watch or the press stores also reads GitHub's `mergeable` and `mergeStateStatus` and stores them with the pull request, which the window says beside the button. The press decides nothing by them, and the merge Owlery makes for a work item takes from them only whether the pull request conflicts with its base, where GitHub does not list a check that merge needs.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges

@@ -130,7 +130,7 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
-  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a pull request tells what it found or that GitHub did not answer, for the turn of a base the work item holds, which says after the hold that a work item no longer holds that turn, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
+  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a pull request tells what it found or that GitHub did not answer, for the turn of a base the work item holds, which says after the hold that a work item no longer holds that turn, and which each pull request stage that ended well tells of its end, for the turn the work item takes there (`daemon-bring-up.ts`). */
   bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "heldAfter" | "onStage">;
 }
 
@@ -479,7 +479,7 @@ export class PullRequestSubject {
    * otherwise. Where the call fails or its answer does not read, the stored
    * pull request keeps what the last read gave, its `failure` holds the
    * sentence that says why, and the next read is due after `prRestPollMs`.
-   * The bring-up counts such a call too (`BringUpSubject.onUnanswered`).
+   * The bring-up counts such a call too (`BringUpSubject.onUnanswered`), and `held` may gain or lose its sentence on the base's turn there (`heldAfter`).
    * That wait counts from this read whether or not the read stores what it
    * gave, since it asked GitHub. Where `ClientsSubject.readOutside` made every pull request
    * due while `gh` was asked, or a stage, or the press that opens a pull
@@ -645,7 +645,7 @@ export class PullRequestSubject {
    * the bring-up of the branch to its base gives in that turn
    * (`daemon-bring-up.ts#BringUpSubject.onTip`). The read tells the bring-up
    * what it found of the merge (`base-bring-up.ts#TurnRead`), for a turn of a
-   * base the work item holds (`BringUpSubject.onRead`). It could not judge the
+   * base the work item holds (`BringUpSubject.onRead`). The read cannot judge the
    * merge where the worktree's folder is gone, git gives no head of the
    * branch, the worktree holds no one directory of its records or an error
    * ends the reads of the clone. Where the merge is owed, it reads the pull request's
