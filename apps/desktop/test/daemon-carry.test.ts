@@ -100,7 +100,7 @@ describe("the carry of a reversed decision", () => {
     expect([gh.calls(), stands()]).toEqual([[READS_ORIGIN], untouched]);
     c.send(press(4, { commit: draft.commit, to: { title: " Mine: `x` ", body: `${draft.body}\nmore` } }));
     expect(await carried(c, 4)).toEqual({ type: "carried", requestId: 4, issue: 12, title: "Mine: `x`", url: URL, unwritten: null });
-    expect([gh.calls(), gh.issueBody()]).toEqual([[READS_ORIGIN, `issue create --repo ${REPOSITORY} --title Mine: \`x\` --body-file -`], `${draft.body}\nmore`]);
+    expect([gh.calls(), gh.issueBody()]).toEqual([[READS_ORIGIN, READS_ORIGIN, `issue create --repo ${REPOSITORY} --title Mine: \`x\` --body-file -`], `${draft.body}\nmore`]);
     expect(stands()).toEqual([head(), "", RECORD.replace("state: reversed\nreversal: Frame it first.", "state: carried #12\nreversal: Frame it first.")]);
     expect(git(repo, "log", "-1", "--format=%P%n%s%n%b")).toBe(`${commit}\nchore: carry a reversed decision to #12\nAICD-Routing: no work item\n\n`);
     expect(git(join(base, "origin.git"), "rev-parse", "main").trim()).toBe(commit);
@@ -127,7 +127,7 @@ describe("the carry of a reversed decision", () => {
     c.send(press(20, { to: { issue: 12 } }));
     expect(await carried(c, 20)).toMatchObject({ issue: 12, title: "It exists", url: URL, unwritten: null });
     expect([git(repo, "log", "-1", "--format=%P %s").trim(), stands()[1]]).toEqual([`${commit} chore: carry a reversed decision to #12`, ""]);
-    expect(gh.calls().every((call) => call.startsWith(`issue view 12 --repo ${REPOSITORY} --json `))).toBe(true);
+    expect(gh.calls().every((call) => call === READS_ORIGIN || call.startsWith(`issue view 12 --repo ${REPOSITORY} --json `))).toBe(true);
   });
 
   it("calls no gh and writes nothing where the message names no decision or no place, the issue would not be taken, or the checkout blocks the carry (A5)", async () => {
@@ -213,6 +213,42 @@ describe("the carry of a reversed decision", () => {
     expect((await carried(c, 3)).unwritten).toBeNull();
   });
 
+  it("refuses a new issue and a number given, before gh is told anything of the record, where the remote origin names another repository than the draft did, or one that takes no issue, and opens the issue where only the case of its name differs (A3)", async () => {
+    const { repo, gh, c, stands, press, untouched } = await kept();
+    const { repository } = await drafted(c, 2);
+    git(repo, "remote", "set-url", "origin", UPSTREAM);
+    const other = "https://github.com/upstream/project";
+    gh.answer("repo view", { out: JSON.stringify({ url: other, hasIssuesEnabled: true }) });
+    const says = `This checkout's remote \`origin\` names ${other} now, and the draft named ${REPOSITORY}, so the decision was not carried. Open this again to read the repository again.`;
+    c.send(press(3, { repository }));
+    expect(await refused(c, 3)).toBe(says);
+    c.send(press(4, { repository, to: { issue: 12 } }));
+    expect(await refused(c, 4)).toBe(says);
+    const READS_OTHER = READS_ORIGIN.replace(ORIGIN, UPSTREAM);
+    expect([gh.calls(), stands()]).toEqual([[READS_ORIGIN, READS_OTHER, READS_OTHER], untouched]);
+    gh.answer("repo view", { out: JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: false }) });
+    c.send(press(5));
+    expect(await refused(c, 5)).toMatch(/has its issues turned off/u);
+    git(repo, "remote", "remove", "origin");
+    c.send(press(6));
+    expect(await refused(c, 6)).toMatch(/^This checkout has no remote `origin`/u);
+    expect([marks(c, 3, 4, 5, 6), gh.calls().filter((call) => call.startsWith("issue")), stands()]).toEqual([[undefined, undefined, undefined, undefined], [], untouched]);
+    git(repo, "remote", "add", "origin", ORIGIN);
+    gh.answer("repo view", { out: JSON.stringify({ url: "https://GitHub.com/Owner/project", hasIssuesEnabled: true }) });
+    c.send(press(7));
+    expect((await carried(c, 7)).unwritten).toBeNull();
+  });
+
+  it("opens no issue where the checkout moved while the press read the repository (A5)", async () => {
+    const { repo, gh, c, press, opened } = await kept();
+    gh.answer("repo view", { out: JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: true }), wait: true });
+    c.send(press(2));
+    await until(() => (gh.calls().length === 1 ? true : undefined), "the press's read of the repository");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "other");
+    gh.go("repo view");
+    expect([await refused(c, 2), opened()]).toEqual([CARRY_MOVED_SAYS, []]);
+  });
+
   it("answers gh's words where GitHub opens no issue, and says that GitHub may hold one where gh was ended at its limit, with a mark on each that says so and the record as it stood (A6, A7)", async () => {
     const { gh, c, stands, press, untouched } = await kept({ githubLimitMs: 2000 });
     gh.answer("issue create", { out: "", err: "the 'owner/project' repository has disabled issues\n", exit: 1 });
@@ -283,6 +319,8 @@ describe("the carry of a reversed decision", () => {
     gh.answer("issue create", { out: "", sleep: 1 });
     c.send(press(5));
     await until(() => (opened().length === 3 ? true : undefined), "the third press's gh to start");
+    // The next carry is told of that issue before it asks for the repository, which it could not read.
+    gh.answer("repo view", { out: "", err: "gone\n", exit: 1 });
     c.send(press(6));
     const unanswered = await refused(c, 5);
     expect(unanswered).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
@@ -291,7 +329,7 @@ describe("the carry of a reversed decision", () => {
   });
 
   it("runs gh with the environment of the person's login shell (A3)", async () => {
-    const mine = `if [ "$OWLERY_CASE" = person ]; then echo ${URL}; else echo "another environment" >&2; exit 1; fi`;
+    const mine = `if [ "$OWLERY_CASE" = person ]; then if [ "$0" = repo ]; then echo '${JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: true })}'; else echo ${URL}; fi; else echo "another environment" >&2; exit 1; fi`;
     const { c, press } = await kept({ gh: ["/bin/sh", "-c", mine], gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "person" } });
     c.send(press(2));
     expect(await carried(c, 2)).toMatchObject({ issue: 12, unwritten: null });
@@ -303,13 +341,15 @@ describe("the carry of a reversed decision", () => {
     expect(await drafted(c, 2)).toMatchObject({ repository: REPOSITORY, blocked: null });
   });
 
-  it("ends the gh that reads the draft's repository where the daemon closes (A14)", async () => {
-    const { gh, d, c } = await kept({ commitCloseWaitMs: 100 });
+  it("ends the gh that reads the repository, a draft's and a press's, where the daemon closes, and opens no issue (A14, A7)", async () => {
+    const { gh, d, c, press, stands, untouched } = await kept({ commitCloseWaitMs: 100 });
     gh.answer("repo view", { hold: true });
     c.send({ type: "draftCarry", requestId: 2, id: 1, directory: DIRECTORY, decision: 1 });
-    const pid = await until(() => gh.held()[0], "the draft's gh to start");
+    c.send(press(3));
+    const pids = await until(() => (gh.held().length === 2 ? gh.held() : undefined), "the draft's gh and the press's to start");
     await d.close();
-    await until(() => (runs(pid) ? undefined : true), "the draft's gh to end");
+    await until(() => (pids.some(runs) ? undefined : true), "both to end");
+    expect([gh.calls(), stands()]).toEqual([[READS_ORIGIN, READS_ORIGIN], untouched]);
   });
 
   it("ends the gh under way where the daemon closes, and leaves the record as it stood and a carry that waits unstarted (A7)", async () => {

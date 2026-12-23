@@ -39,7 +39,7 @@ export interface CarryDrafted {
 /** Where a carry takes a decision: an issue the daemon opens with this title and this body, or the open issue of this number, into which it writes nothing, each in the repository the carry names. */
 export type CarryTo = { title: string; body: string } | { issue: number };
 
-/** The window carries a decision, in the repository `id`, at a person's press (H3). `commit` and `repository` are the draft's. The daemon answers with a `carried` once it opened an issue or read an open one, and otherwise with an `error`, whose `mayStand` is set where GitHub may hold the issue all the same, or holds the one of another carry of the decision that this one waited behind. */
+/** The window carries a decision, in the repository `id`, at a person's press (H3). `commit` and `repository` are the draft's, and the daemon refuses the carry where the checkout stands at another commit or its remote `origin` names another repository by then. The daemon answers with a `carried` once it opened an issue or read an open one, and otherwise with an `error`, whose `mayStand` is set where GitHub may hold the issue all the same, or holds the one of another carry of the decision that this one waited behind. */
 export interface CarryDecision extends Carry {
   type: "carryDecision";
   requestId: number;
