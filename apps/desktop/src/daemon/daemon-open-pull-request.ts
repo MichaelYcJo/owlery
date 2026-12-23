@@ -55,7 +55,7 @@ export interface OpenPullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -140,7 +140,10 @@ export class OpenPullRequestSubject {
    * it sends the body the chain's pull request stage sends
    * (`pull-request-send.ts#clearedBody`), which names the check that the base
    * the chain reads the branch against names in `Test runner`, and on a hotfix
-   * branch the hotfix body. It stores the pull request with the work item, with the comment
+   * branch the hotfix body. Where the sending would open a pull request while
+   * the work item stores one, it reads the stored one again first, and a merge
+   * it finds refuses the press, as a read that fails does
+   * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`, which stores the merge). It stores the pull request it opened or tied with the work item, with the comment
    * events and the failed-check events of the one it stored where both have
    * one address, judged against what it read, has the watch read
    * it again after the shorter wait, and under `hotfix` keeps it with the
@@ -171,7 +174,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: () => this.pullRequest.mergedMeanwhile.beforeCreate(item.id), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));
