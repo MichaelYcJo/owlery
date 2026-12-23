@@ -1,7 +1,8 @@
 // layer: logic
-// The queue of what a person types (`src/daemon/terminal-input.ts`), on a
-// descriptor that is no terminal's. The cases that need a terminal stand in
-// `pty.test.ts`.
+// The queue of what a pane's terminal is given (`src/daemon/terminal-input.ts`),
+// on a descriptor that is no terminal's. The cases that need a terminal stand
+// in `pty.test.ts`, and those of when it tries again in
+// `terminal-input-waits.test.ts`.
 import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
