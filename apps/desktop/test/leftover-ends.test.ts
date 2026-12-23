@@ -474,7 +474,7 @@ async function ranIn(parent: string, command: string, out: string, beside: (fold
 }
 
 describe("the machine's own processes", () => {
-  it("that a run left are ended: one in the group of its shell, and one in a group of its own whose arguments name the run's folder and whose environment shows the run, with its child; and a `tail` and a program of the person's on the run's folder keep running, as does a `/bin/sh` the run detached (S4, S5)", async () => {
+  it("that a run left are ended: one in the group of its shell, and one in a group of its own whose arguments name the run's folder and whose environment shows the run, with its child; and a `tail` and a program of the person's on the run's folder keep running, as does a `/bin/sh` the run detached with an empty environment (S4, S5)", async () => {
     const out = caseFolder();
     const people: number[] = [];
     /** Starts a process beside the run, as a person does, whose parent is the case's process. */
@@ -483,9 +483,10 @@ describe("the machine's own processes", () => {
       cleanups.push(() => child.kill());
       people.push(child.pid ?? 0);
     };
-    const detached = `/bin/sh -c 'while [ -d "$1" ]; do sleep 0.05; done' "$TMPDIR/x" "$OUT"`;
+    // With an empty environment nothing shows that the run started it, also where macOS shows the environment of its own programs (#1848). The run ends once the shell runs, since `env` itself starts with the run's.
+    const detached = `/usr/bin/env -i /bin/sh -c ': > "$1/shell.on"; while [ -d "$1" ]; do sleep 0.05; done' "$TMPDIR/x" "$OUT"`;
     // A shell with job control starts what it runs in the background in a group of its own.
-    const command = `${leaves("group")}; ${leavesHeld(out)}; set -m; ${detached} >/dev/null 2>&1 & echo $! > "$OUT/shell.pid"`;
+    const command = `${leaves("group")}; ${leavesHeld(out)}; set -m; ${detached} >/dev/null 2>&1 & echo $! > "$OUT/shell.pid"; while [ ! -e "$OUT/shell.on" ] && [ -d "$OUT" ]; do sleep 0.01; done`;
     const run = await ranIn(caseFolder(), command, out, (folder) => {
       writeFileSync(join(folder, "notes.md"), "");
       person("/usr/bin/tail", ["-f", join(folder, "notes.md")]);
@@ -524,7 +525,7 @@ describe("the machine's own processes", () => {
     await until(() => (alive(deaf) ? undefined : true), "the end of the process that ignores `SIGTERM`");
   });
 
-  it("are read with the environment of a program that is not the system's own, after its arguments, only where the environments are asked for, and with none of `/bin/sh`'s (H2)", async () => {
+  it("are read with the environment of a program that is not the system's own, after its arguments, only where the environments are asked for, and `/bin/sh`'s command line holds none of its own, which is read apart from it or, where macOS hides it, not at all (H2)", async () => {
     const out = caseFolder();
     const wait = "while (require('node:fs').existsSync(process.argv[1])) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)";
     const node = spawn(process.execPath, ["-e", wait, out, "MARK=argument"], { stdio: "ignore", env: { ELECTRON_RUN_AS_NODE: "1", MARK: "environment" } });
@@ -535,7 +536,9 @@ describe("the machine's own processes", () => {
       return [node, shell].map((child) => read.processes.find(({ pid }) => pid === child.pid));
     };
     const [ofNode, ofShell] = await found(true);
-    expect([ofNode?.command.endsWith(`${out} MARK=argument`), / MARK=(\S+)/u.exec(ofNode?.environment ?? "")?.[1], ofShell?.environment]).toEqual([true, "environment", ""]);
+    expect([ofNode?.command.endsWith(`${out} MARK=argument`), / MARK=(\S+)/u.exec(ofNode?.environment ?? "")?.[1], ofShell?.command.endsWith(` ${out}`)]).toEqual([true, "environment", true]);
+    // macOS hides it where System Integrity Protection is on, and shows it whole where that is off, as on GitHub's runner (#1848).
+    expect(["", " PATH=/usr/bin:/bin MARK=environment"]).toContain(ofShell?.environment);
     expect((await found(false)).map((each) => each?.environment)).toEqual(["", ""]);
   });
 });

@@ -41,6 +41,9 @@ describe("what a person sets on a work item", () => {
     writeFileSync(join(workItem.worktree, "README.md"), "changed and not committed\n");
     writeFileSync(join(workItem.worktree, "untracked.txt"), "kept\n");
     const before = onDisk(made.repo, workItem.worktree);
+    // The daemon keeps a line before it sends it, so the archive comes once the daemon holds what the replay has to hold.
+    c.send({ type: "attach", id: session.id });
+    await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("printed before the archive")) ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: NONE_RUNNING });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "A session started since you looked. Read it again." });
     // The refusal ended nothing and archived nothing.

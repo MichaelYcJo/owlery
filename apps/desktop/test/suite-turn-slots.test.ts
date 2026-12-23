@@ -11,6 +11,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
+import { readWords } from "../scripts/launcher-words.mjs";
 import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
 import { described, until as untilState } from "./waits";
 
@@ -116,9 +117,9 @@ const waitsForSlots = (what: string, asked: number, holder: string, count: numbe
 const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");
 
 describe("the slots a run asks", () => {
-  it("asks one slot for each file of `process`, `daemon`, `pty` and `app` its words select, at most the configuration's count for those layers and the machine's cores, and none for files of `logic` alone (R9, R12, R14)", () => {
+  it("asks one slot for each file of `process`, `daemon`, `pty` and `app` its words select, at most the configuration's count for those layers and the machine's cores, and none for files of `logic` alone, whatever option stands beside a file (R9, R12, R14, #581)", async () => {
     const files = filesByLayer(APP_DIR);
-    const ask = (words: string[], cores = 12): number => slotsAsked(words, files, APP_DIR, APP_DIR, cores);
+    const ask = async (words: string[], cores = 12): Promise<number> => slotsAsked(await readWords(words), files, APP_DIR, APP_DIR, cores);
     const [logic = "", second = ""] = files.logic;
     const [processFile = ""] = files.process;
     // A `pty` file, and a `daemon` file, whose name no other path of a file that takes a slot holds.
@@ -129,7 +130,22 @@ describe("the slots a run asks", () => {
     const name = pty.slice("test/".length);
     const [app = ""] = files.app;
     expect([logic, second, processFile, daemonFile, pty, app].every((file) => file !== ""), "the tree holds files of each layer").toBe(true);
+    // Each option with its value, as one word and as two, before the file and after it, changes no slot (S1 of #581).
+    const valued = [["-t", "a case"], ["--testNamePattern", "a case"], ["--bail", "1"], ["--reporter", "default"], ["--shard", "1/3"], ["--retry", "2"]].flatMap(([option = "", value = ""]) => [[option, value], [`${option}=${value}`]]);
+    const beside = valued.flatMap((option): [string, string[], number][] => [
+      ["S1 of #581", [...option, logic], 0],
+      ["S1 of #581", [logic, ...option], 0],
+      ["S1 of #581", [...option, pty], 1],
+      ["S1 of #581", [pty, ...option], 1],
+    ]);
+    // Words that name another root, configuration or folder of tests may run files the tree's layers do not hold (S3 of #581).
+    const elsewhere = ["--root", "-r", "--config", "-c", "--dir"].flatMap((option): [string, string[], number][] => [
+      ["S3 of #581", [option, "test", logic], 8],
+      ["S3 of #581", [`${option}=test`, logic], 8],
+    ]);
     const rows: [string, string[], number][] = [
+      ...beside,
+      ...elsewhere,
       ["S1", [], 8],
       ["S2", [pty], 1],
       ["S2", [processFile], 1],
@@ -165,11 +181,20 @@ describe("the slots a run asks", () => {
       ["S8", ["--shard=1/3", logic], 0],
       ["S8", ["--shard=1/3", pty], 1],
       ["S8", ["--reporter=default"], 8],
-      ["S9", ["-t", "a case", logic], 8],
-      ["S9", ["--watch", logic], 8],
       ["S9", ["--", logic], 8],
+      // An option that takes no value leaves the word after it a file (S2 of #581).
+      ["S2 of #581", ["--watch", logic], 0],
+      ["S2 of #581", ["--no-watch", pty], 1],
+      ["S2 of #581", ["--coverage", logic], 0],
+      // Words vitest's reader refuses, and a file it takes as an option's value (S3 of #581).
+      ["S3 of #581", ["--silent", logic], 8],
+      ["S3 of #581", ["-u", logic], 8],
+      ["S3 of #581", ["--bail", logic], 8],
+      ["S3 of #581", ["--dir=test", "--project=app", app], 6],
     ];
-    expect(rows.map(([row, words]) => [row, words, ask(words)])).toEqual(rows);
+    const asked: [string, string[], number][] = [];
+    for (const [row, words] of rows) asked.push([row, words, await ask(words)]);
+    expect(asked).toEqual(rows);
     // The count of a run of every file follows the cores as the configuration's does, the built-app files' count where it is larger, and never more than the cores.
     const cores: [number, number, number][] = [
       [1, 1, 1],
@@ -181,19 +206,19 @@ describe("the slots a run asks", () => {
       [12, 8, 8],
       [16, 11, 11],
     ];
-    expect(cores.map(([count]) => [count, ask(["--project", "pty"], count), ask([], count)])).toEqual(cores);
-    expect([ask(["--project=app"], 2), ask([pty], 1), ask([pty, processFile], 1)]).toEqual([2, 1, 1]);
+    expect(await Promise.all(cores.map(async ([count]) => [count, await ask(["--project", "pty"], count), await ask([], count)]))).toEqual(cores);
+    expect([await ask(["--project=app"], 2), await ask([pty], 1), await ask([pty, processFile], 1)]).toEqual([2, 1, 1]);
     // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
     const capital = { logic: ["test/Logic.test.ts"], process: [], daemon: [], pty: ["test/Terminal.test.ts"], app: [] };
-    expect([slotsAsked(["terminal"], capital, APP_DIR, APP_DIR, 12), slotsAsked(["logic"], capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
+    expect([slotsAsked(await readWords(["terminal"]), capital, APP_DIR, APP_DIR, 12), slotsAsked(await readWords(["logic"]), capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
   });
 
-  it("asks by the counts a run that measures names, the larger where its files are of both groups (A5)", () => {
+  it("asks by the counts a run that measures names, the larger where its files are of both groups (A5)", async () => {
     const files = filesByLayer(APP_DIR);
     const [pty = "", other = ""] = files.pty;
     const [app = ""] = files.app;
-    const ask = (words: string[], before: number, appAtOnce: number): number => slotsAsked(words, files, APP_DIR, APP_DIR, 12, { before, app: appAtOnce });
-    expect([ask([], 5, 2), ask([], 2, 6), ask(["--project", "pty"], 5, 2), ask(["--project=app"], 5, 2), ask([pty, other, app], 1, 1), ask([pty, other, app], 1, 2), ask([], 12, 12)]).toEqual([5, 6, 5, 2, 1, 2, 12]);
+    const ask = async (words: string[], before: number, appAtOnce: number): Promise<number> => slotsAsked(await readWords(words), files, APP_DIR, APP_DIR, 12, { before, app: appAtOnce });
+    expect(await Promise.all([ask([], 5, 2), ask([], 2, 6), ask(["--project", "pty"], 5, 2), ask(["--project=app"], 5, 2), ask([pty, other, app], 1, 1), ask([pty, other, app], 1, 2), ask([], 12, 12)])).toEqual([5, 6, 5, 2, 1, 2, 12]);
   });
 });
 
