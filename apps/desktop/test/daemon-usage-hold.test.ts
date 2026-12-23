@@ -98,6 +98,21 @@ describe("the turn of a chain that rests on its account's usage limit", () => {
     expect(kinds(await atEnd(c, id))).toEqual(["round", "gate", "inspection", "pull-request"]);
   });
 
+  it("holds it still on System default's limit after a start whose work item is set to an account the daemon does not keep (A16 of #281)", async () => {
+    const stood = await held(heldWork, ["Held work"]);
+    const { id } = stood.workItems[0]!;
+    await stood.d.close();
+    const file = join(stood.runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { accountId: number | null }[] }[] };
+    stored.repositories[0]!.workItems[0]!.accountId = 7;
+    writeFileSync(file, JSON.stringify(stored));
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(await c.startChain(id)).toBe("done");
+    const rested = await c.chain(id, "rested");
+    expect([rested.waits, rested.says, stood.started]).toEqual(["usage", HELD_SAYS, []]);
+  });
+
   it("starts it once a refresh of its account reads a share under the threshold (S7)", async () => {
     const { c, workItems } = await held(heldWork, ["Held work"], { roleAdapter: roles({ proofer: clean }, { limits: (_prompt, _role, refresh) => (refresh ? [{ ...NEAR, used: 0.5 }] : []) }) });
     const { id } = workItems[0]!;

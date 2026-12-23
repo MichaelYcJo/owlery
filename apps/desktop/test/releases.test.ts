@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DAEMON_ENDED, type NewRelease, RELEASES_FILE, ReleaseStore, releaseOf, releasesSetAsideNotice } from "../src/daemon/releases";
+import { DAEMON_ENDED, type NewRelease, RELEASES_FILE, ReleaseStore, releaseOf } from "../src/daemon/releases";
 import type { Release, ReleaseClose } from "../src/shared/protocol-release";
 import { removeFolder } from "./remove-folder";
 
@@ -108,8 +108,7 @@ describe("the releases the daemon keeps", () => {
     const first = new ReleaseStore(runDir, () => PRESS);
     expect(first.releases()).toEqual([]);
     const keptAs = join(runDir, "releases-unread-20261215T090000Z.json");
-    expect(first.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs });
-    expect(releasesSetAsideNotice(first.setAside() ?? { refused: "", keptAs: null })).toBe(`Owlery could not read its list of releases, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`);
+    expect(first.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs, partly: false, says: `Owlery could not read its list of releases, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.` });
     expect(readFileSync(keptAs, "utf8")).toBe("{ not json");
     // A release whose issues do not name the version's move is not of H1's form, nor is a file with no count.
     for (const text of [JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, versionMove: 5 }] }), JSON.stringify({ releases: [ADDED] }), JSON.stringify([ADDED])]) {
@@ -131,13 +130,14 @@ describe("the releases the daemon keeps", () => {
     chmodSync(runDir, 0o500);
     cleanups.push(() => chmodSync(runDir, 0o700));
     const store = new ReleaseStore(runDir, () => PRESS);
-    expect(store.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs: null });
-    expect(releasesSetAsideNotice({ refused: join(runDir, RELEASES_FILE), keptAs: null })).toBe(`Owlery could not read its list of releases at ${join(runDir, RELEASES_FILE)}, nor move it aside. The file stays as it is, and no change to a release is kept once the daemon stops.`);
+    const says = `Owlery could not read its list of releases at ${join(runDir, RELEASES_FILE)}, nor move it aside. The file stays as it is, and no change to a release is kept once the daemon stops.`;
+    expect(store.setAside()).toEqual({ refused: join(runDir, RELEASES_FILE), keptAs: null, partly: false, says });
     store.add(NEW);
     expect(store.releases()).toEqual([ADDED]);
     expect(readFileSync(join(runDir, RELEASES_FILE), "utf8")).toBe("{ not json");
-    // The folder refuses a write too, so a write tried would fail and say so: the store tried none.
-    expect(said).toEqual([]);
+    // The folder refuses a write too, so a write tried would fail and say so: the store tried none, and its log holds the move's failure alone.
+    expect(said).toHaveLength(1);
+    expect(said[0]?.startsWith(`${says} The move failed: EACCES`)).toBe(true);
   });
 
   it("lists a release of a state a later build gave as it stands, changes it by nothing, and writes back each field it does not know, in a release, inside a field of one, and beside the list (A14)", () => {

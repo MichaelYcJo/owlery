@@ -44,7 +44,7 @@ export const held = {
   update: { kind: "none" } as UpdateState,
   /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of the files it could not read at its start and where it kept each, and of the unsaved edits that wait for a list of repositories it could not read, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
   /** The releases the daemon keeps, as the last `ready` or `inbox` listed them, and none against a daemon of an earlier build, which lists none (#919). The dialog "Open a release" lists a repository's. */
   releases: [] as ListedRelease[],

@@ -8,12 +8,12 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { type Budgets, holdsBudget } from "../shared/budgets";
-import { accountFor } from "../shared/protocol-accounts";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { Repository } from "../shared/protocol-repository";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
+import type { AccountsSubject } from "./daemon-accounts";
 import { accountUnit } from "./budget-hold";
 import { type Expectation, expectedPast, historyOf, saysExpected } from "./expected-spend";
 import { LEDGER_FILE, type Ledger } from "./ledger";
@@ -30,7 +30,9 @@ export interface ExpectedSpendOptions {
 export interface ExpectedSpendUses {
   ledger: Pick<Ledger, "readRepository">;
   outcomes: Pick<ModelOutcomes, "ofRepository">;
-  accounts: Pick<AccountStore, "listed" | "defaultId">;
+  accounts: Pick<AccountStore, "listed">;
+  /** The account a session of a work item takes. */
+  accountsSubject: Pick<AccountsSubject, "accountFor">;
   /** The person's budgets now. */
   budgets: () => Budgets;
 }
@@ -88,7 +90,7 @@ export class ExpectedSpendSubject {
     return listed.map(({ workItem, repository }) => {
       if (!saysExpected(workItem)) return workItem;
       // Through an adapter that declares no accounts a stage runs under none, as `beginHeadless` launches it.
-      const accountId = byAccounts ? accountFor(null, workItem, repository, this.uses.accounts.defaultId()) : null;
+      const accountId = byAccounts ? this.uses.accountsSubject.accountFor(null, workItem, repository) : null;
       const expected = expectedPast(this.expectationOf(workItem.repo), budgets, accountUnit(accounts, accountId), stagesOf(workItem));
       return expected === null ? workItem : { ...workItem, expected };
     });

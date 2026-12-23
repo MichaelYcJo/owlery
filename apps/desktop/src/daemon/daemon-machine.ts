@@ -14,6 +14,7 @@ import { agentsKey } from "./agent-queue";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
+import type { SetAside } from "./state-file";
 import { LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT, loadTimerMove } from "./machine-turns";
 import type { RepositoryStore } from "./repositories";
 import { type HeavyRunTaken, type TurnGiver, turnGiver } from "./turn-socket";
@@ -142,9 +143,9 @@ export class MachineSubject {
     this.worktreeNamed = uses.worktreeNamed;
     this.readyWorktrees = uses.readyWorktrees;
     this.leftWorktrees = uses.leftWorktrees;
-    this.keepAwake = new KeepAwakeStore(options.runDir);
-    this.limits = new LimitsStore(options.runDir);
-    this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
+    this.keepAwake = new KeepAwakeStore(options.runDir, options.now);
+    this.limits = new LimitsStore(options.runDir, options.now);
+    this.memory = options.machine ? new AgentMemoryStore(options.runDir, options.now) : undefined;
     // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
     if (this.memory) this.measureTimer = setInterval(() => void this.measureAgents(), options.measureMs ?? MEASURE_MS).unref();
     this.readMachineNow();
@@ -164,6 +165,11 @@ export class MachineSubject {
   /** Whether the daemon closed (`MachineUses.isClosed`). */
   private get closed(): boolean {
     return this.isClosed();
+  }
+
+  /** What became of each file of the machine's stores that its store could not read at the daemon's start: the caps (`machine.ts#LimitsStore`), keep-awake's choice (`keep-awake.ts#KeepAwakeStore`) and the agents' memory (`machine.ts#AgentMemoryStore`), which a daemon given no reader of the machine does not read. */
+  setAsides(): { limits: SetAside | null; keepAwake: SetAside | null; memory: SetAside | null } {
+    return { limits: this.limits.setAside(), keepAwake: this.keepAwake.setAside(), memory: this.memory?.setAside() ?? null };
   }
 
   /**

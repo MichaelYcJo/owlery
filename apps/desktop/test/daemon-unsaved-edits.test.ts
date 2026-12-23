@@ -13,13 +13,14 @@
 // requests that arrive or are answered after the daemon's close calls the
 // subject with a close of its own, since the close ends each client's socket.
 // What the store writes and reads is `unsaved-edits.test.ts`'s.
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
-import { ARCHIVED_SAYS, NO_READ, NO_TEXT, UnsavedEditsSubject, notWrittenSays, tooLargeSays } from "../src/daemon/daemon-unsaved-edits";
+import { ARCHIVED_SAYS, NO_READ, NO_TEXT, UnsavedEditsSubject, notWrittenSays, tooLargeSays, waitingSays } from "../src/daemon/daemon-unsaved-edits";
 import { DIFF_FILE_BYTES } from "../src/daemon/diff-reads";
-import type { Held } from "../src/daemon/repositories";
+import { type Held, RepositoryStore } from "../src/daemon/repositories";
+import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { UNSAVED_EDITS_FOLDER, UnsavedEditStore } from "../src/daemon/unsaved-edits";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
@@ -202,7 +203,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(await editOf(second, a.id)).toBeNull();
   });
 
-  it("lets go at its start the edit of a work item it lists no more or lists archived, keeps aside a file it cannot read and starts, and reads the others (U15)", async () => {
+  it("lets go at its start the edit of a work item it lists no more or lists archived, keeps aside a file it cannot read, saying its work item's title where it lists the work item, and starts, and reads the others (U15)", async () => {
     const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Edited by hand"]));
     const a = workItems[0]!;
     await kept(c, a.id, ENV);
@@ -223,11 +224,95 @@ describe("the unsaved edits over the daemon's socket", () => {
     await second.close();
     mkdirSync(folder, { recursive: true });
     writeFileSync(fileOf(runDir, a.id), JSON.stringify(ENV));
-    const { url: third } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    const { daemon: d3, url: third } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
     const c3 = await client(third);
     const after = await c3.message("ready");
     expect(after.archived.find(({ id }) => id === a.id)?.unsavedEdit).toBeNull();
     expect(existsSync(fileOf(runDir, a.id))).toBe(false);
+
+    // The work item of a file the start cannot read is named as the window names it, where the daemon lists it.
+    await d3.close();
+    writeFileSync(fileOf(runDir, a.id), "{ not json");
+    const { url: fourth } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    expect((await (await client(fourth)).message("ready")).storeNotice).toMatch(/^Owlery could not read the unsaved edit of the work item "Edited by hand", so it kept the file as /u);
+  });
+
+  it("keeps the edit of a work item it does not list, and a repository's keeping of a ready worktree, while a list of repositories it could not read stands, says the edit at each start, shows it on no work item made meanwhile, and on its own once the list is back (U15, A24)", async () => {
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Edited by hand"]));
+    const a = workItems[0]!;
+    await kept(c, a.id, ENV);
+    await d.close();
+    const list = join(runDir, "repositories.json");
+    const ready = join(runDir, READY_FILE);
+    const keepings = JSON.stringify({ repositories: { [made.repo]: { command: null, state: "waiting", why: null, since: 1, made: null, worktree: null, kilobytes: null, taking: null } }, leaving: {} });
+    writeFileSync(ready, keepings);
+    chmodSync(list, 0o000);
+    logged();
+    const options = { runDir, worktreesRoot: made.root, commandFor: silent };
+    const { daemon: second, url } = await daemon(options);
+    const c2 = await client(url);
+    const says = waitingSays(1, join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!));
+    expect((await c2.message("ready")).storeNotice?.endsWith(`Nothing in that file was changed. ${says}`)).toBe(true);
+    c2.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Made meanwhile", base: "main", setupCommand: null });
+    const { workItem } = await c2.message("workItemCreated");
+    expect([workItem.unsavedEdit, workItem.id === a.id]).toEqual([null, false]);
+    await kept(c2, workItem.id, README);
+    await second.close();
+    expect((JSON.parse(readFileSync(ready, "utf8")) as { repositories: object }).repositories).toHaveProperty([made.repo]);
+
+    // The new list reads, and the edit still waits for the kept one, whose path the text says at this start too.
+    const { daemon: third, url: next } = await daemon(options);
+    const c3 = await client(next);
+    const again = await c3.message("ready");
+    expect([again.storeNotice, again.workItems.map(({ id, unsavedEdit }) => [id, unsavedEdit])]).toEqual([says, [[workItem.id, "README.md"]]]);
+    await third.close();
+
+    // The kept list is put back in place of the new one, and the edit of the work item the new one held goes with it.
+    const aside = join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!);
+    chmodSync(aside, 0o600);
+    renameSync(aside, list);
+    const { url: last } = await daemon(options);
+    const c4 = await client(last);
+    const back = await c4.message("ready");
+    expect([back.storeNotice, back.workItems.map(({ id, unsavedEdit }) => [id, unsavedEdit])]).toEqual([undefined, [[a.id, ".env"]]]);
+    expect(await editOf(c4, a.id)).toEqual(ENV);
+    expect(readdirSync(join(runDir, UNSAVED_EDITS_FOLDER))).toEqual([`${String(a.id)}.json`]);
+  });
+
+  it("gives no work item made later the id of an edit that waits, though it is above the drawn one, says where the unread list stands though a list that reads was put back beside it, and lets the edit go at a start with no such list (U15, A24)", async () => {
+    const { d, runDir } = await withStoredWorkItems(stored(["Edited by hand"]));
+    await d.close();
+    const folder = join(runDir, UNSAVED_EDITS_FOLDER);
+    mkdirSync(folder, { recursive: true });
+    // Higher than any draw, as the edit of a work item made beside an earlier unread list may be.
+    const [one, other] = [2 ** 47, 2 ** 47 + 1];
+    for (const id of [one, other]) writeFileSync(join(folder, `${String(id)}.json`), JSON.stringify(README));
+    const list = join(runDir, "repositories.json");
+    const repaired = readFileSync(list);
+    writeFileSync(list, JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: 4 }));
+    const said = logged();
+    const started = (): { store: RepositoryStore; subject: UnsavedEditsSubject } => {
+      const store = new RepositoryStore(runDir);
+      return { store, subject: new UnsavedEditsSubject({ store, edits: new UnsavedEditStore(runDir), isClosed: () => false, send: () => undefined, broadcastInbox: () => undefined }) };
+    };
+    const { store, subject } = started();
+    const aside = join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!);
+    const says = waitingSays(2, aside);
+    expect([subject.waiting(), said.at(-1)]).toEqual([{ says }, says]);
+    expect(store.addWorkItem({ title: "Later", branch: "later", ownsBranch: true, worktree: "/w/later", baseCommit: null, baseBranch: null, repo: "/r/later" }).item.id).toBeGreaterThan(other);
+    expect(readdirSync(folder).sort()).toEqual([one, other].map((id) => `${String(id)}.json`));
+    // A repaired copy is put back and the kept file stays: the edits its list does not hold wait on, and the text names the file to take away.
+    writeFileSync(list, repaired);
+    const beside = started();
+    expect([beside.store.workItems().length, beside.store.setAside(), beside.subject.waiting()]).toEqual([1, null, { says }]);
+    rmSync(aside);
+    expect(started().subject.waiting()).toBeNull();
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("says each edit that waits, and one alone, in the words the status line shows", () => {
+    expect(waitingSays(1, "/run/repositories-unread-1.json")).toBe("Owlery keeps 1 unsaved edit of a work item not in its list, because a list of repositories it could not read stands at /run/repositories-unread-1.json. It shows again once Owlery reads a list that holds its work item. At its first start with no unread list in that folder, Owlery removes the unsaved edits of the work items it does not list.");
+    expect(waitingSays(3, null)).toMatch(/^Owlery keeps 3 unsaved edits of work items not in its list, because a list of repositories it could not read may stand in its folder, which it could not list\. Each shows again once /u);
   });
 
   it("leaves the store's file holding the earlier edit whole or the new one whole where a hand-over is under way at the daemon's close, and a daemon after reads that edit (U14)", async () => {
@@ -252,7 +337,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     const edits = new UnsavedEditStore(undefined);
     const held = { item: { id: 1, archivedAt: null } } as unknown as Held;
     const subject = new UnsavedEditsSubject({
-      store: { workItem: (id) => (id === 1 ? held : undefined) },
+      store: { workItem: (id) => (id === 1 ? held : undefined), listAwaited: () => false, awaitedAt: () => null, passOver: () => undefined },
       edits,
       isClosed: () => closed,
       send: (_socket, message) => void sent.push(message),

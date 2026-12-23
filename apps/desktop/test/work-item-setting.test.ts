@@ -70,7 +70,7 @@ describe("what a `setWorkItem` stores", () => {
   });
 
   it("lets the account's refusal through as `accountSetting` throws it", () => {
-    expect(() => settingTaken({ id: 7, groupId: 1, accountId: 4 }, settingReads([], { refuses: "No account 4 is kept." }))).toThrow("No account 4 is kept.");
+    expect(() => settingTaken({ id: 7, groupId: 1, accountId: 4 }, settingReads([], { refuses: "Owlery keeps no such account." }))).toThrow("Owlery keeps no such account.");
   });
 
   it("answers the store's write with whether the work item changed, and refuses where the store keeps no work item of the id", () => {

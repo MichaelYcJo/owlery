@@ -63,7 +63,7 @@ export interface RepositoriesUses {
   /** The number a release takes at its close, whose judgment for a repository its removal stops (`daemon-release-number.ts#ReleaseNumberSubject.dropped`, #1673's N12). */
   releaseNumber: Pick<ReleaseNumberSubject, "dropped">;
   /** The acts of the accounts the repositories call. */
-  accountsSubject: Pick<AccountsSubject, "accountSetting">;
+  accountsSubject: Pick<AccountsSubject, "accountSetting" | "settingHeld">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -309,9 +309,9 @@ export class RepositoriesSubject {
   /** The base a person chose for the new work items of the repository a folder names, or null where the daemon keeps no such repository or the person chose none. */
   readonly chosenBase = (repo: string): string | null => this.store.repositories().find((repository) => repository.folder === repo)?.defaultBase ?? null;
 
-  /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
+  /** A repository as a client is sent it: without its work items, which name it by its id, with the name a person reads, and with its account where the daemon keeps it (`daemon-accounts.ts#AccountsSubject.settingHeld`). */
   repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder) };
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId: this.accountsSubject.settingHeld(accountId), personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder) };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */
