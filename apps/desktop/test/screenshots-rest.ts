@@ -25,16 +25,21 @@ import { FRAME_MS } from "./built-app-presses";
  * written, and then fades it out (`HIDE_TIMEOUT` of `@xterm/xterm`), so a
  * scrollbar that stands is a motion yet to end. Where one still runs or
  * stands after `ms`, the sentence names it, before the case's own limit ends
- * it. A page that draws no frame in `FRAME_MS` is given up on too, since the
- * clock is read only between two frames.
+ * it. Where a frame has not come in `FRAME_MS`, the clock is read and the
+ * frame is asked for again, so a page that draws slowly is waited for, and one
+ * that draws no more is given up on once `ms` has passed.
  */
 export const atRest = (ms = STATE_MS): string => `(async () => {
-  const frame = () => new Promise((done) => { const timer = setTimeout(() => done(false), ${String(FRAME_MS)}); requestAnimationFrame(() => { clearTimeout(timer); done(true); }); });
-  const undrawn = "the page drew no frame in ${String(FRAME_MS / 1000)} s";
+  const began = performance.now();
+  const drawn = () => new Promise((done) => { const timer = setTimeout(() => done(false), ${String(FRAME_MS)}); requestAnimationFrame(() => { clearTimeout(timer); done(true); }); });
+  const frame = async () => {
+    while (!(await drawn())) if (performance.now() - began >= ${String(ms)}) return false;
+    return true;
+  };
+  const undrawn = "the page drew no more frames; after ${String(ms)} ms it was given up on";
   const bars = () => [...document.querySelectorAll(".xterm-scrollable-element > .scrollbar.visible")].filter((bar) => bar.getClientRects().length > 0);
   const running = () => [...document.getAnimations().filter((motion) => motion.playState === "running" && motion.effect.getComputedTiming().endTime !== Infinity), ...bars()];
   const named = (motion) => motion.effect === undefined ? "a terminal's scrollbar" : (motion.transitionProperty ?? motion.animationName ?? "a motion") + " of " + (motion.effect.target?.id || motion.effect.target?.className || motion.effect.target?.tagName || "no element");
-  const began = performance.now();
   if (!(await frame()) || !(await frame())) return undrawn;
   for (let moving = running(); moving.length > 0; moving = running()) {
     if (performance.now() - began >= ${String(ms)}) return "the page never came to rest; after ${String(ms)} ms these motions still ran: " + moving.map(named).join(", ");

@@ -36,24 +36,32 @@ function kept(after = 0) {
 /** A motion of the page, as `Document#getAnimations` gives one: a transition of `property` on the element `id`, which ends at `endTime`. */
 const motion = (property: string, id: string, playState: string, endTime: number) => ({ transitionProperty: property, playState, effect: { target: { id }, getComputedTiming: () => ({ endTime }) } });
 
-/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. The page draws no frame past `last`, and its clock runs a timer once the frame it waits for does not come. */
-function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0, last = Infinity) {
+/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. Once `last` frames are drawn, `held` timers run out before the next one comes, and where `held` is not given no frame comes any more. A timer moves the clock by its time. */
+function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0, last = Infinity, held = Infinity) {
   let frames = 0;
+  let ranOut = 0;
+  let waited = 0;
+  const withheld = (): boolean => frames >= last && ranOut < held;
   const world = {
     document: { getAnimations: () => at(frames), querySelectorAll: (selector: string) => (selector === ".xterm-scrollable-element > .scrollbar.visible" ? [...Array.from({ length: bars(frames) }, () => ({ getClientRects: () => [{}] })), { getClientRects: () => [] }] : []) },
     setTimeout: (callback: () => void, ms: number) => {
-      if (frames >= last) queueMicrotask(callback);
+      if (withheld())
+        queueMicrotask(() => {
+          ranOut++;
+          waited += ms;
+          callback();
+        });
       return ms;
     },
     clearTimeout: () => undefined,
     requestAnimationFrame: (callback: () => void) => {
-      if (frames >= last) return;
+      if (withheld()) return;
       queueMicrotask(() => {
         frames++;
         callback();
       });
     },
-    performance: { now: () => frames * 16 },
+    performance: { now: () => frames * 16 + waited },
   };
   return { rests: (ms?: number) => runInNewContext(atRest(ms), world) as Promise<string>, drawn: () => frames };
 }
@@ -355,12 +363,25 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(endless.drawn()).toBe(10);
   });
 
-  it("gives up on a page that draws no frame, before its first one, between two, while a motion runs and after the last motion", async () => {
-    const undrawn = "the page drew no frame in 2 s";
+  it("gives up on a page that draws no frame, before its first one, between two, while a motion runs and after the last motion, once the bound has passed", async () => {
+    const undrawn = "the page drew no more frames; after 30000 ms it was given up on";
     expect(await page(() => [], undefined, 0).rests()).toBe(undrawn);
     expect(await page(() => [], undefined, 1).rests()).toBe(undrawn);
     expect(await page(() => [motion("opacity", "tabs", "running", 100)], undefined, 4).rests()).toBe(undrawn);
     expect(await page((frames) => (frames < 4 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, 4).rests()).toBe(undrawn);
+  });
+
+  it("waits on for a page whose next frame comes late, before its first one, while a motion runs and after the last motion, and for the motion still running then", async () => {
+    // Each late frame comes after three timers of 2 s have run out.
+    const still = page(() => [], undefined, 0, 3);
+    expect(await still.rests()).toBe("");
+    expect(still.drawn()).toBe(2);
+    const moving = (last: number) => page((frames) => (frames < 6 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, last, 3);
+    for (const last of [4, 6]) {
+      const slow = moving(last);
+      expect(await slow.rests()).toBe("");
+      expect(slow.drawn()).toBe(7);
+    }
   });
 
   it("reads each pane on screen printed once its cursor stands under the seven lines of the scene's stand-in, and asks nothing of a pane that is not on screen or that offers its resume", () => {
