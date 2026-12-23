@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite, the repository-wide lint and the typecheck after phase 1 | the broad run |
+| The whole suite, the repository-wide lint and the typecheck after phase 2, with test/korean-input.test.ts, whose app opened no window in the phase's set and which passed alone | the broad run |
 
 ## Not done
 
