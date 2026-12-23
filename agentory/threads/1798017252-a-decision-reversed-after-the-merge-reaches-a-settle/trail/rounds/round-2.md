@@ -27,6 +27,11 @@ if (item.pullRequest?.state === "merged") return `The work item's pull request #
 
 The fix pass also owes the sentence in `apps/desktop/test/comment-send.test.ts:129` and at the send in `apps/desktop/test/daemon-new-inspection.test.ts`, and `frame/design.md` *Scope* item 7, which says that each of the three refusals gives the sentence of a change of the route.
 
+```aicd
+verdict: fixed aa6b19241
+answer: The refusal of a send takes the record's sentence, and the frame's Scope item 7 and S22 no longer say that the three refusals share one. Both cases failed with the new sentence in the code and the old one in the cases, then passed.
+```
+
 ### 2. The frame's sentence on a chain that was running at the merge leaves out that the chain opens a second pull request, and that a chain can still start until the daemon has read the merge
 
 ```aicd
@@ -43,6 +48,11 @@ The same follows for a chain that starts after the merge and before the daemon h
 
 ```md
 - **A stage that a pane's session runs on the merged branch, a chain that was running when the pull request merged, and a chain started before the daemon read the merge.** The first is the person's own act in a terminal, whose order the daemon only prints. The second goes on to its end, and the third runs as it does: the daemon does not read the pull request of a work item while its chain runs, and otherwise reads one whose checks have settled every five minutes. A pane's stage can still write the reversal as applied on the merged branch, in a commit no pull request carries. A chain of the daemon's writes it as applied too, and its pull request stage, which finds no open pull request of the branch, opens a second one that carries it.
+```
+
+```aicd
+verdict: fixed aa6b19241
+answer: The frame takes the record's sentence, and names the issue that holds the two chains, #1892. A second pull request a person opens by hand is #1893.
 ```
 
 ## Confirmations
