@@ -44,6 +44,11 @@ Why it matters: each sentence tells an agent where every read or store stands, a
 
 The search on the calls is whole for `apps/desktop/src/daemon`. The search on the headers' words is a sample.
 
+```aicd
+verdict: fixed c8def8b0e
+answer: each of the three headers takes the round's wording
+```
+
 ## Confirmations
 
 What matched: the comment the inspection withheld on now holds (`apps/desktop/src/daemon/daemon-chain-run.ts:483`). The watch and the look both leave out a work item whose chain runs (`pull-request-watch.ts:65`, `pull-request-find.ts:41`). The turns and the later stages read the stored pull request for a merge through `merged-meanwhile.ts`. The pull request stage stores the one its sending opened or tied (`daemon-pull-request.ts:323`). It agrees with the comment on `watches` in `pull-request-watch.ts`.
