@@ -6,6 +6,7 @@ import type { Recorded } from "../../shared/protocol-chain";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import { isSkeletonName, skeletonRuns } from "../../shared/protocol-skeletons";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { APART_NOTE, inspectionApartSays } from "./inspection-apart";
 import { INSPECTION_LAPSED, inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
 import { ageOf, asSentence, counted, shortCommit } from "./words";
@@ -64,6 +65,9 @@ function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached 
     case "inspector": {
       // Whether an inspection holds is the inspection the branch's head holds, and a verdict that clears in the worktree alone is no verdict.
       const inspection = workItem.inspection ?? null;
+      // GitHub's check failed at the head the daemon reads cleared: the place waits, since the person looks into which answer is wrong.
+      const apart = inspectionApartSays(workItem);
+      if (apart !== null) return { state: "waiting", note: APART_NOTE, label: inspectionShown(inspection, null, true).words, since: null, text: apart };
       if (inspection !== null) return { ...(inspection.state === "lapsed" ? { state: "waiting", note: INSPECTION_LAPSED } : { state: "finished", note: "Cleared" }), label: inspectionShown(inspection).words, since: null, text: inspection.why };
       const verdict = recorded.verdict;
       if (verdict === null || verdict.is === "cleared") return recorded.gate === null ? NOT_STARTED : { state: "no-agent", note: "Gate passed", label: `Gate passed at ${shortCommit(recorded.gate)}`, since: null, text: null };
@@ -159,8 +163,10 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * broad gate and the inspection are the inspector's place's: it works while either
  * runs, and waits, with "Gate failed", where the newest stage is a broad
  * gate that failed. Otherwise the records say how far it came, and for the
- * inspector the inspection the branch's head holds: finished where it holds, and
- * waiting, with "Inspection lapsed" and the inspection's sentence under the line, where
+ * inspector the inspection the branch's head holds: finished where it holds,
+ * but waiting, with "Check failed" and the check's sentence under the line,
+ * where GitHub's check `inspection` failed at that head
+ * (`inspection-apart.ts#inspectionApart`), and waiting, with "Inspection lapsed" and the inspection's sentence under the line, where
  * a later commit lapsed it. It reads the work item alone, so no pane's agent
  * state, no hook and no session changes it.
  */

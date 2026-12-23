@@ -4,6 +4,7 @@
 // and a view's foot show. Like every module of this folder, it draws nothing.
 import type { Inspection } from "../../shared/protocol-chain";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { APART_PLACE } from "./inspection-apart";
 import { shortCommit } from "./words";
 
 /** What a lapsed inspection is called, in two words: on the inspector's place, in a notification, in a line's second row and at the head of the inspection's place. */
@@ -23,6 +24,13 @@ export function reviewedLine(workItem: WorkItem): string {
   return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
 }
 
+/** What the inspection's place shows: the form its drawing takes, its words, and the sentence of a lapse, or empty. */
+export interface InspectionShown {
+  state: "none" | "untaken" | Inspection["state"];
+  words: string;
+  why: string;
+}
+
 /**
  * The inspection's place for a work item's inspection, which the daemon read from the
  * branch's head commit: the state its drawing takes, `none`, `untaken`,
@@ -34,10 +42,13 @@ export function reviewedLine(workItem: WorkItem): string {
  * earlier build, which sends none, all say "No inspection yet", but where
  * `untaken` gives the words of a route that takes no inspection
  * (`untakenSays`): the place is then `untaken` and says those words. A
- * cleared commit is shown in short.
+ * cleared commit is shown in short. Where `apart` says that GitHub's check
+ * `inspection` failed at the cleared commit (`inspection-apart.ts`), the words
+ * of a cleared inspection go on to say so, and the state stays `cleared`,
+ * since the drawing is the daemon's answer.
  */
-export function inspectionShown(inspection: Inspection | null | undefined, untaken: string | null = null): { state: "none" | "untaken" | Inspection["state"]; words: string; why: string } {
+export function inspectionShown(inspection: Inspection | null | undefined, untaken: string | null = null, apart = false): InspectionShown {
   if (!inspection) return untaken === null ? { state: "none", words: "No inspection yet", why: "" } : { state: "untaken", words: untaken, why: "" };
   const commit = shortCommit(inspection.commit);
-  return inspection.state === "lapsed" ? { state: inspection.state, words: `${INSPECTION_LAPSED}, cleared at ${commit}`, why: inspection.why ?? "" } : { state: inspection.state, words: `Cleared at ${commit}`, why: "" };
+  return inspection.state === "lapsed" ? { state: inspection.state, words: `${INSPECTION_LAPSED}, cleared at ${commit}`, why: inspection.why ?? "" } : { state: inspection.state, words: `Cleared at ${commit}${apart ? APART_PLACE : ""}`, why: "" };
 }

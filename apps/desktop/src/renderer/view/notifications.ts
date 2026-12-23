@@ -7,10 +7,11 @@
 // signed Owlery updates from that was published, and what a click on a
 // session's notification opens. Like every module of this folder, it draws
 // nothing.
-import type { CommentEvent, FailedCheck, PublishedDraft, PullRequest } from "../../shared/protocol-github";
+import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "../../shared/protocol-github";
 import type { Repository } from "../../shared/protocol-repository";
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineStateOf, pullRequestRow } from "../../shared/line-state";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
@@ -115,7 +116,9 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  * - one for each failed-check event the pull request holds that the work
  *   item's pull request in `before` did not hold (`newFailures`), in the
  *   order of its events, which says "Check failed:" and the check's name
- *   (`frame/design.md` P4 of #70). A check that fails while the line
+ *   (`frame/design.md` P4 of #70), and for the check `inspection` also that
+ *   Owlery reads the inspection cleared, where it does at the same head in
+ *   these lists (`inspection-apart.ts#inspectionApart`, W2 of #1542). A check that fails while the line
  *   already waits, one that fails at a new head and one that runs again
  *   and fails again at the same head, are each told, and
  *   so is each event of a pull request the window first holds, as at its
@@ -175,7 +178,8 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     const told = (body: string) => ({ workItemId: workItem.id, title: workItem.title, body });
     const was = earlier ? pullRequestOf(earlier) : null;
     const wrote = newWriting(pullRequest, was);
-    const changed = [...newFailures(pullRequest, was).map((event) => told(checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
+    const apart = inspectionApart(workItem) !== null;
+    const changed = [...newFailures(pullRequest, was).map((event) => told(apart && event.name === INSPECTION_CHECK ? APART_LINE : checkFailedSays(event.name))), ...(wrote.length > 0 ? [told(writingSays(wrote))] : [])];
     // An end told already, at the same cleared commit, tells nothing more, and no finish of the pull request either.
     if (ending) return ends === null ? changed : [...changed, told(clearedAgainSays(ends))];
     const gives = pullRequestRow(pullRequest).is;

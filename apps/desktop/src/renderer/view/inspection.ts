@@ -1,5 +1,5 @@
-// The inspection, apart from the page that draws it: its place at a view's
-// foot for a route that takes none, and the inspection sheet behind the back's
+// The inspection, apart from the page that draws it: its place for a work
+// item, a route that takes none among them, and the inspection sheet behind the back's
 // tab, with its stage lines and the marks of the commits it lights. Like every
 // module of this folder, it draws nothing.
 import { type Back, composeBack, joined, type StageLine } from "../../shared/inspection-sheet";
@@ -8,7 +8,8 @@ import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { CommitMark, WorkItem } from "../../shared/protocol-work-item";
 import { approvalPlaces, placeStarted, ROUTE_PLACES } from "./approval-line";
-import { reviewedLine } from "./inspection-words";
+import { inspectionApart } from "./inspection-apart";
+import { type InspectionShown, inspectionShown, reviewedLine } from "./inspection-words";
 import { type Role, STAGES } from "./stages";
 import { shortCommit } from "./words";
 
@@ -33,6 +34,19 @@ export function untakenSays(workItem: WorkItem): string | null {
   if (workItem.inspection || route === undefined || ROUTE_PLACES[route].includes("inspector")) return null;
   if (workItem.reviewed) return reviewedLine(workItem);
   return route === "review" ? REVIEW_ROUTE_LINE : DIRECT_ROUTE_LINE;
+}
+
+/**
+ * What the inspection's place of a work item shows on a line, on the summary's
+ * line, in the preview, on the approval line and at the head of the inspection
+ * sheet (`inspection-words.ts#inspectionShown`): its inspection, or the words
+ * of a route that takes none (`untakenSays`), and that GitHub's check
+ * `inspection` failed at a cleared head where the two answers stand apart
+ * (`inspection-apart.ts#inspectionApart`). A view's foot says the daemon's
+ * answer alone in its head, since the check's sentence stands under it.
+ */
+export function placeShown(workItem: WorkItem): InspectionShown {
+  return inspectionShown(workItem.inspection, untakenSays(workItem), inspectionApart(workItem) !== null);
 }
 
 /** The label of the back's tab, which stands before the panes' tabs of a work item's view. */
