@@ -24,6 +24,11 @@ Why it matters: the unit is the design's closing line. The frame's form ends it 
 Framed 2026-12-24 by framer, before the build.
 ```
 
+```aicd
+verdict: fixed ab226e1f1
+answer: The orchestrator put the closing line back in its form in the commit that adds this record. This pass left the line as it stands.
+```
+
 ### 2. A pull request says that its work item no longer holds the turn while that work item holds it and is brought up
 
 ```aicd
@@ -85,6 +90,12 @@ The probe with this code showed the hold alone while the chain ran. `daemon-stag
 
 The opening of `daemon-bring-up.ts` says that the subject "writes nothing to the branch, the worktree or the store itself". That stays true, since the act is another subject's.
 
+```aicd
+verdict: fixed 7a62802ee
+answer: The act `storeHeld` is in, and `takes` has the stored sentence taken off through it. `takes` calls `heldWith` and not the proposed `heldAfter`, since `heldAfter` also frees a turn the store shows freed, and `onStage` leaves that to the next read. The daemon's case opens "is said lost no more once a read gives it back". It holds the chain in its merge with a hook, and reads the lists through a client that asked for nothing. It is red with the act not called, with nothing stored, and with the lists not sent. The proposed case let that last break through. A case of `base-turn-reads.test.ts` shows one store as the turn is taken again. It shows none at three reads of the holder, and none as a holder without the sentence takes the turn. It is red with the comparison of the two holds taken out. *Scope* item 4 and S11 of `frame/design.md` name the act and the read, at the orchestrator's word. The documents stay as they are.
+location: `apps/desktop/src/daemon/daemon-bring-up.ts`, `apps/desktop/src/daemon/daemon-wiring-pull-request.ts`, `apps/desktop/test/daemon-stage-turn.test.ts`, `apps/desktop/test/base-turn-reads.test.ts`, `apps/desktop/test/daemon-bring-up.test.ts`, `apps/desktop/test/daemon-merge-leaves.test.ts`, `agentory/threads/1798062722-checks-that-never-come-free-the-bases-turn/frame/design.md`
+```
+
 ### 3. The rule on the press says that the press does not read two fields that the sentence before says it reads
 
 ```aicd
@@ -103,6 +114,11 @@ The press decides nothing by them, and the merge Owlery makes for a work item ta
 
 docs/architecture.ko.md, in place of "누름은 그것을 읽지 않고, Owlery가 작업을 위해 하는 머지는 그 머지에 필요한 검사가 GitHub의 목록에 없을 때 PR이 base와 충돌하는지만 거기서 읽습니다.":
 누름은 그것으로 아무것도 정하지 않고, Owlery가 작업을 위해 하는 머지는 그 머지에 필요한 검사가 GitHub의 목록에 없을 때 PR이 base와 충돌하는지만 거기서 가져옵니다.
+```
+
+```aicd
+verdict: fixed dda88a3fc
+answer: Both editions and the two items of *Rule changes* take the round's words. The evidence command prints nothing now. The comment on `MergeState` in `apps/desktop/src/shared/protocol-github.ts` speaks of the window and the delegated merge alone and says nothing of the press, and `pr.md` and `changelog.md` say nothing of the two fields.
 ```
 
 ### 4. The comment on a failed read lost that the hold can change there
@@ -132,6 +148,11 @@ The read cannot judge the merge where
 
 PullRequestUses.bringUp, in place of "and which the end of each pull request stage that ended well tells so, for the turn the work item takes there":
 and which each pull request stage that ended well tells of its end, for the turn the work item takes there
+```
+
+```aicd
+verdict: fixed dda88a3fc
+answer: The three comments take the round's meaning. On `readPullRequest` the words are "may gain or lose", since most failed reads change nothing in `held`. The file stays at 989 lines.
 ```
 
 ## Confirmations
