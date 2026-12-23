@@ -486,6 +486,7 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     const { run, kept, outside } = keeping();
     symlinkSync(outside, join(kept, "7/1/files/link"));
     expect(keptTexts(run, 7)).toEqual(["taken-back/7/1/files/a.txt", "taken-back/7/1/files/link", "taken-back/7/2/staged/b.txt"]);
+    write(outside, "1/files/own.txt", "the person's\n");
     symlinkSync(outside, join(kept, "8"));
     expect([keptTexts(run, 8), keptTexts(run, 9), keptTexts(undefined, 7), keptTexts(join(run, "none"), 7)]).toEqual([[], [], [], []]);
   });

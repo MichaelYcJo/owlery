@@ -317,7 +317,7 @@ const TRIES = 5;
  * 3. It reads the text once more, and goes on to the next try where a copy
  *    lacks some of it.
  * 4. It asks git. Where git fails, the next try reads again, and goes on
- *    only where something was written meanwhile, which git then refused over.
+ *    only where something was written meanwhile, which git may have refused over.
  *
  * So a text goes with no copy only where it is written after a read and before
  * the command of git that follows it, and git does not check it: a text
@@ -351,7 +351,7 @@ export async function takeMergeBack(worktree: string, kept: string | null): Prom
         refused = false;
         continue;
       }
-      // Git did not refuse over a text written meanwhile, and may have changed some files before it failed, which another staging would take for the merge's.
+      // Nothing was written meanwhile, so git failed for another reason, and may have changed some files before it failed, which another staging would take for the merge's.
       if (refused) break;
     } catch (error) {
       failed = `no copy of what was written in it could be kept, so ${staged ? "it was left under way" : "nothing was changed"}: ${wordsOf(error).split("\n")[0] ?? ""}`;

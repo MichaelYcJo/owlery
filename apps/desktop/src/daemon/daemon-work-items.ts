@@ -455,8 +455,7 @@ export class WorkItemsSubject {
    *   work item's folder, whose kept files and commits the loss named, which
    *   frees the folder's path for a creation, and the copies of what was
    *   written in its merges that were taken back, whose texts the loss named.
-   *   Where git reads nothing in
-   *   the repository's folder, nothing on disk is removed, neither the store
+   *   Where git reads nothing in the repository's folder, nothing on disk is removed, neither the store
    *   nor the copies.
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.

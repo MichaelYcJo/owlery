@@ -74,9 +74,9 @@ function textsUnder(runDir: string, folder: string): string[] {
 /**
  * Each text the whole copies of a work item hold, as a delete's loss names it:
  * by its path from the run folder, such as `taken-back/7/1/files/c.txt`, in
- * the order of their names. A copy that is not whole is left out: it is made
- * before a take-back changes anything of what it holds, or was being removed
- * since nothing of it was lost. None for a daemon with no run folder, and none
+ * the order of their names. A copy that is not whole is left out: what it
+ * holds still stood in the worktree or the index when it was made, or when its
+ * removal began. None for a daemon with no run folder, and none
  * where something else stands in the place of the work item's folder or it
  * cannot be read, which `dropCopies` then leaves too.
  */

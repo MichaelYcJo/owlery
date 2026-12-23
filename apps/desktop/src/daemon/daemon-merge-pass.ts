@@ -94,8 +94,8 @@ function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
  * the questions the answer asks; every other case fails the stage with the
  * judgment's sentence, so the chain stops. Where the session did not end
  * well, or the stage never began its session, the branch is judged with no
- * answer, which takes the merge back where it is still under way, and the stage's stop
- * carries the judgment's sentence after its own; a stage a usage limit that
+ * answer, which takes the merge back where it is still under way, and the
+ * stage's stop carries the judgment's sentence after its own; a stage a usage limit that
  * names its reset time holds, or ended, rests the chain on that hold as any
  * stage does, after the same judgment, and a stage ended by a limit that
  * names none stops it. Where the branch was rewritten, the chain stops at
@@ -105,8 +105,8 @@ function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
  * rests, and its start after the rest asks for the take-back again
  * (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the prompt
  * could not be written, the merge is taken back too where it is still under
- * way, and the stop says so where a copy of what was written in it stands or the take-back
- * failed. Every copy goes into `uses.kept`. Where the stage was stored as
+ * way, and the stop says so where a copy of what was written in it stands or
+ * the take-back failed. Every copy goes into `uses.kept`. Where the stage was stored as
  * failed before a take-back that left a copy, the stage's failure names the
  * copy too (`uses.namesCopy`), since the chain's own sentence is written again
  * at its next start. Where the limit held the pass before it listed a stage,
