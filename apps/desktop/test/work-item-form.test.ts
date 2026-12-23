@@ -43,6 +43,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pause, STATE_MS, within } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
+import { pressRefresh } from "./refresh-press";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -718,6 +719,11 @@ describe("the new work item form in the built app", () => {
       await app.until(`${lineSetup}?.textContent === "Setup failed" && ${lineSetup}.classList.contains("failed")`, "Setup failed on the line");
       await app.evaluate(`${lineSetup}.closest("button").click()`);
       await app.until(`${RUN_AGAIN} === "Run setup again"`, "the view's run again");
+      // The keyboard stays on the button as the daemon's lists draw the view (#1855's K6).
+      await app.evaluate(`(() => { window.__held = document.querySelector("#view-detail .setup button"); window.__held.focus(); })()`);
+      await pressRefresh(app, "page");
+      await app.until(`!window.__held.isConnected`, "the view drawn anew");
+      expect(await app.evaluate(`document.activeElement === document.querySelector("#view-detail .setup button")`)).toBe(true);
       await app.click("#view-detail .setup button");
       // The tabs stand in the order the panes started.
       await app.until(`${TABS} === "Shell, Setup" && document.querySelector("#tabs .tab.active .label")?.textContent === "Setup"`, "the new setup pane in front");
