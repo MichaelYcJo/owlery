@@ -300,8 +300,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(cases.map((drawn) => THEMES.filter((theme) => drawn.title.includes(theme)))).toEqual([["night-watch"], ["register"], ["desk"], []]);
     expect(cases.map((drawn) => [...new Set(drawn.shots.map((shot) => shot.theme))])).toEqual([["night-watch"], ["register"], ["desk"], ["night-watch", "register", "desk"]]);
     expect([...new Set(cases.at(-1)?.shots.map((shot) => shot.view))]).toEqual(LAST_VIEWS);
-    expect(cases.map((drawn) => drawingLimit(drawn.shots.length))).toEqual([1_000_000, 1_000_000, 1_000_000, 150_000]);
-    expect(drawingCases(["night-watch"]).map((drawn) => drawingLimit(drawn.shots.length))).toEqual([1_000_000, 90_000]);
+    // The limit of a count of shots, not of the run's own views, so a view added to the run changes no line here.
+    expect([6, 18, 188].map((count) => drawingLimit(count))).toEqual([90_000, 150_000, 1_000_000]);
   });
 
   it("takes a view's first answer where the daemon kept it, though its minute ends right after, and asks no more", async () => {
