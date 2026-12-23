@@ -5,7 +5,7 @@
 // lock, a start where the running app's lock lost its link, the lock around
 // a restart into an update that failed, and the two starts that reach another
 // app and are then given the lock: beside a frozen app, and beside one that
-// lets the lock go just then. Every app starts in the background on a folder
+// ends just then. Every app starts in the background on a folder
 // of the case's own, so no case reaches the app a person has open. What the running app does with an open of a person's
 // stands in `single-instance.test.ts`.
 import { spawn } from "node:child_process";
@@ -171,14 +171,15 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     expect(listening(folder)).toBe(1);
   });
 
-  it("opens its window where the running app lets the lock go just as the start reaches it (B7)", async () => {
+  it("opens its window where the running app ends just as the start reaches it (B7)", async () => {
     const { folder, env } = ground();
     const leaving = await started(folder, env);
     const daemon = leaving.daemonPid();
-    // The app lets the lock go as it hears the open, before Electron answers it, so the start has reached it and is given the lock then, every time.
-    await leaving.evaluateMain("(electron.app.on('second-instance', () => electron.app.releaseSingleInstanceLock()), true)");
+    // The app ends as it hears the open, before Electron answers it, so the start has reached it and is given the lock then, every time.
+    await leaving.evaluateMain("(electron.app.on('second-instance', () => process.kill(process.pid, 'SIGKILL')), true)");
     const next = beside(folder, env);
     expect(await next.pages()).toBe(1);
+    expect(alive(leaving.pid)).toBe(false);
     expect(holder(folder)).toBe(next.pid);
     expect(leaving.daemonPid()).toBe(daemon);
     expect(listening(folder)).toBe(1);
