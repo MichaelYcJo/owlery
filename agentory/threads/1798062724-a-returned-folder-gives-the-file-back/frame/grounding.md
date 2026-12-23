@@ -24,7 +24,7 @@ The probes ran on 2026-12-24 in Electron from the repository's own dependencies,
 - **F8. A refused read of a file with nothing unsaved lets its drawing go**, and the place then holds the sentence of the refusal, which cannot hold the keyboard. (read: `apps/desktop/src/renderer/files-view.ts`)
 - **F9. #1916's helper gives the keyboard back within one draw.** `keepKeyboard` in `apps/desktop/src/renderer/keyboard.ts` compares the page before and after the draw it runs, finds a control by its address, and does nothing where the keyboard is on the page as the draw starts. (read)
 - **F10. The files have room under the limit of `scripts/file-sizes.mjs`**, 1,000 lines with a guide of 800. `apps/desktop/src/renderer/files-view.ts` holds 376, `apps/desktop/src/renderer/diff-editor.ts` 566, `apps/desktop/test/file-edit.test.ts` 704, `apps/desktop/test/keyboard-place.test.ts` 514 and `apps/desktop/test/workflow-edit.test.ts` 811. (executed: `wc -l`)
-- **F11. No view of the screenshot run changes.** The attribute draws nothing, and the ring is drawn on no text today (`apps/desktop/src/renderer/index.html`). The diff still touches paths the `screenshots` entry of `agentory/config.json` selects. (read)
+- **F11. No view of the screenshot run changes.** The attribute draws nothing, and the ring was drawn on no text at the base (`apps/desktop/src/renderer/index.html`). (amended 2026-12-24, in the fix pass of round 1: a held text the keyboard is in now draws the ring) The diff still touches paths the `screenshots` entry of `agentory/config.json` selects. (read)
 
 ## Alternatives dropped
 
