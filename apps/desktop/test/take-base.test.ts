@@ -12,7 +12,7 @@ import { existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { baseHoldsRead, fetchForHold, handedUnderWay, mergeBase, takeBackHanded } from "../src/daemon/take-base";
+import { baseHoldsRead, fetchForHold, handedBackSays, handedUnderWay, mergeBase, takeBackHanded } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -159,7 +159,8 @@ describe("the merge of the base into the work item's branch", () => {
     expect([await merging(kept), state()]).toEqual([`${failed}; Owlery took it back and keeps for the person a copy of what was written in it, at \`first.txt\`, in \`${join(kept, "1")}\``, [before, "", false]]);
     expect(readFileSync(join(kept, "1", "files", "first.txt"), "utf8")).toBe("first.txt\nthe hook wrote\n");
     expect([await merging(null), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([`${failed}; Owlery could not take it back: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder`, true]);
-    await expect(takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).rejects.toThrow("Owlery could not take back its merge of `origin/main` left under way in the worktree: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder");
+    const back = await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null);
+    expect(back === null ? null : handedBackSays("origin/main", back)).toBe("Owlery could not take back its merge of `origin/main` left under way in the worktree: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder");
   });
 
   it("names the copy where something was written in a merge in conflict, and never says that the merge was taken back where it was not (#1875's A9)", async () => {

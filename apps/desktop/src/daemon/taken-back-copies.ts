@@ -2,10 +2,13 @@
 // a merge of the base before it takes that merge back (#1875, H1): where they
 // stand in the daemon's run folder (`takenBackFolder`), the making of one
 // (`keepCopy`), its removal where the take-back failed and lost nothing
-// (`removeCopy`), and the clause a sentence names one with (`copySays`, H2).
-// What a copy holds is decided in `merge-take-back.ts`. The module runs no
-// git and writes nothing outside the run folder.
-import { constants } from "node:fs";
+// (`removeCopy`), and with a work item that is deleted (`dropCopies`), the
+// move of those an id's earlier work item left (`setCopiesAside`), and the
+// clause a sentence names one with (`copySays`, H2). What a copy holds is
+// decided in `merge-take-back.ts`. The module runs no git, and it makes and
+// removes nothing through a link in the place of one of its own folders, so
+// it writes nothing outside the run folder.
+import { constants, lstatSync, renameSync, rmSync } from "node:fs";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { listedWords } from "./chain/says";
@@ -50,6 +53,46 @@ export function takenBackFolder(runDir: string | undefined, workItemId: number):
   return runDir === undefined ? null : join(runDir, TAKEN_BACK_FOLDER, String(workItemId));
 }
 
+/** Whether a folder of this module's own stands at the path, and false where nothing does. It throws where something else does, such as a link, which can lead out of the run folder. */
+function folderStands(path: string): boolean {
+  const stats = lstatSync(path, { throwIfNoEntry: false });
+  if (stats === undefined) return false;
+  if (!stats.isDirectory()) throw new Error(`${path} is no folder, and Owlery follows no link there`);
+  return true;
+}
+
+/** Removes every copy kept of a work item, for one that is deleted, and what was left of one that was not whole; another work item's stay. What keeps it from that is logged, and the copies then stay. */
+export function dropCopies(runDir: string | undefined, workItemId: number): void {
+  const kept = takenBackFolder(runDir, workItemId);
+  if (kept === null) return;
+  try {
+    if (folderStands(dirname(kept)) && folderStands(kept)) rmSync(kept, { recursive: true, force: true });
+  } catch (error) {
+    console.error(`the copies of what was written in the merges of work item ${String(workItemId)} were not removed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Moves the copies kept under an id that is given to a new work item out of
+ * its folder, since they are an earlier work item's, whose list was lost: a
+ * delete of the new one would remove them, and nobody asked for that. They
+ * stand then in the folder `<id>-earlier-<n>` beside it, `<n>` the first
+ * number from 1 that is free, which the log names.
+ */
+export function setCopiesAside(runDir: string | undefined, workItemId: number): void {
+  const kept = takenBackFolder(runDir, workItemId);
+  if (kept === null) return;
+  try {
+    if (!folderStands(dirname(kept)) || !folderStands(kept)) return;
+    let number = 1;
+    while (lstatSync(`${kept}-earlier-${String(number)}`, { throwIfNoEntry: false }) !== undefined) number += 1;
+    renameSync(kept, `${kept}-earlier-${String(number)}`);
+    console.error(`copies of what was written in the merges of an earlier work item ${String(workItemId)} were set aside in ${kept}-earlier-${String(number)}`);
+  } catch (error) {
+    console.error(`the copies kept for an earlier work item ${String(workItemId)} were not set aside: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** The file of a copy that holds the worktree's file at `path`. */
 export function copiedFile(copy: KeptCopy, path: string): string {
   return join(copy.folder, FILES, path);
@@ -77,10 +120,12 @@ async function writeStaged(target: string, { mode, bytes }: StagedText): Promise
  * staged text. The copy is made beside that name and renamed to it once it is
  * whole, so a numbered folder holds no half of one, and what an earlier
  * daemon's end left of one is removed first. Where the copy cannot be made,
- * what was made of it is removed, and it throws why.
+ * as where a link stands in the place of the folder, what was made of it is
+ * removed, and it throws why.
  */
 export async function keepCopy(kept: string, worktree: string, text: WrittenText): Promise<KeptCopy> {
-  await mkdir(kept, { recursive: true, mode: 0o700 });
+  // Both folders are read before anything is made or removed in them, and made where they do not stand.
+  if (!folderStands(dirname(kept)) || !folderStands(kept)) await mkdir(kept, { recursive: true, mode: 0o700 });
   const names = await readdir(kept);
   for (const name of names.filter((each) => each.startsWith(PART))) await rm(join(kept, name), { recursive: true, force: true });
   let number = 1;

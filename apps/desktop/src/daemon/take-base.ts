@@ -163,11 +163,15 @@ export async function handedUnderWay(worktree: string, branch: string, base: str
  * in `kept`, the work item's folder of copies
  * (`merge-take-back.ts#takeMergeBack`). A merge a person started
  * is never taken back. It gives how the take-back ended, or null where no such
- * merge stood, and throws why, and the copy that stands, where it failed.
+ * merge stood.
  */
 export async function takeBackHanded(worktree: string, branch: string, base: string, trailers: readonly string[], kept: string | null): Promise<TakenBack | null> {
   if (!(await handedUnderWay(worktree, branch, base, trailers))) return null;
-  const back = await takeMergeBack(worktree, kept);
-  if (back.failed !== null) throw new Error(`Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${back.failed}${copySays(back.copy)}`);
-  return back;
+  return takeMergeBack(worktree, kept);
+}
+
+/** The sentence a start is refused with after `takeBackHanded`: why the merge of `base` could not be taken back, or that it was, each with the copy that stands. */
+export function handedBackSays(base: string, { failed, copy }: TakenBack): string {
+  if (failed !== null) return `Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${failed}${copySays(copy)}`;
+  return `Owlery took back its merge of \`${base}\` left under way in the worktree${copySays(copy)}, and the chain can start again`;
 }

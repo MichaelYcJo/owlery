@@ -93,7 +93,7 @@ export interface ChainRunUses {
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
   pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure">;
-  chainStart: Pick<ChainStartSubject, "chainSet" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
+  chainStart: Pick<ChainStartSubject, "chainSet" | "nameCopy" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
   /** Asks the daemon whether it may exit, once nothing keeps it (`daemon-clients.ts#ClientsSubject.checkIdle`). */
@@ -282,7 +282,7 @@ export class ChainRunSubject {
    * stays under way and the crafter's pass on it runs
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
-   * it where a usage limit that names its reset time held or ended the pass, but for a branch `runMergePass` finds rewritten. Before each step, while a session of the
+   * it where a usage limit that names its reset time held or ended the pass, but where `runMergePass` finds the branch rewritten, or a copy no stage can name. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -409,7 +409,7 @@ export class ChainRunSubject {
             if (hands) drafts = await uncommittedPaths(worktree);
             return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back", kept);
           });
-          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, kept, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
+          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, left: () => this.closed || this.store.workItem(workItemId) === undefined, kept, namesCopy: (back, before) => this.chainStart.nameCopy(workItemId, act.base.name, back, before), ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
           first = false;
           continue;
         }

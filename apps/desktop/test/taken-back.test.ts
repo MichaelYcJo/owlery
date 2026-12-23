@@ -1,0 +1,45 @@
+// layer: logic
+// The clause that names the copy of what was written in a merge taken back
+// after a stage was stored as failed (`src/daemon/chain/taken-back.ts`, #1875's
+// H2): the stored chain with it on its newest stage, where that stage can carry
+// it, and the failure without it. The readers that take the failure without it
+// stand in `chain-restart.test.ts`, `chain-start-refusal.test.ts` and
+// `chain.test.ts`, the window's, which shows it whole, in
+// `view-approval-line.test.ts`, and the daemon that writes it in
+// `daemon-merge-pass-left.test.ts`.
+import { describe, expect, it } from "vitest";
+import { failureAlone, withCopyNamed } from "../src/daemon/chain/taken-back";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+
+const FAILURE = "the usage limit of Work was reached, and it resets at 14:30";
+const stage = (given: Partial<ChainStage> = {}): ChainStage => ({ kind: "fix-pass", round: 1, state: "failed", failure: FAILURE, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null, ...given });
+const chain = (...stages: ChainStage[]): Chain => ({ state: "rested", says: "The chain waits.", stages, since: 3, waits: "usage", resumesAt: 4 });
+const copy = (number: number) => ({ folder: `/run/taken-back/7/${String(number)}`, paths: ["a.txt", "b c.txt"] });
+const NAMED = `${FAILURE}; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at \`a.txt\` and \`b c.txt\`, in \`/run/taken-back/7/1\``;
+const FAILED = "; Owlery could not take back its merge of origin/main: fatal: Unable to create 'index.lock': File exists. and keeps for the person a copy of what was written in it, at `a.txt` and `b c.txt`, in `/run/taken-back/7/2`";
+
+describe("the clause that names a copy on a stage stored as failed (#1875)", () => {
+  it("stands after the failure of the newest stage alone, with why where the merge could not be taken back, one after another, and leaves the rest of the chain as it is", () => {
+    const [earlier, newest] = [stage({ failure: "the first" }), stage()];
+    const once = withCopyNamed(chain(earlier, newest), "origin/main", { failed: null, copy: copy(1) }, earlier);
+    expect(once).toEqual(chain(earlier, stage({ failure: NAMED })));
+    const twice = withCopyNamed(once, "origin/main", { failed: "fatal: Unable to create 'index.lock': File exists.", copy: copy(2) });
+    expect(twice?.stages.at(-1)?.failure).toBe(`${NAMED}${FAILED}`);
+    expect(newest.failure).toBe(FAILURE);
+    expect([NAMED, `${NAMED}${FAILED}`, `${FAILURE}${FAILED}`, FAILURE, "", null].map(failureAlone)).toEqual([FAILURE, FAILURE, FAILURE, FAILURE, "", null]);
+  });
+
+  it("is written on no chain where no copy stands, where the newest stage is another kind's, did not fail or was there before the pass, and where none is", () => {
+    const back = { failed: null, copy: copy(1) };
+    const before = stage();
+    expect([
+      withCopyNamed(chain(stage()), "origin/main", { failed: null, copy: null }),
+      withCopyNamed(chain(stage(), stage({ kind: "round" })), "origin/main", back),
+      withCopyNamed(chain(stage({ state: "finished", failure: null })), "origin/main", back),
+      withCopyNamed(chain(before), "origin/main", back, before),
+      withCopyNamed(chain(), "origin/main", back),
+      withCopyNamed(null, "origin/main", back),
+      withCopyNamed(undefined, "origin/main", back),
+    ]).toEqual([null, null, null, null, null, null, null]);
+  });
+});

@@ -10,10 +10,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { takeMergeBack, takenBackSays } from "../src/daemon/merge-take-back";
 import { mergeBase, takeBackHanded } from "../src/daemon/take-base";
-import { keepCopy, takenBackFolder } from "../src/daemon/taken-back-copies";
+import { dropCopies, keepCopy, setCopiesAside, takenBackFolder } from "../src/daemon/taken-back-copies";
 import { type Cleanups, TRAILER, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -347,5 +347,69 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     const back = await takeBackHanded(worktree, "work", "main", [TRAILER], kept);
     expect(back).toEqual({ failed: null, copy: { folder: join(kept, "2"), paths: ["c.txt"] } });
     expect([readdirSync(kept).sort(), underWay(worktree)]).toEqual([["1", "2"], false]);
+  });
+});
+
+describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
+  /** A run folder that keeps copies of the work items 7 and 77, and one of 7 cut while it was made, and a folder outside it. */
+  const keeping = () => {
+    const { base, remove } = temporaryRepository();
+    cleanups.push(remove);
+    const run = join(base, "run");
+    const outside = join(base, "outside");
+    write(outside, "own.txt", "the person's\n");
+    const kept = join(run, "taken-back");
+    for (const path of ["7/1/files/a.txt", "7/2/staged/b.txt", "7/part-cut/files/a.txt", "77/1/files/a.txt"]) write(kept, path, `${path}\n`);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    return { run, kept, outside, lines: () => logged.mock.calls.map(([line]) => String(line)) };
+  };
+
+  it("removes every copy of the work item alone, and follows no link, in a copy or in the place of a folder of its own", () => {
+    const { run, kept, outside, lines } = keeping();
+    symlinkSync(outside, join(kept, "7/1/files/link"));
+    dropCopies(run, 7);
+    expect([readdirSync(kept), held(join(kept, "77")), held(outside), lines()]).toEqual([["77"], { "1/files/a.txt": "77/1/files/a.txt\n" }, { "own.txt": "the person's\n" }, []]);
+    symlinkSync(outside, join(kept, "8"));
+    dropCopies(run, 8);
+    rmSync(kept, { recursive: true });
+    symlinkSync(outside, kept);
+    write(outside, "9/own.txt", "the person's\n");
+    dropCopies(run, 9);
+    expect([held(outside), lines()]).toEqual([{ "own.txt": "the person's\n", "9/own.txt": "the person's\n" }, [8, 9].map((id) => `the copies of what was written in the merges of work item ${String(id)} were not removed: ${id === 8 ? join(kept, "8") : kept} is no folder, and Owlery follows no link there`)]);
+  });
+
+  it("does nothing where none was kept and for a daemon with no run folder", () => {
+    const { run, kept, lines } = keeping();
+    for (const act of [dropCopies, setCopiesAside]) {
+      act(run, 9);
+      act(undefined, 7);
+      act(join(run, "none"), 7);
+    }
+    expect([readdirSync(kept).sort(), existsSync(join(run, "none")), lines()]).toEqual([["7", "77"], false, []]);
+  });
+
+  it("sets the copies of an earlier work item aside where its id is given to a new one, beside those set aside before, so a delete of the new one leaves them", () => {
+    const { run, kept, lines } = keeping();
+    setCopiesAside(run, 7);
+    write(kept, "7/1/files/new.txt", "the new one's\n");
+    dropCopies(run, 7);
+    write(kept, "7/1/files/next.txt", "the next one's\n");
+    setCopiesAside(run, 7);
+    expect(readdirSync(kept).sort()).toEqual(["7-earlier-1", "7-earlier-2", "77"]);
+    expect([held(join(kept, "7-earlier-1"))["1/files/a.txt"], held(join(kept, "7-earlier-2"))]).toEqual(["7/1/files/a.txt\n", { "1/files/next.txt": "the next one's\n" }]);
+    expect(lines()).toEqual([1, 2].map((n) => `copies of what was written in the merges of an earlier work item 7 were set aside in ${join(kept, `7-earlier-${String(n)}`)}`));
+  });
+
+  it("makes no copy, and removes nothing, through a link in the place of the work item's folder, so the merge stays under way", async () => {
+    const { worktree, base, kept } = await merging();
+    write(worktree, "c.txt", "resolved\n");
+    const outside = join(base, "outside");
+    write(outside, "part-own/own.txt", "the person's\n");
+    mkdirSync(resolve(kept, ".."), { recursive: true });
+    symlinkSync(outside, kept);
+    const back = await takeMergeBack(worktree, kept);
+    expect(back).toEqual({ failed: `no copy of what was written in it could be kept, so nothing was changed: ${kept} is no folder, and Owlery follows no link there`, copy: null });
+    expect([held(outside), underWay(worktree)]).toEqual([{ "part-own/own.txt": "the person's\n" }, true]);
   });
 });

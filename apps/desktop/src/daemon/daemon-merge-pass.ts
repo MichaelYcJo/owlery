@@ -14,6 +14,7 @@
 // stores a stage: the chain's stage subject does
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`).
 import { join, relative } from "node:path";
+import type { ChainStage } from "../shared/protocol-chain";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Ask } from "./chain/answers";
 import { handsOver } from "./chain/failed-gate";
@@ -24,7 +25,7 @@ import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
 import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
-import { takeMergeBack, takenBackSays } from "./merge-take-back";
+import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import type { TakenBase } from "./take-base";
@@ -59,10 +60,12 @@ export interface MergePassUses {
   runStage: ChainStageSubject["runStage"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
-  /** Whether the daemon closed, which leaves a merge under way for the next daemon to take back (`daemon-chain-start.ts#ChainStartSubject.beginChain`). */
-  isClosed: () => boolean;
+  /** Whether a merge under way is left as it stands: the daemon closed, and the next one takes it back (`daemon-chain-start.ts#ChainStartSubject.beginChain`), or the work item left the daemon's lists, and no sentence of its chain would name a copy. */
+  left: () => boolean;
   /** The work item's folder of the copies kept before a merge is taken back (`taken-back-copies.ts#takenBackFolder`), or null for a daemon with no run folder. */
   kept: string | null;
+  /** Names the copy a take-back left on the stage this pass listed, whose failure was stored before it, with `before` the chain's newest stage before the pass (`daemon-chain-start.ts#ChainStartSubject.nameCopy`), and gives whether it did. */
+  namesCopy: (back: TakenBack, before: ChainStage | undefined) => boolean;
   /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-chain-run.ts#ChainRunSubject.runRuling`). */
   ruling: (round: number, asks: Ask[]) => Promise<void>;
 }
@@ -70,6 +73,11 @@ export interface MergePassUses {
 /** A stop's sentence with the judgment of the branch after it, where one was made: the stop's own words, a semicolon, and the judgment's sentence. */
 function withJudgment(said: string, judgment: Pick<MergeJudgment & { says: string }, "says"> | null): string {
   return judgment === null ? said : `${said.replace(/\.+$/u, "")}; ${judgment.says}.`;
+}
+
+/** Logs the judgment's sentence where the take-back left a copy and no chain is written any more, since the daemon closed or the work item left its lists, so the log at least names the copy. */
+function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
+  if (left && judgment?.case === "under way" && judgment.back.copy !== null) console.error(judgment.says);
 }
 
 /**
@@ -99,9 +107,13 @@ function withJudgment(said: string, judgment: Pick<MergeJudgment & { says: strin
  * (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the prompt
  * could not be written, a merge still under way is taken back too, and the
  * stop says so where a copy of what was written in it stands or the take-back
- * failed. Every copy goes into `uses.kept`. Where the daemon closed, nothing is judged
- * and nothing taken back: the next daemon takes back the merge its
- * hand-over left under way before it starts the chain.
+ * failed. Every copy goes into `uses.kept`. Where the stage was stored as
+ * failed before a take-back that left a copy, the stage's failure names the
+ * copy too (`uses.namesCopy`), since the chain's own sentence is written again
+ * at its next start. Where the limit held the pass before it listed a stage,
+ * no stage can name such a copy, so the chain stops with the judgment's
+ * sentence in place of the rest. Where the daemon closed, or the work item
+ * left its lists, nothing is judged and nothing taken back (`uses.left`).
  */
 export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, begun: LeftMerge, uses: MergePassUses): Promise<void> {
   const { item } = held;
@@ -109,6 +121,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
   const round = failurePassRound(standing);
   let merge: HandedMerge | null = null;
   let judged = false;
+  const before = item.chain?.stages.at(-1);
   try {
     const staged = await mergeStage(place, base, begun, failedPass(item.chain?.stages ?? [], round));
     const handed = staged.merge;
@@ -123,6 +136,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       async (answer, refused, named, left) => {
         judged = true;
         const judgment = await afterMergePass(place, handed, answer, uses.kept);
+        logsCopy(judgment, uses.left());
         if (judgment.case !== "made") throw new ChainStop(judgment.says);
         return recordMerge({ ...place, left }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
       },
@@ -130,12 +144,12 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
     );
     if (asks.length > 0) await uses.ruling(round, asks);
   } catch (error) {
-    if (judged || uses.isClosed()) throw error;
-    let judgment: Pick<Exclude<MergeJudgment, { case: "made" }>, "case" | "says"> | null = null;
+    if (judged || uses.left()) throw error;
+    let judgment: Exclude<MergeJudgment, { case: "made" }> | null = null;
     if (merge === null) {
       // The prompt was not written, so no session ran: a merge still under way is the chain's, and is taken back.
       const back = (await underWay(item.worktree).catch(() => null)) === "a merge" ? await takeMergeBack(item.worktree, uses.kept) : null;
-      if (back !== null && (back.failed !== null || back.copy !== null)) judgment = { case: "under way", says: `the merge was still under way, and Owlery ${takenBackSays(back)}` };
+      if (back !== null && (back.failed !== null || back.copy !== null)) judgment = { case: "under way", back, says: `the merge was still under way, and Owlery ${takenBackSays(back)}` };
     } else {
       const after = await afterMergePass(place, merge, "", uses.kept).catch((unread: unknown) => {
         throw error instanceof UsageHeld ? error : unread;
@@ -143,9 +157,13 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       // A session that ended with no answer gives no account, so a merge it made is judged `no account`, and no record is written for it.
       judgment = after.case === "made" ? null : after;
     }
+    // A daemon that closed meanwhile writes its store no more, since the next one may have read it.
+    logsCopy(judgment, uses.left());
+    if (uses.left()) throw error;
+    const unnamed = judgment?.case === "under way" && judgment.back.copy !== null && !uses.namesCopy(judgment.back, before);
     if (error instanceof UsageHeld) {
       // A branch whose commit was rewritten is the person's to put right, and no reset of the limit changes that, so the chain stops on it. A take-back that failed, as on a lock, is asked again at the chain's start after the rest.
-      if (judgment?.case === "rewritten") throw new ChainStop(judgment.says);
+      if (judgment !== null && (judgment.case === "rewritten" || unnamed)) throw new ChainStop(judgment.says);
       throw error;
     }
     const said = error instanceof Error ? error.message : String(error);

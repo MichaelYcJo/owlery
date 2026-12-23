@@ -673,6 +673,8 @@ describe("what a chain does before a fix pass", () => {
     expect(failedPass([stage("round", 2), failed(2, "its answer closes finding 1 twice")], 2)).toBe("its answer closes finding 1 twice");
     // The restart judges convergence before it passes again, and the judgment does not hide the failure.
     expect(failedPass([stage("round", 2), failed(2, "the first"), stage("judgment", 2)], 2)).toBe("the first");
+    // The clause that names a copy of what was written in a merge is the person's, and no agent's command reads the copy (#1875's H2).
+    expect(failedPass([stage("round", 2), failed(2, "the first; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at `f`, in `/run/taken-back/7/1`")], 2)).toBe("the first");
     // The newest pass of the round is the one read.
     expect(failedPass([stage("round", 2), failed(2, "the first"), failed(2, "the second")], 2)).toBe("the second");
     expect(failedPass([stage("round", 2), failed(2, "the first"), stage("fix-pass", 2)], 2)).toBeNull();

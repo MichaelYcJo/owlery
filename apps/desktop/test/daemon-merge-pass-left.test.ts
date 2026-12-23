@@ -12,15 +12,18 @@
 // daemon runs on the fake adapter with the suite's stand-in for `gh`, on a
 // copy of the world of `merge-pass-world.ts`. The states of the branch once a
 // pass ended, on git alone, stand in `merge-pass-stages.test.ts`.
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { limitHoldsSays } from "../src/daemon/base-bring-up";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -38,7 +41,7 @@ const reads = async (c: Client, id: number, requestId: number, held: string): Pr
 };
 /** What a start is refused with while the merge stands under way, with what the person is told of it. */
 const refusal = (then: string): string => `A merge of ${STORED_BASE} that Owlery began stands under way in the worktree, so nothing starts. ${then}`;
-const YOURS = refusal("Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first.");
+const YOURS = refusal("Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. The abort drops what the merge's files hold now, so first copy what you want to keep. Where git refuses to take it back over a file, run `git add` on each file it names first.");
 const WAITS = refusal("Owlery takes it back once the usage limit the chain waits for lets the chain go on.");
 
 /** The world's work item in conflict with its base, whose first merge pass does `ends` and is then ended by a limit, and whose later ones make the merge; `clock` is the daemon's. Where `resets` is false the limit names no reset, so the chain stops. */
@@ -78,6 +81,9 @@ async function handsOverAfterReset(w: Awaited<ReturnType<typeof ended>>, c: Clie
   expect([w.crafted.length, git(w.a.worktree, "merge-base", "--is-ancestor", w.moved, "HEAD"), w.pushed()]).toEqual([2, "", head(w.a.worktree)]);
 }
 
+/** The clause that names the first copy kept of a work item on a stage stored as failed, for the path `feature.txt` or the one given. */
+const named = (runDir: string, id: number, path = "feature.txt"): string => `; Owlery took back its merge of ${STORED_BASE} and keeps for the person a copy of what was written in it, at \`${path}\`, in \`${join(runDir, "taken-back", String(id), "1")}\``;
+
 /** Each file under the folder a work item's one copy holds, `files` or `staged`, by its path, with its text. */
 const copied = (runDir: string, id: number, folder: string): Record<string, string> => {
   const at = join(runDir, "taken-back", String(id), "1", folder);
@@ -110,8 +116,94 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     const rested = await c.chain(w.a.id, "rested");
     expect([rested.waits, rested.stages.map(({ kind, state }) => `${kind} ${state}`), mergeUnderWay(w.a.worktree), git(w.a.worktree, "status", "--porcelain"), head(w.a.worktree)]).toEqual(["usage", ["fix-pass failed"], false, "", w.at]);
     expect(copied(w.runDir, w.a.id, "files")).toEqual(files);
+    const failure = rested.stages[0]?.failure ?? "";
+    const clause = named(w.runDir, w.a.id, Object.keys(files)[0]);
+    expect([failure.startsWith("the usage limit of System default was reached, and it resets "), failure.endsWith(clause), rested.says.includes("taken-back")]).toEqual([true, true, false]);
     await reads(c, w.a.id, 1, limitHoldsSays(BASE, ["feature.txt"]));
     await handsOverAfterReset(w, c, clock);
+    // The stage names the copy after the rest too, and the next pass is told why the last one stopped without it.
+    expect(c.workItem(w.a.id)?.chain?.stages[0]).toEqual(rested.stages[0]);
+    expect([w.crafted[1]?.includes(`The chain's last pass stopped: ${failure.slice(0, -clause.length)}. Read why`), w.crafted[1]?.includes("taken-back")]).toEqual([true, false]);
+  });
+
+  it("takes the merge back at the next daemon's start where the daemon ended during the pass, with a copy of what the pass and the person wrote in it named on the stage the end cut, and goes on over a file the pass left outside the merge (A8)", async () => {
+    let ends: Promise<void> | undefined;
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
+      if (!mergesPrompt(prompt)) return undefined;
+      if (ends !== undefined) return resolves(cwd);
+      editsStaged(cwd);
+      writeFileSync(join(cwd, "draft.txt"), "A draft\n");
+      ends = w.close();
+      return undefined;
+    });
+    await w.start();
+    await until(() => (ends === undefined ? undefined : true), "the pass that closes the daemon");
+    await ends;
+    expect([mergeUnderWay(w.a.worktree), existsSync(join(w.runDir, "taken-back"))]).toEqual([true, false]);
+    writeFileSync(join(w.a.worktree, "feature.txt"), "The person's own\n");
+    const c = await w.start();
+    // The chain goes on, and stops after the merge on the draft, which the crafter left.
+    await c.until(() => (w.crafted.length === 2 && c.workItem(w.a.id)?.chain?.state === "stopped" ? true : undefined));
+    const cut = c.workItem(w.a.id)?.chain?.stages[0];
+    expect(cut).toMatchObject({ kind: "fix-pass", state: "failed", failure: `${DAEMON_ENDED}${named(w.runDir, w.a.id)}`, endedAt: null });
+    expect([copied(w.runDir, w.a.id, "files"), copied(w.runDir, w.a.id, "staged")]).toEqual([{ "feature.txt": "The person's own\n" }, { "feature.txt": "Half a resolution\n" }]);
+    expect([w.crafted[1]?.includes(`The chain's last pass stopped: ${DAEMON_ENDED}. Read why`), w.crafted[1]?.includes("- `draft.txt`"), w.crafted[1]?.includes("taken-back")]).toEqual([true, true, false]);
+  });
+
+  it("refuses the start that took a merge back with a copy no stage of the chain can name, with the sentence that names it, and the next start goes on (#1875's H2)", async () => {
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined), { stored: (item) => ({ ...item, chain: { state: "running", says: "Owlery is reading the records.", stages: [], since: NOW } }) });
+    git(w.made.repo, "fetch", "--quiet", "origin");
+    await mergeBase(w.a.worktree, w.a.branch, { name: STORED_BASE, commit: w.moved }, [w.trailer], {}, "leaves");
+    writeFileSync(join(w.a.worktree, "feature.txt"), "The person's own\n");
+    const c = await w.start();
+    const stopped = await c.chain(w.a.id, "stopped");
+    expect([stopped.says, stopped.stages, mergeUnderWay(w.a.worktree)]).toEqual([`The chain did not start again after the daemon's end. Owlery took back its merge of \`${STORED_BASE}\` left under way in the worktree and keeps for the person a copy of what was written in it, at \`feature.txt\`, in \`${join(w.runDir, "taken-back", String(w.a.id), "1")}\`, and the chain can start again.`, [], false]);
+    expect(await c.startChain(w.a.id)).toBe("done");
+  });
+
+  it("keeps the copies through an archive and a restore, and removes them with the deleted work item alone (A11)", async () => {
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
+      if (mergesPrompt(prompt)) editsStaged(cwd);
+      return undefined;
+    });
+    const other = join(w.runDir, "taken-back", String(w.a.id + 100), "1");
+    mkdirSync(other, { recursive: true });
+    const c = await w.start();
+    await c.chain(w.a.id, "stopped");
+    const running = { panes: [], headless: [] };
+    expect(await c.asked({ type: "archiveWorkItem", requestId: 2, id: w.a.id, running })).toMatchObject({ type: "done" });
+    expect(await c.asked({ type: "restoreWorkItem", requestId: 3, id: w.a.id })).toMatchObject({ type: "done" });
+    expect(copied(w.runDir, w.a.id, "files")).toEqual({ "feature.txt": "More of it\n" });
+    c.send({ type: "readLoss", requestId: 4, id: w.a.id });
+    const { loss } = await c.message("workItemLoss", (m) => m.requestId === 4);
+    expect(await c.asked({ type: "deleteWorkItem", requestId: 5, id: w.a.id, stamp: loss.stamp, force: true, running })).toMatchObject({ type: "done" });
+    expect(readdirSync(join(w.runDir, "taken-back"))).toEqual([String(w.a.id + 100)]);
+  });
+
+  it("leaves no copy of a work item deleted while its pass runs", async () => {
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
+      if (mergesPrompt(prompt)) editsStaged(cwd);
+      return undefined;
+    }, { fake: { delayMs: 3000 } });
+    const c = await w.start();
+    await c.until(() => (w.crafted.length === 1 ? true : undefined));
+    c.send({ type: "readLoss", requestId: 4, id: w.a.id });
+    const { loss } = await c.message("workItemLoss", (m) => m.requestId === 4);
+    const headless = [c.workItem(w.a.id)?.chain?.stages[0]?.headlessId ?? 0];
+    expect(await c.asked({ type: "deleteWorkItem", requestId: 5, id: w.a.id, stamp: loss.stamp, force: true, running: { panes: [], headless } })).toMatchObject({ type: "done" });
+    await w.close();
+    expect(existsSync(join(w.runDir, "taken-back", String(w.a.id)))).toBe(false);
+  });
+
+  it("leaves the copies where their repository is removed from Owlery and nothing on disk is", async () => {
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
+      if (mergesPrompt(prompt)) editsStaged(cwd);
+      return undefined;
+    });
+    const c = await w.start();
+    await c.chain(w.a.id, "stopped");
+    expect(await c.asked({ type: "removeRepository", requestId: 2, id: c.workItem(w.a.id)?.repoId ?? 0, workItems: [w.a.id], running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
+    expect(copied(w.runDir, w.a.id, "files")).toEqual({ "feature.txt": "More of it\n" });
   });
 
   it("keeps what the person resolved and staged in a merge a lock left under way: a press of a start and a read of the watch after the base moved are both refused with why, and the merge stands (A10)", async () => {

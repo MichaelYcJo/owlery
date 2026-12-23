@@ -15,7 +15,7 @@
 // what the daemon's chain does with the stage in `daemon-merge-pass.test.ts`.
 import { existsSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
 import { ChainStop, StageStopped } from "../src/daemon/chain/says";
 import type { Standing } from "../src/daemon/chain/step";
@@ -177,11 +177,11 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
   it("takes back a merge still under way, with the reason the answer gives where it gives one (H2 case 2)", async () => {
     const { repo, place, base, onto, noted, kept } = await conflicted();
     const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
-    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."), kept)).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
+    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."), kept)).toEqual({ case: "under way", back: { failed: null, copy: null }, says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
     expect([await underWay(repo), head(repo), status(repo)]).toEqual([null, onto, []]);
     // A session that ended with no answer, as one stopped or at a usage limit.
     startMerge(repo, noted);
-    expect(await afterMergePass(place, merge, "", kept)).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
+    expect(await afterMergePass(place, merge, "", kept)).toEqual({ case: "under way", back: { failed: null, copy: null }, says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
     expect(await underWay(repo)).toBe(null);
   });
 
@@ -267,11 +267,13 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
 /**
  * Runs the pass on the merge under way in the copy `given`, under round 1, with
  * the chain's stage given as `runStage`, and gives what it threw, or null
- * where it threw nothing. `stages` counts each call of the stage.
+ * where it threw nothing. `stages` counts each call of the stage, `leaves`
+ * says whether a merge is left as it stands, `namesCopy` names a copy on the
+ * stage, and `listed` are the stages the chain holds before the pass.
  */
-async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, closed = false) {
+async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, leaves: () => boolean = () => false, namesCopy: MergePassUses["namesCopy"] = () => true, listed: unknown[] = []) {
   const stages: number[] = [];
-  const item = { id: 1, worktree: given.repo, chain: null } as unknown as Held["item"];
+  const item = { id: 1, worktree: given.repo, chain: { stages: listed } } as unknown as Held["item"];
   const uses: MergePassUses = {
     runStage: async () => {
       stages.push(1);
@@ -281,7 +283,8 @@ async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"
     turnOf: () => {
       throw new Error("the pass records no merge in these cases");
     },
-    isClosed: () => closed,
+    left: leaves,
+    namesCopy,
     kept: given.kept,
     ruling: () => Promise.reject(new Error("the pass rules on no question in these cases")),
   };
@@ -303,7 +306,7 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
   it("takes nothing back and throws the stop as it came where the daemon closed during the pass, so the next daemon takes the merge back (A8)", async () => {
     const copy = await conflicted();
     const closing = new ChainStop("the daemon closed");
-    const { thrown } = await passed(copy, () => Promise.reject(closing), true);
+    const { thrown } = await passed(copy, () => Promise.reject(closing), () => true);
     expect(thrown).toBe(closing);
     expect([await underWay(copy.repo), head(copy.repo)]).toEqual(["a merge", copy.onto]);
   });
@@ -321,6 +324,36 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
     });
     expect([thrown instanceof ChainStop, (thrown as Error).message]).toEqual([true, `${opened(copy.noted)}the branch's head ${copy.noted.slice(0, 7)} no longer holds ${copy.onto.slice(0, 7)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`]);
     expect([head(copy.repo), status(copy.repo)]).toEqual([copy.noted, []]);
+  });
+
+  it("has the pass's stage name the copy where the stage failed before the take-back, and rests on the limit then, and stops the chain with the copy in its sentence where no stage can name it, as where the limit held the pass before it listed one (#1875's H2)", async () => {
+    const limit = new UsageHeld("The chain waits for the usage limit.", 1);
+    const before = { kind: "round" };
+    for (const { error, named, message } of [
+      { error: limit, named: true, message: limit.message },
+      { error: limit, named: false, message: "the judgment" },
+      { error: new StageStopped("The fix pass of round 1 failed: the session failed."), named: true, message: "The fix pass of round 1 failed: the session failed; the judgment." },
+    ]) {
+      const copy = await conflicted();
+      const asked: unknown[] = [];
+      const { thrown } = await passed(copy, () => (write(copy.repo, "src/greet.ts", "half\n"), Promise.reject(error)), undefined, (...args) => (asked.push(args), named), [before]);
+      const folder = join(copy.kept, "1");
+      const judgment = `${opened(copy.noted)}the merge was still under way, and Owlery took it back and keeps for the person a copy of what was written in it, at \`src/greet.ts\`, in \`${folder}\``;
+      expect([(thrown as Error).message, asked]).toEqual([message.replace("the judgment", judgment), [[{ failed: null, copy: { folder, paths: ["src/greet.ts"] } }, before]]]);
+      expect([thrown instanceof UsageHeld, await underWay(copy.repo)]).toEqual([error === limit && named, null]);
+    }
+  });
+
+  it("writes on no chain where the daemon closed, or the work item left its lists, during the take-back, and logs the sentence that names the copy (#1875)", async () => {
+    const copy = await conflicted();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    const limit = new UsageHeld("The chain waits for the usage limit.", 1);
+    const asked: unknown[] = [];
+    // The merge is no longer under way once the take-back ended.
+    const leaves = () => !existsSync(join(copy.repo, ".git", "MERGE_HEAD"));
+    const { thrown } = await passed(copy, () => (write(copy.repo, "src/greet.ts", "half\n"), Promise.reject(limit)), leaves, (...args) => (asked.push(args), false));
+    expect([thrown, asked, logged.mock.calls]).toEqual([limit, [], [[expect.stringContaining(`in \`${join(copy.kept, "1")}\``)]]]);
   });
 
   it("rests the chain on the usage limit where the pass ended with its merge made and no account, with a change no commit holds, with no merge, or in a branch git cannot read (#1738)", async () => {

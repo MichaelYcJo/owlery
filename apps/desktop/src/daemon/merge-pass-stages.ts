@@ -21,7 +21,7 @@ import { inFolder } from "./chain/step";
 import { fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
 import { RECORD_FILE } from "./decision-record";
 import { shellQuote } from "./hooks";
-import { takeMergeBack, takenBackSays } from "./merge-take-back";
+import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { type MergeAccount, accountFault, accountOf, mergeRecordText } from "./merge-record";
 import { type PathSides, mergeSides, unmergedPaths } from "./merge-sides";
 import { ACCOUNT_BLOCK, NO_MERGE_BLOCK, field, isSessionId } from "./record-blocks";
@@ -190,10 +190,10 @@ export function noMergeOf(answer: string): string | null {
   }
 }
 
-/** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. */
+/** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. A merge still under way carries how its take-back ended (`back`), with the copy that stands. */
 export type MergeJudgment =
   | { case: "rewritten"; says: string }
-  | { case: "under way"; says: string }
+  | { case: "under way"; says: string; back: TakenBack }
   | { case: "no merge"; made: string[]; says: string }
   | { case: "loose"; says: string }
   | { case: "no account"; merged: string; says: string }
@@ -232,7 +232,10 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
   const because = reason === null ? "" : `; the crafter's answer gives as its reason: ${reason}`;
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, merge.onto))) return { case: "rewritten", says: said(`the branch's head ${short(head)} no longer holds ${short(merge.onto)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`) };
-  if ((await underWay(worktree)) === "a merge") return { case: "under way", says: said(`the merge was still under way, and Owlery ${takenBackSays(await takeMergeBack(worktree, kept))}${because}`) };
+  if ((await underWay(worktree)) === "a merge") {
+    const back = await takeMergeBack(worktree, kept);
+    return { case: "under way", back, says: said(`the merge was still under way, and Owlery ${takenBackSays(back)}${because}`) };
+  }
   const line = (await git(worktree, ["rev-list", "--first-parent", "--parents", `${merge.onto}..${head}`])).split("\n").filter((each) => each !== "");
   const found = line.map((each) => each.split(" ")).find(([, first, second, third]) => first === merge.onto && second === merge.base.commit && third === undefined);
   if (found?.[0] === undefined) {

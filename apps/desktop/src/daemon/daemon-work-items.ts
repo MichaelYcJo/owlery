@@ -122,7 +122,7 @@ export interface WorkItemsUses {
   /** When the daemon first read each block of each work item's record. */
   times: RecordTimes;
   /** The work items whose chain is running, by their ids. */
-  chains: ReadonlyMap<number, unknown>;
+  chains: ReadonlyMap<number, Promise<void>>;
   /** The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
   wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
@@ -163,6 +163,8 @@ export interface WorkItemsUses {
   storedWorkOf: (workItemId: number) => StoredWork | null;
   /** Removes the store of an archive that removed the work item's folder, its manifest first, and frees the folder's path for a creation (`daemon-archive.ts#ArchiveSubject.removeStoreOf`). */
   removeStoreOf: (workItemId: number) => Promise<void>;
+  /** Removes the copies of what was written in the work item's merges that were taken back (`taken-back-copies.ts#dropCopies`). */
+  dropCopies: (workItemId: number) => void;
 }
 
 export class WorkItemsSubject {
@@ -206,6 +208,7 @@ export class WorkItemsSubject {
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
+  private readonly dropCopies: WorkItemsUses["dropCopies"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -244,6 +247,7 @@ export class WorkItemsSubject {
     this.folderRemovedOf = uses.folderRemovedOf;
     this.storedWorkOf = uses.storedWorkOf;
     this.removeStoreOf = uses.removeStoreOf;
+    this.dropCopies = uses.dropCopies;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -445,8 +449,10 @@ export class WorkItemsSubject {
    *   work item with no branch removes none, and a branch Owlery did not
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
-   *   frees the folder's path for a creation. Where git reads nothing in the
-   *   repository's folder, nothing on disk is removed, the store neither.
+   *   frees the folder's path for a creation, and the copies of what was
+   *   written in its merges that were taken back. Where git reads nothing in
+   *   the repository's folder, nothing on disk is removed, neither the store
+   *   nor the copies.
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
@@ -469,6 +475,9 @@ export class WorkItemsSubject {
       await removeWorktree(folder, worktree, force);
       if (branch !== null) await removeBranch(folder, branch);
       if (stored !== null) await this.removeStoreOf(id);
+      this.dropCopies(id);
+      // A run of its chain whose session this delete ended may be taking a merge back meanwhile, so what it keeps goes once it ends.
+      void this.chains.get(id)?.then(() => this.dropCopies(id));
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);

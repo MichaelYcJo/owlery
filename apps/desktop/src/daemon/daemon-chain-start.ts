@@ -39,7 +39,9 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
-import { type TakenBase, handedUnderWay, takeBackHanded } from "./take-base";
+import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
+import { withCopyNamed } from "./chain/taken-back";
+import type { TakenBack } from "./merge-take-back";
 import { takenBackFolder } from "./taken-back-copies";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
@@ -268,7 +270,8 @@ export class ChainStartSubject {
    * is read before `whyNoChain` reads the worktree (`takeBackHanded`): with
    * `takesBack`, which a start after a rest (`startResting`) and
    * the start of a chain the daemon's end cut (`resumeCut`) give, it is taken
-   * back, and a take-back that fails refuses the start with why; at
+   * back, a take-back that fails refuses the start with why, and so does one
+   * whose copy the chain's newest stage cannot name (`nameCopy`); at
    * every other start, a person's press and a read of the watch among them,
    * it is left and refuses the start, since the person may have resolved it
    * (#1738). A merge a person started under way is left at each, which
@@ -299,17 +302,42 @@ export class ChainStartSubject {
     await started;
   }
 
-  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer, where `takesBack` says so, and otherwise leaves it and throws why nothing starts; a work item with no branch, no stored base or no directory has none. */
+  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer, where `takesBack` says so, and otherwise leaves it and throws why nothing starts. A copy of what was written in the merge is named on the chain's newest stage where that is a failed fix pass (`nameCopy`); where it is not, it throws the sentence that names the copy, so the start is refused and the next one goes on. It throws why where the merge could not be taken back. A work item with no branch, no stored base or no directory has none. */
   private async takeBackHanded(workItemId: number, takesBack: boolean): Promise<void> {
     const item = this.store.workItem(workItemId)?.item;
     if (item === undefined || item.branch === null || item.baseBranch === null) return;
     const directory = workItemDirectory(item.worktree, item.branch);
     if (directory === null) return;
     const trailers = [`${ROUTING_TRAILER}: ${basename(directory)}`];
-    if (takesBack) await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers, takenBackFolder(this.options.runDir, workItemId));
+    if (takesBack) {
+      const back = await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers, takenBackFolder(this.options.runDir, workItemId));
+      if (back === null) return;
+      const named = this.nameCopy(workItemId, item.baseBranch, back);
+      if (back.failed !== null || (back.copy !== null && !named)) throw new Error(handedBackSays(item.baseBranch, back));
+    }
     // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
     else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))
-      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);
+      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. The abort drops what the merge's files hold now, so first copy what you want to keep. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);
+  }
+
+  /**
+   * Writes the clause that names the copy a take-back left after the failure
+   * of the chain's newest stage, as `chain/taken-back.ts#withCopyNamed` decides
+   * it, with `before` the newest stage before the pass that left the merge, and
+   * sends every client the lists that carry it. It gives whether it wrote one.
+   * The write is no stop of the chain, which keeps its state, its sentence and
+   * its request.
+   */
+  nameCopy(workItemId: number, base: string, back: TakenBack, before?: ChainStage): boolean {
+    const chain = withCopyNamed(this.store.workItem(workItemId)?.item.chain, base, back, before);
+    if (chain === null) return false;
+    try {
+      this.store.setWorkItem(workItemId, { chain });
+    } catch (error) {
+      console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.broadcastInbox();
+    return true;
   }
 
   /**
