@@ -28,7 +28,7 @@ const REPO = "/repo";
 const DIRECTORY = join(WORKTREE, "agentory/threads/1795388700-started");
 const HEAD = "a".repeat(40);
 const BASE_COMMIT = "b".repeat(40);
-const ITEM: RefusedItem = { worktree: WORKTREE, branch: BRANCH, baseBranch: "main", route: null, chain: null };
+const ITEM: RefusedItem = { worktree: WORKTREE, branch: BRANCH, baseBranch: "main", route: null, pullRequest: null, chain: null };
 const STANDS: Stands = { head: HEAD, full: `refs/heads/${BRANCH}`, short: BRANCH, under: null, base: BASE_COMMIT };
 const BASE: ChainBase = { named: "main", commit: BASE_COMMIT, reads: "main", branch: "main" };
 /** The reads of the base, which the refusal hands on and never asks itself. */
@@ -143,6 +143,12 @@ describe("why a work item's chain cannot start", () => {
     expect(await refusal({ held: null })).toEqual(["no work item 7", ["workItem"]]);
     expect(await refusal({ running: true })).toEqual(["The chain of work item 7 is already running.", until("running")]);
     expect(await refusal({ works: true })).toEqual(["A session of work item 7 is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.", until("works")]);
+  });
+
+  it("refuses a work item whose pull request merged before it reads its route, its records or git, and takes one whose pull request is open or closed (#1842)", async () => {
+    const at = (state: string) => ({ item: { pullRequest: { number: 7, state }, route: { route: "direct" as const } }, directories: [] });
+    expect(await refusal(at("merged"))).toEqual(["The work item's pull request #7 merged, so no step of its route is left to run.", until("works")]);
+    for (const state of ["open", "closed"]) expect((await refusal({ item: { pullRequest: { number: 7, state } } }))[0], state).toBeNull();
   });
 
   it("refuses the direct route where no directory names the branch, before the branch and git, and passes over it where one does; reads the directories there only on that route", async () => {

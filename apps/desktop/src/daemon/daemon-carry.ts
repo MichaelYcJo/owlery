@@ -1,6 +1,7 @@
 // The daemon's handling of the carry of a reversed decision to an issue, in a
-// repository's main checkout (issue #139) or in the worktree of a work item
-// that merged before the person reversed the decision (issue #1842): the draft
+// repository's main checkout (issue #139) or in the worktree of a merged work
+// item whose merged commit does not hold the reversal, or may not hold it
+// (issue #1842): the draft
 // of the issue, answered outside any queue, and the carry at a person's press.
 // Where a carry is made and whose turn it waits for are `carry-place.ts`'s,
 // the draft, the checks and the commit `decision-carry-checkout.ts`'s, the

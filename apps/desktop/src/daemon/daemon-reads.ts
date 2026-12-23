@@ -227,7 +227,7 @@ export class ReadsSubject {
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
     const held = open.map((each) => this.workItems.heldMoved(each));
-    // An archived work item is read too, until one read of it succeeded, since its preview says that a reversal came late.
+    // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();
   }

@@ -3,8 +3,8 @@
 // nothing, and the window's carry, at a person's press, and the daemon's
 // answer, which `protocol.ts` carries. A carry is made in a repository's main
 // checkout, for a decision that keeps its directory at a settle, or, where the
-// message names a work item, in that work item's worktree, for a decision
-// reversed after the work item merged (H2 of #1842,
+// message names a work item, in that work item's worktree, for a reversal
+// the merged commit does not hold, or may not hold (H2 of #1842,
 // `protocol-work-item.ts#LateReversals`). The daemon's subject is
 // `daemon/daemon-carry.ts`.
 

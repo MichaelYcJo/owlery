@@ -118,7 +118,7 @@ export interface DecisionLine {
 }
 
 /** What the row of a reversal says that the commit that merged does not hold. The person may have made it before the merge, on a branch that was not pushed again, so it does not say when they did. */
-export const LATE_SAYS = "The commit that merged does not hold this reversal, so no stage takes it in and no settle reads it.";
+export const LATE_SAYS = "The commit that merged does not hold this reversal, so nothing that merged takes it in and no settle reads it.";
 /** What the row says where the clone does not hold the commit that merged. */
 export const LATE_UNKNOWN_SAYS = "This clone does not hold the commit that merged, so Owlery cannot tell whether a settle reads this reversal. Where one does, the dialog of the settle offers to carry it too.";
 

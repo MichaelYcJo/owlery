@@ -106,11 +106,11 @@ describe("the decisions made without asking", () => {
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
   });
 
-  it("says on the row of a reversal the merged commit does not hold that nobody reads it, or that Owlery cannot tell where the clone lacks that commit, with the directory its carry names, and nothing on any other decision or from a daemon of an earlier build (S1, S3, S21 of #1842)", () => {
+  it("says on the row of a reversal the merged commit does not hold that nothing that merged takes it in and no settle reads it, or that Owlery cannot tell where the clone lacks that commit, with the directory its carry names, and nothing on any other decision or from a daemon of an earlier build (S1, S3, S21 of #1842)", () => {
     const directory = "agentory/threads/1-login";
     const decisions = [decision(1), decision(2, REVERSAL), decision(3, REVERSAL), decision(4, { ...REVERSAL, state: "carried", landed: "#53" })];
     const late = (lateReversals?: WorkItem["lateReversals"]) => decisionLines({ ...LOGIN, decisions, lateReversals }, NOW).map((line) => [line.id, line.late]);
-    expect(LATE_SAYS).toBe("The commit that merged does not hold this reversal, so no stage takes it in and no settle reads it.");
+    expect(LATE_SAYS).toBe("The commit that merged does not hold this reversal, so nothing that merged takes it in and no settle reads it.");
     expect(LATE_UNKNOWN_SAYS).toBe("This clone does not hold the commit that merged, so Owlery cannot tell whether a settle reads this reversal. Where one does, the dialog of the settle offers to carry it too.");
     // The list can name a decision whose newer state the record already gave.
     expect(late({ directory, decisions: [2, 4], known: true })).toEqual([[4, null], [3, null], [2, { says: LATE_SAYS, directory }], [1, null]]);

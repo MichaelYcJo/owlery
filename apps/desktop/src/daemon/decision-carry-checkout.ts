@@ -1,6 +1,6 @@
 // The carry of a reversed decision in a checkout: a repository's main checkout
-// (issue #139), or the worktree of a work item that merged before the person
-// reversed the decision (issue #1842), which `carry-place.ts` chooses. It
+// (issue #139), or the worktree of a merged work item whose merged commit
+// does not hold the reversal, or may not hold it (issue #1842), which `carry-place.ts` chooses. It
 // holds the read of the decision's record at the commit the checkout stands
 // at, what blocks a carry there, and the commit that writes the decision's
 // state as `carried #<number>`. The commit is made as every commit of

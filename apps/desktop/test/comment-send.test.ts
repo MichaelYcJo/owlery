@@ -20,7 +20,7 @@ const BRANCH = "owlery/commented";
 const INSIDE = "agentory/threads/1796000000-commented";
 const DIRECTORY = `${WORKTREE}/${INSIDE}`;
 const HEAD = "a1b2c3d";
-const ITEM = { worktree: WORKTREE, branch: BRANCH as string | null, route: { route: "whole" } as { route: string } | null };
+const ITEM = { worktree: WORKTREE, branch: BRANCH as string | null, route: { route: "whole" } as { route: string } | null, pullRequest: null as { number: number; state: string } | null };
 const ROUND: PaneStage = { kind: "round", round: 1, since: 0 };
 const GATE: PaneStage = { kind: "gate", round: 0, since: 0 };
 
@@ -122,6 +122,13 @@ describe("why a send is refused before the worktree's turn", () => {
     const read: string[] = [];
     expect(await sendRefused(ITEM, 0, sendReads(read, { gone: "work item 7 is archived, restore it first" }))).toBe(NOTHING_PENDING);
     expect(read).toEqual([]);
+  });
+
+  it("refuses a send of a work item whose pull request merged before anything of the records or of git, and takes one whose pull request is open (#1842)", async () => {
+    const read: string[] = [];
+    expect(await sendRefused({ ...ITEM, pullRequest: { number: 7, state: "merged" } }, 1, sendReads(read, { directory: null }))).toBe("The work item's pull request #7 merged, so no step of its route is left to run.");
+    expect(read).toEqual(["whyNoRun", "chainRuns", "works", "paneStage"]);
+    expect(await sendRefused({ ...ITEM, pullRequest: { number: 7, state: "open" } }, 1, sendReads([]))).toBeNull();
   });
 
   it("refuses for what runs before anything of the records or of git, in what runs' own sentence", async () => {

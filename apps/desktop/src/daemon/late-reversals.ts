@@ -1,5 +1,5 @@
-// Which reversals of a person's came after their work item merged (issue
-// #1842): the decisions that stand `reversed` in the record of the work
+// Which reversals of a person's the merged commit of their work item does not
+// hold (issue #1842): the decisions that stand `reversed` in the record of the work
 // item's worktree, committed or not, and that the record at the merged commit
 // does not hold `reversed`. The merged commit is the head GitHub held of the
 // pull request when it merged, as the daemon stored it, and it is what a

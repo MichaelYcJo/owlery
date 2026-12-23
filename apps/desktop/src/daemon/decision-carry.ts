@@ -3,9 +3,10 @@
 // blocks a carry, and the state and the commit's subject it writes. A
 // `reversed` decision keeps its work item's directory at each settle
 // (`settle.ts`), and one written `carried` keeps none, so the issue holds the
-// decision once the settle has removed the record. A decision reversed after
-// its work item merged is carried in the work item's worktree (issue #1842),
-// where no settle reads it, and the draft then says so. This module reads no
+// decision once the settle has removed the record. A reversal that
+// the commit its work item merged at does not hold, or may not hold, is
+// carried in the work item's worktree (issue #1842), and the draft then says
+// what that commit holds of it. This module reads no
 // git and no `gh`, and writes nothing.
 import { asCode } from "../shared/code-span";
 import type { DecisionBlock } from "./decision-record-text";
