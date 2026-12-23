@@ -1,0 +1,10 @@
+# Changelog: two things Owlery does in one repository take turns
+
+Issue #1569: two work items of one repository that pushed at the same moment could both write the repository's git settings, and the one that found them locked stopped its chain. Issue #967: a chain could start while your press of "Open pull request" was still under way, and push and open a pull request beside it. Issue #987: Owlery could try to record your change of a work item's route twice in a row, so after one failure it waited twice as long. Issue #956 held no fault that still stood, and a test now covers it.
+
+- **Two work items of one repository can push at the same moment.** Owlery now writes the git settings that a repository's worktrees share one write at a time, whether it notes where a branch was pushed, renames a branch, removes one, or makes one that follows a branch on GitHub.
+- **A push writes nothing into those settings where they already say where the branch goes.** Such a push no longer fails because a git in your terminal holds them locked. Where Owlery has something to write there while another program holds the lock, it still fails as before.
+- **A chain you start during your press of "Open pull request" waits until the press has ended.** It then reads the pull request the press opened. A press that comes while a chain is starting waits for the start's checks, and is refused once the chain runs, as it was before for a chain that ran already.
+- **While that press runs, other acts in the same worktree wait for it.** A save in the Files tab, and a stage, a commit or a push in the Changes tab, go on once the press has ended, as they already did behind one another.
+- **One failure to commit your change of a work item's route now counts once.** Owlery waits a minute after the first failure before it tries again, and tries sooner where the file or the branch changed. It could wait two minutes before, because a second try had started right behind the first.
+- **Owlery's background process gives a press of "Open pull request" up to three seconds to end when it stops.** Before, it ended the press at once where nothing else was under way.
