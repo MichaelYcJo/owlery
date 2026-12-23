@@ -1,9 +1,17 @@
 // The daemon's handling of the carry of a reversed decision to an issue, from
 // the dialog of a repository's settle (issue #139, `frame/design.md` H2 and
-// H3): the draft of the issue, answered at once, and the carry at a person's
-// press. The draft, the checks and the commit are `decision-carry-checkout.ts`'s,
+// H3): the draft of the issue, answered outside the queue, and the carry at a
+// person's press. The draft, the checks and the commit are `decision-carry-checkout.ts`'s,
 // the opening is `issue-opening.ts`'s, and the read of an issue that exists is
 // `issues.ts#readOpenIssue`.
+//
+// The issue goes to the repository the main checkout's remote `origin` names,
+// and never to one `gh` picks, which takes `upstream` in a clone that has
+// both. The draft reads that repository through `gh`, which answers the
+// address it stands at now where it was renamed, the dialog names it before
+// the press, and the press sends it back. Both calls of `gh` take it as
+// `--repo`, and the address each answers with is held to it, since the record
+// names the issue by its number alone.
 //
 // An opened issue cannot be taken back. So a carry reads each refusal it can
 // know before it starts the `gh` that opens one, and once an issue stands,
@@ -20,11 +28,12 @@
 // queue (`daemon.ts#Daemon.close`).
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Carry, CarryTo } from "../shared/protocol-carry";
+import type { Carry, CarryDraft, CarryTo } from "../shared/protocol-carry";
 import { checkCarry, readCarryDraft, writeCarried } from "./decision-carry-checkout";
-import type { GitHubCli } from "./github";
+import { type GitHubCli, ghCall } from "./github";
 import { issueToOpen, openIssue } from "./issue-opening";
 import { readOpenIssue } from "./issues";
+import { git } from "./records-place";
 import type { RepositoryStore } from "./repositories";
 import type { CommitBounds } from "./worktree-stands";
 
@@ -41,7 +50,7 @@ export interface CarryUses {
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
-  githubCli: (env: Record<string, string>, folder: string, does: "open the issue" | "read the issue") => GitHubCli;
+  githubCli: (env: Record<string, string>, folder: string, does: "open the issue" | "read the issue" | "read the repository a carry goes to") => GitHubCli;
 }
 
 /** A carry that waits in the queue or runs: the decision it carries, and why it opens no issue, once a carry before it opened one and made no commit. */
@@ -75,12 +84,31 @@ export class CarrySubject {
 
   constructor(private readonly uses: CarryUses) {}
 
-  /** Answers a client's `draftCarry` with the draft of the issue. A draft writes nothing, so it is answered while a creation, a delete or a commit is under way. */
+  /** Answers a client's `draftCarry` with the draft of the issue and the repository it goes to. A draft writes nothing, so it is answered while a creation, a delete or a commit is under way. `gh` is asked for the repository only where the checkout blocks nothing, and a repository that cannot be read or takes no issues blocks the draft (`frame/design.md` A14). */
   draftCarry(socket: WebSocket, message: Extract<ClientMessage, { type: "draftCarry" }>): void {
     const { requestId, id } = message;
+    const goesTo = async (folder: string): Promise<Pick<CarryDraft, "repository" | "blocked">> => {
+      const no = (blocked: string): Pick<CarryDraft, "repository" | "blocked"> => ({ repository: null, blocked });
+      const origin = await git(folder, ["remote", "get-url", "origin"]);
+      if (origin.code !== 0) return no("This checkout has no remote `origin`, and a carry's issue goes to the repository it names. Add it with `git remote add origin`, and open this again.");
+      // A login in the address reaches neither the arguments of `gh`, which other processes can read, nor the window.
+      const address = origin.stdout.trim().replace(/^(https?:\/\/)[^/]*@/iu, "$1");
+      // `gh` reads a path such as `team/project` as a repository on GitHub, so a remote in a folder is told apart here.
+      if (!/^[^-/\s:][^/\s:]*:/u.test(address)) return no(`This checkout's remote \`origin\` is ${address}, which is no repository on GitHub, so there is no place to open the issue in.`);
+      try {
+        const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), folder, "read the repository a carry goes to"), ended: this.uses.commitBounds().ended };
+        const { url, hasIssuesEnabled } = JSON.parse(await ghCall(cli, "repo", "view", [address, "--json", "url,hasIssuesEnabled"])) as { url?: unknown; hasIssuesEnabled?: unknown };
+        if (typeof url !== "string" || typeof hasIssuesEnabled !== "boolean") throw new Error("gh repo view printed no address, or not whether its issues are on");
+        return { repository: url, blocked: hasIssuesEnabled ? null : `${url} has its issues turned off, so no issue can be opened there. Turn them on in the repository's settings on GitHub, and open this again.` };
+      } catch (error) {
+        return no(`Owlery could not read ${address}, the repository this checkout's remote \`origin\` names, so it cannot carry the decision there: ${textOf(error).replace(/\.+$/u, "")}.`);
+      }
+    };
     const read = async (): Promise<void> => {
       const { directory, decision } = decisionOf(message);
-      this.uses.send(socket, { type: "carryDraft", requestId, id, draft: await readCarryDraft(this.folderOf(id), directory, decision) });
+      const folder = this.folderOf(id);
+      const draft = await readCarryDraft(folder, directory, decision);
+      this.uses.send(socket, { type: "carryDraft", requestId, id, draft: draft.blocked === null ? { ...draft, ...(await goesTo(folder)) } : draft });
     };
     void read().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: textOf(error) }));
   }
@@ -103,17 +131,19 @@ export class CarrySubject {
   /** The carry, in its turn: the issue that holds the decision, and why its commit was not made, or null. It throws where no issue was opened and none was read. */
   private async carry(message: Extract<ClientMessage, { type: "carryDecision" }>, own: Waiting): Promise<{ issue: number; title: string; url: string; unwritten: string | null }> {
     const folder = this.folderOf(message.id);
-    const { commit } = message as { commit?: unknown };
+    const { commit, repository } = message as { commit?: unknown; repository?: unknown };
     if (typeof commit !== "string") throw new Error("A carry names the commit its draft was read at.");
+    if (typeof repository !== "string" || !/^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+$/u.test(repository)) throw new Error("A carry names the repository its draft gave, by its web address.");
     const carry: Carry = { ...decisionOf(message), commit };
     const to = placeOf(message.to);
     const bounds = this.uses.commitBounds();
     // The login shell can take seconds to answer the environment, so it is asked before the checkout is read, and nothing waits between that read and `gh`.
     const cli: GitHubCli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), folder, "issue" in to ? "read the issue" : "open the issue"), ended: bounds.ended };
     await checkCarry(folder, carry);
-    const { number, title, url } = "issue" in to ? await readOpenIssue(cli, to.issue) : await this.open(cli, to, own);
+    const { number, title, url } = "issue" in to ? await readOpenIssue(cli, repository, to.issue) : await this.open(cli, repository, to, own);
     let unwritten: string | null = null;
     try {
+      if (!url.toLowerCase().startsWith(`${repository.toLowerCase()}/`)) throw new Error(`GitHub opened it outside ${repository}, where the record would name another issue by that number. Open this again to read the repository again.`);
       await writeCarried(folder, carry, number, bounds);
     } catch (error) {
       unwritten = textOf(error);
@@ -123,10 +153,10 @@ export class CarrySubject {
   }
 
   /** Opens the issue, unless a carry this one waited behind opened one, or may have, and made no commit. */
-  private async open(cli: GitHubCli, to: { title: string; body: string }, own: Waiting): Promise<{ number: number; title: string; url: string }> {
+  private async open(cli: GitHubCli, repository: string, to: { title: string; body: string }, own: Waiting): Promise<{ number: number; title: string; url: string }> {
     if (own.refused !== null) throw new Error(own.refused);
     try {
-      return await openIssue(cli, to);
+      return await openIssue(cli, repository, to);
     } catch (error) {
       this.refuseBehind(own, textOf(error));
       throw error;

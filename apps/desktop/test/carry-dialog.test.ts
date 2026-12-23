@@ -3,7 +3,7 @@
 // (issue #139, `frame/design.md` A1 to A4 and A8). It starts the app once, in
 // the background, on a temporary repository whose commit holds the records of
 // six work items, each with a reversed decision, the first with an open
-// question beside it, and whose remote is a bare repository, with a stand-in
+// question beside it, and whose remote takes its pushes in a bare repository, with a stand-in
 // for the person's `gh` (`github-stand-in.ts`), and registers the repository
 // through the form. Through Electron's debugging port it opens the dialog
 // from a row of the dialog of the repository's settle, holds a press over the
@@ -105,11 +105,13 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     }
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records of six released works");
-    // The remote is a bare repository beside it, so `gh`'s refusal is told apart from a repository with none, and a push of the carry would show there.
+    // The remote stands at a host no name server knows, so no fetch reaches GitHub, and its pushes land in a bare repository beside it, where a push of the carry would show.
     const origin = join(made.base, "origin.git");
     git(made.base, "clone", "--quiet", "--bare", made.repo, origin);
-    git(made.repo, "remote", "add", "origin", origin);
+    git(made.repo, "remote", "add", "origin", "https://owlery.invalid/person/project.git");
+    git(made.repo, "remote", "set-url", "--push", "origin", origin);
     gh = githubStandIn(made.base, made.repo);
+    gh.answer("repo view", { out: JSON.stringify({ url: "https://github.com/owner/project", hasIssuesEnabled: true }) });
     app = await BuiltApp.start({ OWLERY_WORKTREES: made.root }, { gh: gh.gh[0] });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
@@ -154,6 +156,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
 
     await openCarry(FIRST);
     expect(await cancel()).toEqual(before);
+    expect(await at("carry-scope", "textContent")).toContain("opens an issue in owner/project under your GitHub account");
     expect(await fields()).toEqual([TITLE, false, expect.stringContaining("reversal: Frame it first."), false, "", false, OPENS, false]);
     await app.key("#carry-cancel", KEYS.Escape);
     await keeps(...DIRECTORIES);
@@ -185,8 +188,8 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     gh.go("issue create");
     await app.until(`${onScreen("settle-dialog")} && !document.getElementById("settle-submit").disabled`, "the settle's dialog with its plan read again");
     expect(await parts()).toEqual([[SECOND], [FIRST, THIRD, FOURTH, FIFTH, SIXTH]]);
-    expect([await at("settle-carried", "textContent"), await at("settle-carried", "hidden"), await at("settle-error", "textContent")]).toEqual([`Decision 1 of ${SECOND} was carried to #12, "Mine".`, false, ""]);
-    expect([opened(), gh.issueBody()]).toEqual([["issue create --title Mine --body-file -"], body]);
+    expect([await at("settle-carried", "textContent"), await at("settle-carried", "hidden"), await at("settle-error", "textContent")]).toEqual([`Decision 1 of ${SECOND} was carried to #12 of owner/project, "Mine".`, false, ""]);
+    expect([opened(), gh.issueBody()]).toEqual([["issue create --repo https://github.com/owner/project --title Mine --body-file -"], body]);
     expect(git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim()).toBe("chore: carry a reversed decision to #12");
     expect(git(join(made.base, "origin.git"), "rev-parse", "main").trim()).toBe(before);
   });
@@ -215,7 +218,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     rmSync(hook);
     await app.click("#carry-submit");
     await keeps(FIRST, FOURTH, FIFTH, SIXTH);
-    expect(await at("settle-carried", "textContent")).toBe(`Decision 1 of ${THIRD} was carried to #13, "It stands".`);
+    expect(await at("settle-carried", "textContent")).toBe(`Decision 1 of ${THIRD} was carried to #13 of owner/project, "It stands".`);
     expect([opened().length - opens, git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim()]).toEqual([1, "chore: carry a reversed decision to #13"]);
   });
 
@@ -271,7 +274,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     gh.answer("issue create", { out: `${address(14)}\n` });
     await closedMeanwhile(FOURTH, press(FIRST));
     await keeps(FIRST, FIFTH, SIXTH);
-    expect(await said()).toEqual([expect.stringMatching(new RegExp(`^Decision 1 of ${FOURTH} was carried to #14, `, "u")), ""]);
+    expect(await said()).toEqual([expect.stringMatching(new RegExp(`^Decision 1 of ${FOURTH} was carried to #14 of owner/project, `, "u")), ""]);
     expect(await value(`document.activeElement === document.querySelector(${JSON.stringify(press(FIRST))})`)).toBe(true);
     await closedMeanwhile(FIFTH, press(FIFTH));
     await keeps(FIRST, SIXTH);

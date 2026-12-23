@@ -10,7 +10,7 @@ import type { DecisionBlock } from "./decision-record-text";
 import { fenced } from "./issue-record";
 import { NO_BRANCH_SAYS, underWaySays } from "./settle-removal";
 
-/** The home a carry writes: the issue's number, in the repository the record stands in. */
+/** The home a carry writes: the issue's number, in the repository the main checkout's remote `origin` names, which is the only one a carry goes to (`daemon-carry.ts`). */
 export function carryHome(issue: number): string {
   return `#${String(issue)}`;
 }

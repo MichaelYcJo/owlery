@@ -218,10 +218,12 @@ export async function readProposedIssue(cli: GitHubCli, number: number): Promise
   return { ...issueOf(text, number), body: isRecord(value) && typeof value.body === "string" ? value.body : "" };
 }
 
-/** The issue of that number a person carries a reversed decision to (issue #139, `frame/design.md` A4), read and not written. It throws as `issueOf` throws, and with one sentence where the number is a pull request's and where the issue is closed, since a decision carried there would wait nowhere. */
-export async function readOpenIssue(cli: GitHubCli, number: number): Promise<ReadIssue> {
-  const text = await issue(cli, "view", [String(number), "--json", VIEW_FIELDS], "read the issue", "press again");
+/** The issue of that number a person carries a reversed decision to (issue #139, `frame/design.md` A4), in the repository at that web address, read and not written. It throws as `issueOf` throws, and with one sentence where GitHub answers the number at an address outside the repository, as for an issue that was moved, where the number is a pull request's, and where the issue is closed, since a decision carried there would wait nowhere. */
+export async function readOpenIssue(cli: GitHubCli, repository: string, number: number): Promise<ReadIssue> {
+  const text = await issue(cli, "view", [String(number), "--repo", repository, "--json", VIEW_FIELDS], "read the issue", "press again");
   const value = json(text);
+  // GitHub reads the names of an owner and a repository without their case.
+  if (isRecord(value) && typeof value.url === "string" && !value.url.toLowerCase().startsWith(`${repository.toLowerCase()}/`)) throw new Error(`GitHub answers #${String(number)} at ${value.url}, outside ${repository}, and the record would name another issue by that number.`);
   if (isRecord(value) && typeof value.url === "string" && namesPullRequest(value.url)) throw new Error(`#${String(number)} is a pull request's number, and a decision is carried to an issue.`);
   const read = issueOf(text, number);
   if (read.state === "closed") throw new Error(`Issue #${String(number)}, "${read.title}", is closed, and a decision carried there would wait nowhere: reopen it on GitHub, or open a new one.`);

@@ -4,7 +4,7 @@
 // of, and which stands again once this one closes. At its opening it asks the
 // daemon for the draft (`draftCarry`), which writes nothing, and a press of
 // its main button sends the carry (`carryDecision`) with the commit the draft
-// was read at. A `carried` whose commit was made closes it, and the dialog of
+// was read at and the repository it named. A `carried` whose commit was made closes it, and the dialog of
 // the settle says which issue holds the decision. A refusal, and an issue
 // that stands with no commit, leave it open with the person's texts as they
 // were.
@@ -197,12 +197,12 @@ function carry(): void {
   if (state === null || !carryDialog(state).submit.enabled || isSent(state.target)) return;
   const { target, drafted, fields } = state;
   const to = carryTo(fields);
-  if (drafted === null || "refusal" in drafted || to === null) return;
+  if (drafted === null || "refusal" in drafted || drafted.repository === null || to === null) return;
   const requestId = request();
   sent.set(requestId, { target, opens: "title" in to });
   onButton = document.activeElement === CARRY.button;
   Object.assign(state, { carrying: true, refused: "" });
-  send({ type: "carryDecision", requestId, id: target.repositoryId, directory: target.directory, decision: target.decision, commit: drafted.commit, to });
+  send({ type: "carryDecision", requestId, id: target.repositoryId, directory: target.directory, decision: target.decision, commit: drafted.commit, repository: drafted.repository, to });
   showCarry();
 }
 

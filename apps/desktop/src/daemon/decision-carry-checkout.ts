@@ -85,7 +85,8 @@ async function whyNot(folder: string, path: string, decision: DecisionBlock): Pr
 /**
  * The draft of the issue a decision is carried to, read from the record as
  * the commit the main checkout stands at holds it, with why the carry cannot
- * now be made where it cannot. Nothing is written. It throws where the
+ * now be made where it cannot. Nothing is written. It reads no remote, so
+ * its `repository` is null, which the caller fills. It throws where the
  * checkout, the commit or the record cannot be read, and where the record
  * holds no such decision.
  */
@@ -95,7 +96,7 @@ export async function readCarryDraft(folder: string, directory: string, id: numb
   const text = await recordAt(folder, stands.commit, path);
   const decision = decisionIn(text, path, id);
   const blocked = whyNotHere(stands, null) ?? (await whyNot(folder, path, decision));
-  return { commit: stands.commit, directory, decision: id, ...carryDraft({ path, commit: stands.commit, decision, lines: decisionLines(text, id) }), blocked };
+  return { commit: stands.commit, directory, decision: id, ...carryDraft({ path, commit: stands.commit, decision, lines: decisionLines(text, id) }), repository: null, blocked };
 }
 
 /** Reads the checkout again for a carry, and throws the one sentence of why it cannot be made there, which `decision-carry.ts#whyNotHere` and `#whyNotThis` give, or what `readCarryDraft` throws. Where it can, gives the branch the commit lands on and the record's path. Nothing is written. */

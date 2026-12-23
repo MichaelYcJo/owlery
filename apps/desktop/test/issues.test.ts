@@ -28,7 +28,8 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   }
 }
 
-const URL = "https://github.com/owner/project/issues/7";
+const REPOSITORY = "https://github.com/owner/project";
+const URL = `${REPOSITORY}/issues/7`;
 const LISTED = JSON.stringify([
   { number: 7, title: "Start from an issue", url: URL, labels: [{ name: "enhancement", color: "a2eeef" }], assignees: [{ login: "owner", name: "Owner" }], updatedAt: "2026-11-28T00:00:00Z" },
   { number: 5, title: "An older one", url: "https://github.com/owner/project/issues/5", labels: [], assignees: [], updatedAt: "2026-11-01T00:00:00Z" },
@@ -106,10 +107,13 @@ describe("the calls of gh issue", () => {
 
   it("reads the open issue a decision is carried to, and refuses a pull request's number and a closed issue, naming its title (#139 A4)", async () => {
     const { cli, calls } = calling({ out: JSON.stringify(VIEWED) });
-    expect(await readOpenIssue(cli, 7)).toMatchObject({ number: 7, title: "Start from an issue", url: URL });
-    expect(calls()).toEqual([`issue view 7 --json ${VIEW_FIELDS}`]);
-    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, url: "https://github.com/owner/project/pull/7" }) }).cli, 7))).toBe("#7 is a pull request's number, and a decision is carried to an issue.");
-    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, state: "CLOSED" }) }).cli, 7))).toBe('Issue #7, "Start from an issue", is closed, and a decision carried there would wait nowhere: reopen it on GitHub, or open a new one.');
+    expect(await readOpenIssue(cli, REPOSITORY, 7)).toMatchObject({ number: 7, title: "Start from an issue", url: URL });
+    expect(calls()).toEqual([`issue view 7 --repo ${REPOSITORY} --json ${VIEW_FIELDS}`]);
+    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, url: "https://github.com/owner/project/pull/7" }) }).cli, REPOSITORY, 7))).toBe("#7 is a pull request's number, and a decision is carried to an issue.");
+    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, state: "CLOSED" }) }).cli, REPOSITORY, 7))).toBe('Issue #7, "Start from an issue", is closed, and a decision carried there would wait nowhere: reopen it on GitHub, or open a new one.');
+    // GitHub gives an issue that was moved at its new address, with its new number, and a repository's name with its own case.
+    for (const url of ["https://github.com/owner/project-2/issues/7", "https://github.com/other/project/issues/3", "https://github.example/owner/project/issues/7"]) expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, number: 3, url }) }).cli, REPOSITORY, 7))).toBe(`GitHub answers #7 at ${url}, outside ${REPOSITORY}, and the record would name another issue by that number.`);
+    expect((await readOpenIssue(calling({ out: JSON.stringify(VIEWED) }).cli, "https://github.com/Owner/Project", 7)).url).toBe(URL);
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run", async () => {

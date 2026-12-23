@@ -13,10 +13,10 @@ flowchart TD
     row{"Does a row under 'Keeps' name a reversed decision?"}
     settled["The person presses 'Settle' for the directories under 'Removes', or 'Close'"]
     press["The person presses 'Carry to an issue…' on that row"]
-    draft{"Can the decision be carried from this checkout?"}
+    draft{"Can the decision be carried from this checkout, to the repository its remote 'origin' names?"}
     blocked["The dialog of the carry says why not, and the person closes it, puts that right and opens it again"]
-    read["The dialog of the carry shows the title and the body drafted from the record, and the person reads and changes them"]
-    where{"Does an open issue already hold the decision?"}
+    read["The dialog of the carry names the repository the issue goes to and shows the title and the body drafted from the record, and the person reads and changes them"]
+    where{"Does an open issue of that repository already hold the decision?"}
     opens["The person presses 'Open the issue and carry'"]
     names["The person types the issue's number and presses 'Carry to this issue'"]
     ends{"How did the carry end?"}

@@ -1,7 +1,7 @@
 // layer: logic
 // What the dialog that carries a reversed decision to an issue says of the
 // draft the daemon answered with (`src/renderer/view/carry.ts`, issue #139):
-// what the carry does, a draft not read yet, refused and blocked, when its
+// what the carry does and in which repository, a draft not read yet, refused and blocked, when its
 // button is on and which of the two it is, which issue the fields name, what
 // the fields hold where the person already typed for the decision, and the
 // sentences of a carry's answers. The draft and the carry are the daemon's,
@@ -9,14 +9,14 @@
 // dialog's page by `carry-dialog.test.ts`.
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import { CARRIES, carriedSays, carryDialog, type CarryState, carryTo, CHANGED_SAYS, fieldsOf, ISSUE_SAYS, issueNumber, notCarriedSays, OPENS, READING_SAYS, SCOPE_SAYS, unwrittenSays } from "../src/renderer/view/carry";
+import { CARRIES, carriedSays, carryDialog, type CarryState, carryTo, CHANGED_SAYS, fieldsOf, ISSUE_SAYS, issueNumber, notCarriedSays, OPENS, READING_SAYS, unwrittenSays } from "../src/renderer/view/carry";
 import type { CarryDraft, Carried } from "../src/shared/protocol-carry";
 
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
 const DIRECTORY = "agentory/threads/3-y";
 const TARGET = { repositoryId: 1, directory: DIRECTORY, decision: 1 };
-const DRAFT: CarryDraft = { directory: DIRECTORY, decision: 1, commit: OLD, title: "Take in the reversal", body: `The record at commit ${OLD}`, blocked: null };
+const DRAFT: CarryDraft = { directory: DIRECTORY, decision: 1, commit: OLD, title: "Take in the reversal", body: `The record at commit ${OLD}`, repository: "https://github.com/owner/project", blocked: null };
 const STATE: CarryState = { target: TARGET, drafted: DRAFT, fields: { title: DRAFT.title, body: DRAFT.body, issue: "" }, carrying: false, refused: "", changed: false };
 const CARRIED: Carried = { type: "carried", requestId: 1, issue: 12, title: "It exists", url: "https://github.com/owner/project/issues/12", unwritten: null };
 
@@ -24,15 +24,16 @@ describe("the dialog of a carry", () => {
   it("is headed by the directory and the decision, says what the carry does, and offers to open the issue once the draft is read (A2)", () => {
     const words = carryDialog(STATE);
     expect(words.head).toBe("Carry to an issue: agentory/threads/3-y, decision 1");
-    expect(words.scope).toBe(SCOPE_SAYS);
-    expect(SCOPE_SAYS).toBe("Owlery opens an issue under your GitHub account, or takes the one you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.");
+    expect(words.scope).toBe("Owlery opens an issue in owner/project under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.");
     expect(ISSUE_SAYS).toBe("Owlery adds nothing to that issue, neither the title nor the body above.");
     expect([words.reading, words.fields, words.above, words.takes, words.refusal, words.submit]).toEqual(["", "drawn", "", true, "", { label: "Open the issue and carry", enabled: true }]);
   });
 
   it("keeps the fields' room and its button off until the draft is read, and draws no field where it could not be read, whose place says why", () => {
     const coming = carryDialog({ ...STATE, drafted: null });
-    expect([coming.scope, coming.reading, coming.fields, coming.submit.enabled]).toEqual([SCOPE_SAYS, READING_SAYS, "coming", false]);
+    expect(coming.scope).toContain("Owlery opens an issue in the repository this checkout's remote origin names under your GitHub account, ");
+    expect(carryDialog({ ...STATE, drafted: { ...DRAFT, repository: null, blocked: "No remote." } }).scope).toBe(coming.scope);
+    expect([coming.reading, coming.fields, coming.submit.enabled]).toEqual([READING_SAYS, "coming", false]);
     const refused = (refusal: { message: string; unknown?: true }) => carryDialog({ ...STATE, drafted: { refusal } });
     const gone = refused({ message: "no repository 1" });
     expect([gone.reading, gone.fields, gone.submit.enabled]).toEqual(["no repository 1", "none", false]);
@@ -92,8 +93,8 @@ describe("what the fields hold where the dialog opens on a decision again", () =
 });
 
 describe("the sentences of a carry's answers", () => {
-  it("name the issue by its number and its title once the commit was made (A4)", () => {
-    expect(carriedSays(TARGET, CARRIED)).toBe('Decision 1 of agentory/threads/3-y was carried to #12, "It exists".');
+  it("name the issue by its number, its repository and its title once the commit was made (A4)", () => {
+    expect(carriedSays(TARGET, CARRIED)).toBe('Decision 1 of agentory/threads/3-y was carried to #12 of owner/project, "It exists".');
   });
 
   it("name the issue Owlery opened with its address, or the one the person named with its title, and why the record was not written (A8)", () => {

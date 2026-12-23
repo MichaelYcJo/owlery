@@ -48,7 +48,7 @@ export interface CarryState {
 /** What the dialog says, and the state of its fields and its button. */
 export interface CarryWords {
   head: string;
-  /** What the carry does, said whatever the draft holds. */
+  /** What the carry does, and the repository its issue goes to. */
   scope: string;
   /** What stands in place of the fields: `READING_SAYS` until the draft is read, the refusal of a draft that could not be read, and empty once one is read. */
   reading: string;
@@ -66,8 +66,8 @@ export interface CarryWords {
 
 /** What the dialog says until the draft is read. */
 export const READING_SAYS = "Reading the record…";
-/** What the dialog says the carry does. */
-export const SCOPE_SAYS = "Owlery opens an issue under your GitHub account, or takes the one you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.";
+/** What the dialog says the carry does, naming the repository at that web address, or, where none is read, the remote it is read from. */
+export const SCOPE_SAYS = (repository: string | null): string => `Owlery opens an issue in ${repository === null ? "the repository this checkout's remote origin names" : new URL(repository).pathname.slice(1)} under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.`;
 /** What the field of an issue that exists asks for, until something is typed. */
 export const ISSUE_ASKS = "A number, such as 12";
 /** The sentence beside the field of an issue that exists. */
@@ -100,7 +100,7 @@ export function carryDialog(state: CarryState): CarryWords {
   const issue = issueNumber(fields.issue);
   const said = {
     head: `Carry to an issue: ${target.directory}, decision ${String(target.decision)}`,
-    scope: SCOPE_SAYS,
+    scope: SCOPE_SAYS(drafted !== null && !("refusal" in drafted) ? drafted.repository : null),
     above: "",
     takes: false,
     refusal: "",
@@ -140,9 +140,9 @@ export function fieldsOf(kept: KeptCarry | undefined, draft: CarryDraft): { fiel
   return { fields: { title: title.text, body: body.text, issue: kept?.fields.issue ?? "" }, from: { title: title.from, body: body.from }, changed: title.from !== draft.title || body.from !== draft.body };
 }
 
-/** The sentence of a carry whose commit was made, which the dialog of the settle says under its heading: the decision, and the issue it went to by its number and its title. */
+/** The sentence of a carry whose commit was made, which the dialog of the settle says under its heading: the decision, and the issue it went to by its number, its repository and its title. */
 export function carriedSays(target: CarryTarget, carried: Carried): string {
-  return `Decision ${String(target.decision)} of ${target.directory} was carried to #${String(carried.issue)}, "${carried.title}".`;
+  return `Decision ${String(target.decision)} of ${target.directory} was carried to #${String(carried.issue)} of ${new URL(carried.url).pathname.split("/").slice(1, 3).join("/")}, "${carried.title}".`;
 }
 
 /** The sentence of a carry whose issue stands and whose commit was not made: the issue, which Owlery opened or the person named, and why. */
