@@ -243,8 +243,10 @@ describe("a chain stored resting on the hold at the next daemon's start", () => 
       return lock.holding() && after.some((line) => line === TURN_READ || /^[^0]\d* config branch\./u.test(line)) ? true : undefined;
     });
     await pause(300, "the second chain's write does not begin while the first holds the lock");
-    expect(lock.writes()).toHaveLength(1);
+    const meanwhile = lock.writes();
+    // The lock goes before the read is judged, so the close of the daemon waits for no held write where the case fails.
     lock.release();
+    expect(meanwhile).toHaveLength(1);
     for (const { id } of stood.workItems) expect(kinds(await atEnd(c, id))).toEqual(["round", "gate", "inspection", "pull-request"]);
     expect(oneAtATime(lock.writes()), JSON.stringify(lock.writes())).toBe(true);
     const branches = stood.workItems.map(({ branch }) => branch ?? "");
