@@ -12,7 +12,9 @@
 // one line of JSON; each line of its input then names a work item whose
 // chain it starts as the person's start does (`Daemon#startChain`), and it
 // prints one line of JSON for each start: `started` with the id, or
-// `refused` with the sentence.
+// `refused` with the sentence. The line `close` closes the daemon
+// (`Daemon#close`): the process prints `closing` once the close has begun, and
+// ends once it is over.
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
@@ -49,6 +51,12 @@ async function main(): Promise<void> {
   writeDiscovery(runDir, { port, token, pid: process.pid });
   said({ port });
   for await (const line of createInterface({ input: process.stdin })) {
+    if (line === "close") {
+      const closed = daemon.close();
+      said({ closing: true });
+      await closed;
+      process.exit(0);
+    }
     const id = Number(line);
     daemon.startChain(id, true).then(
       () => said({ started: id }),

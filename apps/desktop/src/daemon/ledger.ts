@@ -178,10 +178,21 @@ export class Ledger {
     }
   }
 
-  /** Adds an entry of the work item once it is known, as a stopped session's is once its process has ended, and gives the promise of its write. `entry` never rejects. */
+  /**
+   * Adds an entry of the work item once it is known, as a stopped session's
+   * is once its process has ended, and gives the promise of its write.
+   * `entry` never rejects. An entry of a chain's stage is dropped where the
+   * ledger, read again right before the append, holds one of the same stage,
+   * start and session: a daemon that starts while the one before it still
+   * closes reads that one's working stage as cut, and each of the two comes
+   * here with an entry of it. What is left between two processes is the time
+   * of that read.
+   */
   addLater(workItemId: number, entry: Promise<LedgerEntry>): Promise<void> {
     const written = entry.then((known) => {
-      this.add(known);
+      const { chain, startedAt, session = null } = known;
+      const entered = chain && this.read(workItemId, startedAt).entries.some((each) => each.chain?.kind === chain.kind && each.chain.round === chain.round && each.startedAt === startedAt && (each.session ?? null) === session);
+      if (!entered) this.add(known);
       this.coming.delete(written);
     });
     this.coming.set(written, workItemId);

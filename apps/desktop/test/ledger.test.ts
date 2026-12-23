@@ -189,6 +189,17 @@ describe("Ledger", () => {
     expect(ledger.settled()).toBeUndefined();
   });
 
+  it("adds no entry on its way of a chain's stage that another store on the folder entered meanwhile, by the stage, its round, its start and its session, and adds every entry that differs in one of them or names no chain's stage (H4 of #141)", async () => {
+    const runDir = runFolder();
+    const held = entry(5, { usage: null });
+    new Ledger(runDir).add(held);
+    const outside = entry(5, { chain: null, session: "s-outside" });
+    const others = [entry(5, { chain: { kind: "judgment", round: 1 } }), entry(5, { chain: { kind: "round", round: 2 } }), entry(4), entry(6), entry(5, { session: null }), outside, outside];
+    const ledger = new Ledger(runDir);
+    for (const each of [entry(5), ...others, entry(5, { session: null })]) await ledger.addLater(7, Promise.resolve(each));
+    expect(ledger.read(7, 0).entries).toEqual([held, ...others]);
+  });
+
   it("gives an empty ledger where its file does not exist", () => {
     const said = errors();
     expect(new Ledger(runFolder()).read(7, 0)).toEqual({ entries: [], unread: 0 });

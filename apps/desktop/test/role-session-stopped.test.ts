@@ -7,7 +7,8 @@
 // the daemon's crash, where a daemon in a process of its own
 // (`cut-daemon.ts`) is ended with `SIGKILL` and another starts on its run
 // folder, once with the CLI left alone and once with the CLI killed too, as
-// a restart of the machine ends both. Each session is cut in the call after
+// a restart of the machine ends both. One more case has the next daemon start
+// while the first one closes, so both signal the CLI as it ends. Each session is cut in the call after
 // the ones that ended, whose answer the stand-in opens and never ends. It
 // shows what no fake shows: that the CLI writes its own total to its log as
 // the daemon's stop ends it, and that the ledger's entry holds that total's
@@ -108,13 +109,16 @@ async function cutInItsSecondCall(options: Partial<DaemonOptions> = {}) {
 }
 
 /**
- * What the next daemon enters for a build a daemon's crash cut: the daemon
- * runs in a process of its own, the crafter's session has made two calls that
- * ended and waits in its third, and the daemon is ended with `SIGKILL`, and
- * the CLI with it where `both` says so. The next daemon's adapter starts no
- * session, so the chain it starts again makes no call.
+ * What the ledger holds of a build the end of its daemon cut: the daemon runs
+ * in a process of its own, the crafter's session has made two calls that
+ * ended and waits in its third, and the daemon is ended as `how` says: with
+ * `SIGKILL`, the CLI left alone (`alone`) or killed too (`both`), or by its
+ * close (`closing`), which the next daemon's start does not wait for. The
+ * next daemon's adapter starts no session, so the chain it starts again makes
+ * no call. `signals` holds, for each `SIGTERM` the next daemon sent the
+ * session's group, whether the group still ran.
  */
-async function crashed(both: boolean) {
+async function crashed(how: "alone" | "both" | "closing") {
   const repository = buildRunRepository();
   cleanups.push(() => repository.remove());
   const kept = repository.base;
@@ -173,20 +177,39 @@ async function crashed(both: boolean) {
   pid = stage.pid ?? 0;
   expect(runs(pid)).toBe(true);
   const over = new Promise((resolve) => first.once("exit", resolve));
-  kill(first.pid ?? 0);
-  if (both) kill(-pid);
-  await over;
+  const signals: boolean[] = [];
+  const signal = process.kill.bind(process);
+  process.kill = (target, name) => {
+    if (target === -pid && name === "SIGTERM") signals.push(runs(pid));
+    return signal(target, name);
+  };
+  cleanups.push(() => void (process.kill = signal));
+  if (how === "closing") {
+    first.stdin?.write("close\n");
+    await until(() => said.find((line) => line.closing === true), "the begin of the first daemon's close", { ms: REACH_MS, poll: 1 });
+  } else kill(first.pid ?? 0);
+  if (how === "both") kill(-pid);
+  if (how !== "closing") await over;
   const real = claudeAdapter(env, { bundleDir, rulesDir: join(runDir, "roles"), version: "0.18.0" });
-  await daemon({ runDir, bundleDir, worktreesRoot: repository.root, now: Date.now, roleAdapter: { ...real, start: () => Promise.reject(new Error("the case starts no session after the crash")) } });
+  const { url: next } = await daemon({ runDir, bundleDir, worktreesRoot: repository.root, now: Date.now, roleAdapter: { ...real, start: () => Promise.reject(new Error("the case starts no session after the crash")) } });
+  const after = await client(next);
   const entry = await until(() => ledgerIn(runDir).find(({ startedAt }) => startedAt === stage.startedAt), "the entry of the cut stage", { ms: REACH_MS, poll: 100 });
   entered = true;
+  await over;
+  // The start the case refuses comes after the next daemon wrote the stage's entry or left it to the first one's, so no daemon writes another.
+  await until(() => {
+    const lists = after.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? [m.workItems] : [])).at(-1);
+    const last = lists?.find((item) => item.id === workItem.id)?.chain?.stages.at(-1);
+    return last !== undefined && last.startedAt !== stage.startedAt && last.state === "failed" ? true : undefined;
+  }, "the end of the start the case refuses", { ms: REACH_MS, poll: 100 });
+  expect(ledgerIn(runDir).filter(({ startedAt }) => startedAt === stage.startedAt)).toHaveLength(1);
   const total = totalIn(config, entry.session ?? "");
   console.log(JSON.stringify({ stopped: entry.stopped, state: entry.state, session: entry.session === stage.session?.id, account: entry.account, ms: entry.endedAt - entry.startedAt, usage: entry.usage, total }, null, 2));
   expect(entry).toMatchObject({ workItemId: workItem.id, state: "failed", stopped: "daemon", session: stage.session?.id, account: { id: 0, name: "System default" }, resumed: null });
   expect(groupOf(pid)).toEqual([]);
   // The two calls that ended are in it, and the one the crash cut is not.
   expect(entry.usage?.models.map(({ inputTokens, cacheReadTokens, cacheWriteTokens }) => [inputTokens, cacheReadTokens, cacheWriteTokens])).toEqual([[20, 1000, 4000]]);
-  return { entry, total };
+  return { entry, total, signals };
 }
 
 describe.skipIf(!STOPPED)("what a stopped session cost, on the person's own claude, against a stand-in model that costs nothing", () => {
@@ -210,13 +233,21 @@ describe.skipIf(!STOPPED)("what a stopped session cost, on the person's own clau
   }, CASE_MS);
 
   it("is the same where the daemon crashed, and the next daemon ended the process it left and entered the stage (S15 of #141)", async () => {
-    const { entry, total } = await crashed(false);
+    const { entry, total } = await crashed("alone");
+    expect(total?.totalCostUSD).toBeGreaterThan(0);
+    expect(entry.usage?.costUsd).toBe(total?.totalCostUSD);
+  }, CASE_MS);
+
+  it("is the same, entered once, where the next daemon started while the one before it still closed, and signalled the process again while it ended (S15 of #141)", async () => {
+    const { entry, total, signals } = await crashed("closing");
+    // The first daemon signalled it before the next one started, and it still ran at the next one's signal.
+    expect(signals).toEqual([true]);
     expect(total?.totalCostUSD).toBeGreaterThan(0);
     expect(entry.usage?.costUsd).toBe(total?.totalCostUSD);
   }, CASE_MS);
 
   it("is the tokens of the calls that ended, with no cost, where the crash ended the session's process with the daemon's before it wrote a total (S15 of #141)", async () => {
-    const { entry, total } = await crashed(true);
+    const { entry, total } = await crashed("both");
     expect(total).toBeUndefined();
     expect(entry.usage?.costUsd).toBeNull();
   }, CASE_MS);

@@ -498,7 +498,9 @@ export class ChainStartSubject {
    * the stage stored one and it is still the stage's own, is ended
    * (`chain-restart.ts#cutEnded`, `endCut`); the ledger entry
    * `chain-restart.ts#cutEntry` gives is written, with what the log of the
-   * stage's session then says it used (`daemon-accounts.ts#AccountsSubject.loggedUsage`);
+   * stage's session then says it used (`daemon-accounts.ts#AccountsSubject.loggedUsage`),
+   * unless the daemon before this one, which may still be closing, wrote the
+   * stage's entry meanwhile (`ledger.ts#Ledger.addLater`);
    * and the stage keeps neither its process id nor its session
    * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
    * its run reads the step owed from the records. A chain that no longer
@@ -516,7 +518,7 @@ export class ChainStartSubject {
     if (cut !== undefined) {
       const ended = await cutEnded(cut, (pid, startedAt) => this.endCut(pid, startedAt));
       const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, held.item.createdAt).entries, ended, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
-      if (entry !== null) this.ledger.add(entry);
+      if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
       // The stage's process is ended or is another's, so its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
       const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutLive);
       if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
