@@ -297,6 +297,21 @@ describe("the carry of a reversed decision", () => {
     expect(await carried(c, 2)).toMatchObject({ issue: 12, unwritten: null });
   });
 
+  it("reads the repository of the draft with the environment of the person's login shell (A14)", async () => {
+    const mine = `if [ "$OWLERY_CASE" = person ]; then echo '${JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: true })}'; else echo "another environment" >&2; exit 1; fi`;
+    const { c } = await kept({ gh: ["/bin/sh", "-c", mine], gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "person" } });
+    expect(await drafted(c, 2)).toMatchObject({ repository: REPOSITORY, blocked: null });
+  });
+
+  it("ends the gh that reads the draft's repository where the daemon closes (A14)", async () => {
+    const { gh, d, c } = await kept({ commitCloseWaitMs: 100 });
+    gh.answer("repo view", { hold: true });
+    c.send({ type: "draftCarry", requestId: 2, id: 1, directory: DIRECTORY, decision: 1 });
+    const pid = await until(() => gh.held()[0], "the draft's gh to start");
+    await d.close();
+    await until(() => (runs(pid) ? undefined : true), "the draft's gh to end");
+  });
+
   it("ends the gh under way where the daemon closes, and leaves the record as it stood and a carry that waits unstarted (A7)", async () => {
     const { gh, d, c, stands, press, opened, untouched } = await kept({ commitCloseWaitMs: 100 });
     gh.answer("issue create", { hold: true });
