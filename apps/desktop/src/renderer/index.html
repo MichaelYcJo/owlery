@@ -720,6 +720,21 @@
       #files .file-head .new-inspection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
       #files .file-head .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
       #files .file-head .new-inspection .refusal:empty { display: none; }
+      /* The loaders' reading of a workflow file or an inspector module: a line of its own under the head's other lines, in the muted ink, and in the failed state's colour where they refuse the text drawn. */
+      #files .draft-reading { flex-basis: 100%; order: 3; margin: 0 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #files .draft-reading.refused { color: var(--state-failed); }
+      /* The choices of a workflow file or an inspector module: under the reading, a row for each stage the text holds, its name in the face of facts and the muted ink, then its menus, each in the form of a field, and a sentence in the muted ink where the text holds no place for a menu. */
+      #files .draft-choices { flex-basis: 100%; order: 3; display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
+      #files .draft-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+      #files .draft-row-name { min-width: 7em; font-family: var(--font-fact); color: var(--ink-muted); overflow-wrap: anywhere; }
+      #files .draft-row-says { color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #files .draft-row select { max-width: 100%; }
+      /* The head of such a file holds more than any other's, so in a low window it takes at most this share of the file's place and scrolls, and the text keeps the rest. */
+      #files .file-head:has(> .draft-reading) { max-height: 65%; overflow-y: auto; }
+      /* Which work items a save of the file changes: under the choices, in the muted ink, at most a little over three lines, the last cut so a person sees that the names go on, and scrolled past them; and, for the module the work item is inspected under, what a commit of it stops, in the colour of the state that waits on the person. */
+      #files .draft-saves { flex-basis: 100%; order: 3; min-width: 0; margin: 0 0 var(--space-2); overflow-wrap: anywhere; user-select: text; }
+      #files .draft-saves-says { max-height: 3.5lh; margin: 0; overflow-y: auto; color: var(--ink-muted); }
+      #files .draft-saves-stops { margin: 0; color: var(--state-waiting); }
       #files .file-text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
       #files .file-text > .cm-editor { flex: 1; min-height: 0; }
       #files .file-reading, #files .file-not-drawn { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -749,6 +764,11 @@
       /* A fact that opens an address, the issue's, reads as the facts around it, and its press opens it. */
       #view-fact-list .fact-link { padding: 0; text-align: left; overflow-wrap: anywhere; }
       #view-fact-list .fact-link:hover { text-decoration: underline; }
+      /* A fact that is a file of the repository's own, as its workflow's, holds "Open file" at its row's end. */
+      #view-fact-list .fact-file { display: flex; align-items: center; gap: var(--space-3); }
+      #view-fact-list dt:has(+ .fact-file) { display: flex; align-items: center; }
+      #view-fact-list .fact-file .fact-name { flex: 1; min-width: 0; }
+      #view-fact-list .fact-file button { flex: none; }
       /* In the column a commit is its time, its subject and its hash on one row, and its marks and its lines under the subject. */
       #view-facts .commit { grid-template-columns: 1fr auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
       #view-facts .commit .gained { display: none; }

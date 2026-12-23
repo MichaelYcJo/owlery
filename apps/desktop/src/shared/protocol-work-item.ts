@@ -285,6 +285,8 @@ export interface WorkItem {
   roles?: WorkItemRoles | null;
   /** The name of the skeleton of the workflow the work item runs at its branch's head (`protocol-skeletons.ts#SKELETON_NAMES`), read with the route at each read of the branch (`daemon/inspection-state.ts#routeAt`). Null where the head holds no routing that declares the work item, and where the choice of the workflow or the workflow file does not read. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent or null field as no skeleton, and draws the approval line as it drew it before a work item ran another skeleton. The daemon stores none of it. */
   skeleton?: SkeletonName | null;
+  /** The workflow the work item's branch chooses at its head and the inspector module that workflow names (`WorkItemWorkflow`), read with the route at each read of the branch (`daemon/inspection-state.ts#workflowNamedAt`), whether or not a routing declares the work item. Null where the choice does not read, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as nothing to say of the workflow. The daemon stores none of it, and it is no change of the work item since a look. */
+  workflow?: WorkItemWorkflow | null;
   /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
   state?: LineState;
   /** Each budget the person set that the work item's spend is expected to pass, read from what the cleared work items of its repository spent (`daemon/expected-spend.ts`). The daemon sets it on a work item of `ready` and `inbox` only where something is passed and the work item is neither archived nor on a line that finished or cleared, and leaves it absent otherwise. It holds nothing: the work item starts and runs as one that carries none. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as nothing passed. */
@@ -325,6 +327,12 @@ export interface LineState {
 export interface WorkItemRoles {
   planning: "framer" | "the session" | null;
   implementation: "crafter" | "the session" | null;
+}
+
+/** The workflow a branch's head chooses: `name`, by the row `Workflow` of its `routing.md`, otherwise by the key `Workflow` of the records root's `config.json`, otherwise `owl-chain`, whether or not its file reads; and `inspector`, `owl-chain` under the Owl Chain and otherwise the module the workflow's file names at the head, null where the head holds no such file or the file names no module by a module's name. */
+export interface WorkItemWorkflow {
+  name: string;
+  inspector: string | null;
 }
 
 /** A stage of the work item's chain that a pane's session runs through the chain command, as the daemon holds it: the kind and the round `owed` handed, from the daemon's time of its word, or the broad gate the command's `gate` waits for or runs, from its ask. */

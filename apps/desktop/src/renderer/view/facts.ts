@@ -10,6 +10,7 @@ import type { FailedCheck, PullRequest, PullRequestCheck } from "../../shared/pr
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
 import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
+import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { checksPassedSays, type Entry, machineWaits } from "./line";
 import { GATE_HEAD } from "./stages";
@@ -177,8 +178,26 @@ function portsFact(workItem: WorkItem): string | null {
   return ports === null ? null : `${String(ports.first)} to ${String(ports.first + ports.count - 1)}`;
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, its worktree, and the first and the last of its ports where it holds a block (`portsFact`). */
-export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
+/** A fact of a view's right column: its label and its value, `link` where the value is an address, with what a pointer over it is told, and `file` where the fact is a file of the work item's worktree, its path from the worktree's top and what a pointer over its "Open file" is told. */
+export interface ViewFact {
+  label: string;
+  value: string;
+  link?: { url: string; says: string };
+  file?: { path: string; says: string };
+}
+
+/** The facts "Workflow" and "Inspector module" of a work item's view: what its branch's head chooses (`WorkItem.workflow`), each with its file where it is the repository's own, whether or not the loaders read that file. The Owl Chain's have none, since the app holds them. No fact stands for a name the daemon gave none of, as where the choice does not read or the daemon is of an earlier build. */
+function workflowFacts({ workflow }: WorkItem): ViewFact[] {
+  const fact = (label: string, kind: "workflow" | "inspector", name: string | null | undefined): ViewFact[] => {
+    if (name == null) return [];
+    const path = `${OWN_FOLDERS[kind]}/${name}.json`;
+    return [{ label, value: name, ...(name === OWL_CHAIN ? {} : { file: { path, says: `Open ${path} in the Files tab` } }) }];
+  };
+  return [...fact("Workflow", "workflow", workflow?.name), ...fact("Inspector module", "inspector", workflow?.inspector)];
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), its workflow and its inspector module (`workflowFacts`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, its worktree, and the first and the last of its ports where it holds a block (`portsFact`). */
+export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): ViewFact[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
   const mark = issueMark(entry.workItem);
@@ -193,6 +212,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     { label: "Base", value: ahead(entry.workItem).fact },
     ...(route === null ? [] : [{ label: "Route", value: route }]),
     ...(models === null ? [] : [{ label: "Models", value: models }]),
+    ...workflowFacts(entry.workItem),
     ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
     ...(ports === null ? [] : [{ label: "Ports", value: ports }]),

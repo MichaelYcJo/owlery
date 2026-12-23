@@ -6,7 +6,9 @@
 // click has reached the element that was pressed. A task and not a microtask:
 // a microtask queued at the release runs before the click is sent. The module
 // touches no page when it is imported, so a test file of the layer `logic`
-// imports it.
+// imports it. The same loss threatens a menu that stands open, which a draw
+// closes, so `holdMenus` keeps a draw for one too. The window's one hold and
+// the Files tab's stand in ./draws.
 
 /** Runs a function in a later task of the page. */
 export type Schedule = (run: () => void) => void;
@@ -119,6 +121,45 @@ export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedul
     });
   });
   return hold;
+}
+
+/** How often, in milliseconds, a draw kept for an open menu asks whether the menu still stands open, since a menu the system closes with nothing chosen raises no event in the page. */
+export const MENU_ASK_MS = 100;
+
+/**
+ * `hold` with its draws kept as well while `open` says that a menu of the
+ * page stands open. A draw that changes such a menu, moves it in the page or
+ * takes the element it opened from closes it under the person's pointer, and
+ * the mouse's button may be long up by then, so the hold of the press alone
+ * does not cover it. The draws kept run in the order they were asked for,
+ * before any draw asked for later.
+ */
+export function holdMenus(hold: Pick<DrawHold, "draw">, open: () => boolean, delay: Delay = defaultDelay): Pick<DrawHold, "draw"> {
+  const kept = new Set<() => void>();
+  let asks = false;
+  const runKept = (): void => {
+    const draws = [...kept];
+    kept.clear();
+    for (const draw of draws) draw();
+  };
+  const ask = (): void => {
+    asks = true;
+    delay(MENU_ASK_MS, () => {
+      asks = false;
+      hold.draw(settle);
+    });
+  };
+  const settle = (): void => {
+    if (kept.size === 0) return;
+    if (!open()) runKept();
+    else if (!asks) ask();
+  };
+  return {
+    draw(draw) {
+      kept.add(draw);
+      hold.draw(settle);
+    },
+  };
 }
 
 /** The page's own timer. */

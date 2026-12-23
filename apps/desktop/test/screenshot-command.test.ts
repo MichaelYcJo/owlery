@@ -3,10 +3,11 @@
 // which start no app and no process: the themes a run is asked for, the file of each view,
 // the cases a run draws them in with their limits, the run's folder, a PNG
 // file's size, the pane a work item's events go to, the order of the scene's
-// work items (./screenshots-scene.ts), and how a view brings an answer the
-// daemon keeps for a minute to the front (./screenshots-kept.ts), over the
-// daemon's own keeper on a clock the case moves, and when a view stands at
-// rest (./screenshots-rest.ts), over a page whose frames the case draws. The run
+// work items and its refused workflow file (./screenshots-scene.ts), and how a
+// view brings an answer the daemon keeps for a minute to the front
+// (./screenshots-kept.ts), over the daemon's own keeper on a clock the case
+// moves, and when a view stands at rest (./screenshots-rest.ts), over a page
+// whose frames the case draws. The run
 // itself is ./screenshots.test.ts, and these cases are skipped where
 // `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
 import { resolve } from "node:path";
@@ -14,10 +15,11 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
 import { THEMES } from "../src/shared/appearance";
+import { isModelChoice } from "../src/shared/stage-models";
 import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
 import { askedUntilKept } from "./screenshots-kept";
 import { atRest, PANES_PRINTED, sayingWhatStood, takenAtRest } from "./screenshots-rest";
-import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+import { REFUSED_MODEL, refusedWorkflowText, RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 /** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
 function kept(after = 0) {
@@ -83,6 +85,13 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
   });
 
+  it("commits, for the view workflow-edit, a workflow file one of whose stages names a model the loaders refuse, on a line of its own", () => {
+    expect(isModelChoice(REFUSED_MODEL)).toBe(false);
+    const { stages } = JSON.parse(refusedWorkflowText()) as { stages: Record<string, { model: string }> };
+    expect(Object.values(stages).filter(({ model }) => !isModelChoice(model)).map(({ model }) => model)).toEqual([REFUSED_MODEL]);
+    expect(refusedWorkflowText().split("\n").filter((line) => line.includes(REFUSED_MODEL)).map((line) => line.trim())).toEqual([`"model": "${REFUSED_MODEL}"`]);
+  });
+
   it("refuses a name that is no theme's, and names it", () => {
     expect(() => themesAsked("desk,letter")).toThrow("OWLERY_SCREENSHOT_THEMES names letter, and the themes are night-watch, register, desk, or all");
   });
@@ -108,6 +117,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-files-finding.png",
       "night-watch-dark-file-edit.png",
       "night-watch-dark-file-held.png",
+      "night-watch-dark-workflow-edit.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-staging.png",
@@ -203,6 +213,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-files-finding.png",
       "night-watch-light-file-edit.png",
       "night-watch-light-file-held.png",
+      "night-watch-light-workflow-edit.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-staging.png",
@@ -287,11 +298,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(588);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(588);
+    expect(all).toHaveLength(594);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(594);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[569]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(570).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[575]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(576).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {

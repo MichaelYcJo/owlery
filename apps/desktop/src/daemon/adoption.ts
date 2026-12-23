@@ -96,18 +96,23 @@ function heldOf(files: ReadonlyMap<string, { mode: string; bytes?: number; conte
   return new Map([...files].map(([path, file]) => [path, { plain: PLAIN_MODES.includes(file.mode), bytes: file.bytes ?? file.content?.length ?? 0, text: file.content?.toString("utf8") ?? null }]));
 }
 
-/** What the loaders read of the name in `held`, with the bundle at `bundleDir`, or their sentence where they refuse it. A module listed alone is read for no workflow, so it is read under the Owl Chain's skeleton, as a work item runs where no workflow was read; the skeleton names only the refusal of its stage's role, and every skeleton runs the inspection as the inspector. */
+/** What the loaders read of the name in `held`, with the bundle at `bundleDir`, or null where `held` holds no file of the name. It throws their refusal (`workflow.ts#WorkflowRefusal`). A module read alone is read for no workflow, so it is read under the Owl Chain's skeleton, as a work item runs where no workflow was read; the skeleton names only the refusal of its stage's role, and every skeleton runs the inspection as the inspector. */
+export function sharedRead(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>, bundleDir: string): SharedRead | null {
+  if (kind === "workflow") {
+    const workflow = repositoryWorkflowOf(name, held, bundleDir, repositoryModules(held));
+    if (workflow === null) return null;
+    const stages = Object.values(workflow.stages).map((stage) => ({ stage: stage.pair.stage, role: stage.pair.role, agent: stage.agent, model: stage.model, documents: [...stage.documents] }));
+    return { kind, skeleton: workflow.skeleton, inspector: workflow.inspector, stages };
+  }
+  const module = repositoryModuleOf(name, held, bundleDir, OWL_CHAIN_SKELETON);
+  return module === null ? null : { kind, checks: module.checks.map((check) => check.name), stage: { model: module.stage.model, documents: [...module.stage.documents] }, record: module.record };
+}
+
+/** What the loaders read of the name in `held` (`sharedRead`), or their sentence where they refuse it. */
 function readOf(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>, bundleDir: string): { read: SharedRead } | { refused: string } {
   try {
-    if (kind === "workflow") {
-      const workflow = repositoryWorkflowOf(name, held, bundleDir, repositoryModules(held));
-      if (workflow === null) return { refused: `The commit holds no \`${fileOf(kind, name)}\`.` };
-      const stages = Object.values(workflow.stages).map((stage) => ({ stage: stage.pair.stage, role: stage.pair.role, agent: stage.agent, model: stage.model, documents: [...stage.documents] }));
-      return { read: { kind, skeleton: workflow.skeleton, inspector: workflow.inspector, stages } };
-    }
-    const module = repositoryModuleOf(name, held, bundleDir, OWL_CHAIN_SKELETON);
-    if (module === null) return { refused: `The commit holds no \`${fileOf(kind, name)}\`.` };
-    return { read: { kind, checks: module.checks.map((check) => check.name), stage: { model: module.stage.model, documents: [...module.stage.documents] }, record: module.record } };
+    const read = sharedRead(kind, name, held, bundleDir);
+    return read === null ? { refused: `The commit holds no \`${fileOf(kind, name)}\`.` } : { read };
   } catch (error) {
     if (error instanceof WorkflowRefusal) return { refused: error.message };
     throw error;

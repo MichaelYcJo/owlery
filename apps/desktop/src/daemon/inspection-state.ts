@@ -9,8 +9,9 @@
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
-// work item's route and of who plans and who builds it (`routeAt`), which
-// the daemon sends with the work item.
+// work item's route and of who plans and who builds it (`routeAt`), and
+// which workflow and which inspector module the head chooses
+// (`workflowNamedAt`), which the daemon sends with the work item.
 //
 // Whether an inspection holds is the own answer of the order of the
 // skeleton the work item's workflow names at the head
@@ -22,18 +23,20 @@ import { join, relative } from "node:path";
 import type { Inspection } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { WorkItem, WorkItemRoles } from "../shared/protocol-work-item";
+import type { WorkItem, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { lastVerdict } from "./chain-records";
 import { routeChoiceOf } from "./chain/routing";
 import { ChainStop, ROUTE_OWED_SAYS, stageName } from "./chain/says";
 import { roundBase, standingOf } from "./chain/standing";
 import { type Standing, type Step, closingRecord, confirmationsOwed, unconfirmedBy } from "./chain/step";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
-import { WorkflowRefusal } from "./workflow";
-import { type WorkflowReader, workflowReader } from "./workflow-choice";
+import { OWL_CHAIN, type Workflow, WorkflowRefusal } from "./workflow";
+import { type WorkflowReader, workflowChoiceAt, workflowReader } from "./workflow-choice";
+import { jsonOrNull, workflowFileOf } from "./workflow-repository";
 import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
+import { moduleNamedIn } from "./inspector-repository";
 import { routeRows, routedModelsOf } from "./routing-declaration";
 
 /** The reader of a caller that gives none: no workflow for any work item, so each runs the Owl Chain's skeleton, as under a daemon given no role bundle (`workflow-choice.ts#workflowReader`). */
@@ -49,14 +52,38 @@ async function stepAt(workflowOf: WorkflowReader, worktree: string, directory: s
   }
 }
 
-/** The skeleton of the work item's workflow read at `head`, or null where the choice or the file does not read (`WorkItem.skeleton`). */
-async function skeletonAtHead(workflowOf: WorkflowReader, worktree: string, directory: string, head: string): Promise<SkeletonName | null> {
+/**
+ * The workflow the work item at `directory` of the worktree chooses at the
+ * commit `head`, by its name, and the inspector module that workflow names
+ * there (`WorkItem.workflow`), read from the choice and the workflow's file
+ * alone, so a file the loaders refuse is named too. A `directory` that is
+ * null holds no routing, and the key of `config.json` alone chooses. Null
+ * where the choice does not read. It throws what git throws.
+ */
+export async function workflowNamedAt(worktree: string, directory: string | null, head: string): Promise<WorkItemWorkflow | null> {
+  let name: string;
   try {
-    return skeletonOf(await workflowOf(worktree, directory, head));
+    ({ name } = await workflowChoiceAt(worktree, directory, head));
   } catch (error) {
     if (error instanceof WorkflowRefusal) return null;
     throw error;
   }
+  if (name === OWL_CHAIN) return { name, inspector: OWL_CHAIN };
+  const text = await fileAt(worktree, head, workflowFileOf(name));
+  const named = (jsonOrNull(text ?? "") as { inspector?: unknown } | null)?.inspector;
+  return { name, inspector: named === OWL_CHAIN ? OWL_CHAIN : moduleNamedIn(text) };
+}
+
+/** The skeleton of the work item's workflow read at `head`, null where the choice or the file does not read (`WorkItem.skeleton`), and the names of the workflow and its module, from the same read where the workflow reads and from `workflowNamedAt` where it does not or the reader gives none. */
+async function workflowAtHead(workflowOf: WorkflowReader, worktree: string, directory: string, head: string): Promise<{ skeleton: SkeletonName | null; workflow: WorkItemWorkflow | null }> {
+  let read: Workflow | null;
+  try {
+    read = await workflowOf(worktree, directory, head);
+  } catch (error) {
+    if (error instanceof WorkflowRefusal) return { skeleton: null, workflow: await workflowNamedAt(worktree, directory, head) };
+    throw error;
+  }
+  return { skeleton: skeletonOf(read), workflow: read === null ? await workflowNamedAt(worktree, directory, head) : { name: read.workflow, inspector: read.inspector } };
 }
 
 /** A commit as a sentence shows it: its first seven characters. */
@@ -187,7 +214,9 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * rows answer (`WorkItem.roles`), from the same read of the file, and
  * `skeleton`, the name of the skeleton of the workflow the work item runs at
  * the head (`WorkItem.skeleton`), null as well where the choice of the
- * workflow or its file does not read. `route`, `reviewed` and `roles` are
+ * workflow or its file does not read, and `workflow`, the names of that
+ * workflow and of its inspector module (`WorkItem.workflow`), read by the
+ * key of `config.json` alone where the head holds no routing. `route`, `reviewed` and `roles` are
  * null where the worktree holds no directory the routing of the branch
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
@@ -196,25 +225,25 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * where the routing answers `Inspection` `none`. It throws what git throws other than through a
  * `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null }> {
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; workflow: WorkItemWorkflow | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
   const text = directory === null ? "" : ((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
   const rows = directory === null ? null : routeRows(text);
-  if (directory === null || rows === null) return { route: null, reviewed: null, roles: null, skeleton: null };
+  if (directory === null || rows === null) return { route: null, reviewed: null, roles: null, skeleton: null, workflow: await workflowNamedAt(item.worktree, directory, head) };
   const { route, destination } = routeChoiceOf(rows);
   const models = routedModelsOf(text);
   const shown: WorkItemRoute = { route, destination, ...(rows.left === null ? {} : { left: rows.left }), ...(models === null ? {} : { models }) };
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
-  const skeleton = await skeletonAtHead(workflowOf, item.worktree, directory, head);
-  if (rows.inspection !== "none") return { route: shown, reviewed: null, roles, skeleton };
+  const { skeleton, workflow } = await workflowAtHead(workflowOf, item.worktree, directory, head);
+  if (rows.inspection !== "none") return { route: shown, reviewed: null, roles, skeleton, workflow };
   // A choice or a workflow file that does not read owes no step, as `stepAt` reads a refusal, so `reviewed` is null, as for records that do not read.
-  if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton };
+  if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton, workflow };
   try {
     const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]));
-    return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton };
+    return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton, workflow };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    return { route: shown, reviewed: null, roles, skeleton };
+    return { route: shown, reviewed: null, roles, skeleton, workflow };
   }
 }
 

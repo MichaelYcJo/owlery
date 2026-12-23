@@ -7,7 +7,11 @@
 // whole with its line numbers, its marked lines set apart, read-only, or in a
 // drawing that takes typing, undo and redo where the Files tab edits the file
 // and that turns read-only and back in place, and keeps its text and its
-// history while its place is away. CodeMirror draws
+// history while its place is away. Either drawing of a text marks one more
+// line after it was drawn, as the line of a key the loaders refuse
+// (./workflow-edit), and that mark moves with its line, and a drawing that
+// takes typing writes over a span of its text as one step of its history, as
+// a choice of that head's menus asks. CodeMirror draws
 // only the lines near the screen, so a drawing holds no element for most of a
 // long file. In the page, a hunk's head carries `data-hunk`, its four numbers
 // joined by commas, and a drawn line carries `data-old` and `data-new` where
@@ -18,9 +22,9 @@
 // Tab reaches once and the arrows move within, and puts elements under its
 // lines and sets a span of them apart, where the line comments
 // (./line-comments) ask.
-import { history, historyKeymap } from "@codemirror/commands";
-import { Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, WidgetType } from "@codemirror/view";
+import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
+import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
 import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
@@ -316,7 +320,43 @@ export interface TextDrawing extends Drawing {
   lineInSight(): number;
   /** Scrolls line `line`, from 1, to the top of what the editor's scroller shows. */
   scrollLineToTop(line: number): void;
+  /** Marks line `line`, from 1, in place of the line the last call marked, or no line where it is null, beside the lines the drawing was drawn with marked. The mark moves with its line as the text changes, and goes where the line's text goes. While a composition is open in the drawing the mark waits for its end, and is let go where the text changed until then. */
+  markLine(line: number | null): void;
+  /** The file's whole text now, as a save would send it. */
+  text(): string;
+  /** Whether the drawing takes typing now. */
+  takesTyping(): boolean;
+  /** Writes `insert`, which holds no line break, over the span `at` finds in the text the drawing holds, its lines joined by `\n`, as one step the history undoes alone. The caret and the selection stay where they stand in the text, and what is in sight stays. Nothing is written where `at` finds none and where the drawing takes no typing. A composition open in the drawing ends first, its syllable in the text, as `EditableDrawing#afterComposition` ends one. */
+  rewrite(at: (text: string) => { from: number; to: number } | null, insert: string): void;
+  /** Runs what the drawing's keyboard does at a key pressed outside its text, as ⌘Z, and answers whether it does anything there. */
+  key(event: KeyboardEvent): boolean;
 }
+
+/** Where the text of the line `markLine` marks starts and ends, or null where it marks none. */
+type LineMarked = { from: number; to: number } | null;
+const setMarkedLine = StateEffect.define<LineMarked>();
+
+/** The place of the marked line after a change: a line break typed at its start moves it down with its text, and one whose whole text a change took is marked no longer. */
+function markedAfter(marked: LineMarked, changes: ChangeDesc): LineMarked {
+  if (marked === null) return null;
+  const from = changes.mapPos(marked.from, 1);
+  const to = changes.mapPos(marked.to, -1);
+  return from >= to ? null : { from, to };
+}
+
+/** The line `markLine` marks in a drawing of a text, in the form of its other marked lines. */
+const markedLine = StateField.define<LineMarked>({
+  create: () => null,
+  update(value, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setMarkedLine)) return effect.value;
+    return transaction.docChanged ? markedAfter(value, transaction.changes) : value;
+  },
+  provide: (field) =>
+    EditorView.decorations.compute([field, "doc"], (state) => {
+      const marked = state.field(field);
+      return marked === null ? Decoration.none : Decoration.set([Decoration.line({ class: "diff-marked" }).range(state.doc.lineAt(marked.from).from)]);
+    }),
+});
 
 /** The marks of the lines from `marked.first` to `marked.last` of a document, none where `marked` is null. */
 function linesMarked(state: EditorState, marked: { first: number; last: number } | null): DecorationSet {
@@ -334,12 +374,12 @@ function linesMarked(state: EditorState, marked: { first: number; last: number }
 export function drawText(parent: HTMLElement, text: string, marked: { first: number; last: number } | null): TextDrawing {
   // The newline that ends a file's last line starts no line of its own.
   const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text, extensions: READ_ONLY });
-  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, lineNumbers(), EditorView.decorations.of(linesMarked(state, marked))] }) });
-  return textDrawingOf(view);
+  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, lineNumbers(), EditorView.decorations.of(linesMarked(state, marked)), markedLine] }) });
+  return { ...textDrawingOf(view), text: () => text, takesTyping: () => false, rewrite: () => undefined, key: () => false };
 }
 
 /** The text drawing of a view whose editor scrolls its own lines. */
-function textDrawingOf(view: EditorView): TextDrawing {
+function textDrawingOf(view: EditorView): Omit<TextDrawing, "text" | "takesTyping" | "rewrite" | "key"> {
   const lineAt = (line: number) => view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
   return {
     ...drawingOf(view),
@@ -353,6 +393,18 @@ function textDrawingOf(view: EditorView): TextDrawing {
     scrollLineToTop(line) {
       // No margin, so the line's top stands at the scroller's top and is the line `lineInSight` reads there.
       view.dispatch({ effects: EditorView.scrollIntoView(lineAt(line).from, { y: "start", yMargin: 0 }) });
+    },
+    markLine(line) {
+      const put = (): void => {
+        const at = line === null ? null : lineAt(line);
+        view.dispatch({ effects: setMarkedLine.of(at === null ? null : { from: at.from, to: at.to }) });
+      };
+      if (!view.compositionStarted) return put();
+      const doc = view.state.doc;
+      // The editor takes the composition's last change in a microtask after its end, as `afterComposition` below states, so the text is compared in a task after it.
+      view.contentDOM.addEventListener("compositionend", () => void setTimeout(() => {
+        if (view.dom.isConnected && view.state.doc.eq(doc)) put();
+      }), { once: true });
     },
   };
 }
@@ -373,8 +425,6 @@ export interface EditableDrawing extends TextDrawing {
   retype(text: string): void;
   /** The file's whole text now, and what makes that text the one `edited` compares against. */
   taken(): { text: string; settle(): void };
-  /** The file's whole text now. */
-  text(): string;
   /** Gives the drawing the keyboard. */
   focus(): void;
   /** Draws the text again in `parent` as it stood when the drawing was let go (`destroy`), with its history of undo, its selection and its marks. */
@@ -430,6 +480,7 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
         editability.of(takes(editable)),
         lineNumbers(),
         marks,
+        markedLine,
         history(),
         keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap]),
         EditorView.updateListener.of((update) => {
@@ -439,34 +490,50 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
     }),
   });
   const whole = (doc: typeof start.doc): string => fileTextOf(cut, doc.toJSON());
+  const afterComposition = (then: () => void): void => {
+    if (!view.compositionStarted) {
+      then();
+      return;
+    }
+    const content = view.contentDOM;
+    content.addEventListener(
+      "compositionend",
+      () => {
+        // The editor takes the composition's last change from the page in a microtask that its own handler of the event queues, which runs once the code that ended the composition has returned, so the text is read in a task after it.
+        setTimeout(() => {
+          if (document.activeElement === null || document.activeElement === document.body) view.focus();
+          then();
+        });
+      },
+      { once: true },
+    );
+    // The keyboard leaving the text ends the composition open there, the syllable left in the document (#1082's replay, `docs/architecture.md` *The editor component*).
+    content.blur();
+  };
+  const writeOver = ({ from, to }: { from: number; to: number }, insert: string): void => {
+    // A place inside the span keeps its distance from the span's start, as far as before the last character written, the quote that ends a string.
+    const kept = (place: number): number => (place >= to ? place + from + insert.length - to : Math.min(place, from + insert.length - 1));
+    const { anchor, head } = view.state.selection.main;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: kept(anchor), head: kept(head) }, annotations: isolateHistory.of("full") });
+  };
   return {
     scrollToLine: (line) => drawingOf(view).scrollToLine(line),
     destroy: () => view.destroy(),
     lineInSight: () => textDrawingOf(view).lineInSight(),
     scrollLineToTop: (line) => textDrawingOf(view).scrollLineToTop(line),
+    markLine: (line) => textDrawingOf(view).markLine(line),
     drawAgain(into) {
       view = new EditorView({ parent: into, state: view.state });
     },
-    afterComposition(then) {
-      if (!view.compositionStarted) {
-        then();
-        return;
-      }
-      const content = view.contentDOM;
-      content.addEventListener(
-        "compositionend",
-        () => {
-          // The editor takes the composition's last change from the page in a microtask that its own handler of the event queues, which runs once the code that ended the composition has returned, so the text is read in a task after it.
-          setTimeout(() => {
-            if (document.activeElement === null || document.activeElement === document.body) view.focus();
-            then();
-          });
-        },
-        { once: true },
-      );
-      // The keyboard leaving the text ends the composition open there, the syllable left in the document (#1082's replay, `docs/architecture.md` *The editor component*).
-      content.blur();
+    afterComposition,
+    takesTyping: () => editable,
+    rewrite(at, insert) {
+      afterComposition(() => {
+        const span = editable ? at(view.state.doc.toString()) : null;
+        if (span !== null) writeOver(span, insert);
+      });
     },
+    key: (event) => runScopeHandlers(view, event, "editor"),
     editable(on) {
       if (on === editable) return;
       editable = on;

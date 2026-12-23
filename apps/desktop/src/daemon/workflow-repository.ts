@@ -25,7 +25,7 @@
 // `workflow-choice.ts`'s.
 import { posix } from "node:path";
 import { isModelChoice, MODEL_CHOICES } from "../shared/stage-models";
-import { ROOT } from "../shared/protocol-repository";
+import { OWN_FOLDERS } from "../shared/protocol-workflow-draft";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { definitionOf } from "./agent-definition";
 import { withoutSource } from "./copy-source";
@@ -34,7 +34,7 @@ import { OWL_CHAIN, type ModuleReads, type Reading, type StageReads, type Workfl
 import { git } from "./worktree-git";
 
 /** The folder of the records root that holds a repository's workflows, from the repository's top. */
-export const WORKFLOWS_FOLDER = `${ROOT}/workflows`;
+export const WORKFLOWS_FOLDER = OWN_FOLDERS.workflow;
 
 /** The grammar of a workflow's name, and of an inspector module's: lower-case letters and digits in parts joined by single hyphens, matched whole. */
 export const WORKFLOW_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
@@ -163,19 +163,25 @@ export function jsonOrNull(text: string): unknown {
  * `file` and under its `folder`: each by its path from the repository's top.
  * The text of `file` is read where it is a plain file within the bound, and
  * so is the text of each path of the folder that `named` gives from that
- * text, after `./`, so a form is read with no read of git after this one. It
- * throws git's words where git cannot read the commit.
+ * text, after `./`, so a form is read with no read of git after this one.
+ * Where `draft` is given, `file` is held as a plain file of that text,
+ * whatever the commit holds there, and `named` reads it, so what is given is
+ * what a commit of the draft alone would hold. It throws git's words where
+ * git cannot read the commit.
  */
-export async function heldWithFolder(worktree: string, commit: string, also: readonly string[], own: { file: string; folder: string; named: (text: string) => string[] } | null): Promise<Map<string, Held>> {
+export async function heldWithFolder(worktree: string, commit: string, also: readonly string[], own: { file: string; folder: string; named: (text: string) => string[]; draft: string | null } | null): Promise<Map<string, Held>> {
   const paths = [...also, ...(own === null ? [] : [own.file, `${own.folder}/`])];
   const entries = treeEntries(await git(worktree, ["ls-tree", "-r", "-l", "-z", commit, "--", ...paths]));
   const readable = (entry: (typeof entries)[number]): boolean => PLAIN_MODES.includes(entry.mode) && entry.bytes <= REPOSITORY_FILE_BYTES;
   const text = (entry: (typeof entries)[number]): Promise<string> => git(worktree, ["cat-file", "blob", entry.object], REPOSITORY_FILE_BYTES + 1);
   const held = new Map(entries.map((entry) => [entry.path, { plain: PLAIN_MODES.includes(entry.mode), bytes: entry.bytes, text: null as string | null }]));
-  const fileEntry = own === null ? undefined : entries.find((entry) => entry.path === own.file);
-  if (own === null || fileEntry === undefined || !readable(fileEntry)) return held;
-  const fileText = await text(fileEntry);
-  held.set(fileEntry.path, { plain: true, bytes: fileEntry.bytes, text: fileText });
+  if (own === null) return held;
+  const fileEntry = entries.find((entry) => entry.path === own.file);
+  // A draft past the bound is held with its size, which the form's reading refuses (`heldJson`).
+  if (own.draft !== null) held.set(own.file, { plain: true, bytes: Buffer.byteLength(own.draft), text: own.draft });
+  else if (fileEntry !== undefined && readable(fileEntry)) held.set(own.file, { plain: true, bytes: fileEntry.bytes, text: await text(fileEntry) });
+  const fileText = held.get(own.file)?.text ?? null;
+  if (fileText === null) return held;
   const named = new Set(own.named(fileText).map((rest) => posix.join(own.folder, rest)));
   const documents = entries.filter((entry) => named.has(entry.path) && readable(entry));
   const texts = await Promise.all(documents.map(text));
@@ -188,11 +194,13 @@ export async function heldWithFolder(worktree: string, commit: string, also: rea
  * and, where `name` is another, at the file of `name` and under its folder:
  * each by its path from the repository's top, read as `heldWithFolder`
  * reads, with the text of each document and each agent definition of the
- * folder that the file names as a stage's by a path that opens with `./`. It
- * throws git's words where git cannot read the commit.
+ * folder that the file names as a stage's by a path that opens with `./`.
+ * Where `draft` is given, it stands in the place of the file of `name`,
+ * `owl-chain` among the names. It throws git's words where git cannot read
+ * the commit.
  */
-export async function heldAt(worktree: string, commit: string, name: string, also: readonly string[] = []): Promise<Map<string, Held>> {
-  return heldWithFolder(worktree, commit, [workflowFileOf(OWL_CHAIN), ...also], name === OWL_CHAIN ? null : { file: workflowFileOf(name), folder: workflowFolderOf(name), named: stagePathsNamed });
+export async function heldAt(worktree: string, commit: string, name: string, also: readonly string[] = [], draft: string | null = null): Promise<Map<string, Held>> {
+  return heldWithFolder(worktree, commit, [workflowFileOf(OWL_CHAIN), ...also], name === OWL_CHAIN && draft === null ? null : { file: workflowFileOf(name), folder: workflowFolderOf(name), named: stagePathsNamed, draft });
 }
 
 /** Each path after `./` that a workflow file's text names as a stage's document or agent, where the text holds that much of the form: the form's reading refuses the rest. */
