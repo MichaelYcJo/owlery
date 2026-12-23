@@ -266,8 +266,8 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * since the list read it open (A10), fetches nothing, since GitHub may have
  * deleted the merged branch, and asks no merge, and one that reads it closed
  * is told to the close, which lifts the release's hold on the merges into its
- * branch where it waits for something that settle would bring (#1837's H2). It gives the sentence of what
- * holds the merge, GitHub's words where GitHub refused it, as it refuses a
+ * branch where it waits for something that settle would bring (#1837's H2). It
+ * gives the sentence of what holds the merge, GitHub's words where GitHub refused it, as it refuses a
  * pull request merged or closed after the view (A8), the sentence that
  * Owlery merged it (A9), or null where the daemon's close ended the wait for
  * the turn. A call that throws, the view, the fetch or a read of the turn

@@ -39,9 +39,9 @@
 // those merges before its settle starts or merges, and at the latest before
 // its pull request is opened or taken, lift it where the release's own pull
 // request was closed without a merge, where the settle's for the tip was and
-// the close waits for something that settle would bring, or where no work item of the release is
-// left to close with, and have the pull requests that waited read at
-// once when it ends (`keep`). Which of the two pull requests lifted it is kept
+// the close waits for something that settle would bring, or where no work
+// item of the release is left to close with, and have the pull requests that
+// waited read at once when it ends (`keep`). Which of the two pull requests lifted it is kept
 // with the release, so a daemon that starts again lets the hold stay lifted as
 // the one before it did. While the hold stands, each reading of whether
 // the close is owed leaves out the work items it keeps back and their pull
@@ -330,8 +330,9 @@ export class ReleaseCloseSubject {
    * release's pull request, also where the settle's pull request for the tip
    * reads closed without a merge and the close needs nothing of it (#1739's
    * H1, A6b), and does so too for a `closing` release whose hold was lifted.
-   * Where that settle's pull request reads closed, it lifts the hold as `release-hold.ts#liftsHold` states, and keeps that this
-   * pull request lifted it. Where no work item of the release that the hold
+   * Where that settle's pull request reads closed, it lifts the hold as
+   * `release-hold.ts#liftsHold` states, and keeps that this pull request
+   * lifted it. Where no work item of the release that the hold
    * does not keep back is left that is not archived, no later read owes the
    * close, so it lifts the hold too (#1739's A6d), and the work the hold kept
    * back counts again, but not with `personMerges`, since the person's merge

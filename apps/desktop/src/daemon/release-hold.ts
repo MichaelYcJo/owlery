@@ -129,9 +129,10 @@ export function settleHold(found: { state: string } | null, version: VersionOwed
  * a merge, lifts the hold at a read of the close (#1837's H2): only where the
  * tip holds something the close waits for and that settle would bring, a
  * directory it removes, which is one with no reason beside it, or a move of
- * the version files. A read that failed gives a directory a reason or refuses
- * the version, so it lifts nothing by itself, whatever the release reads and
- * whatever else the close waits for.
+ * the version files. No read that failed gives either: it gives a directory a
+ * reason, refuses the version, has the close wait for a work item, or ends the
+ * read of the close. What else the close waits for and the release's state
+ * change nothing here.
  */
 export function liftsHold({ unsettled, version }: { unsettled: readonly { why: string | null }[]; version: VersionOwed }): boolean {
   return unsettled.some(({ why }) => why === null) || version.is === "moves";
