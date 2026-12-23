@@ -316,6 +316,22 @@ describe("the watch's merge of a delegated pull request", () => {
     expect(calls[calls.indexOf(`pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`) - 1]).toBe(baseAgain(1));
   });
 
+  it.each([
+    ["stands", false],
+    ["is gone too", true],
+  ])("says that the worktree's folder is gone and that the merge on GitHub is the person's, and merges nothing, where the work item's branch %s (#1837's *Scope* item 5)", async (_, branchGone) => {
+    const w = await watching((gh) => ["running-1", "running-2"].forEach((name) => gh.set(name)));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    git(w.made.repo, "worktree", "remove", "--force", w.first.worktree);
+    if (branchGone) git(w.made.repo, "branch", "--quiet", "-D", w.c.workItem(w.first.id)!.branch!);
+    w.gh.unset("running-1");
+    w.c.send({ type: "readLists", requestId: 7 });
+    const says = "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.";
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null });
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+  });
+
   it("holds the merge with a sentence that names the base where the rules on it do not read, and a press of Merge is refused with that sentence (A2)", async () => {
     const w = await watching((gh) => gh.set("rules", '{"message":"Not Found"}'));
     const says = `Owlery could not read the rules for ${BASE}, so it merges nothing into it: gh api printed no rules Owlery reads.`;

@@ -51,7 +51,7 @@ export function mergeHold(releases: readonly Release[], { repositoryId, base, cl
   return first === undefined ? null : { release: first.version, says: holdSays(first) };
 }
 
-/** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says that the caller did not read, at the head of its branch, that Owlery has the merge (`routing-declaration.ts#routeRows`) or that no routing for its name reads there, though it has a branch, and is absent where the caller asked nothing. */
+/** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says that a routing of the work item keeps the merge with the person, or that the caller could not read whether one does (`release-left-out.ts#mayLeaveOut`), and is absent where the caller asked nothing. */
 export type HeldItem = Pick<WatchedItem, "id" | "archivedAt" | "route"> & { baseBranch: string | null; pullRequest: { number: number; state: string } | null; keepsMerge?: boolean };
 
 /** What a holding release leaves out of the reads of its close: the ids of the work items whose merge its hold keeps back, and the numbers of the pull requests they store. */
@@ -72,9 +72,7 @@ export interface HeldBack {
  * request it stores. The close waits for the work to merge and that merge
  * waits for the close, so neither would end without this. One the caller
  * marks so (`HeldItem.keepsMerge`) is not left out, whatever the store says:
- * the watch may never merge it, so the close waits for it and names it. One
- * whose branch was read and commits no routing that reads yet is left out, and
- * so is one with no branch yet.
+ * the watch may never merge it, so the close waits for it and names it.
  */
 export function heldBack(release: Release, workItems: readonly { repository: { id: number }; item: HeldItem }[], personMerges: readonly string[]): HeldBack {
   const held =
@@ -113,8 +111,8 @@ export function holdSays({ version, close }: Pick<Release, "version" | "close">)
  * changes nothing (H1), from the settle's pull request of the branch's tip as
  * the read found it, or null where none is listed, what the version files
  * owe at the tip, and what the settle does (`release-settle.ts#settleStep`):
- * that pull request closed without a merge lifts the hold, but where the close
- * needs nothing of that settle (`liftsHold`); otherwise a settle
+ * that pull request closed without a merge lifts the hold where the close
+ * waits for something that settle would bring (`liftsHold`); otherwise a settle
  * the read owes, one that starts, has a settler judge the tip, or whose open
  * pull request waits for Owlery's or the person's merge, begins it. A settle
  * that waits for another pull request into the branch, for a version that
@@ -128,12 +126,14 @@ export function settleHold(found: { state: string } | null, version: VersionOwed
 
 /**
  * Whether the settle's pull request of the branch's tip, read closed without
- * a merge, lifts the hold at a read of the close (H1, A6, A6b): not where the
- * close is `owed`, since it then goes on to the release's pull request and to
- * the tag, and not where a release that reads `closing` waits for something
- * else at a tip that is `settled`, where the close waits for no directory and
- * no version, since it needs nothing of that settle there either.
+ * a merge, lifts the hold at a read of the close (#1837's H2): only where the
+ * tip holds something the close waits for and that settle would bring, a
+ * directory it removes, which is one with no reason beside it, or a move of
+ * the version files. No read that failed gives either: it gives a directory a
+ * reason, refuses the version, has the close wait for a work item, or ends the
+ * read of the close. What else the close waits for and the release's state
+ * change nothing here.
  */
-export function liftsHold({ state, owed, settled }: { state: string; owed: boolean; settled: boolean }): boolean {
-  return !owed && !(state === "closing" && settled);
+export function liftsHold({ unsettled, version }: { unsettled: readonly { why: string | null }[]; version: VersionOwed }): boolean {
+  return unsettled.some(({ why }) => why === null) || version.is === "moves";
 }
