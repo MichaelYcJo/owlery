@@ -1,6 +1,6 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, open, openSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, open, openSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,7 +130,8 @@ describe("TerminalSession", () => {
     session.onExit(() => (exited = true));
     try {
       await until(() => (out.includes("ready") ? true : undefined), "the session's first line");
-      session.write("\x13");
+      // node-pty's own write runs later, on another thread, and could land after the process has printed on. The terminal takes a write made here, and stops, before the call returns.
+      writeSync((session["proc"] as unknown as { fd: number }).fd, "\x13");
       // What the process prints from here on waits in the stopped terminal, which no reader can take it from.
       writeFileSync(go, "");
       await until(() => (existsSync(printed) ? true : undefined), "the process's second print");
