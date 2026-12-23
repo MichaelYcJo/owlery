@@ -54,6 +54,12 @@ conflict and for a file git merged by itself; and Out 5 of frame/design.md,
 which states the ground that does not hold.
 ```
 
+```aicd
+verdict: fixed f15d30d9b
+answer: `takeMergeBack` now reads the text, copies what no copy holds and reads again, stages what stands and each path in conflict where nothing stands, reads once more, and only then runs `git merge --abort`; it tries five times, and after that the merge stays under way and the sentence says why. The paste-ready fix was taken in its order but reworded: it staged only the paths where something stands, so a save at a deleted path in conflict was not refused over, and it left the paths in conflict marked as resolved after a failure, which `inConflictAgain` now undoes. The replaced `aborted` handled five things, each kept, with its case in `apps/desktop/test/merge-take-back.test.ts`: a refusal over an edited file, by `takes back a merge git refuses to over $state`; a merge with nothing to stage or nothing written, by `makes no copy where only what git wrote stands` and `takes a merge with nothing written back for a daemon with no run folder`; a lock on the index, by `leaves the merge under way with git's words where another git holds the index's lock`; a copy removed where nothing was lost, by the same case; and a failure git keeps giving, by `keeps the copy and names it after git's words where git cannot change a file`. One thing is dropped: a take-back that git would do at once is no longer done without a staging before it. The race's cases: a save during the copy, `keeps a save of $state made while the first text was copied` and `keeps a text another git staged, and the edit after it`, held in the window by a stand-in for `keepCopy` that writes once the copy stands; a text staged after the take-back's staging, held by git's hook `post-index-change`; a save after the last read, `has git refuse over a save of $state made after the last read`, held by a git first on the PATH that writes before it runs the abort; and two cases of a writer that never stops. These cases were not run against the code before the fix, since it returns `copy` and not `copies` and each would fail on that; each was seen red on a break of the line it holds, 15 of 15 breaks of `merge-take-back.ts`. What the window still is: a text written after a read and before the git command that follows it, where git does not check it, which is a text another git stages then, a file git ignores that is made then where none stood, and a file saved between git's own check of it and git's write to it. The rule and the changelog claim no more. *Scope* Out 5 and A6 of the frame are the orchestrator's to fold.
+location: `apps/desktop/src/daemon/merge-take-back.ts`, `apps/desktop/src/daemon/taken-back-copies.ts`, `apps/desktop/test/merge-take-back.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798039752-a-merge-with-a-later-edit-is-taken-back/changelog.md`
+```
+
 ### 2. A delete removes copies the person was told are kept, and its dialog names none of them
 
 ```aicd
@@ -86,6 +92,12 @@ Why it matters: `docs/product.md` says that Owlery deletes nothing of a person's
 
 The other way is a delete that leaves the copies where they stand. Then A11, `docs/architecture.md:586` in both editions, `changelog.md` and `dropCopies` change instead.
 
+```aicd
+verdict: fixed f15d30d9b
+answer: Fixed by the first way, as the orchestrator decided: `keptTexts` lists each text of a work item's whole copies by its path from the run folder, both reads of `deleteOne` and the read for the dialog hand the list to `readLoss`, which joins it to `untracked` and to the stamp, so the delete asks for the force and a copy made after the person read the loss refuses it. `docs/product.md` says so in both editions, also in its sentence on what is lost only by force. The case A11 of `daemon-merge-pass-left.test.ts` holds the names, the refusal with no force and the refusal of an old stamp, red on the code before the fix. One break survived, the guard that has `keptTexts` follow no link in the place of the work item's folder, since the folder the link named held nothing shaped as a copy; the case `lists each text of the work item's whole copies` now puts one there (`0a76c4012`) and is red on that break. The sentence of `trail/phases/phase-2.md` that opens `The dialog of a delete does not name the copies it removes` is false of HEAD, where the dialog names each text.
+location: `apps/desktop/src/daemon/taken-back-copies.ts`, `apps/desktop/src/daemon/daemon-wiring-work-items.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `docs/product.ko.md`, `apps/desktop/test/daemon-merge-pass-left.test.ts`, `apps/desktop/test/worktree-loss.test.ts`, `apps/desktop/test/merge-take-back.test.ts`, `agentory/threads/1798039752-a-merge-with-a-later-edit-is-taken-back/changelog.md`
+```
+
 ### 3. In a sparse checkout the repair cannot stage a path outside the checkout, so the merge stays and the sentence names no file
 
 ```aicd
@@ -105,6 +117,12 @@ await gitBytes(worktree, ["--literal-pathspecs", "-c", "core.safecrlf=false", "-
 ```
 
 A state for it belongs in the list `REFUSED` of `apps/desktop/test/merge-take-back.test.ts`.
+
+```aicd
+verdict: fixed f15d30d9b
+answer: The staging passes `--sparse`, but only where `core.sparseCheckout` is true: git knows the option from 2.34, and Owlery runs with git from 2.31, where the paste-ready line would fail every staging. The state `a path in conflict outside the sparse checkout, edited after it was staged` stands in `REFUSED` and is red with the option taken out. With a git of 2.31 to 2.33 and a sparse checkout, the staging fails as before and the merge stays with git's words; no run on such a git was taken.
+location: `apps/desktop/test/merge-take-back.test.ts`
+```
 
 ### 4. A merge Owlery did not begin is taken back at the end of a pass, and the sentence hides the merge that was made
 
@@ -140,6 +158,12 @@ Owed with it: P3 as a case of merge-pass-stages.test.ts, and the docstring of
 afterMergePass, whose cases 2 and 3 change.
 ```
 
+```aicd
+verdict: fixed f15d30d9b
+answer: `mergesNow` reads every commit of `MERGE_HEAD`, and the merge is the one handed over only where that is the base's commit and no other. The paste-ready `git rev-parse --verify MERGE_HEAD` gives the first commit alone, so a merge of several commits that begins with the base's would have passed; the file is read instead. Any other merge is left as it is, the judgment `another merge` names what it merges and says whether the branch holds the merge that was handed over, and a pass whose prompt was not written asks the same before it takes anything back. The two cases are red on the code before the fix and on 5 of 5 breaks. The evidence command prints one place at HEAD, `apps/desktop/src/daemon/take-base.ts:165`, which speaks of a start of the chain, where the merge is known by its message, so it stands. *Scope* Out 1 of the frame is the orchestrator's to fold.
+location: `apps/desktop/test/merge-pass-stages.test.ts`
+```
+
 ### 5. The next pass is handed the copy's folder in the ordinary stop, though the code says no agent is
 
 ```aicd
@@ -171,6 +195,12 @@ reason: ...", stays, since the next pass needs it.
   read the second prompt in A1's daemon case.
 ```
 
+```aicd
+verdict: fixed f15d30d9b
+answer: `failedPass` now takes `failureForAgent`, which cuts the appended clause and then, by `withoutCopies`, the clause `copySays` writes wherever it stands, with what follows it kept. The words that open the clause stand once, and the cut ends at `/taken-back/<id>/<n>` with its backtick, so a path that holds a backtick does not end it, and it takes further copies too. `cutStage` and `whyNoStart` stay on `failureAlone`. `chain.test.ts` holds A1's sentence with a reason after it, and A1's daemon case reads the second prompt; both are red on the code before the fix.
+location: `apps/desktop/src/daemon/taken-back-copies.ts`, `apps/desktop/test/taken-back.test.ts`, `apps/desktop/test/daemon-merge-pass-left.test.ts`
+```
+
 ### 6. No case holds the second removal of the copies, which is needed
 
 ```aicd
@@ -195,6 +225,12 @@ the copy also after the worktree is gone:
 - The case then closes the daemon and reads that `taken-back/<id>` is gone.
 
 See it fail with the line `void this.chains.get(id)?.then(...)` taken out.
+```
+
+```aicd
+verdict: fixed f15d30d9b
+answer: The case `leaves no copy of a work item deleted while a merge of its pass is taken back, also one made once the delete was answered` holds the take-back in the window with a git first on the PATH, which waits after it read the staged text until the case has seen the delete answered, and holds the delete's `worktree remove` until that text was read. The case reads that the copy was made after the delete, from the log that names it, and that it is gone. With the line `void this.chains.get(id)?.then(...)` taken out it is red, waiting for that removal; with the code before the fix it is green, since that line stood. The sentence of `trail/phases/phase-2.md` that says no case reaches that moment is false of HEAD.
+location: `apps/desktop/test/daemon-merge-pass-left.test.ts`
 ```
 
 ### 7. Two statements of the new rule do not hold in every case, and a comment lost a comma
@@ -238,6 +274,12 @@ apps/desktop/src/daemon/daemon-repositories.ts:197:
   each worktree's folder, each branch, the store of each archive that removed
   a work item's folder, and the copies of what was written in a merge that was
   taken back stay.
+```
+
+```aicd
+verdict: fixed f15d30d9b
+answer: Both statements of the rule are reworded in both editions, close to the paste-ready text, and `daemon-repositories.ts` has its comma. The clause on a staged text now says that the file on disk does not hold it, and the comments and the changelog that stated the same facts in other words were read and reworded with it. The evidence command prints one place outside this record, `docs/architecture.md:589`, which now carries the exception, and the quotation in `frame/design.md:86`, which the orchestrator folds with the Korean one. The rule's sentence on five tries was corrected once more in `7212ee3e6`, since a staging that keeps failing also ends them.
+location: `agentory/threads/1798039752-a-merge-with-a-later-edit-is-taken-back/changelog.md`, `apps/desktop/src/daemon/merge-take-back.ts`, `apps/desktop/src/daemon/daemon-merge-pass.ts`
 ```
 
 ## Confirmations
