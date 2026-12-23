@@ -17,7 +17,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision, withNoBatch, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { answerTo, issueNamed, issueText } from "./daemon-archive-cases";
+import { answerTo, archiveRemoving, issueNamed, issueText } from "./daemon-archive-cases";
 import { DIRECTORY, STANDS_READ, decided, newest, recordOf, wordsOn, working } from "./daemon-record-cases";
 import { type Client, NONE_RUNNING, bytesIn, cleanups, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { git } from "./repositories";
@@ -292,6 +292,21 @@ describe("a person's word on a work item whose folder is gone by hand", () => {
     git(repo, "worktree", "prune");
     git(repo, "worktree", "add", "--quiet", gone.worktree, String(gone.branch));
     expect(await press()).toMatchObject({ type: "done" });
+  });
+
+  it("is taken for a request's batch with an archived work item whose folder was kept and is gone since, and with one that asks nothing while an archive removes its folder (W2)", async () => {
+    const kept = await handed(false);
+    expect(await answerTo(kept.c, { type: "archiveWorkItem", id: kept.gone.id, running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    rmSync(kept.gone.worktree, { recursive: true });
+    expect(await kept.press()).toMatchObject({ type: "done" });
+
+    const removing = await handed(false);
+    const held = heldGit(removing.base, '[ "$1" = worktree ] && [ "$2" = remove ]');
+    const archived = archiveRemoving(removing.c, removing.gone.id);
+    await until(() => (held.waiting() ? true : undefined), "the archive to remove the folder");
+    expect(await removing.press()).toMatchObject({ type: "done" });
+    held.release();
+    expect(await archived).toMatchObject({ type: "done" });
   });
 
   it("is refused so for a batch where the folder goes after git said where the worktree stands and before the daemon took that, with no answer of the request written (W3)", async () => {
