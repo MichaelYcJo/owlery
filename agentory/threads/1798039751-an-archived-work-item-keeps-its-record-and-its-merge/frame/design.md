@@ -69,6 +69,16 @@ The work changes no flow a user follows: no press is added, moved or taken away.
   to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 - change
   file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 데몬은 작업의 워크트리에서 이 파일을 커밋 여부와 상관없이 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다.
+  to: 데몬은 이 파일을 작업의 워크트리에서 커밋 여부와 상관없이 읽거나, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본에서 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을 GitHub이 머지한 head의 기록과 견줍니다.
+  to: 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본의 기록을 GitHub이 머지한 head의 기록과 견줍니다.
+- change
+  file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 보관한 작업은 사람이 되돌릴 수 있으므로, 데몬이 그 이슈를 아는 한 보관이 그 폴더를 남겼든 지웠든 셉니다.
   to: 보관한 작업은 사람이 되돌릴 수 있으므로, 데몬이 그 이슈를 아는 한 보관이 그 폴더를 남겼든 지웠든 셉니다. 사람이 폴더를 직접 지운 때처럼 폴더를 지운 보관이 없는데 폴더가 없는 작업은, 데몬이 도는 동안 그 작업이 마지막으로 밝힌 이슈로 셉니다. 데몬이 시작할 때는 그 작업의 브랜치에 있는 `issue.md`에서 이슈를 읽습니다. 이 읽기는 [상태는 세 곳에 둡니다](#상태는-세-곳에-둡니다)의 보관 장소를 읽는 5초 안에서 함께 하고, 어떤 타이머도 이 이슈를 git에 묻지 않습니다. 브랜치에서 이슈를 알 수 없거나 그 시간 안에 읽지 못했거나, 저장소의 다른 작업이 같은 브랜치 이름을 가지고 있으면 그 시작 뒤로 작업은 이슈가 없습니다. 잘못 읽은 이슈는 작업이 없는 이슈를 맡기지 못하게 막기 때문입니다.
@@ -87,6 +97,16 @@ The work changes no flow a user follows: no press is added, moved or taken away.
   section: State lives in three places
   from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
   to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The daemon reads the file in the work item's worktree, whether or not it is committed, and names a block it cannot read without taking any value from it.
+  to: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree with the record at the head GitHub merged.
+  to: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree, or in the copy the store of an archive that removed the folder holds, with the record at the head GitHub merged.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
