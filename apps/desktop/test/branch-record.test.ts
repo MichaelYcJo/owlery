@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EarlierStore } from "../src/daemon/archived-record";
 import { RECORD_TEXTS, branchRecord, branchToAsk } from "../src/daemon/branch-record";
+import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "../src/daemon/issue-record";
 import { type RecordFiles, filesOnDisk, readRecords } from "../src/daemon/record-files";
@@ -141,7 +142,7 @@ describe("the records a branch holds", () => {
   it("are none where the record is missing or a link, and one line that says why where it holds more than the daemon reads of a file (B6)", async () => {
     const named = (branch: string) => ({ [ROUTING]: directory("1-work", branch, 7)[ROUTING]! });
     const none = { decisions: [], questions: [], steps: [] };
-    expect(await recordsOf(branched("owlery/no-record", named("owlery/no-record")))).toMatchObject({ record: none });
+    expect(await recordsOf(branched("owlery/no-record", named("owlery/no-record")))).toMatchObject({ record: none, recorded: NOTHING_RECORDED });
     // The link leads to a record, which the daemon does not read through it.
     const linked = branched("owlery/linked", { ...named("owlery/linked"), "elsewhere.md": decision("Elsewhere.") });
     git(made.repo, "checkout", "--quiet", linked);
