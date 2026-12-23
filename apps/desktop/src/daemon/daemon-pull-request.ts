@@ -14,9 +14,11 @@
 // `check-output.ts`; and the comments reads of what logins other than the
 // person's own wrote on a pull request, their events and their texts, in
 // `daemon-pull-request-comments.ts`, a subject this one makes and tells of
-// each pull request it stores; and the reads that find a merge made on GitHub
-// while the watch does not read, in `merged-meanwhile.ts`. This subject keeps each other read of a pull
-// request and of a failure's output, each store and log, and their order. The root
+// each pull request its stage, the watch or the look stored; and the reads
+// that find a merge made on GitHub while the watch does not read, in
+// `merged-meanwhile.ts`. This subject keeps the watch's and the look's reads
+// of a pull request, the stage's sending of one, the reads of a failure's
+// output, the stores and logs of those, and their order. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PullRequestUses`). What it alone reads and writes stands here.

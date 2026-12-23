@@ -1,7 +1,7 @@
 // Whether the pull request a work item stores has merged on GitHub since the
 // daemon last read it, and what is said of it (#1892). The watch reads no pull
-// request of a work item whose chain runs, so a merge a person makes on GitHub
-// meanwhile reaches the daemon through these reads: the one the chain's run
+// request of a work item whose chain runs, so the daemon looks for a merge a
+// person makes on GitHub meanwhile with these reads: the one the chain's run
 // makes at the top of each turn (`daemon-chain-run.ts#ChainRunSubject.runChain`),
 // the one a stage makes before it starts where an earlier stage of its turn
 // ran, as a session (`daemon-chain-stage.ts#ChainStageSubject.runStage`) or as
