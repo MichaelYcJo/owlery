@@ -177,12 +177,9 @@ export async function heldWithFolder(worktree: string, commit: string, also: rea
   const held = new Map(entries.map((entry) => [entry.path, { plain: PLAIN_MODES.includes(entry.mode), bytes: entry.bytes, text: null as string | null }]));
   if (own === null) return held;
   const fileEntry = entries.find((entry) => entry.path === own.file);
-  if (own.draft !== null) {
-    const bytes = Buffer.byteLength(own.draft);
-    held.set(own.file, { plain: true, bytes, text: bytes <= REPOSITORY_FILE_BYTES ? own.draft : null });
-  } else if (fileEntry !== undefined && readable(fileEntry)) {
-    held.set(own.file, { plain: true, bytes: fileEntry.bytes, text: await text(fileEntry) });
-  }
+  // A draft past the bound is held with its size, which the form's reading refuses (`heldJson`).
+  if (own.draft !== null) held.set(own.file, { plain: true, bytes: Buffer.byteLength(own.draft), text: own.draft });
+  else if (fileEntry !== undefined && readable(fileEntry)) held.set(own.file, { plain: true, bytes: fileEntry.bytes, text: await text(fileEntry) });
   const fileText = held.get(own.file)?.text ?? null;
   if (fileText === null) return held;
   const named = new Set(own.named(fileText).map((rest) => posix.join(own.folder, rest)));
