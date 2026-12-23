@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The desktop suite, the repository-wide lint and the typecheck at the work item's last commit | the broad run |
-| A1 to A3 on the real path: the chain rests on a value of the limit, a raised share lets it go on, a real crafter makes the merge and a real proofer reads it | before the preflight: the orchestrator, by 'pnpm --filter @owlery/desktop run role:run:merge', as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states |
+| closed A1 to A3 on the real path: the chain rests on a value of the limit, a raised share lets it go on, a real crafter makes the merge and a real proofer reads it | ran `pnpm --filter @owlery/desktop run role:run:merge` at `3d2af56d5`: 1 passed, in 53 seconds. The chain rested with nothing merged, went on after the share was raised, a crafter's session concluded the merge with both parents right, Owlery committed the merge record, and a proofer's session read it in round 2 with no finding. The case holds no path left uncommitted, so a second run, on a copy of the case that was not kept, wrote a person's note into the worktree as the session began and gave the prompt H3's paragraph with its path: the crafter made the merge, left the note as it stood, and the chain stopped with a sentence that names it |
 
 ## Not done
 
