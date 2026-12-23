@@ -33,6 +33,12 @@ The fix pass also owes these:
 - A new case holds a release beside such a list.
 - The class docstring of `RepositoryStore`, *Scope* item 7, the `Starts with` cell of `repositories.json`, the row of `plan.md` and the sentence "Where it states none, the daemon draws the next work item's id" in both editions and in `## Rule changes` say which ids are drawn.
 
+```aicd
+verdict: fixed 5306db062
+answer: Where the ids of an unread `repositories.json` are not known, the next id of a work item, of a repository and of a request is drawn, by the finding's snippet. A group's id still begins from 1, since it is read with its repository or its work item alone, whose ids are new. The new case A25 of `daemon-releases.test.ts` keeps a release beside a list that is no JSON: it belongs to no repository, then not to the one added, and to its own once the list is back. It fails with the repository's draw taken out. The cases of `repositories-file.test.ts` expect the drawn ids, and one fails with each of the two draws taken out. The class docstring, *Scope* item 7, the `Starts with` cell, A25, the row of `plan.md`, both documents, their items and the changelog say which ids are drawn (f234a06f8, 07a868055).
+location: `apps/desktop/test/daemon-releases.test.ts`
+```
+
 ### 2. From the second start on, the status line says that an unread list still stands and does not say where, so a person cannot end the wait
 
 ```aicd
@@ -68,6 +74,12 @@ The snippet was not run.
   return `Owlery keeps ${edits} not in its list, because a list of repositories it could not read ${stands}. ${shows} Once Owlery starts with no such list in that folder, it removes each unsaved edit whose work item its own list does not hold.`;
 ```
 
+```aicd
+verdict: fixed 5306db062
+answer: The text names the path of the unread file at each start, and ends with what ends the wait: a list that holds the work item, or a start with no unread list in that folder. `StateFile.keptAt` gives the path, and `RepositoryStore.awaitedAt` hands it on as of the start. Where several kept files stand, it is the last by name, and the start after that one is gone names the next. Where the folder could not be listed, the text says so. The case that opens "gives no work item made later the id of an edit that waits" puts a repaired copy back beside the kept file and reads the kept path in the text. The case that opens "keeps the edit of a work item it does not list" reads the path at the second start. The mutant that swaps the two wordings survived those two cases, since they build the expected text with the same function, and the case of the text's words fails on it. H2, H4, A24, *Scope* item 7, both documents and the changelog name the path (f234a06f8). The records commit f234a06f8 took that mutant into `daemon-unsaved-edits.ts` by mistake, and 77fb075ca put the line back.
+location: `apps/desktop/src/daemon/repositories.ts`, `apps/desktop/test/state-file.test.ts`, `apps/desktop/test/repositories-file.test.ts`
+```
+
 ### 3. The changelog says that the edits are removed once no unread list stands, and that is also the start after the list is put back
 
 ```aicd
@@ -82,6 +94,11 @@ Why it matters: a person decides by this sentence whether to put the list back. 
 ```text
 In place of the entry's last sentence:
 At the first start at which no list it could not read stands in its folder, Owlery removes only the edits of work items that are not in its list, and the ready worktrees of repositories that are not in it.
+```
+
+```aicd
+verdict: fixed f234a06f8
+answer: The entry says that the first start with no such list in the folder removes the waiting edits whose work item is not in the list then, and the ready worktrees of repositories that are not in it. It leaves out the word "only" of the finding's text, since an edit of an archived work item goes at a start too.
 ```
 
 ### 4. An account with no email is not called by its place in the list, and one sentence of the protocol still names it by its id
@@ -116,6 +133,11 @@ with one more than the number of accounts kept beside System default at that mom
 
 The two case titles take the same words.
 
+```aicd
+verdict: fixed 5306db062
+answer: The sentences say "one more than the accounts kept beside System default at that moment", in `protocol.ts` at both names, in the docstring and the comment of `endAdd` and in the two case titles, and in the changelog and *Scope* item 5 (f234a06f8). The search of the finding still prints, beside the two round records, the case title of `daemon-made-accounts.test.ts` that names the folder `accounts/<id>` and says the account is named by the email, a comment of `diff-view.ts` on a file's place, and two titles of `pull-request-checks.test.ts` on a check's place. None of them speaks of an account's name with a number.
+```
+
 ### 5. Two sentences of both documents do not hold in every case: the ids that an unread file does not give, and the folders of a take that was cut
 
 ```aicd
@@ -147,6 +169,12 @@ docs/architecture.ko.md:343, in place of "앞선 데몬이 가져가던 중에 �
 ```
 
 The items of `## Rule changes`, the row of `plan.md`, H3's last sentence and the docstring of `ReadyKeeper.start` take the same words.
+
+```aicd
+verdict: fixed f234a06f8
+answer: Both documents take the finding's words for the ids and for the folder of a cut take, and so do H3 and the row of `plan.md`. The items of `## Rule changes` were written again from the documents' diff in 07a868055. The docstring of `ReadyKeeper.start` and the title of the case A24 of `ready-worktree-removal.test.ts` changed in 5306db062; the docstring also says when the folder the take moved from stays. The pass met one more path to a wrong account, which no finding names, and closed it in 5da204f62. After a second unread `accounts.json`, the new draw can fall below a drawn id that a folder or a setting still names. `passOver` then went on by one from that id, and the id next above it may be an account of the second kept file. `state-file.ts#idAbove` now goes on from a drawn id by a draw, for accounts and for work items. The case of `accounts.test.ts` that opens "gives an account added after a second unread file" fails with the step of one put back. H4, *Scope* item 5, A23, `plan.md` and both documents say it.
+location: `apps/desktop/src/daemon/state-file.ts`, `apps/desktop/src/daemon/accounts.ts`, `apps/desktop/src/daemon/repositories.ts`, `apps/desktop/test/accounts.test.ts`, `apps/desktop/test/state-file.test.ts`, `apps/desktop/test/repositories-file.test.ts`, `apps/desktop/test/daemon-accounts.test.ts`
+```
 
 ## Confirmations
 
