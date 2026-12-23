@@ -117,6 +117,9 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   const says = (sentence: string, refused: boolean): Promise<void> =>
     app.until(`document.querySelector("${READING}")?.textContent === ${JSON.stringify(sentence)} && document.querySelector("${READING}").getAttribute("aria-busy") === "false" && document.querySelector("${READING}").classList.contains("refused") === ${String(refused)}`, `the head saying ${JSON.stringify(sentence)}`);
 
+  /** Waits until the line `text` is marked. An editor drawn anew draws the lines below its first few only once it has measured its place. */
+  const marks = (text: string): Promise<void> => app.until(`[...document.querySelectorAll("${MARKED}")].some((each) => each.textContent === ${JSON.stringify(text)})`, `the line ${JSON.stringify(text)} marked`);
+
   /** Puts the caret before the last quote of the round's model, as a person clicks the line and presses End and the left arrow. */
   const caretInModel = async (): Promise<void> => {
     const at = `[...document.querySelector("${CONTENT}").children].findIndex((each) => each.textContent === ${JSON.stringify(MODEL)})`;
@@ -311,6 +314,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.until(`document.querySelector("${CONTENT}") === null`, "the Files tab let go");
     await app.click("#place-tabs .tab.files .label");
     await app.until("window.heldAsks.length > 0", "the reading asked again");
+    await marks('      "model": "sonnetx"');
     expect(await shown()).toEqual(refusedShown);
     await releaseAsks();
     await says(sentence, true);
@@ -354,13 +358,13 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   it("marks the line in a file that takes no typing, and asks again where a commit moves the branch's head, so a module the workflow names is read once a commit holds it (S5, S12)", async () => {
     await open(NEEDS);
     await app.until(`document.querySelector("${READING}.refused")?.textContent.includes("the commit holds no agentory/inspectors/fresh.json")`, "the module refused");
-    expect((await shown()).marked).toEqual(['  "inspector": "fresh"']);
+    await marks('  "inspector": "fresh"');
     expect(await app.evaluate(`document.querySelector("${CONTENT}").getAttribute("contenteditable")`)).toBe("false");
     // A read again draws such a file anew, and its mark stands with it before the new reading comes.
     await holdAsks();
     await app.click("#files .files-bar button");
     await app.until("window.heldAsks.length > 0", "the reading asked again");
-    expect((await shown()).marked).toEqual(['  "inspector": "fresh"']);
+    await marks('  "inspector": "fresh"');
     await releaseAsks();
     mkdirSync(join(item.worktree, "agentory", "inspectors"), { recursive: true });
     const module = JSON.parse(readFileSync(join(BUNDLE, "inspectors", "owl-chain.json"), "utf8")) as { stage: object };
