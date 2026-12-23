@@ -41,8 +41,8 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says. */
-export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string };
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says and the named issues that hold it, in the block's order. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; issues: number[] };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
 type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
@@ -78,7 +78,7 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
         : `${named} merged as ${commit}, which \`${base.name}\` does not hold yet${base.fetchFailed === undefined ? "" : `, since Owlery's fetch of it failed (${base.fetchFailed.replace(/\.+$/u, "")}), and a start of the chain fetches it again`}`;
     }
     case "archived":
-      return `${named} was archived without a merged pull request`;
+      return pull?.state === "open" ? `${named} was archived, and its pull request #${String(pull.number)} is still open` : `${named} was archived without a merged pull request`;
     case "closed":
       return `${named}'s pull request #${String(pull?.number ?? 0)} was closed without a merge`;
     case "stopped":
@@ -141,8 +141,9 @@ export function notStartedSays(why: string): string {
  * named none. Otherwise the sentence names each named
  * issue that has not, in the block's order: one with no work item; one that
  * merged and whose merge commit the base does not hold, with what a local
- * base waits for; one archived without a merged pull request; one whose pull
- * request was closed; one whose chain stopped, with its sentence; one whose
+ * base waits for; one archived without a merged pull request, with its stored
+ * pull request's number where that one is open; one whose pull request was
+ * closed; one whose chain stopped, with its sentence; one whose
  * chain rests at the end of a route that opens no pull request; and one that
  * has not merged. Of an issue's work items, it reads the one whose standing
  * stands first in that order, after a merged one. Where the work item stands
@@ -167,5 +168,5 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `The build waits for the work it is built after: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
-  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" ") };
+  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" "), issues: holding.map(({ issue }) => issue) };
 }

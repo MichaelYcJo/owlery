@@ -9,7 +9,7 @@
 // stands in `daemon-pull-request.test.ts`.
 import { describe, expect, it, vi } from "vitest";
 import type { Held } from "../src/daemon/repositories";
-import { type BranchRefs, type FindUses, LIST_ARGS, LISTED_AT_MOST, PullRequestFind, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
+import { type BranchRefs, type FindUses, LIST_ARGS, type LookedItem, LISTED_AT_MOST, PullRequestFind, archivedLookedFor, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 
 const BRANCH = "owlery/login";
 const LOOKED = { id: 7, archivedAt: null, branch: BRANCH, pullRequest: null };
@@ -28,6 +28,13 @@ describe("which work items are looked for", () => {
     for (const item of [{ ...LOOKED, archivedAt: 1 }, { ...LOOKED, branch: null }, { ...LOOKED, pullRequest: { state: "open" as const } }, { ...LOOKED, pullRequest: { state: "merged" as const } }]) expect(lookedFor(item, chainRuns)).toBe(false);
     expect(asked).toEqual([]);
     expect(lookedFor({ ...LOOKED, id: 8 }, chainRuns)).toBe(false);
+  });
+
+  it("looks for an archived work item only while a resting chain waits for it, by the same branch and stored pull request, and not where another work item of the repository holds a branch of the same name (#1884, M4)", () => {
+    const archived = { ...LOOKED, archivedAt: 1 };
+    const looked = (item: Partial<LookedItem>, waited = [7], beside: { id: number; branch: string | null }[] = [{ id: 7, branch: BRANCH }, { id: 8, branch: null }, { id: 9, branch: "owlery/other" }]): boolean => archivedLookedFor({ ...archived, ...item }, new Set(waited), () => beside);
+    expect([looked({}), looked({ pullRequest: { state: "closed" } })]).toEqual([true, true]);
+    expect([looked({}, []), looked({}, [8]), looked({ archivedAt: null }), looked({ branch: null }), looked({ pullRequest: { state: "open" } }), looked({ pullRequest: { state: "merged" } }), looked({}, [7], [{ id: 8, branch: BRANCH }])]).toEqual([false, false, false, false, false, false, false]);
   });
 });
 
@@ -144,11 +151,12 @@ describe("the look of a repository", () => {
   const listing = (...heads: string[]): string => JSON.stringify(heads.map((head, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName: head, isCrossRepository: false })));
 
   /** A look over the work items given, with each read and act it asks for noted in `asked`. */
-  const look = (items: Held[], given: { pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number } = {}) => {
+  const look = (items: Held[], given: { pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number; waited?: readonly number[] } = {}) => {
     const asked: string[] = [];
     const uses: FindUses = {
       workItems: () => items,
       chainRuns: () => false,
+      waitedFor: () => new Set(given.waited ?? []),
       restMs: () => given.restMs ?? 60_000,
       refs: (folder, items) => (asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
       list: (folder) => (asked.push(`list ${folder}`), given.listFails === true ? Promise.reject(new Error("gh pr list exited with code 1: HTTP 502")) : Promise.resolve(given.listed ?? "[]")),
@@ -162,6 +170,15 @@ describe("the look of a repository", () => {
     expect(find.next()).toBe(0);
     expect(await find.look()).toBe(true);
     expect(asked).toEqual([`refs ${REPO} owlery/1 owlery/2 owlery/3`, `list ${REPO}`, "adopt 1 https://github.com/owner/project/pull/3", "adopt 3 https://github.com/owner/project/pull/1"]);
+  });
+
+  it("looks for an archived work item a resting chain waits for beside the others of its repository, and leaves out one nobody waits for and one whose branch name another work item of the same repository holds, archived or not, though not one of another repository (#1884, M3, M4)", async () => {
+    const other = "/repositories/other";
+    const all = [held(1), held(2, { archivedAt: 1 }), held(3, { archivedAt: 1 }), held(4, { archivedAt: 1, branch: "owlery/1" }), held(5, { archivedAt: 1, branch: "owlery/2" }, other)];
+    const { find, asked } = look(all, { waited: [2, 4, 5], pushed: ["owlery/2"], listed: listing("owlery/2") });
+    await find.look();
+    expect(asked.filter((each) => each.startsWith("refs"))).toEqual([`refs ${REPO} owlery/1 owlery/2`, `refs ${other} owlery/2`]);
+    expect(asked).toContain("adopt 2 https://github.com/owner/project/pull/1");
   });
 
   it("calls no gh where no branch of a work item looked for was pushed, and reads nothing where no work item is looked for", async () => {

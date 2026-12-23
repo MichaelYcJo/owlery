@@ -42,7 +42,7 @@ export function wireChain(root: Wiring): void {
     placeOf: (item, directory) => parts.chainStage.placeOf(item, directory),
     turnOf: (item) => parts.chainStage.turnOf(item),
   });
-  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), fetches: parts.fetches });
+  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), scheduleWatch: () => parts.pullRequest.scheduleWatch(), fetches: parts.fetches });
   parts.chainRun = new ChainRunSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

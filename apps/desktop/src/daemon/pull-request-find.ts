@@ -7,7 +7,10 @@
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
 // and lists; the subject reads, merges and stores what it found
-// (`PullRequestSubject.adopt`), as it does at each read of the watch.
+// (`PullRequestSubject.adopt`), as it does at each read of the watch. What it
+// found for an archived work item that a resting chain waits for is read and
+// stored by `archived-pull-request.ts#ArchivedPullRequest.adopt`, which merges
+// nothing.
 import { join, relative } from "node:path";
 import type { PullRequest } from "../shared/protocol-github";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
@@ -35,10 +38,27 @@ export interface LookedItem {
  * its pull request stage stores the pull request it opens. A work item whose
  * pull request merged is not looked for. Whether its branch was pushed is
  * read from git at the look (`pushedAs`), so a work item whose branch never
- * left the Mac costs no call of `gh`.
+ * left the Mac costs no call of `gh`. An archived work item is looked for by
+ * `archivedLookedFor` alone.
  */
 export function lookedFor(item: LookedItem, chainRuns: (id: number) => boolean): boolean {
-  return item.archivedAt === null && item.branch !== null && (item.pullRequest === null || item.pullRequest.state === "closed") && !chainRuns(item.id);
+  return item.archivedAt === null && unopened(item) && !chainRuns(item.id);
+}
+
+/** Whether a work item has a branch and stores no pull request or a closed one. */
+function unopened(item: Pick<LookedItem, "branch" | "pullRequest">): boolean {
+  return item.branch !== null && (item.pullRequest === null || item.pullRequest.state === "closed");
+}
+
+/**
+ * Whether an archived work item is looked for (#1884): a resting chain waits
+ * for it (`waited`, `daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`),
+ * it has a branch, it stores no pull request or a closed one, and no other of
+ * its repository's work items (`beside`), archived or not, holds a branch of
+ * the same name, since the branch may be that one's by now.
+ */
+export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>, beside: () => readonly Pick<LookedItem, "id" | "branch">[]): boolean {
+  return item.archivedAt !== null && waited.has(item.id) && unopened(item) && !beside().some(({ id, branch }) => id !== item.id && branch === item.branch);
 }
 
 /**
@@ -191,13 +211,15 @@ export interface FindUses {
   workItems: () => Held[];
   /** Whether the daemon's chain of the work item runs. */
   chainRuns: (id: number) => boolean;
+  /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
+  waitedFor: () => ReadonlySet<number>;
   /** How long a repository waits between two looks, the watch's rest wait. */
   restMs: () => number;
   /** Reads what git holds of the work items' branches in the repository's folder (`branchRefs`). */
   refs: (folder: string, items: readonly { branch: string; baseBranch: string | null; worktree: string }[]) => Promise<BranchRefs>;
   /** What `gh pr list` printed for a look in the repository's folder (`listOpen`). */
   list: (folder: string) => Promise<string>;
-  /** Reads and stores the pull request at the address for the work item, and answers whether it stored it (`daemon-pull-request.ts#PullRequestSubject.adopt`). */
+  /** Reads and stores the pull request at the address for the work item, and answers whether it stored it: `daemon-pull-request.ts#PullRequestSubject.adopt`, or `archived-pull-request.ts#ArchivedPullRequest.adopt` for an archived one. */
   adopt: (held: Held, url: string) => Promise<boolean>;
 }
 
@@ -208,7 +230,7 @@ export function listOpen(cli: GitHubCli): Promise<string> {
 
 /**
  * The look of each repository that holds a work item looked for
- * (`lookedFor`). A repository is looked in at most once each rest wait,
+ * (`lookedFor`, `archivedLookedFor`). A repository is looked in at most once each rest wait,
  * measured on the system's clock from the look's start, whether the look
  * found anything or failed. A look reads git in the repository's folder
  * (`FindUses.refs`), and where a branch of a work item looked for was pushed
@@ -226,7 +248,10 @@ export class PullRequestFind {
   /** The work items looked for, by their repository's folder, in the store's order. */
   private looked(): Map<string, Held[]> {
     const by = new Map<string, Held[]>();
-    for (const held of this.uses.workItems()) if (lookedFor(held.item, this.uses.chainRuns)) by.set(held.repository.folder, [...(by.get(held.repository.folder) ?? []), held]);
+    const all = this.uses.workItems();
+    const waited = this.uses.waitedFor();
+    const beside = (folder: string): Held["item"][] => all.filter(({ repository }) => repository.folder === folder).map(({ item }) => item);
+    for (const held of all) if (lookedFor(held.item, this.uses.chainRuns) || archivedLookedFor(held.item, waited, () => beside(held.repository.folder))) by.set(held.repository.folder, [...(by.get(held.repository.folder) ?? []), held]);
     return by;
   }
 

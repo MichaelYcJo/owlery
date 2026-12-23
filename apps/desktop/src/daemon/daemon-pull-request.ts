@@ -14,10 +14,14 @@
 // `check-output.ts`; and the comments reads of what logins other than the
 // person's own wrote on a pull request, their events and their texts, in
 // `daemon-pull-request-comments.ts`, a subject this one makes and tells of
-// each pull request its stage, the watch or the look stored; and the reads
+// each pull request its stage, the watch or its own adoption stored; and the reads
 // that find a merge made on GitHub while the watch does not read, in
-// `merged-meanwhile.ts`. This subject keeps the watch's and the look's reads
-// of a pull request, the stage's sending of one, the reads of a failure's
+// `merged-meanwhile.ts` for a work item whose chain runs or that a press opens
+// a pull request for, and in `archived-pull-request.ts` for an archived work
+// item that a resting chain waits for, whose pull request that module also
+// stores and tells the comments' subject nothing of. This subject keeps the watch's
+// reads of a pull request and its adoption of one the look found for a work
+// item that is not archived, the stage's sending of one, the reads of a failure's
 // output, the stores and logs of those, and their order. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
@@ -66,6 +70,7 @@ import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from ".
 import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
+import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
@@ -97,6 +102,8 @@ export interface PullRequestUses {
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
+  /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
+  waitedFor: () => ReadonlySet<number>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: ReadonlyMap<number, BranchReading>;
   /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
@@ -170,6 +177,8 @@ export class PullRequestSubject {
   private readonly watchReads: WatchReads;
   // The look for the open pull request of each work item that stores none, among its repository's open pull requests.
   private readonly find: PullRequestFind;
+  // The reads of the pull requests of the archived work items a resting chain waits for.
+  private readonly archived: ArchivedPullRequest;
   // The texts of the failed-check events, in the run folder, or in memory for a daemon given none.
   private readonly outputs: KeptOutputs;
   // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's name, head, address and start (`check-failures.ts#eventKey`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
@@ -202,7 +211,8 @@ export class PullRequestSubject {
     this.inspectionOf = uses.inspectionOf;
     this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
-    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
+    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)) });
+    this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new KeptOutputs(options.runDir);
     this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
@@ -373,11 +383,13 @@ export class PullRequestSubject {
   /**
    * Arranges the watch's next turn, at the earliest time one of the followed
    * pull requests (`watched`) or a look for the pull requests of a
-   * repository's work items (`pull-request-find.ts#PullRequestFind.next`) is
+   * repository's work items (`pull-request-find.ts#PullRequestFind.next`) or a
+   * read of an archived work item's
+   * (`archived-pull-request.ts#ArchivedPullRequest.next`) is
    * due, in place of the turn arranged before, where no turn is under way.
-   * The turns read every followed pull request and make every look that is
-   * due, whether or not a client is connected, and a daemon with neither
-   * arranges no turn. The daemon arranges a turn once it listens, so each
+   * The turns read every followed pull request, and make every look and every
+   * such read, that is due, whether or not a client is connected, and a daemon
+   * with none of them arranges no turn. The daemon arranges a turn once it listens, so each
    * followed pull request is read from the daemon's start, before any client
    * connects. A daemon that closed arranges none, and nothing the watch does
    * holds the daemon or the Mac. The daemon arranges it again each time it
@@ -386,7 +398,7 @@ export class PullRequestSubject {
    * for, such as one created on a branch a person pushed, is read or looked
    * for from that change. What waits for the next turn (`turnWaits`)
    * is settled once that turn has ended, and at once where no pull request is
-   * followed, since only the followed ones are read again at once. The
+   * followed, whether or not a look or an archived work item's read is due. The
    * outputs of the failed checks a turn's reads owe are read from the
    * turn's end, or from the end of a read of an output, a few at once
    * (`readOutputs`), and so are the comments reads the turn's reads owe
@@ -406,8 +418,9 @@ export class PullRequestSubject {
     const watched = this.watched();
     if (watched.length === 0) for (const end of this.turnWaits.splice(0)) end();
     const look = this.find.next();
-    if (watched.length === 0 && look === null) return;
-    const next = Math.min(look ?? Infinity, ...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
+    const archived = this.archived.next();
+    if (watched.length === 0 && look === null && archived === null) return;
+    const next = Math.min(look ?? Infinity, archived ?? Infinity, ...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
     this.watchTimer = setTimeout(() => {
       this.watchTimer = undefined;
       if (this.closed) return;
@@ -419,7 +432,7 @@ export class PullRequestSubject {
         if (base !== undefined && owesMerge(item, this.watchReads)) turns.set(item.id, this.mergeTurns.take(repository.folder, base));
       }
       const reads = due.map((held) => this.readPullRequest(held, turns.get(held.item.id)).finally(() => turns.get(held.item.id)?.end()));
-      const turn = Promise.all([this.find.look(), ...reads]).then((changed) => {
+      const turn = Promise.all([this.find.look(), this.archived.read(), ...reads]).then((changed) => {
         if (changed.includes(true)) this.broadcastInbox();
         this.readOutputs();
         this.comments.readOwed();
@@ -764,7 +777,7 @@ export class PullRequestSubject {
 
   /**
    * Reads and stores the open pull request at the address that the look
-   * found for a work item (`pull-request-find.ts#PullRequestFind`), as one a
+   * found for a work item that is not archived (`pull-request-find.ts#PullRequestFind`), as one a
    * person opened outside Owlery or a pane's session opened: the watch reads
    * it (`github.ts#viewPullRequestUpdated`), merges it where the work item owes a
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
@@ -782,7 +795,7 @@ export class PullRequestSubject {
    * due after `prPollMs` while its checks are pending or GitHub's head is not
    * the commit pushed, and after `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
-   * (`pull-request-find.ts#lookedFor`), as one archived, one whose chain
+   * (`pull-request-find.ts#lookedFor`), as one archived meanwhile, one whose chain
    * started or one that stored an open pull request meanwhile, keeps what it
    * holds. It answers whether a pull request was stored.
    */
@@ -818,7 +831,7 @@ export class PullRequestSubject {
 
   /**
    * Stores a pull request a place newly read for a work item, the chain's
-   * pull request stage, the look's adoption, a person's open press and a read
+   * pull request stage, the look's adoption (`adopt`), a person's open press and a read
    * that finds a merge (`merged-meanwhile.ts`) alike, and answers what it stored. The read carries no event of the daemon's own.
    * Where the pull request the work item stores at that moment, after `gh`
    * answered, is at the read's address, it is the same pull request: its
@@ -969,10 +982,11 @@ export class PullRequestSubject {
     return this.comments.setAsideComments(message);
   }
 
-  /** Removes every text kept of a work item's failed checks and comment events, its tries and what this daemon holds of its comments reads: where it leaves the lists, or its id is given to a new one. */
+  /** Removes every text kept of a work item's failed checks and comment events, its tries, and what this daemon holds of its comments reads and of when its pull request is read while it is archived: where it leaves the lists, or its id is given to a new one. */
   dropTexts(workItemId: number): void {
     this.outputs.drop(workItemId);
     this.outputTries.delete(workItemId);
+    this.archived.drop(workItemId);
     this.comments.drop(workItemId);
   }
 }

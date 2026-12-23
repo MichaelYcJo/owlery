@@ -53,6 +53,19 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { 12: [item("Read the plan", merged({ archived: true, chain: stopped }))] }))).toEqual([MERGE]);
   });
 
+  it("names the open pull request of an archived work item it speaks of, reads as before where that one stores none open, and speaks of the first archived one of several (#1884, M6)", () => {
+    const open = item("Read the plan", { archived: true, pullRequest: { number: 40, state: "open" } });
+    const said = (items: Prerequisite[]) => says(hold([12], { 12: items }));
+    expect(said([open])).toBe("The build waits for the work it is built after: #12 (Read the plan) was archived, and its pull request #40 is still open.");
+    expect(said([item("Old try", { archived: true }), open])).toBe("The build waits for the work it is built after: #12 (Old try) was archived without a merged pull request.");
+    expect(said([open, item("New try")])).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
+  });
+
+  it("names the issues that hold a build in the block's order, one on a ring among them and none that merged (#1884, M3)", () => {
+    const judged = hold([3, 12, 34], { 3: [item("Third", { after: [917] })], 12: [item("First", merged())], 34: [item("Second", { archived: true })] });
+    expect(judged.waits ? judged.issues : null).toEqual([3, 34]);
+  });
+
   it("holds a build on an issue the daemon holds no work item for on the base, and of an issue's work items reads a merged one first, then one still waiting, then one that stopped (P6)", () => {
     expect(says(hold([34], {}))).toBe("The build waits for the work it is built after: Owlery holds no work item for #34 on `origin/main`.");
     const archived = item("Old try", { archived: true });

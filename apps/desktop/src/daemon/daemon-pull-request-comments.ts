@@ -6,8 +6,8 @@
 // the run folder (`comment-texts.ts`), and the answers to a client's read of
 // the texts and set aside of events. The watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes it, tells it of each
-// read of a pull request the watch or the look stored and of each pull
-// request its stage stored in place of the one it held, and starts the reads owed at its turn's end;
+// read of a pull request the watch stored, or its own adoption of one the look
+// found, and of each pull request its stage stored in place of the one it held, and starts the reads owed at its turn's end;
 // the root reaches it through that subject alone.
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PullRequest } from "../shared/protocol-github";

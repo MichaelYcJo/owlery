@@ -11,7 +11,9 @@
 // and the sentences stand here. A merge a read finds is stored through the
 // store the stage, the look and the press use
 // (`daemon-pull-request.ts#PullRequestSubject.storeRead`), and a read that
-// finds none stores nothing. The pull request's subject
+// finds none stores nothing. A merge of an archived work item is not stored
+// here: `archived-pull-request.ts` finds one while a resting chain waits for
+// it. The pull request's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) builds it once.
 import type { PullRequest } from "../shared/protocol-github";
 import { ChainStop } from "./chain/says";
