@@ -469,6 +469,11 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await back()).toBe("20");
     await away("x.txt", 200);
     expect(await app.evaluate(`${find(`${file("w.txt")} .cm-editor`)}`)).toBeNull();
+    expect(await back()).toBe("20");
+    // The scroll takes the control out of the page first, and then the file's whole drawing.
+    await away("w.txt", 390);
+    await scrollToLine("x.txt", 200);
+    expect(await app.evaluate(`${find(`${file("w.txt")} .cm-editor`)}`)).toBeNull();
     // The file changes while nothing of it is drawn, and the control of the same line takes the keyboard.
     commit({ "w.txt": long(3) });
     await read();

@@ -17,6 +17,15 @@ describe("a row of a diff found in a later diff of the file", () => {
     expect(nearestRow(before, 4, after)).toBe(6);
   });
 
+  it("reads the rows on past a hunk's head, whose numbers moved with the lines above it", () => {
+    const head = (text: string): DiffRow => ({ kind: "hunk", text });
+    const line = (text: string, at: number): DiffRow => ({ kind: "context", text, old: at, new: at });
+    const before = [line("one", 1), head("@@ -20 +20 @@"), line("x", 20), line("two", 40), head("@@ -60 +60 @@"), line("x", 60)];
+    const after = [line("two", 70), head("@@ -90 +90 @@"), line("x", 90), line("one", 21), head("@@ -40 +40 @@"), line("x", 40)];
+    expect(foundRow(before, 5, after)).toBe(2);
+    expect(foundRow(before, 2, after)).toBe(5);
+  });
+
   it("finds the equal line nearest the number where the rows around tell nothing apart, by the old side for a line that stands on it", () => {
     const line = (at: number, old: number | null): DiffRow => ({ kind: old === null ? "added" : "context", text: "x", old, new: at });
     const gap: DiffRow = { kind: "removed", text: "gap", old: 1, new: null };
@@ -36,6 +45,7 @@ describe("a row of a diff found in a later diff of the file", () => {
     expect(nearestRow(before, 4, added("0", "a", "b", "C", "D", "e", "f"))).toBe(5);
     expect(nearestRow(before, 4, added("a", "e", "f"))).toBe(2);
     expect(nearestRow(before, 2, added("new", "c", "d"))).toBe(1);
+    expect(nearestRow(before, 1, added("c"))).toBe(0);
   });
 
   it("keeps the place where no line is found, or the last where there are fewer", () => {

@@ -66,12 +66,9 @@ export function keyboardKeeper(controlAt: (spot: Spot) => HTMLElement | null): K
           holds = null;
           return;
         }
-        // The keyboard went to no element: by a press on the page, which leaves the control where it stands, by the window's leaving the front, after which the control still is the page's active element, or by the editor, which takes the control out of the page. The editor may put the same element back in the same update, and `updated` has then noted the loss before this turn's work ends.
-        const since = acts;
+        // The keyboard went to no element: by the editor's update, which `updated` notes at the update's end, in the turn that began it; by the window's leaving the front, after which the control still is the page's active element; or by a press on the page, which ends what the place holds.
         queueMicrotask(() => {
-          if (holds !== spot || lostAt !== null || document.activeElement === control) return;
-          if (control.isConnected) holds = null;
-          else lostAt = since;
+          if (holds === spot && lostAt === null && document.activeElement !== control) holds = null;
         });
       });
     },
