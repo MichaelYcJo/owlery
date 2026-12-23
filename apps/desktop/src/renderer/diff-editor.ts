@@ -56,6 +56,8 @@ export interface HunksDrawing extends Drawing {
   lineAt(where: Node | { old: number | null; new: number | null }): DrawnLine | null;
   /** Puts each element under the drawn line whose numbers it names, and an element whose numbers no drawn line has under the drawing's last line, and sets apart the lines whose places run from `span.from` to `span.to`, in place of what the last call put there. */
   place(under: readonly { line: { old: number | null; new: number | null }; element: HTMLElement }[], span: { from: number; to: number } | null): void;
+  /** Gives the drawing the height of its lines at once, which the editor otherwise guesses until it measures them at its next frame. */
+  measure(): void;
 }
 
 /** One row of a diff's document: a hunk's head, or one of its lines with its numbers on each side. */
@@ -310,6 +312,10 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       // An element is never lost from the page: one whose line the drawing no longer holds stands under its last line.
       for (const { element } of unplaced) marks.push(Decoration.widget({ widget: new ElementWidget(element), block: true, side: 1 }).range(view.state.doc.length));
       view.dispatch({ effects: setPlaced.of(Decoration.set(marks, true)) });
+    },
+    measure() {
+      // A read of a place on the screen runs the measure that waits (`@codemirror/view` 6.44.2, `EditorView.readMeasured`).
+      view.coordsAtPos(0);
     },
   };
 }

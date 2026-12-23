@@ -197,8 +197,13 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     ]);
     expect(await app.evaluate(`document.querySelector("${PART} .comments-bots-head").textContent`)).toBe("From bots");
 
-    // A press of the comment's place opens the Changes tab on the branch at the routing, its two lines marked.
+    // A press of the comment's place opens the Changes tab on the branch at the routing, its two lines marked, though the list is asked again before the first ask of it was answered: the page's socket holds the asks back until both are made (A14 of #1301).
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.__lists = []; window.__letGo = () => { WebSocket.prototype.send = send; for (const each of window.__lists.splice(0)) each(); }; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFiles"')) window.__lists.push(() => send.call(this, data)); else send.call(this, data); }; })()`);
     await app.click(`${PART} .comment-place`);
+    await app.until(`window.__lists.length === 1`, "the list asked at the press");
+    await app.click("#changes .changes-bar button");
+    await app.until(`window.__lists.length === 2`, "the list asked again before it was drawn");
+    await app.evaluate(`window.__letGo()`);
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && [...document.querySelectorAll('#changes .diff-file[data-path="${routing}"] .cm-line.diff-marked')].length === 2`, "the routing's two lines marked in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-comment")`)).toBeNull();
 

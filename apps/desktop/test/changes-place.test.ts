@@ -1,0 +1,361 @@
+// layer: app
+// What the Changes tab keeps while it reads its source again, in the built
+// app, on the daemon it starts and a world of real git. It starts the app
+// once, in the background, on a temporary repository whose login shell names
+// a script CLI, so no real `claude` runs and no chain starts. A second client
+// of the daemon makes one work item and gives it its branch, on which the
+// case commits files of numbered lines, and at each case another commit, as a
+// pane's agent does while the person reads, and has the daemon read it at once
+// through that client. The page's socket is wrapped: it
+// notes each read of the tab that waits for its answer and what the daemon
+// last said holds the work item, and it can hold the reads of the list back
+// and let them go one by one, and send one request under a type the daemon
+// does not know, which the daemon refuses.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** `count` numbered lines of a file named `name`, with `first` in place of the first. */
+const lines = (name: string, count: number, first = `${name} 1`): string => `${[first, ...Array.from({ length: count - 1 }, (_, at) => `${name} ${String(at + 2)}`)].join("\n")}\n`;
+
+/** The page's script that wraps its socket's `send`, as the head comment says. */
+const TAP = `(() => {
+  const tap = (window.__tap = { hold: false, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
+  const heard = new WeakSet();
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    const socket = this;
+    if (!heard.has(socket)) {
+      heard.add(socket);
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data));
+        if (message.requestId !== undefined) tap.waiting.delete(message.requestId);
+        if (message.workItems?.[0] !== undefined) tap.handHeld = message.workItems[0].handHeld;
+      });
+    }
+    const message = JSON.parse(data);
+    if (message.type === "readDiffFiles" || message.type === "readDiffFile") tap.waiting.add(message.requestId);
+    if (message.type === "readDiffFiles") tap.lists += 1;
+    if (tap.unknown !== null && message.type === tap.unknown.type && message.path === tap.unknown.path) {
+      tap.unknown = null;
+      return send.call(socket, JSON.stringify({ ...message, type: message.type + "OfALaterBuild" }));
+    }
+    if (tap.hold && message.type === "readDiffFiles") return void tap.held.push(() => send.call(socket, data));
+    return send.call(socket, data);
+  };
+})()`;
+
+describe("what the Changes tab keeps while it reads its changes again, in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let item: WorkItem;
+  let socket: WebSocket | undefined;
+
+  const file = (path: string): string => `#changes [data-path="${path}"]`;
+  const find = (selector: string): string => `document.querySelector(${JSON.stringify(selector)})`;
+  const control = (path: string, line: number): string => `${file(path)} .line-comment-add[data-new="${String(line)}"]`;
+  const MESSAGE = "#changes .commit-bar textarea";
+  const COMPOSER = "#changes .line-comment-composer textarea";
+
+  /** Has the daemon read git and the work item's folder now, as a press of the sidebar's refresh button does, where its timer would read them some seconds later. */
+  const readNow = (): void => socket?.send(JSON.stringify({ type: "readLists", requestId: 3 }));
+
+  /** Writes and removes files in the worktree, or in `where` it was moved to, commits them, and has the daemon read the branch. */
+  const commit = (files: Record<string, string | null>, where = item.worktree): void => {
+    for (const [path, text] of Object.entries(files)) {
+      if (text === null) rmSync(join(where, path));
+      else writeFileSync(join(where, path), text);
+    }
+    git(where, "add", "--all");
+    git(where, "commit", "--quiet", "-m", "docs: change the files the person reads");
+    readNow();
+  };
+
+  /** The page's expression of whether the view's facts name the branch's head as git reads it now, which the page draws in one drawing with the tab. */
+  const atHead = (): string => {
+    const head = git(made.repo, "rev-parse", item.branch ?? "").trim();
+    return `(() => { const hash = document.querySelector("#view-detail section.commits .hash")?.textContent ?? ""; return hash !== "" && ${JSON.stringify(head)}.startsWith(hash); })()`;
+  };
+
+  /** Waits until the tab stands drawn from a read at the branch's head, with each read answered and the editors measured. */
+  const read = async (): Promise<void> => {
+    await app.until(`${atHead()} && window.__tap.waiting.size === 0 && !document.querySelector("#changes .changes-reading")`, "the tab read again at the branch's head");
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`window.__tap.waiting.size === 0`, "the lines of the files the read brought near the screen");
+    await app.evaluate(FRAMES_PAST);
+  };
+
+  /** Shows a source in the tab from nothing, as a person picks it in the bar's chooser. */
+  const show = async (source: "branch" | "unstaged"): Promise<void> => {
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = ${JSON.stringify(source)}; chooser.dispatchEvent(new Event("change")); })()`);
+    await read();
+  };
+
+  /** Holds each read of the list back from now on. */
+  const hold = (): Promise<unknown> => app.evaluate(`window.__tap.hold = true`);
+  /** Waits until `count` reads of the list are held back. */
+  const heldBack = (count: number): Promise<void> => app.until(`window.__tap.held.length === ${String(count)}`, `${String(count)} reads of the list held back`);
+  /** Lets the first read held back go, and waits for its answer. */
+  const letOneGo = async (left: number): Promise<void> => {
+    await app.evaluate(`window.__tap.held.shift()()`);
+    await app.until(`window.__tap.waiting.size === ${String(left)}`, "the answer to the read that was held back");
+  };
+  /** Holds no read back any more, and lets the ones held back go in their order. */
+  const letGo = (): Promise<unknown> => app.evaluate(`(() => { window.__tap.hold = false; for (const each of window.__tap.held.splice(0)) each(); })()`);
+
+  /** Scrolls the tab so a file's top stands `above` pixels above the bar's edge, and waits until the files near the screen are drawn. */
+  const scrollInto = async (path: string, above: number): Promise<void> => {
+    for (let time = 0; time < 2; time += 1) {
+      await app.evaluate(`document.getElementById("changes").scrollTop += ${find(file(path))}.getBoundingClientRect().top - document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom + ${String(above)}`);
+      await app.evaluate(FRAMES_PAST);
+      await read();
+    }
+  };
+
+  /** That the first file under the bar's edge is `path`, with its top `distance` pixels from the edge. A scroll stands at whole pixels where the files' heights do not, so each draw may leave it up to a pixel off. */
+  const standsAt = async (path: string, distance: number): Promise<void> => {
+    const [first, from] = await inSight();
+    expect(first).toBe(path);
+    expect(Math.abs(from - distance), `${path} stands ${String(from)} px from the edge, and not ${String(distance)}`).toBeLessThanOrEqual(1);
+  };
+  /** The first file under the bar's edge, and how far its top is from it. */
+  const inSight = (): Promise<[string, number]> =>
+    app.evaluate(`(() => { const edge = document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom; const first = [...document.querySelectorAll("#changes .diff-file")].find((each) => each.getBoundingClientRect().bottom > edge + 1); return [first.dataset.path, first.getBoundingClientRect().top - edge]; })()`);
+
+  /** Notes, in the page, the element `selector` finds and each time it loses the keyboard. */
+  const watch = (selector: string): Promise<unknown> => app.evaluate(`(() => { window.__stood = ${find(selector)}; window.__lost = 0; window.__stood.addEventListener("focusout", () => { window.__lost += 1; }); })()`);
+  /** Whether the element `watch` noted stands in the page with the keyboard, and how often it lost it. */
+  const watched = (): Promise<{ keyboard: boolean; lost: number }> => app.evaluate(`({ keyboard: window.__stood.isConnected && document.activeElement === window.__stood, lost: window.__lost })`);
+
+  /** The path of the file whose own staging control has the keyboard, or what has it. */
+  const stagingKeyboard = (): Promise<string> => app.evaluate(`document.activeElement.matches("#changes .file-head button[data-index-act]") ? document.activeElement.closest(".diff-file").dataset.path : document.activeElement.tagName`);
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records");
+    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    socket = opened;
+    item = await new Promise<WorkItem>((resolve) => {
+      let created: WorkItem | undefined;
+      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
+      opened.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type === "ready") opened.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Read while it works", kind: "shell", cols: 80, rows: 24 }));
+        if (message.type === "workItemCreated") {
+          created = message.workItem;
+          opened.send(JSON.stringify({ type: "renameWorkItem", requestId: 2, id: created.id, title: created.title, branch: true }));
+        }
+        const found = message.type === "inbox" && created !== undefined ? message.workItems.find((each) => each.id === created?.id && each.branch !== null) : undefined;
+        if (found !== undefined) resolve(found);
+      });
+    });
+    commit({ "c.txt": lines("c", 6), "e.txt": lines("e", 40), "g.txt": lines("g", 60), "i.txt": lines("i", 60), "k.txt": lines("k", 60) });
+    await app.evaluate(TAP);
+    await app.click(`#repositories button[data-work-item="${String(item.id)}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.changes") && ${atHead()}`, "the view at the branch's head");
+    await app.click("#place-tabs .tab.changes .label");
+    await read();
+  }, 180_000);
+
+  afterAll(async () => {
+    socket?.close();
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("keeps the keyboard, the selection and the elements of a file a commit did not change, and draws the new lines of the one it did, with the comment being written in it (#962, A1 and A3)", async () => {
+    await app.until(`${find(control("e.txt", 3))}`, "the controls of e.txt's lines");
+    await app.evaluate(`(() => { const [from, to] = [...document.querySelectorAll('${file("e.txt")} .cm-line[data-new]')].slice(4, 6); getSelection().setBaseAndExtent(from.firstChild, 2, to.firstChild, 3); ${find(control("e.txt", 3))}.focus(); window.__parts = [${find(file("e.txt"))}, ${find(`${file("e.txt")} .file-body`)}, ${find(`${file("e.txt")} .cm-editor`)}, ${find(`${file("c.txt")}`)}]; })()`);
+    await watch(control("e.txt", 3));
+    const selected = await app.evaluate<string>(`getSelection().toString()`);
+    expect(selected).toBe("5\ne 6".slice(0, selected.length));
+    commit({ "c.txt": lines("c", 6, "c, changed") });
+    await read();
+    expect(await watched()).toEqual({ keyboard: true, lost: 0 });
+    expect(await app.evaluate(`getSelection().toString()`)).toBe(selected);
+    expect(await app.evaluate(`window.__parts.map((each) => each.isConnected && document.getElementById("changes").contains(each))`)).toEqual([true, true, true, true]);
+    const drawn = (): Promise<[number, string]> => app.evaluate(`(() => { const c = ${find(file("c.txt"))}; return [c.querySelectorAll(".cm-editor").length, c.querySelector('.cm-line[data-new="1"]').textContent]; })()`);
+    expect(await drawn()).toEqual([1, "c, changed"]);
+
+    // A comment being written in the file the next commit changes stands in the new drawing with its words, its caret and the keyboard.
+    await app.click(control("c.txt", 6));
+    await app.until(`document.activeElement === ${find(COMPOSER)}`, "the composer under c.txt's sixth line");
+    await app.type(COMPOSER, "Half a comment");
+    await app.evaluate(`${find(COMPOSER)}.setSelectionRange(4, 4)`);
+    commit({ "c.txt": lines("c", 6, "c, changed again") });
+    await read();
+    expect(await drawn()).toEqual([1, "c, changed again"]);
+    expect(await app.evaluate(`(() => { const field = ${find(COMPOSER)}; return [document.activeElement === field, field.closest(".diff-file").dataset.path, field.value, field.selectionStart, field.selectionEnd]; })()`)).toEqual([true, "c.txt", "Half a comment", 4, 4]);
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+  });
+
+  it("leaves the commit message and an open line comment in the page with the keyboard and the caret while the head moves (A4)", async () => {
+    for (const [selector, open] of [[MESSAGE, async () => app.click(MESSAGE)], [COMPOSER, async () => app.click(control("e.txt", 3))]] as const) {
+      await open();
+      await app.until(`document.activeElement === ${find(selector)}`, `the keyboard in ${selector}`);
+      await app.type(selector, "Half a sentence");
+      await app.evaluate(`${find(selector)}.setSelectionRange(5, 7)`);
+      await watch(selector);
+      commit({ "c.txt": lines("c", 6, `c, changed under ${selector === MESSAGE ? "the message" : "the comment"}`) });
+      await read();
+      expect(await watched(), selector).toEqual({ keyboard: true, lost: 0 });
+      expect(await app.evaluate(`[window.__stood.value, window.__stood.selectionStart, window.__stood.selectionEnd]`), selector).toEqual(["Half a sentence", 5, 7]);
+    }
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+    await app.evaluate(`${find(MESSAGE)}.value = ""`);
+  });
+
+  it("stands and takes presses while a read again is on its way, draws nothing from a read that a later one replaced, and says a file's refusal in that file's place (A2 and A5)", async () => {
+    const paths = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((each) => each.dataset.path)`);
+    const before = await paths();
+    await hold();
+    commit({ "d.txt": lines("d", 4) });
+    await heldBack(1);
+    expect(await paths()).toEqual(before);
+    expect(await app.evaluate(`document.getElementById("changes").textContent.includes("Reading the changes.")`)).toBe(false);
+    await app.click(control("e.txt", 2));
+    await app.until(`document.activeElement === ${find(COMPOSER)}`, "the composer a press opened while the read waits");
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+    // The second read is asked while the first waits, and the answer to the first, which holds d.txt, is drawn nowhere.
+    commit({ "f.txt": lines("f", 4) });
+    await heldBack(2);
+    await letOneGo(1);
+    expect(await paths()).toEqual(before);
+    await letGo();
+    await read();
+    expect(await paths()).toEqual(["c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "i.txt", "k.txt"]);
+
+    // The daemon refuses the next read of e.txt's lines alone.
+    await app.evaluate(`window.__tap.unknown = { type: "readDiffFile", path: "e.txt" }`);
+    await app.click("#changes .changes-bar button");
+    await app.until(`${find(`${file("e.txt")} .file-refused`)}`, "e.txt's refusal in its place");
+    expect(await app.evaluate(`["c.txt", "e.txt"].map((path) => document.querySelectorAll('#changes [data-path="' + path + '"] .cm-editor').length)`)).toEqual([1, 0]);
+    await app.click("#changes .changes-bar button");
+    await app.until(`${find(`${file("e.txt")} .cm-editor`)} && !${find(`${file("e.txt")} .file-refused`)}`, "e.txt's lines after the next read");
+    commit({ "d.txt": null, "f.txt": null });
+    await read();
+  });
+
+  it("leaves the file in sight where it stood as files are added and removed above it, puts the next one at the top where it goes itself, and stays at the list's start where it was not scrolled (#961, A6 to A8)", async () => {
+    await scrollInto("g.txt", 70);
+    const [, distance] = await inSight();
+    await standsAt("g.txt", -70);
+    commit({ "a.txt": lines("a", 30) });
+    await read();
+    await standsAt("g.txt", distance);
+    const [, added] = await inSight();
+    commit({ "a.txt": null });
+    await read();
+    await standsAt("g.txt", added);
+    // The file in sight goes, and the one after it stands at the top; then the last one goes, and the list's last file stands there.
+    commit({ "g.txt": null });
+    await read();
+    await standsAt("i.txt", 0);
+    await scrollInto("k.txt", 200);
+    commit({ "k.txt": null });
+    await read();
+    expect((await inSight())[0]).toBe("i.txt");
+
+    await app.evaluate(`document.getElementById("changes").scrollTop = 0`);
+    commit({ "a.txt": lines("a", 3), "g.txt": lines("g", 60), "k.txt": lines("k", 60) });
+    await read();
+    expect(await app.evaluate(`[document.getElementById("changes").scrollTop, document.querySelector("#changes .diff-file").dataset.path]`)).toEqual([0, "a.txt"]);
+  });
+
+  it("draws the list at the file a person pressed though the head moved before the list was drawn (A14)", async () => {
+    await hold();
+    const row = '#view-detail section.files .file > .open[title*="i.txt"]';
+    await app.evaluate(`${find(row)}.scrollIntoView({ block: "center" })`);
+    await app.click(row);
+    await heldBack(1);
+    commit({ "a.txt": lines("a", 4) });
+    await heldBack(2);
+    await letGo();
+    await read();
+    await standsAt("i.txt", 0);
+  });
+
+  it("gives the keyboard to the next file's staging control though another read started before the one after the act was answered, sends no act twice meanwhile, and leaves a control whose act was refused with the keyboard and pressable (#952, A11 and A12)", async () => {
+    for (const path of ["m.txt", "o.txt", "q.txt"]) writeFileSync(join(item.worktree, path), lines(path, 3));
+    await show("unstaged");
+    const staging = (path: string): string => `${file(path)} .file-head button[data-index-act]`;
+    await app.evaluate(`${find(staging("m.txt"))}.focus()`);
+    await hold();
+    await app.key(staging("m.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await heldBack(1);
+    // The act was answered and the read after it waits, so the pressed control still stands for a file that was staged, and a press of it sends nothing.
+    expect(await app.evaluate(`${find(staging("m.txt"))}.getAttribute("aria-disabled")`)).toBe("true");
+    await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
+    await heldBack(2);
+    await letGo();
+    await read();
+    expect(git(item.worktree, "diff", "--cached", "--name-only")).toBe("m.txt\n");
+    expect(await stagingKeyboard()).toBe("o.txt");
+
+    await app.evaluate(`window.__tap.unknown = { type: "changeIndex", path: "o.txt" }`);
+    await watch(staging("o.txt"));
+    await app.key(staging("o.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar");
+    await read();
+    expect(await watched()).toEqual({ keyboard: true, lost: 0 });
+    await app.key(staging("o.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await app.until(`!${find(file("o.txt"))}`, "o.txt staged by the second press");
+    expect(git(item.worktree, "diff", "--cached", "--name-only")).toBe("m.txt\no.txt\n");
+    // A file that stays in the list after its act was done, since another hand changed it meanwhile, can be pressed again once it is read.
+    await hold();
+    await app.key(staging("q.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await heldBack(1);
+    writeFileSync(join(item.worktree, "q.txt"), lines("q.txt", 3, "q, changed meanwhile"));
+    await letGo();
+    await read();
+    expect(await watched().then(() => app.evaluate(`[${find(staging("q.txt"))}.hasAttribute("aria-disabled"), document.activeElement === ${find(staging("q.txt"))}]`))).toEqual([false, true]);
+    git(item.worktree, "reset", "--quiet");
+    for (const path of ["m.txt", "o.txt", "q.txt"]) rmSync(join(item.worktree, path));
+    await show("branch");
+  });
+
+  it("draws the list once the work item's folder came back, with no press, and reads nothing for a hold that starts or ends over files that stand (A13)", async () => {
+    const away = `${item.worktree}-away`;
+    const lists = (): Promise<number> => app.evaluate(`window.__tap.lists`);
+    const holds = (held: boolean): Promise<void> => app.until(`${held ? "" : "!"}(typeof window.__tap.handHeld === "string")`, held ? "the daemon's reason that holds the work item" : "the work item held by nothing");
+    await holds(false);
+    const before = await lists();
+    renameSync(item.worktree, away);
+    readNow();
+    await holds(true);
+    renameSync(away, item.worktree);
+    readNow();
+    await holds(false);
+    expect(await lists()).toBe(before);
+    expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBeGreaterThan(0);
+
+    renameSync(item.worktree, away);
+    readNow();
+    await holds(true);
+    commit({ "a.txt": lines("a", 5) }, away);
+    await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in place of the files");
+    expect(await app.evaluate(`[document.querySelector("#changes .changes-refused").textContent, document.querySelectorAll("#changes .diff-file").length]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`, 0]);
+    const refused = await lists();
+    renameSync(away, item.worktree);
+    readNow();
+    await app.until(`${find(`${file("a.txt")} .cm-line[data-new="5"]`)}`, "the list drawn after the folder came back");
+    await read();
+    expect(await app.evaluate(`document.querySelector("#changes .changes-refused")`)).toBeNull();
+    expect(await lists()).toBe(refused + 1);
+  });
+});

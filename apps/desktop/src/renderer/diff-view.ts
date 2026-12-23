@@ -404,12 +404,13 @@ function placeAsked(requestId: number): FilePlace | undefined {
 
 /**
  * Has a file's place show what the daemon answered of its lines, which
- * `draw` draws in the emptied place. Where the place shows the same already,
+ * `draw` draws in the emptied place, giving the drawing of lines it made, or
+ * null where it drew none. Where the place shows the same already,
  * its drawing stays, with the keyboard, the selection and the comments in it.
  * Where a staging control in the drawing held the keyboard, the file's
  * control now at its place takes it.
  */
-function showIn(place: FilePlace, shows: Shows, draw: () => void): void {
+function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null): void {
   place.asked = null;
   place.element.toggleAttribute("data-reading", false);
   letMarksGo(place.element);
@@ -417,27 +418,28 @@ function showIn(place: FilePlace, shows: Shows, draw: () => void): void {
   const keyboard = keyboardPlace();
   keepPlace(changes, () => {
     place.drawing?.destroy();
-    place.drawing = null;
     place.shows = shows;
     place.body.style.minHeight = "0";
     place.body.replaceChildren();
-    draw();
+    place.drawing = draw();
+    // The place is given back by the heights the page holds then, so the new drawing is measured first.
+    place.drawing?.measure();
   });
   if (keyboard !== null && keyboard.path === place.entry.path) giveFileKeyboard(keyboard, place.element);
 }
 
 /** Draws what a file holds in its place: its hunks, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */
-function drawBody(workItem: WorkItem, now: Asked, place: FilePlace, body: DiffFileBody): void {
+function drawBody(workItem: WorkItem, now: Asked, place: FilePlace, body: DiffFileBody): HunksDrawing | null {
   const { path, status } = place.entry;
   if (body.kind === "text") {
     const control = indexControls(workItem.id, now.source, () => readAgain(workItem.id))?.hunk(path);
     const marked = commentLines(path);
     // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
-    place.drawing = now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked);
-    return;
+    return now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked);
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
   if (body.kind === "too-large" && status !== "deleted") place.body.append(editorButton(`${workItem.worktree}/${path}`, place.body));
+  return null;
 }
 
 /** Scrolls to the lines of the comment's place the source was opened at, once, when its file is first drawn, so the person's scroll stays through a later drawing of the file. */
@@ -487,7 +489,10 @@ export function takeChangesRefusal(requestId: number, said: string): boolean {
   }
   const place = placeAsked(requestId);
   if (place === undefined) return false;
-  showIn(place, { refused: said }, () => place.body.append(withCode("file-refused", said, "p")));
+  showIn(place, { refused: said }, () => {
+    place.body.append(withCode("file-refused", said, "p"));
+    return null;
+  });
   return true;
 }
 
