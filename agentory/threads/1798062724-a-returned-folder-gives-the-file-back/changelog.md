@@ -4,15 +4,15 @@ Issue #1910: you edit a file of a work item in the tab "Files", and the folder o
 
 ## What changes
 
-- **The file keeps the keyboard while it is read-only.** Where the keyboard is in a file you edit and something holds the work item, such as a session at work, or a folder that is gone while the file holds an unsaved text, the text turns read-only and keeps the keyboard and the cursor. Once the file takes typing again, the next letter lands at the cursor with no click. Where you moved the keyboard meanwhile, it stays where you moved it.
+- **The file keeps the keyboard while it is read-only.** Where the keyboard is in a file you edit and something holds the work item, such as a session at work or a folder that is gone, the text turns read-only and keeps the keyboard and the cursor. Once the file takes typing again, the next letter lands at the cursor with no click. Where you moved the keyboard meanwhile, it stays where you moved it.
 - **A Korean syllable you are composing is kept.** Where the text turns read-only in the middle of a syllable, the composition ends and the syllable stands in the text once, as before.
-- **The tree and the file are read again when what holds the work item changes.** So once Owlery's lists say that the folder is back, the open folders and the open file are read again, and you press nothing.
-- **A file that could not be read gives the keyboard back too.** Where the read of a file with no unsaved text is refused, as while its folder is gone, the tab says why in the file's place. It now says so once Owlery's lists say that the folder is gone, where the text could stay in sight before. If the keyboard was in the text, and you do not move it, the file has it again once it is drawn for editing, with the cursor at the start of the line it was on, or of the last line where the file is shorter now.
+- **What could not be read is read again once the folder is back.** Where a folder of the tree, the open file or the check of a workflow file's text was refused because the worktree's folder was gone, Owlery reads it again once its lists say that the folder is back, and you press nothing. What was read stays as it is, so a file nobody changed keeps its place, its selection and its undo while its folder is away for a moment.
+- **A file that could not be read gives the keyboard back too.** Where the read of a file with no unsaved text is refused, as where the branch got a new commit while the folder was gone, the tab says why in the file's place. If the keyboard was in the text, and you do not move it, the file has it again once it is drawn for editing, with the cursor at the start of the line it was on, or of the last line where the file is shorter now.
 
 ## What stays
 
 - While the text is read-only, it takes no letter, no undo and no save, and an unsaved text stays unsaved in it.
-- The Changes tab reads and draws as before. It can still say that the folder is gone until you press its "Refresh" or the work item changes.
+- This work changes nothing in the Changes tab.
 
 ## What this does not cover
 
