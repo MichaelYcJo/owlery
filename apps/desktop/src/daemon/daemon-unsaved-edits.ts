@@ -57,7 +57,7 @@ export function notWrittenSays(why: string): string {
 /** The text that says `count` unsaved edits wait for a list of repositories the daemon could not read, where that list stands, `at`, or null where the folder could not be listed, and what ends the wait. */
 export function waitingSays(count: number, at: string | null): string {
   const [edits, shows] = count === 1 ? ["1 unsaved edit of a work item", "It shows"] : [`${String(count)} unsaved edits of work items`, "Each shows"];
-  const stands = at !== null ? "may stand in its folder, which it could not list" : `stands at ${at}`;
+  const stands = at === null ? "may stand in its folder, which it could not list" : `stands at ${at}`;
   return `Owlery keeps ${edits} not in its list, because a list of repositories it could not read ${stands}. ${shows} again once Owlery reads a list that holds its work item. At its first start with no unread list in that folder, Owlery removes the unsaved edits of the work items it does not list.`;
 }
 
