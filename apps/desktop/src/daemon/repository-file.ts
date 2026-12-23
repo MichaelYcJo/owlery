@@ -6,10 +6,11 @@
 // main checkout, the `README.md` and the `config.json` of the root and of a
 // root in the earlier form, and `package.json`, and, in the store of an
 // archive that removed a work item's folder, the kept `routing.md` and
-// `issue.md` (`archived-issue.ts`). The
+// `issue.md` (`archived-record.ts`), and the files named above in the store's
+// copy of the work item's records (`daemon-record.ts`). The
 // pass reads each of these but `package.json`, which is read where a setup of
-// the records place is planned, and the store's, which a start of the daemon
-// reads. What a checkout
+// the records place is planned, and the store's, which are read at a start of
+// the daemon and while the store stands. What a checkout
 // holds at such a path is input the daemon did not write, and the read is
 // synchronous, on the thread that serves every pane and every client. So the
 // read takes a plain file of a bounded size and nothing else: a link where

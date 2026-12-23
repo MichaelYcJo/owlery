@@ -57,6 +57,7 @@
 // The daemon's close ends each git and `gh` under way, starts no step after
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
+import type { WorkItemIssue } from "../shared/protocol-github";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
 import { ROOT } from "../shared/protocol-repository";
 import { workItemDirectory } from "./decision-record";
@@ -77,7 +78,7 @@ import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullReque
 import { membersOf } from "../shared/release-members";
 import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
-import type { RepositoryStore } from "./repositories";
+import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type UnsettledDirectory, readSettledAt } from "./settle";
 import { declaredAt, ownWork } from "./settle-removal";
@@ -121,6 +122,8 @@ export interface ReleaseCloseUses {
   roleSessions: Pick<RoleSessionsSubject, "beginForRepository">;
   /** The step of a release's number at its close (`daemon-release-number.ts#ReleaseNumberSubject.step`) and the rename of its milestone (`#ReleaseNumberSubject.rename`), or null in a daemon whose options do not turn it on (#1673's H4). */
   numbers: Pick<ReleaseNumberSubject, "step" | "rename"> | null;
+  /** The issue of a work item whose folder an archive or a person removed, null where none is known, or undefined where its folder stands and answers (`daemon-record.ts#RecordSubject.issueWithoutFolder`). */
+  issueWithoutFolder: (held: Held) => WorkItemIssue | null | undefined;
 }
 
 /** What one read of a release's close reaches: the repository's folder, the person's `gh` and git there, and whether the repository's setting has the daemon start the settle of its releases (`repositories.ts#StoredRepository.settlesReleases`), as the store held it at the read's start. */
@@ -376,13 +379,16 @@ export class ReleaseCloseSubject {
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
     const members = this.workItemsOf(asRead).filter(({ item }) => !held.workItems.has(item.id));
-    const workItems: CloseWorkItem[] = members.map(({ item }) => {
-      const directory = workItemDirectory(item.worktree, item.branch);
+    const workItems: CloseWorkItem[] = members.map((each) => {
+      const { item } = each;
+      const kept = this.uses.issueWithoutFolder(each);
+      const directory = kept === undefined ? workItemDirectory(item.worktree, item.branch) : null;
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const pull = item.pullRequest;
       // One the store holds open reads merged from the list too, and the watch stores its merge.
       const pullRequest = pull === null ? null : { number: pull.number, state: pulls.merged.some(({ number }) => number === pull.number) ? "merged" : pull.state };
-      return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
+      const issue = kept ?? (text === null ? null : readIssueRecord(text));
+      return { issue: issue?.number ?? null, branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
     const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
