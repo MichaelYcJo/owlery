@@ -68,7 +68,7 @@ export interface OwnBranch {
 }
 
 /** The row that keeps the directory of the branch's own work item. */
-function ownWork({ name, of }: OwnBranch): SettleRow {
+export function ownWork({ name, of }: OwnBranch): SettleRow {
   return { line: null, why: `its ${ROUTING_FILE} declares the branch ${name}, ${of === "checkout" ? "which this checkout stands on" : "the release's branch"}, so it is that branch's own work` };
 }
 

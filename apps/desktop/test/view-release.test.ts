@@ -149,7 +149,7 @@ describe("the repository's releases", () => {
 
   it("says of an open release its close's sentence where one stands, of a closing one its pull request and what its close waits for, and of a closed one its tag and its merge commit, and offers no control for a close (A14)", () => {
     const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
-    const waits = "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.1.0`, and the settle removes them.";
+    const waits = "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.1.0`, and a settle removes it. Press \"Settle the records…\" in the repository's menu with the main checkout on `release/v0.1.0` and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
     const personMerges = "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.2.0` on its merge commit.";
     const merge = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const rows = releaseRows([release(1, { state: "open", close: { ...close, says: waits } }), release(2, { state: "closing", close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" }, says: personMerges } }), release(3, { state: "closed", close: { ...close, pullRequest: { number: 81, url: "https://github.com/owner/project/pull/81" }, mergeCommit: merge, tagged: true } }), release(4, { state: "closing", close: { ...close, pullRequest: { number: 82, url: "https://github.com/owner/project/pull/82" } } })], REPO);
