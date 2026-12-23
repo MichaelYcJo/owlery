@@ -25,6 +25,6 @@ flowchart TD
     message --> runs{"Does this work item run the file?"}
     runs -->|"Yes"| next["The work item runs the new text at its next step"]
     runs -->|"No"| none["No work item changes now"]
-    next --> others["Other work items keep their own copy until the commit reaches their branches"]
+    next --> others["Other work items read what their own branches hold until the commit reaches them"]
     none --> others
 ```
