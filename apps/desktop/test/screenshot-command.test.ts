@@ -1,14 +1,34 @@
 // layer: logic
 // The cases of the screenshot command's own functions (./screenshots.ts),
 // which start no app and no process: the themes a run is asked for, the file of each view,
-// the run's folder, a PNG file's size, the pane a work item's events go to,
-// and the order of the scene's work items (./screenshots-scene.ts). The run
+// the cases a run draws them in with their limits, the run's folder, a PNG
+// file's size, the pane a work item's events go to, the order of the scene's
+// work items (./screenshots-scene.ts), and how a view brings an answer the
+// daemon keeps for a minute to the front (./screenshots-kept.ts), over the
+// daemon's own keeper on a clock the case moves. The run
 // itself is ./screenshots.test.ts, and these cases are skipped where
 // `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createdPane, pngSize, runFolder, shots, themesAsked } from "./screenshots";
+import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
+import { THEMES } from "../src/shared/appearance";
+import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
+import { askedUntilKept } from "./screenshots-kept";
 import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+
+/** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
+function kept(after = 0) {
+  let now = 1_000_000;
+  let requests = 0;
+  const answers = new GitHubAnswers<string>(() => now);
+  const ask = async () => {
+    requests++;
+    const { kept: isKept, at } = await answers.answer("review", () => Promise.resolve("3 repositories"));
+    now += after;
+    return { says: `the answer of ${String(at)}`, refused: false, kept: isKept };
+  };
+  return { ask, move: (ms: number) => (now += ms), requests: () => requests, earlier: () => answers.answer("review", () => Promise.resolve("3 repositories")) };
+}
 
 describe.skipIf(RUN)("the screenshot command, without the app", () => {
   it("captures the theme a first run opens in where no theme is asked for", () => {
@@ -234,6 +254,47 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
     expect(all[563]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
     expect(all.slice(564).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+  });
+
+  it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {
+    const cases = drawingCases(THEMES);
+    expect(cases.flatMap((drawn) => drawn.shots)).toEqual(shots(THEMES));
+    expect(cases.map((drawn) => THEMES.filter((theme) => drawn.title.includes(theme)))).toEqual([["night-watch"], ["register"], ["desk"], []]);
+    expect(cases.map((drawn) => [...new Set(drawn.shots.map((shot) => shot.theme))])).toEqual([["night-watch"], ["register"], ["desk"], ["night-watch", "register", "desk"]]);
+    expect([...new Set(cases.at(-1)?.shots.map((shot) => shot.view))]).toEqual(LAST_VIEWS);
+    expect(cases.map((drawn) => drawingLimit(drawn.shots.length))).toEqual([1_000_000, 1_000_000, 1_000_000, 150_000]);
+    expect(drawingCases(["night-watch"]).map((drawn) => drawingLimit(drawn.shots.length))).toEqual([1_000_000, 90_000]);
+  });
+
+  it("takes a view's first answer where the daemon kept it, though its minute ends right after, and asks no more", async () => {
+    const view = kept(1);
+    await view.earlier();
+    view.move(KEPT_MS - 1);
+    await askedUntilKept("the search", view.ask);
+    expect(view.requests()).toBe(1);
+  });
+
+  it("asks once more after a new answer, where the daemon kept none and where the one it kept is a minute old, and the second answer is the kept one", async () => {
+    const none = kept(1);
+    await askedUntilKept("the search", none.ask);
+    expect(none.requests()).toBe(2);
+    const old = kept(1);
+    await old.earlier();
+    old.move(KEPT_MS);
+    await askedUntilKept("the search", old.ask);
+    expect(old.requests()).toBe(2);
+  });
+
+  it("fails a view whose request is refused, at the first request and at the second, and one whose second answer is no kept one, with what the dialog said", async () => {
+    const refusal = { says: "gh search repos ended with code 1", refused: true, kept: false };
+    let requests = 0;
+    await expect(askedUntilKept("the search", () => Promise.resolve((requests++, refusal)))).rejects.toThrow("the search was refused: gh search repos ended with code 1");
+    expect(requests).toBe(1);
+    const said = [{ says: "a new answer", refused: false, kept: false }, refusal];
+    await expect(askedUntilKept("the search", () => Promise.resolve(said.shift() ?? refusal))).rejects.toThrow("the search was refused: gh search repos ended with code 1");
+    const slow = kept(KEPT_MS);
+    await expect(askedUntilKept("the search", slow.ask)).rejects.toThrow("the search was asked again right after a new answer, and the answer was no kept one: the answer of 1060000");
+    expect(slow.requests()).toBe(2);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

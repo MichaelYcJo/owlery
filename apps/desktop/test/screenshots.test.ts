@@ -245,7 +245,12 @@
 // decisions are the last thing in it, under the sentence of the word not
 // committed. With
 // `OWLERY_SCREENSHOT_THEMES` it captures other themes too: `all`, or names
-// with commas between them. It writes into `screenshots/<the run's start>`
+// with commas between them. Each theme is a case of its own, whose title
+// names it, and after them one case draws the views of a release's proposal
+// in every theme and one holds what the run asserts of all its shots and of
+// the calls of `gh`. A case's limit follows the shots it draws
+// (./screenshots.ts#drawingLimit), and once a case fails the later ones are
+// skipped. It writes into `screenshots/<the run's start>`
 // under the app's folder, or into the folder `OWLERY_SCREENSHOT_DIR` names.
 // Without `OWLERY_SCREENSHOTS` the file starts no app, and the cases of the
 // run's own functions stand in ./screenshot-command.test.ts. The scene
@@ -263,13 +268,13 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { TAGS_ARGS } from "../src/daemon/tag-runs";
 import { MILESTONES_ENDPOINT, milestoneIssuesArgs } from "../src/daemon/milestones";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
+import { drawingCases, drawingLimit, pngSize, runFolder, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
@@ -312,35 +317,52 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     return Buffer.from(data, "base64");
   };
 
-  // The case draws every view in each theme and appearance: alone it took 92 s, and alone and slowed 230 s, on 2026-12-07, under
-  // the limit of 300 s below, which stays since it is less than twice that time (issue #977).
-  it("writes a PNG file of the window's size for each view, in each appearance of each theme it was asked for", async () => {
-    const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
-    const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));
-    mkdirSync(folder, { recursive: true });
-    // The bytes each file was written with, kept here: reading the files back would be a read of the repository's `apps/desktop/screenshots` that no place declares (`test/reach-guard.ts`), and a folder named by `OWLERY_SCREENSHOT_DIR` is no place the guard judges either.
-    const written: Buffer[] = [];
+  /** The shots the run was asked for, read as the file loads, so a name that is no theme's fails the run before the app starts. A run that is no screenshot run reads no name. */
+  const asked = themesAsked(RUN ? process.env.OWLERY_SCREENSHOT_THEMES : undefined);
+  /** The folder every case of the run writes into, named by the run's start. */
+  const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
+  // The size and the hash of the bytes each file was written with, in the order the cases wrote them, kept here: reading the files back would be a read of the repository's `apps/desktop/screenshots` that no place declares (`test/reach-guard.ts`), and a folder named by `OWLERY_SCREENSHOT_DIR` is no place the guard judges either.
+  const written: { size: ReturnType<typeof pngSize>; hash: string }[] = [];
 
-    for (const shot of wanted) {
-      await choose("theme", shot.theme);
-      await choose("appearance", shot.appearance);
-      await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
-      await show[shot.view]();
-      await rest();
-      // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
-      const drawn = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
-      if (drawn.length > 0) throw new Error(drawsMachine(shot.view, drawn, sceneFolder.folder));
-      const png = await capture();
-      writeFileSync(join(folder, shot.file), png);
-      written.push(png);
-      await leave[shot.view]?.();
-    }
+  // The first case that failed, after which every later one is skipped: the failed view's way back did not run, so the page and the repository stand as no other view expects them, and a later shot could be wrong without saying so.
+  let failed: string | undefined;
+  beforeEach(({ skip }) => {
+    if (failed !== undefined) skip(`the case "${failed}" failed and left the page as no other view expects it`);
+  });
+  afterEach(({ task }) => {
+    if (task.result?.state === "fail") failed ??= task.name;
+  });
 
-    // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
-    process.stdout.write(`\n${wanted.length} screenshots in ${folder}\n`);
-    expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
+  // Written to the run's own output, whether each case passed or not, since the files written stay: the suite's runner shows nothing a case hands to `console.log`.
+  afterAll(() => {
+    if (written.length > 0) process.stdout.write(`\n${written.length} screenshots in ${folder}\n`);
+  });
+
+  for (const drawn of drawingCases(asked)) {
+    it(drawn.title, async () => {
+      mkdirSync(folder, { recursive: true });
+      for (const shot of drawn.shots) {
+        await choose("theme", shot.theme);
+        await choose("appearance", shot.appearance);
+        await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
+        await show[shot.view]();
+        await rest();
+        // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
+        const machine = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
+        if (machine.length > 0) throw new Error(drawsMachine(shot.view, machine, sceneFolder.folder));
+        const png = await capture();
+        writeFileSync(join(folder, shot.file), png);
+        written.push({ size: pngSize(png), hash: createHash("sha256").update(png).digest("hex") });
+        await leave[shot.view]?.();
+      }
+    }, drawingLimit(drawn.shots.length));
+  }
+
+  it("wrote a PNG file of the window's size for each view, no two alike, and had only the stand-in for gh answer, with no write to GitHub", () => {
+    const wanted = shots(asked);
+    expect(written.map(({ size }) => size)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
-    expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
+    expect(new Set(written.map(({ hash }) => hash)).size).toBe(wanted.length);
     // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage until the views of a release's proposal start it and the stand-in for the CLI fails it, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, the reads of the picked issues each proposal makes, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the daemon's reads of the issues of the open release's milestone, the reads of the pull requests into an open release's branch the close lists before it fetches the branch's tip, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const TAGS_CALL = TAGS_ARGS.join(" ");
@@ -387,5 +409,5 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
     expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ)).toEqual([]);
-  }, 300_000);
+  });
 });
