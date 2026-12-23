@@ -93,6 +93,29 @@ describe("a state file", () => {
     expect(readFileSync(file, "utf8")).toBe("{}");
   });
 
+  it("answers that an unread file of its name stands, moved now or before or not moved, and where it cannot list the folder, and writes a file asked for always beside one kept before", () => {
+    const { runDir, file } = started();
+    const stands = (): boolean => {
+      const state = new StateFile(runDir, "colours.json");
+      state.start(coloursRead, says, now);
+      return state.keptStands();
+    };
+    writeFileSync(join(runDir, "shapes-unread-20261223T090507Z.json"), "{}");
+    expect([stands(), new StateFile(undefined, "colours.json").keptStands(), new StateFile(join(runDir, "none"), "colours.json").keptStands()]).toEqual([false, false, false]);
+    writeFileSync(file, "{ not json");
+    expect([stands(), readdirSync(runDir).includes(KEPT), stands()]).toEqual([true, true, true]);
+    const beside = new StateFile(runDir, "colours.json");
+    expect(beside.start(coloursRead, says, now)).toBeNull();
+    beside.renew(() => "{}");
+    expect(readdirSync(runDir)).not.toContain("colours.json");
+    beside.renew(() => "{}", true);
+    expect(readFileSync(file, "utf8")).toBe("{}");
+    removeFolder(join(runDir, KEPT));
+    chmodSync(runDir, 0o300);
+    cleanups.push(() => chmodSync(runDir, 0o700));
+    expect(stands()).toBe(true);
+  });
+
   it("leaves an unread file it cannot move as it stands, writes nothing over it later, and says so with the error in the log", () => {
     const { runDir, file, said } = started();
     writeFileSync(file, PART);

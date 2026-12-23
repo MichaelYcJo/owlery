@@ -1,7 +1,7 @@
 // layer: logic
 // The accounts a person keeps (`src/daemon/accounts.ts#AccountStore`), and
 // the account a new session takes (`src/shared/protocol-accounts.ts#accountFor`).
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountStore } from "../src/daemon/accounts";
