@@ -16,6 +16,7 @@ import { mergeBase, takeBackHanded } from "../src/daemon/take-base";
 import { takenBackFolder } from "../src/daemon/taken-back-copies";
 import { type Cleanups, TRAILER, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -82,6 +83,8 @@ const lockOf = (worktree: string): string => resolve(worktree, git(worktree, "re
 /** What the index holds and what the worktree does, by which a case sees that nothing changed. */
 const stands = (worktree: string): unknown => [git(worktree, "ls-files", "--stage"), held(worktree)];
 const add = (worktree: string, ...paths: string[]): string => git(worktree, "add", "--force", "--", ...paths);
+/** Has the repository ignore a path, by a file of its own git folder. */
+const ignores = (worktree: string, path: string): void => writeFileSync(resolve(worktree, git(worktree, "rev-parse", "--git-path", "info/exclude").trim()), `${path}\n`);
 /** Whether git refuses to take the merge back by itself, with nothing changed. */
 function refuses(worktree: string): boolean {
   // The refresh exits with 1 where a file is edited, as one is in most states.
@@ -106,6 +109,10 @@ const REFUSED: State[] = [
   { state: "a file git merged by itself replaced by a folder, an ignored file in it among them", does: (w) => (rmSync(join(w, "m.txt")), write(w, "m.txt/a b.txt", "in it\n"), write(w, "m.txt/deep/x.log", "ignored\n")), files: { "m.txt/a b.txt": "in it\n", "m.txt/deep/x.log": "ignored\n" } },
   { state: "a file the base renamed by the case of a letter alone edited, once", does: (w) => write(w, "case.txt", "edited\n"), files: { "case.txt": "edited\n" } },
   { state: "a file the base added edited", does: (w) => write(w, "added.txt", "edited\n"), files: { "added.txt": "edited\n" } },
+  { state: "a link git merged by itself replaced by a file that holds the link's target", does: (w) => (rmSync(join(w, "link")), write(w, "link", "d/k.txt")), files: { link: "d/k.txt" } },
+  { state: "a file staged with another mode alone and then edited", does: (w) => (chmodSync(join(w, "k.txt"), 0o755), add(w, "k.txt"), write(w, "k.txt", "edited\n")), files: { "k.txt": "edited\n" } },
+  { state: "an ignored file at a path the base deleted, beside an edited one", does: (w) => (ignores(w, "gone.txt"), write(w, "gone.txt", "again\n"), write(w, "m.txt", "edited\n")), files: { "gone.txt": "again\n", "m.txt": "edited\n" } },
+  { state: "a line ending the repository's settings refuse to stage", does: (w) => (git(w, "config", "core.autocrlf", "input"), git(w, "config", "core.safecrlf", "true"), write(w, "m.txt", "edited\r\n")), files: { "m.txt": "edited\r\n" } },
   { state: "a folder replaced by a file", does: (w) => (rmSync(join(w, "d"), { recursive: true }), write(w, "d", "a file now\n")), files: { d: "a file now\n" } },
   { state: "a path taken out of the index and written again", does: (w) => (git(w, "rm", "--quiet", "--force", "c.txt"), write(w, "c.txt", "again\n")), files: { "c.txt": "again\n" } },
   { state: "a path the base deleted written again", does: (w) => write(w, "gone.txt", "again\n"), files: { "gone.txt": "again\n" } },
@@ -122,7 +129,7 @@ const DROPPED: State[] = [
   { state: "a resolution staged", does: (w) => (write(w, "c.txt", "resolved\n"), add(w, "c.txt")), files: { "c.txt": "resolved\n" } },
   { state: "a new file staged", does: (w) => (write(w, "mine.sh", "mine\n"), add(w, "mine.sh")), files: { "mine.sh": "mine\n" } },
   { state: "a file staged and then deleted", does: (w) => (write(w, "m.txt", "staged\n"), add(w, "m.txt"), rmSync(join(w, "m.txt"))), staged: { "m.txt": "staged\n" } },
-  { state: "an ignored file at a path the base deleted", does: (w) => (writeFileSync(join(w, ".git-exclude"), "gone.txt\n"), git(w, "config", "core.excludesFile", join(w, ".git-exclude")), write(w, "gone.txt", "again\n")), files: { "gone.txt": "again\n" } },
+  { state: "an ignored file at a path the base deleted", does: (w) => (ignores(w, "gone.txt"), write(w, "gone.txt", "again\n")), files: { "gone.txt": "again\n" } },
 ];
 
 describe("the take-back of a merge under way, and the copy of what was written in it (#1875)", () => {
@@ -205,15 +212,28 @@ describe("the take-back of a merge under way, and the copy of what was written i
     expect(held(join(copy?.folder ?? "", "files"))["c.txt"]).toBe("resolved\n");
   });
 
-  it("leaves a submodule the base added as it stands, with what was written in it", async () => {
+  it("reads each path as itself and no pattern, so an unstaged edit of a file the merge did not change stays in the worktree", async () => {
+    const { worktree, kept } = await merging();
+    write(worktree, "*.txt", "half\n");
+    git(worktree, "--literal-pathspecs", "add", "--", "*.txt");
+    write(worktree, "*.txt", "more\n");
+    write(worktree, "k.txt", "the person's\n");
+    expect((await takeMergeBack(worktree, kept)).copy?.paths).toEqual(["*.txt"]);
+    expect([readFileSync(join(worktree, "k.txt"), "utf8"), status(worktree)]).toEqual(["the person's\n", [" M k.txt"]]);
+  });
+
+  it("leaves a submodule the base added, and one the pass staged, as it stands, with what was written in it", async () => {
     const made = await mergeWorld.copy(cleanups);
     git(made.repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
     const commit = commitAll(made.repo, "feat: a submodule");
     await mergeBase(made.worktree, "work", { name: "main", commit }, [TRAILER], {}, "leaves");
     git(made.worktree, "clone", "--quiet", made.repo, "sub");
     write(made.worktree, "sub/mine.txt", "mine\n");
+    git(made.worktree, "clone", "--quiet", made.repo, "own");
+    git(made.worktree, "-c", "advice.addEmbeddedRepo=false", "add", "own");
+    write(made.worktree, "own/mine.txt", "mine\n");
     expect(await takeMergeBack(made.worktree, join(made.run, "kept"))).toEqual({ failed: null, copy: null });
-    expect(readFileSync(join(made.worktree, "sub/mine.txt"), "utf8")).toBe("mine\n");
+    for (const folder of ["sub", "own"]) expect(readFileSync(join(made.worktree, folder, "mine.txt"), "utf8")).toBe("mine\n");
   });
 
   it("keeps a file with its mode, in folders only the person's user can read, under the first number free, and names each path once in the sentence (H1, H2)", async () => {
@@ -296,6 +316,18 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     expect([underWay(worktree), back.copy?.folder, takenBackSays(back)]).toEqual([true, join(kept, "1"), `could not take it back: ${back.failed ?? ""} and keeps for the person a copy of what was written in it, at \`c.txt\`, in \`${join(kept, "1")}\``]);
     expect(back.failed).toContain("unable to unlink old 'd/m.txt'");
     expect([held(join(kept, "1", "files")), held(join(kept, "1", "staged"))]).toEqual([{ "c.txt": "more\n" }, { "c.txt": "half\n" }]);
+  });
+
+  it("keeps the copy where the index alone lost a text it holds, as where the first try's repair staged the file over it and the second try failed", async () => {
+    const { worktree, repo, kept } = await merging();
+    write(worktree, "c.txt", "half\n");
+    add(worktree, "c.txt");
+    write(worktree, "c.txt", "more\n");
+    // Another git takes the lock once nothing is in conflict, which the repair's `git add` brings about.
+    standIn(join(repo, ".git", "hooks", "post-index-change"), `git ls-files --unmerged | grep -q . || touch '${lockOf(worktree)}'`);
+    const back = await takeMergeBack(worktree, kept);
+    expect([back.failed, back.copy, underWay(worktree)]).toEqual([expect.stringContaining("index.lock': File exists."), { folder: join(kept, "1"), paths: ["c.txt"] }, true]);
+    expect([readFileSync(join(worktree, "c.txt"), "utf8"), git(worktree, "show", ":c.txt"), held(join(kept, "1", "staged"))]).toEqual(["more\n", "more\n", { "c.txt": "half\n" }]);
   });
 
   it("copies again and takes the merge back at the next try where the daemon before it ended while it copied, or after the copy, whose copy stays (A12)", async () => {

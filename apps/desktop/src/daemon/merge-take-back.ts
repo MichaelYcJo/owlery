@@ -68,15 +68,15 @@ const parts = (printed: Buffer): string[] => printed.toString("utf8").split("\0"
 
 /** Each path the index holds otherwise than the head does, a path added with intent to add and one in conflict among them. It throws where the name of one is no UTF-8, since what stands there could not be read by it. */
 async function changedPaths(worktree: string): Promise<Changed[]> {
-  const printed = await gitBytes(worktree, ["diff-index", "--cached", "--raw", "-z", "--no-renames", "--ita-visible-in-index", "HEAD"]);
+  const printed = await gitBytes(worktree, ["diff-index", "--cached", "--raw", "-z", "--no-renames", "HEAD"]);
   if (!isUtf8(printed)) throw new Error("a path of the merge has a name that is no UTF-8");
   const read = parts(printed);
   const changed = new Map<string, Changed>();
   for (let at = 0; at + 1 < read.length; at += 2) {
-    const [mode = "", stagedMode = "", object = "", stagedObject = "", status = ""] = (read[at] ?? "").slice(1).split(" ");
+    const [mode = "", stagedMode = "", object = "", stagedObject = ""] = (read[at] ?? "").slice(1).split(" ");
     const path = read[at + 1] ?? "";
     const entry = (its: string, id: string): Entry | null => (/^0+$/u.test(its) ? null : { mode: its, object: id });
-    changed.set(path, { path, head: entry(mode, object), staged: status === "U" ? null : entry(stagedMode, stagedObject) });
+    changed.set(path, { path, head: entry(mode, object), staged: entry(stagedMode, stagedObject) });
   }
   return [...changed.values()];
 }
@@ -257,11 +257,10 @@ async function aborted(worktree: string, stands: readonly string[]): Promise<str
  * (`taken-back-copies.ts#takenBackFolder`), a copy of the text the take-back
  * drops (`foundIn`). The copy is made first, and where it cannot be made, as
  * for a daemon with no run folder (`kept` null), nothing in the worktree or
- * the index is changed. Where nothing was written, no copy is made. Then the
- * index is refreshed, so a file whose content did not change is not read as
- * edited, and git is asked (`aborted`). Where git takes the merge back in
- * neither try, the merge stays under way, and the copy stays only where the
- * worktree or the index no longer holds everything it holds. It throws
+ * the index is changed. Where nothing was written, no copy is made. Then git
+ * is asked (`aborted`). Where git takes the merge back in neither try, the
+ * merge stays under way, and the copy stays only where the worktree or the
+ * index no longer holds everything it holds, or could not be read. It throws
  * nothing, and gives why it failed.
  */
 export async function takeMergeBack(worktree: string, kept: string | null): Promise<TakenBack> {
@@ -276,7 +275,6 @@ export async function takeMergeBack(worktree: string, kept: string | null): Prom
   } catch (error) {
     return { failed: `no copy of what was written in it could be kept, so nothing was changed: ${wordsOf(error).split("\n")[0] ?? ""}`, copy: null };
   }
-  await gitIn(worktree, ["update-index", "-q", "--refresh"]);
   const failed = await aborted(worktree, found.stands);
   if (failed === null || copy === null || !(await stillHolds(worktree, found.text, copy))) return { failed, copy };
   return removeCopy(copy).then(
