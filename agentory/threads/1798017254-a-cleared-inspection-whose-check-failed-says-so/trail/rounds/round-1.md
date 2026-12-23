@@ -40,6 +40,12 @@ The snippet keeps the condition on `checks` and adds the run's own reading. The 
       item({ list: [BUILD, { ...FAILED, state: "pending" }], listCount: 2 }, {}, [BUILD_EVENT]),
 ```
 
+```aicd
+verdict: fixed cec2b3d90
+answer: The condition is on the check itself, not beside the one on all the checks as the snippet keeps it. `inspectionApart` finds the newest run in the pull request's `list` by its name and its address and asks that it reads failed there, and only where the cut list does not hold the run does it read `checks` in its place. What the replaced reading of `checks` handled: a waiting run with no other failure, kept and held by "says nothing where only one answer stands" and "says what it said before on every surface"; a failed run beside checks that read failed, kept and held by the case of S1 and S2; and a waiting run that the cut list lacks while no check failed, kept and held by the last item added to "says what it said before on every surface". The round's case is planted there, and a new case holds two listed runs of the name told apart by their address and a list that lacks the run. Five mutants of the unit, the old reading among them, are red. One state stays: where 50 or more checks failed, the list can lack a waiting run and `checks` reads failed, so the surfaces say it failed, as the round's snippet would; the daemon sends nothing that tells it. H1, *Scope* item 1 and S16 of `frame/design.md`, the row of `frame/plan.md` and both editions of `docs/architecture.md` say the condition. The reads of `checks` elsewhere in `apps/desktop/src`, in the line's state and words, the delegated merge, a release's close and settle, the base's bring-up and the watch's wait, mean all the checks and stand.
+location: `agentory/threads/1798017254-a-cleared-inspection-whose-check-failed-says-so/frame/plan.md`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. The documents and S5 promise a notification for every failure, and a failure the window finds as it connects is told by none
 
 ```aicd
@@ -74,6 +80,12 @@ apps/desktop/test/inspection-apart.test.ts, the title of the S5 case, in place o
 and for a work item a later list adds
 ```
 
+```aicd
+verdict: fixed cec2b3d90
+answer: S5, its row of `## Rule changes`, both editions of `docs/product.md`, the docstring and the case's title say what holds, and no code changed. The docstring names the exact condition, that `before` holds no pull request of the work item, in place of the record's words for a later list alone. Its sentence on a person's writing and the comments of the two other test files said the same of a window's start and are corrected with it. Commit 1ca604a6b also corrects the older sentence of `docs/architecture.md`, "The window raises one notification for each event", in both editions. The search on "first holds" still prints line 75 of `notifications.ts`, which says that an inspection lapsed at a window's start raises none and is true, and sentences of other tests and of `docs/aicd.md` on other subjects.
+location: `apps/desktop/test/view-line.test.ts`, `apps/desktop/test/view-line-state.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. The changelog says that every other surface said "Cleared" with no word of the check, and the line, the notification and the check's row named it
 
 ```aicd
@@ -87,6 +99,11 @@ Why it matters: the opening paragraph goes into the pull request's body and the 
 
 ```markdown
 Issue #1542: where Owlery read a work item's inspection cleared and GitHub's check `inspection` failed at the same commit, only the work item's view said both. The line and its notification said that a check failed and not that Owlery reads the inspection cleared, and the preview, the approval line, the inspection sheet, the summary and "Merge" said "Cleared" with no word of the check.
+```
+
+```aicd
+verdict: fixed cec2b3d90
+answer: The opening says what each surface said, in the record's sense and split into sentences. "Merge" is said to have named the cleared head, since its sentence was "at the head where the inspection is cleared" and never the word "Cleared".
 ```
 
 ### 4. The rule that every surface says both leaves out sentences that name the cleared commit alone, and the document on the shots says words the shots cut
@@ -129,6 +146,12 @@ docs/design.ko.md, in place of "줄의 둘째 행은 불이 든 검수 표식 �
 줄의 둘째 행은 불이 든 검수 표식 옆에서 "Check failed: inspection"으로 시작하고, 행의 다른 부분이 자리를 남기지 않는 데서 잘립니다. 미리보기는 두 답을 온전히 말하고, 그 검수자 자리는 기다립니다.
 ```
 
+```aicd
+verdict: fixed cec2b3d90
+answer: The exception is written wider than the record's: a sentence that says why a press is refused, since the refusal of a new inspection names the cleared head too, and what "Retry pull request" runs. The approval line of the preview shows the title only where nothing that comes before the failed check holds the inspector's place, and the sentence says so. The words on the shots are the record's. The search on "cleared" over the renderer and the shared folder printed no further sentence that stands beside a failed check. Reading every sentence the work item adds once more found others, corrected in both editions: the line "names the first that failed" (`docs/architecture.md`, commit 1ca604a6b), which this work made false where the two answers stand apart; the notification that says both only where Owlery reads the inspection cleared as it tells the failure; and the sentences of `docs/product.md` that said a check failed where Owlery may still read it as running.
+location: `docs/product.md`, `docs/product.ko.md`
+```
+
 ### 5. A docstring says that the check failed at the cleared commit, and it fails at the head that follows it
 
 ```aicd
@@ -148,6 +171,12 @@ failed at the head where the inspection holds, which may be a commit of closing 
 
 apps/desktop/test/screenshots.ts, in place of "that work item's view with the check's sentence under its foot and above "Merge"":
 that work item's view with the check's sentence under the head of its foot and above "Merge"
+```
+
+```aicd
+verdict: fixed cec2b3d90
+answer: Both comments take the record's words. The comment of `APART_SAYS` in `screenshots-check.ts` also placed the sentence under the view's foot, and commit 1ca604a6b corrects it. The round's search still prints the sentences on the commit a verdict names and on a cleared head that the round read and found to hold, and none of them says that the check failed at the cleared commit.
+location: `apps/desktop/test/screenshots-check.ts`
 ```
 
 ## Confirmations
