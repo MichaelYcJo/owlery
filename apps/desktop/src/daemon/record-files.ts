@@ -3,8 +3,9 @@
 // of an archive holds, or in a commit (`branch-record.ts`), and what the
 // readers of `decisions.md`, of the `route` blocks of `routing.md` and of the
 // records of the chain (`chain-records.ts`) make of them. Both places go
-// through the one reading here, so a record a commit holds is judged as the
-// same record on disk is.
+// through the one reading here, so the text a commit holds is judged as the
+// same text on disk is. A link differs: on disk the read of its text throws,
+// and in a commit it is no file, so nothing stands at its path.
 //
 // The files on disk are input the daemon did not write, so each text is read
 // through `repository-file.ts#repositoryFileText`, which refuses a link, what
@@ -21,7 +22,7 @@ import { routeUnread } from "./routing-declaration";
 
 /** The files of one work item's directory, each named by its path from the directory. */
 export interface RecordFiles {
-  /** A file's text, or null where none stands at the path. It throws a sentence that says why where what stands there cannot be read. */
+  /** A file's text, or null where none stands at the path, as where a commit holds a link there. It throws a sentence that says why where what stands there cannot be read. */
   text: (path: string) => string | null;
   /** Whether a plain file stands at the path: a link and what is no plain file are none. */
   plainFile: (path: string) => boolean;

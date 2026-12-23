@@ -3,7 +3,8 @@
 // from the work item's branch (issue #1902, `frame/design.md` B1 to B9; issue
 // #1877 for the `issue.md`). The daemon reads them at its start
 // (`start-reads.ts#readAtStart`), and in its pass over the work items that are
-// not archived where it finds the branch at a commit it has not read them at
+// not archived where it finds the branch at a commit no pass has read them at
+// since the daemon started or last found the folder standing
 // (`daemon-record.ts#RecordSubject.readAtHead`). It reads what a commit
 // holds, so what nobody committed is not in them.
 //

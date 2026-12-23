@@ -168,9 +168,9 @@ export interface WorktreeSetup {
 }
 
 /**
- * The decisions of a merged work item that stand `reversed` in its
- * worktree's record, committed or not, or in the copy of it the store of an
- * archive that removed the folder holds, and not in the record at the merged
+ * The decisions of a merged work item that stand `reversed` in its record as
+ * the daemon last read it, in the place the comment of `WorkItem.decisions`
+ * gives, and not in the record at the merged
  * commit, the head GitHub held of its pull request when it merged
  * (`daemon/late-reversals.ts`, issue #1842). `directory` is the work item's
  * directory from the repository's top, joined with `/`, and `decisions` the

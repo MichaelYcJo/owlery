@@ -8,7 +8,8 @@
 // gives anything, as after a person removed it by hand, they are read from a
 // commit of the work item's branch (`branch-record.ts`): at the daemon's start,
 // and, for a work item that is not archived, in a pass that finds the branch at
-// a commit they were not read at. Until such a read answers, the work item keeps
+// a commit no pass has read them at since the daemon started or last found the
+// folder standing. Until such a read answers, the work item keeps
 // what was last read of it. Its issue is the one it last named in the folder,
 // or, after a start of the daemon, the one its branch named at that start. The
 // root (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
