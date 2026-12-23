@@ -54,13 +54,13 @@ interface Held {
   change: () => void;
 }
 
-/** One store's file: its name, the store on a run folder, the files it refuses whole, those it reads and so leaves alone, a file it reads in part with what it then holds, and its words. */
+/** One store's file: its name, the store on a run folder, the files it refuses whole, those it reads and so leaves alone, the files it reads in part, each with what it then holds, and its words. */
 interface Row {
   file: string;
   start: (runDir: string) => Held;
   refuses: unknown[];
   reads: unknown[];
-  part?: { json: unknown; held: unknown };
+  parts?: { json: unknown; held: unknown }[];
   /** What was not read, what the store started with where it took nothing, what is not kept where the file could not be moved, and what the text says after. */
   words: { what: string; did: string; lost: string; after?: string };
 }
@@ -89,7 +89,13 @@ const ROWS: Row[] = [
     },
     refuses: [[1], 5],
     reads: [{}, { stages: { round: { tokens: 5 } } }, { stages: { gate: { tokens: "x" } }, workItem: { tokens: null, usd: 2, per: "day" }, later: 1 }],
-    part: { json: { stages: { round: { tokens: 5, usd: null }, build: { tokens: 0.5, usd: 3 } } }, held: budgets({ round: { tokens: 5, usd: null }, build: { tokens: null, usd: 3 } }) },
+    parts: [
+      { json: { stages: { round: { tokens: 5, usd: null }, build: { tokens: 0.5, usd: 3 } } }, held: budgets({ round: { tokens: 5, usd: null }, build: { tokens: null, usd: 3 } }) },
+      { json: { stages: { round: { tokens: 5, usd: "2" } } }, held: budgets({ round: { tokens: 5, usd: null } }) },
+      { json: { stages: { round: { tokens: 5 }, build: 4 }, workItem: { usd: 2 } }, held: budgets({ round: { tokens: 5, usd: null } }, { tokens: null, usd: 2 }) },
+      { json: { stages: { round: { tokens: 5 } }, workItem: [] }, held: budgets({ round: { tokens: 5, usd: null } }) },
+      { json: { stages: 4, workItem: { usd: 2 } }, held: budgets({}, { tokens: null, usd: 2 }) },
+    ],
     words: { what: "the budgets you set", did: "started with none", lost: "no change to the budgets" },
   },
   {
@@ -100,7 +106,7 @@ const ROWS: Row[] = [
     },
     refuses: [[3], "3"],
     reads: [{}, { agents: 3 }, { panes: 2, later: "x" }],
-    part: { json: { agents: 3, panes: 1000 }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } },
+    parts: [{ json: { agents: 3, panes: 1000 }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } }],
     words: { what: "the limits you set for this machine", did: "started with none", lost: "no change to the limits" },
   },
   {
@@ -111,7 +117,7 @@ const ROWS: Row[] = [
     },
     refuses: [["round"], 7],
     reads: [{}, { round: "sonnet" }, { review: "gpt", round: "opus" }],
-    part: { json: { round: "sonnet", inspection: "gpt" }, held: { round: "sonnet" } },
+    parts: [{ json: { round: "sonnet", inspection: "gpt" }, held: { round: "sonnet" } }],
     words: { what: "the default models you set for the stages", did: "started with none", lost: "no change to the default models" },
   },
   {
@@ -122,7 +128,7 @@ const ROWS: Row[] = [
     },
     refuses: [["round"], 7],
     reads: [{}, { round: { lowest: "sonnet" } }, { review: 4, round: { highest: "opus", later: 1 } }],
-    part: { json: { round: { lowest: "sonnet" }, inspection: { lowest: "gpt" } }, held: { round: { lowest: "sonnet", highest: null } } },
+    parts: [{ json: { round: { lowest: "sonnet" }, inspection: { lowest: "gpt" } }, held: { round: { lowest: "sonnet", highest: null } } }],
     words: { what: "the model ranges you set for the stages", did: "started with none", lost: "no change to the model ranges" },
   },
   {
@@ -150,7 +156,12 @@ const ROWS: Row[] = [
     },
     refuses: [[], "x"],
     reads: [{}, { repositories: { "/r/one": KEEPING } }, { repositories: {}, leaving: { "/w/x": "/r/one" }, later: 1 }],
-    part: { json: { repositories: { "/r/one": KEEPING, "/r/two": { ...KEEPING, state: "asleep" } }, leaving: { "/w/x": "/r/one", "/w/y": 4 } }, held: { keepings: { "/r/one": KEEPING }, leaving: { "/w/x": "/r/one" } } },
+    parts: [
+      { json: { repositories: { "/r/one": KEEPING, "/r/two": { ...KEEPING, state: "asleep" } }, leaving: { "/w/x": "/r/one", "/w/y": 4 } }, held: { keepings: { "/r/one": KEEPING }, leaving: { "/w/x": "/r/one" } } },
+      { json: { repositories: { "/r/one": KEEPING }, leaving: { "/w/y": 4 } }, held: { keepings: { "/r/one": KEEPING }, leaving: {} } },
+      { json: { repositories: { "/r/two": 1 }, leaving: { "/w/x": "/r/one" } }, held: { keepings: {}, leaving: { "/w/x": "/r/one" } } },
+      { json: { repositories: [], leaving: { "/w/x": "/r/one" } }, held: { keepings: {}, leaving: { "/w/x": "/r/one" } } },
+    ],
     words: { what: "its list of the repositories that keep a worktree ready", did: "started with none", lost: "no change to that list" },
   },
   {
@@ -195,7 +206,7 @@ const ROWS: Row[] = [
   },
 ];
 
-describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", (name, { start, refuses, reads, part, words }) => {
+describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", (name, { start, refuses, reads, parts = [], words }) => {
   const kept = name.replace(".json", "-unread-20261223T090507Z.json");
   const moved = (runDir: string, partly = false): string =>
     `Owlery could not read ${partly ? "all of " : ""}${words.what}, so it kept the file as ${join(runDir, kept)} and ${partly ? "started with those it could read" : words.did}. Nothing in that file was changed.${words.after ?? ""}`;
@@ -234,28 +245,30 @@ describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", 
   });
 
   // A store that takes nothing of a file it refuses has no such case.
-  if (part !== undefined) it("keeps aside whole a file it reads in part, holds that part, and writes it at once, or at the next change where that write fails (A4, A13)", () => {
-    const { runDir, said } = started();
-    const text = JSON.stringify(part.json);
-    writeFileSync(join(runDir, name), text);
-    const store = start(runDir);
-    expect([store.held(), store.aside()?.says, said]).toEqual([part.held, moved(runDir, true), [moved(runDir, true)]]);
-    expect(readFileSync(join(runDir, kept), "utf8")).toBe(text);
-    const next = start(runDir);
-    expect([next.held(), next.aside()]).toEqual([part.held, null]);
-    const failing = started().runDir;
-    writeFileSync(join(failing, name), text);
-    // A folder stands at the name of the partial file, so the first write fails.
-    mkdirSync(partialOf(join(failing, name)));
-    const held = start(failing);
-    expect([held.held(), readdirSync(failing).includes(name)]).toEqual([part.held, false]);
-    removeFolder(partialOf(join(failing, name)));
-    held.change();
-    expect(start(failing).held()).toEqual(held.held());
+  if (parts.length > 0) it("keeps aside whole a file it reads in part, holds that part, and writes it at once, or at the next change where that write fails (A4, A13)", () => {
+    for (const { json, held } of parts) {
+      const { runDir, said } = started();
+      const text = JSON.stringify(json);
+      writeFileSync(join(runDir, name), text);
+      const store = start(runDir);
+      expect([store.held(), store.aside()?.says, said], text).toEqual([held, moved(runDir, true), [moved(runDir, true)]]);
+      expect(readFileSync(join(runDir, kept), "utf8")).toBe(text);
+      const next = start(runDir);
+      expect([next.held(), next.aside()], text).toEqual([held, null]);
+      const failing = started().runDir;
+      writeFileSync(join(failing, name), text);
+      // A folder stands at the name of the partial file, so the first write fails.
+      mkdirSync(partialOf(join(failing, name)));
+      const unwritten = start(failing);
+      expect([unwritten.held(), readdirSync(failing).includes(name)], text).toEqual([held, false]);
+      removeFolder(partialOf(join(failing, name)));
+      unwritten.change();
+      expect(start(failing).held(), text).toEqual(unwritten.held());
+    }
   });
 
   it("leaves a file it cannot move as it stands, keeps a change in memory alone, and says so (A6)", () => {
-    for (const [text, partly] of [["{ not json", false], ...(part === undefined ? [] : [[JSON.stringify(part.json), true] as const])] as const) {
+    for (const [text, partly] of [["{ not json", false], ...parts.map(({ json }) => [JSON.stringify(json), true] as const)] as const) {
       const { runDir, said } = started();
       const file = join(runDir, name);
       writeFileSync(file, text);
