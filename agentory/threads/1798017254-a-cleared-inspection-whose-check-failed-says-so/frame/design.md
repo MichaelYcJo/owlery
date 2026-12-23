@@ -2,7 +2,7 @@
 
 The tree as read at `8d525a3ee`.
 
-In this design the two answers *stand apart* where H1 holds: the daemon reads a work item's inspection cleared, and GitHub's check `inspection` failed at the same commit. A *surface* is a place of the window, a notification or a pane's text that says something of the inspection or offers the merge.
+In this design the two answers *stand apart* where H1 holds: the daemon reads a work item's inspection cleared, and GitHub's check `inspection` failed at the same commit, the head of its open pull request. A *surface* is a place of the window, a notification or a pane's text that says something of the inspection or offers the merge.
 
 ## Scope
 
@@ -79,7 +79,7 @@ Both draw the finished work item of the scene, whose inspection is cleared, whil
 | View | What a person sees |
 |---|---|
 | `inspection-apart` | The work item's view, scrolled so its right column shows the foot and the pull request section. The foot says "Cleared at" the commit with the check's sentence under it. The row `inspection` says "Failed". "Merge" stands pressable, and the sentence above it names the check and its title |
-| `inspection-apart-line` | The inbox with that work item's line picked under "Needs you". Its second row says W1, and its inspection's mark is lit. The preview beside it says the words of W4, and its approval line shows the inspector's place with the mark of a wait, "Check failed", and the sentence with the title under the places |
+| `inspection-apart-line` | The inbox with that work item's line picked under "Needs you". Its second row says W1, cut to the row's width, and its inspection's mark is lit. The preview beside it says the words of W4, and its approval line shows the inspector's place with the mark of a wait, "Check failed", and the sentence with the title under the places |
 
 ## User flow
 
