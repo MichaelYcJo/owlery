@@ -1,4 +1,4 @@
-# Implementation Plan: an archived work item keeps its record and its merge
+# Implementation Plan: an archived work item keeps its record, and one whose folder is gone its issue
 
 ## Alternatives considered
 
@@ -29,7 +29,7 @@ Phase 1, #1884, was cut out on 2026-12-24 into a work item of its own, before an
 
 ## Overlap with the release
 
-Read on 2026-12-24: each work item's issue, and its frame's files as they stood in its worktree, none of them committed. #1892's design named its files. The designs of #1876, #1855, #1271 and #1875 named none yet, and #1894 had none, so their rows stand on the issues.
+Read on 2026-12-24: each work item's issue, and its frame's files as they stood in its worktree, none of them committed. The designs of #1876, #1855, #1271 and #1875 named no file yet, so their rows stand on the issues. #1892 and #1894 meet #1884 alone, whose own frame holds their rows.
 
 | Work item | Where both change | Merges first | Grounds |
 |---|---|---|---|
