@@ -2,7 +2,7 @@
 // single-instance lock, which stands in the user data folder, so two apps
 // on two folders know nothing of each other, unless one folder is a copy made
 // while an app ran on the other: the copy holds that app's lock, and a start
-// on it reaches that app. An app that is not given the lock exits. Where a
+// on it reaches that app while it runs. An app that is not given the lock exits. Where a
 // running app has it, Electron hands that one the open, and it brings its
 // window forward. Electron answers the same where it could make no lock, as
 // in a folder nothing can be written into, and then the app says so before it
@@ -60,10 +60,11 @@ function inBackground(open: unknown): boolean {
 }
 
 /**
- * It listens for opens from the moment it is made. An open shows the window in front, restored where it was minimized, shown
- * where a close hid it and made anew where none is left. An open that waits
- * on the running app's start shows the window that start makes. Nothing is
- * shown for an open made in the background, nor in an app started there.
+ * It listens for opens from the moment it is made. An open shows the window
+ * in front, restored where it was minimized, shown where a close hid it and
+ * made anew where none is left. An open that waits on the running app's start
+ * shows the window that start makes. Nothing is shown for an open made in the
+ * background, nor in an app started there.
  *
  * The lock is let go as the quit begins and not at the process's end, so an
  * app opened while this one ends is not refused and starts whole. An open
