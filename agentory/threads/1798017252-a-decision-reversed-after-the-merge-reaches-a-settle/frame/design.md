@@ -95,12 +95,12 @@ The work changes the flow of a person who reverses a decision of a merged work i
   file: docs/architecture.md
   section: Records are committed to the repository
   from: so the person carries to that issue and none is opened twice.
-  to: so the person carries to that issue and none is opened twice. A carry of the same decision to a new issue that waited behind such a one opens none, and is told of that issue before it is told anything of the checkout.
+  to: so the person carries to that issue and none is opened twice. A carry of the same decision to a new issue that waited behind such a one opens none, and is told of that issue before it is told anything of the checkout. Where a carry to a number that waited between the two wrote the decision, it is told what the checkout says.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다.
-  to: 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다. 그 뒤에서 기다리던, 같은 결정을 새 이슈로 넘기려던 요청은 이슈를 열지 않고, 체크아웃에 대한 말보다 먼저 그 이슈를 듣습니다.
+  to: 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다. 그 뒤에서 기다리던, 같은 결정을 새 이슈로 넘기려던 요청은 이슈를 열지 않고, 체크아웃에 대한 말보다 먼저 그 이슈를 듣습니다. 그 둘 사이에서 기다리던, 번호로 넘기는 요청이 결정을 써 두었으면 체크아웃이 하는 말을 듣습니다.
 - add
   file: docs/architecture.md
   section: Records are committed to the repository
