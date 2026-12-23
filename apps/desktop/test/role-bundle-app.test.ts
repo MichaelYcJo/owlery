@@ -334,7 +334,7 @@ describe("the built app's notice of the files kept aside", () => {
       const said = await app.evaluate(`({ notice: document.getElementById("status").classList.contains("notice"), text: document.getElementById("status").textContent })`);
       expect(said).toEqual({
         notice: true,
-        text: `Owlery could not read its list of repositories, so it kept the file as ${kept("repositories")} and started with none. Nothing in that file was changed. Owlery could not read its list of accounts, so it kept the file as ${kept("accounts")} and started with System default alone. Nothing in that file was changed. A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`,
+        text: `Owlery could not read its list of repositories, so it kept the file as ${kept("repositories")} and started with none. Nothing in that file was changed. Owlery could not read its list of accounts, so it kept the file as ${kept("accounts")} and started with System default alone. Nothing in that file was changed. A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`,
       });
       expect({ repositories: readFileSync(kept("repositories"), "utf8"), accounts: readFileSync(kept("accounts"), "utf8") }).toEqual(unread);
     } finally {

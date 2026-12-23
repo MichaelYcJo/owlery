@@ -167,7 +167,7 @@ describe("repositories", () => {
     const sentence = (what: string, at: number, started = "none"): string => `Owlery could not read ${what}, so it kept the file as ${kept[at]!} and started with ${started}. Nothing in that file was changed.`;
     expect(storeNotice).toBe([
       sentence("its list of repositories", 0),
-      `${sentence("its list of accounts", 1, "System default alone")} A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`,
+      `${sentence("its list of accounts", 1, "System default alone")} A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`,
       sentence("its list of releases", 2),
       sentence("its list of pending comments", 3),
       sentence("its list of the panes whose conversations can be resumed", 4),

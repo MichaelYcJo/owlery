@@ -127,14 +127,14 @@ function realOf(folder: string): string {
  * holds, each whole number that names something in `accounts/` of the run
  * directory at the store's start, and each id `passOver` is told of, as far
  * as `isPassed` takes them, so an account added takes the id of none of them.
- * A default that names no account the file holds is read as System default. A file that is no store, or holds an account that does not read,
- * is kept aside at the store's start or, where it cannot be moved, never
+ * A default that names no account the file holds is read as System default. A
+ * file that is no store, or holds an account that does not read, is kept aside at the store's start or, where it cannot be moved, never
  * written over (`state-file.ts#StateFile`), the store starts with System
  * default alone and goes on from the next id that file states and past each id
  * its accounts name, and `setAside()` answers what became of it. An account
  * the file calls made is read as one handed over where its folder is not the
- * one the store makes for its id, `accounts/<id>` of the run directory, so a removal
- * deletes no folder the store did not make. A folder the store makes before
+ * one the store makes for its id, `accounts/<id>` of the run directory, so a
+ * removal deletes no folder the store did not make. A folder the store makes before
  * its first sign-in ends is no account: its id is noted under `adding` until
  * the folder is kept as an account or removed, and the file is read as
  * noting only an id that is a whole number above System default's and no
