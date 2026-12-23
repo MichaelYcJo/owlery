@@ -97,6 +97,8 @@ describe("what a budget holds a launch to", () => {
     const refused = (...usages: Usage[]) => launchHold(budgets({}, { usd: 20 }), "frame", "usd", spend(...usages));
     expect(refused(sure, guess(0.3))).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.30 ($0.30 of it a guess), so no session began" });
     expect(refused(guess(20))).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.00 (a guess), so no session began" });
+    // A part these surfaces would word `$0.00` is worded as under a cent.
+    expect(refused(sure, guess(0.003))).toEqual({ refused: "the work item reached its budget of $20.00, having spent $20.00 (under $0.01 of it a guess), so no session began" });
     // A guess converted at API prices counts its tokens, which are no guess.
     expect(launchHold(budgets({}, { tokens: 4 }), "frame", "tokens", spend({ ...guess(9), converted: true }, guess(1)))).toEqual({ refused: "the work item reached its budget of 4 tokens, having spent 4 tokens, so no session began" });
 
