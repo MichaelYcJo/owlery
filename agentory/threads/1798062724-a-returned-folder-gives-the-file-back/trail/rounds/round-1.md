@@ -56,6 +56,12 @@ function askRefusedAgain(current: Reading): void {
 
 The cases owed: one in `apps/desktop/test/file-edit.test.ts` for the tree and the file, and one in `apps/desktop/test/workflow-edit.test.ts` for the reading. Each sends its ask before the lists tell of the absence and gives the refusal after they tell of the return. The comments that say "is no longer what it was at the ask" then say "has changed since the ask": the heads of `files-view.ts` and `workflow-edit.ts`, and the comments of `readRefusedFoldersAgain`, `readRefusedAgain` and `askRefusedAgain`. `docs/product.md` already says "has changed since". In the frame, *Scope* item 3, T2 and the fourth row of *Alternatives considered* say "differs from its value at the ask", which the orchestrator corrects.
 
+```aicd
+verdict: fixed 7a4b1981c
+answer: each folder, the file and the loaders' reading now note, at each list the tab draws, that the hold differs from its value at the ask, and keep that note until the next ask, so a refusal is asked for again also where the hold went and came back while the ask was on its way. The comparison of the ask and now stands and the note is added to it, so nothing it handled is dropped: a refusal that arrives while the hold differs, one that stood as the hold changed, and one the hold did not change under, which asks nothing. The two cases named "whose refusal comes once" hold it, one in `file-edit.test.ts` for the tree and the file and one in `workflow-edit.test.ts` for the reading. A new module of the tests, `late-refusals.ts`, holds the first actor in the window: it keeps the page's asks from the daemon while the real folder goes, the daemon's lists tell of it and of its return, and only then gives the refusals. Each case is red at that line with the three files, and with each file alone, as `9f25f72b6` holds them. No loop: in the same cases the hold changes twice under each ask on its way and the refusals keep coming, and one ask follows each refusal and none follows a refusal the hold did not change under. Mutants of the note's reset, of the guard on an ask on its way, of the guard on a refusal and of the note carried to the refusal are each red; the one that asks again under a reading's ask on its way survived the first run, and `64b80bafa` turns it red with the count of the readings asked for once the last ask is answered. A list that arrives while a mouse button is down is drawn at the release, so an absence that begins and ends within one press is not noted. The sentences of the frame that said "differs from its value at the ask" now say "has changed since the ask". The sentence of `trail/phases/phase-1.md` that T2 is held by no case was true of its commit and is not true of HEAD.
+location: `apps/desktop/src/renderer/files-view.ts`, `apps/desktop/src/renderer/file-tree.ts`, `apps/desktop/src/renderer/workflow-edit.ts`, `apps/desktop/test/file-edit.test.ts`, `apps/desktop/test/workflow-edit.test.ts`, `apps/desktop/test/late-refusals.ts`
+```
+
 ### 2. Tab puts the keyboard in a held text that shows neither a ring nor a caret
 
 ```aicd
@@ -75,6 +81,12 @@ The tab stop itself is a `chosen` consequence of the plan, and stays.
 ```
 
 The rule stands after the one that takes the outline from `.cm-focused`. The snippet was not run. Whether the ring also shows on a text that a press gave the keyboard before the hold is Chromium's choice of `:focus-visible`, and either answer is within the design's row. The case of K1 to K3 then reads the outline after a Tab into the held text. The comment above `.cm-content` in `index.html` stays true. `frame/grounding.md` F11 says that the ring is drawn on no text.
+
+```aicd
+verdict: fixed 2a3a3353f
+answer: a held text that matches `:focus-visible` draws the ring in `--focus`. The paste-ready rule was run and not taken as it stood: the column of numbers covered the left edge of the outline, so the ring is drawn by a layer over the text that takes no pointer. Run in the built app in the dark and the light appearance of the first theme, and looked at in a picture of each: the ring is whole after Tab. A press on the held text brings no ring. A text that had the keyboard as it turned read-only draws it, also where a press had brought the keyboard, since Chromium matches `:focus-visible` on a text that takes typing whatever brought the keyboard, as it does for the window's fields; the caret goes at that moment and the ring says where the next letter lands. A text that takes typing draws its caret and no ring, as before. The case "shows the ring round a held text" of `file-edit.test.ts` holds each of these, red with `index.html` as `9f25f72b6` holds it, and mutants of the pseudo-class, of the read-only condition and of the layer's height are each red.
+location: `apps/desktop/src/renderer/index.html`, `apps/desktop/test/file-edit.test.ts`
+```
 
 ### 3. Sentences that do not hold in each case, and lists that lack the addition
 
@@ -131,6 +143,12 @@ apps/desktop/src/renderer/files-view.ts:50
 ```
 
 `frame/design.md` `## Rule changes` quotes the first two in its `to:` lines, and takes an item for each other document sentence changed.
+
+```aicd
+verdict: fixed 8a1e11b27
+answer: each sentence the finding names is reworded in both editions, near the wording it gives; the comment of `files-view.ts` came with `7a4b1981c`. Two differ from it: the reading's sentence is cut in two, so "a loader's refusal holds no save" is not read of a refused reading, and the architecture's says that the sentence of the refusal gives the keyboard to a text drawn for editing, since a text drawn read-only does not take it. The menu of a workflow file's head stays as it is and the sentence speaks of the text alone: a disabled menu cannot hold the keyboard, and one that keeps it while it takes no choice needs a new way of holding a menu. `changelog.md` had the same claim in "the keyboard is in a file you edit" and now says "in the text of a file". Of the finding's three searches, the first still prints the `to:` line of `frame/design.md` `## Rule changes`, which the orchestrator writes again from the documents, and the round's own record; the second prints `docs/product.md:175`, which now names the refused reading; the third prints nothing.
+location: `docs/product.md`, `docs/product.ko.md`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/frame/design.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/frame/plan.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/frame/grounding.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/changelog.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/pr.md`, `apps/desktop/src/renderer/files-view.ts`
+```
 
 ## Confirmations
 
