@@ -327,7 +327,9 @@ function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
  * inspections; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
- * converted cost; the sentence on a cost that is a guess; the sentence on the limit used; the refused calls; and the lines not read. Where `back` is
+ * converted cost; the sentence on a cost that is a guess; the sentence on
+ * a stopped stage's cost; the sentence on the limit used; the refused
+ * calls; and the lines not read. Where `back` is
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup. A
  * view's `acts` mark the picked role's stages, put the sentence of a

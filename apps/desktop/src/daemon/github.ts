@@ -635,7 +635,8 @@ function listedRounds(back: Back): number {
  * stands them before the rounds, then the rounds' stages and those after
  * them, and no line of a stage the records alone name, which ran outside
  * the daemon and has no cost, then the
- * sums with the sentences on a converted cost, on a cost that is a guess and on the limit used, the
+ * sums with the sentences on a converted cost, on a cost that is a guess,
+ * on a stopped stage's cost and on the limit used, the
  * sessions outside the chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
