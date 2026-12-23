@@ -55,6 +55,12 @@ apps/desktop/src/renderer/file-tree.ts:56, in place of "Each ask takes one chang
 
 `frame/design.md` `## Rule changes` takes the new `to:` of `docs/product.md` and an item for each edition of `docs/design.md`. No code changes, so no case is owed.
 
+```aicd
+verdict: fixed 77f90547c
+answer: each sentence the finding names takes the finding's wording, read against the rule of `index.html`, `readRefusedFoldersAgain` and `askRefusedAgain`, and against the round's probes. One differs: the comment of `file-tree.ts` says "here" twice, since "Refresh" and a move of `changesKey` ask for a refused folder too. The six nits are taken; the one on *Scope* item 1 of `frame/design.md` says "while the keyboard is in it" in place of the two ways the keyboard came there, since the round saw a third. No code changes, and no case is owed. Of the finding's searches, `\bring\b` over `docs` prints the new sentences of `docs/design.md` and the rings of other controls, which stand, and "Each ask" over `apps/desktop/src/renderer` prints a sentence of `files-view.ts` on another act, the reading asked for after each read of the file.
+location: `apps/desktop/src/renderer/index.html`, `docs/design.md`, `docs/design.ko.md`, `docs/product.md`, `apps/desktop/src/renderer/file-tree.ts`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/frame/design.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/frame/plan.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/changelog.md`, `agentory/threads/1798062724-a-returned-folder-gives-the-file-back/pr.md`
+```
+
 ## Confirmations
 
 ```aicd
