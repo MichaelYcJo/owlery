@@ -290,8 +290,7 @@ export class WordSubject {
 
   /**
    * Why the work item's folder takes no word of the person's now, the first
-   * of these that holds, or null where it stands and no archive is under way:
-   * an archive of the work item under way (`WordUses.archivingSays`), a folder
+   * of these that holds, or null where none does: an archive of the work item under way (`WordUses.archivingSays`), a folder
    * an archive removed, whatever stands at the path (`FOLDER_REMOVED_SAYS`),
    * and a folder that is gone by hand (`word-taken.ts#folderGoneSays`). It is
    * asked before git's reason is given, which for a folder that is gone names
