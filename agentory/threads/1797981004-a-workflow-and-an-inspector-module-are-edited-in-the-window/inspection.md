@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-Each mutation ran in a clone at the audited commit with `agentic mutate --cwd apps/desktop --tests "node scripts/test-in-electron.mjs <file> --bail=1"`, and `agentic mutate` ran the cases against the unbroken file where it was given more than one break.
+The runs were taken at `91b2133f6`, which only the work item's records follow. Each mutation ran in a clone with `agentic mutate --cwd apps/desktop --tests "node scripts/test-in-electron.mjs <file> --bail=1"`, and `agentic mutate` ran the cases against the unbroken file where it was given more than one break.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -16,11 +16,11 @@ Each mutation ran in a clone at the audited commit with `agentic mutate --cwd ap
 | An answer to a read of the file waits for an open menu | `trail/phases/phase-3.md:98` | `fileDraws.draw` removed around `takeRead` in `src/renderer/files-view.ts`, against `test/workflow-edit.test.ts` | holds: red, the open menu closed |
 | A choice is one step of the undo | `trail/phases/phase-3.md:120` | `isolateHistory.of("full")` removed from `src/renderer/diff-editor.ts`, against `test/workflow-edit.test.ts` | holds: red at the menu of the build's model after an undo |
 | The sentence of the editor not yet built is gone | `frame/design.md` *Removes* | `git grep -n "#350" -- docs`, and a search of `docs/` for the editor, a sample | holds: neither edition of `docs/aicd.md` states it, and the roadmap's sentences state a plan and a history |
-| The line a refusal is about is marked wherever the loaders refuse | `changelog.md:5` | a probe over a daemon of the audited commit: `draftReading` and `refusedLine` over the drafts `{ not json`, an empty text and `[]` | does not hold: each is refused and no line is marked |
-| A refusal that names no key is said in the head alone | `docs/product.md:175` | the same probe: a workflow that names a module whose committed file holds no JSON | does not hold: the refusal carries a null `key`, and the line of `inspector` is marked |
-| The sentence is the one a stage would stop with were the text committed | `docs/product.md:175` | the same probe: a module with the role `proofer`, named by a workflow of the skeleton `inspection-alone`, read as a draft and by `workItemWorkflow` at the commit | does not hold: the draft's sentence names the skeleton `rounds-then-inspection`, the stage's `inspection-alone` |
-| The daemon answers with an `error` for a path a read of the file sets no `draft` for | `apps/desktop/src/shared/protocol.ts:268` | the same probe: `readWorktreeFile` and `readWorkflowDraft` of `agentory/workflows/fresh.json`, which the worktree does not hold | does not hold: the read gives `draft` null, and the draft is answered with a `workflowDraft` |
-| `lineOfKey` gives null for a text that is no JSON | `apps/desktop/src/renderer/view/json-places.ts:102` | the same probe: `lineOfKey('{\n"a": nope', "a")` | does not hold: it gives 2 |
+| The line of the refused key is marked, or of the nearest above it that the text holds, and that of `inspector` for a refused module a workflow names; every other refusal stands in the head alone | `changelog.md:5`, `docs/product.md:175`, `docs/design.md:532` | a probe over a daemon that reads 13 drafts of a workflow file, each also committed and read by `workItemWorkflow`, with `refusedLine` over each refusal | holds: no line for a text that is no JSON, `[]`, `{}`, a text with no `stages` and a file named `owl-chain`, and the line the sentences name for the others |
+| A document of the file's own folder is read as the head's commit holds it and refused where it does not hold it | `docs/product.md:175` | the same probe: `./gone.md`, and a document of the role bundle | holds: the first is refused and the second reads |
+| The sentence is the one a stage's start gives where it stops on the file, but that a module's own file is read under the Owl Chain's skeleton | `docs/product.md:175`, `changelog.md:5`, `apps/desktop/src/daemon/workflow-draft.ts:8`, `apps/desktop/src/shared/protocol-workflow-draft.ts:31` | the same probe | holds: the 13 pairs agree, and a module of a wrong role read alone names `rounds-then-inspection` where a stage of `inspection-alone` names that one |
+| The daemon answers with an `error` for a path that is no workflow file's and no inspector module file's, and with a reading whether or not the worktree holds the file | `apps/desktop/src/shared/protocol.ts:268`, `apps/desktop/src/shared/protocol-workflow-draft.ts:22` | the same probe: `readWorkflowDraft` of `README.md` and of `agentory/workflows/fresh.json`, which the worktree does not hold | holds |
+| The head says that a save changes the work item, that it commits nothing or that Owlery cannot tell, and nothing for a file named `owl-chain` or before the branch was read; no menu stands where no reading was made | `docs/product.md:179`, `docs/design.md:533`, `changelog.md:7` | the same probe: `savesSays` and `choicesShown` over each case | holds |
 
 ## The change against the issue
 
@@ -34,11 +34,14 @@ Each mutation ran in a clone at the audited commit with `agentic mutate --cwd ap
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `user-flow.md:14`, "The head says the refusal, and the line it is about is marked" | No line is marked for a text that holds no JSON, a refusal at the file's top or a file named `owl-chain` (`view/workflow-edit.ts#refusedLine`) |
+No note.
 
 ```aicd
 target: 45b89149d against 430d5f56f
 Verdict: withheld reason: sentences of the diff are wider than the code at HEAD. (1) changelog.md:5 says the line a refusal is about is marked, and none is for a text that holds no JSON, a refusal at the file's top or a file named owl-chain; docs/design.md:532 and docs/design.ko.md:532 say the same of the key's line. (2) docs/product.md:175 and docs/product.ko.md:175 say a refusal that names no key is said in the head alone, and a named module that holds no JSON has the draft's `inspector` line marked. (3) docs/product.md:175, docs/product.ko.md:175, changelog.md:5, apps/desktop/src/daemon/workflow-draft.ts:8 and apps/desktop/src/shared/protocol-workflow-draft.ts:31 say the sentence is the one a stage would stop with, and for a module's refused role under the skeleton inspection-alone it names another skeleton. (4) apps/desktop/src/shared/protocol.ts:268 says a path a read of the file sets no `draft` for is answered with an error, and one whose file is absent is answered with a reading. (5) apps/desktop/src/renderer/view/json-places.ts:102 says lineOfKey gives null for a text that is no JSON, and it gives a line
+```
+
+```aicd
+target: 301bece0a against 430d5f56f
+Verdict: cleared
 ```
