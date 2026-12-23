@@ -56,6 +56,12 @@ export function socketListens(userData: string): boolean {
 
 The probe reached the socket by its full path, read from the link. The link's own path can be longer than a socket's path may be, so the fix pass passes `readlinkSync(join(userData, "SingletonSocket"))` where the link stands, and answers false where it does not. The comment above `refusedSays`, B10's cases in `apps/desktop/test/single-instance.test.ts` and the last row of `gaps.md` *Not done* state the old reading and change with it. A case that has a real socket listen, with no `SingletonLock` in the folder, is the one that is red today.
 
+```aicd
+verdict: fixed b11c0d83d
+answer: The refused start connects to the socket `SingletonSocket` leads to, through `node:net`, and reads neither `SingletonLock` nor a process id. It asks again every 100 ms for a second. `node:net` was taken over `nc`, since it held in each measured case, starts no other program and does not stop the app's main thread. It costs that `main.ts` cannot end at the refusal's line, so `whenReady`'s callback does nothing in a refused app. `74eeffe8c` took out a limit on each connection, which two surviving mutants showed no case could reach: a connection to a stopped listener with a full queue was opened or refused at once, 40 of 40. Probed with Electron alone and the module at HEAD: 12 pairs of starts at one moment gave no dialog, a third start after 4 of them gave none and its open was heard, and a killed app and a folder that cannot be written gave the dialog after about a second. 250 bare connections to a running app's socket gave it no open and it ran on and heard the next one. Each leaves one line of Electron's, `Invalid socket message (wrong length)`, on the running app's standard error. The replaced lines handled: no lock link, a dead id, the start's own id, no id and another user's id, all dropped since no id is read; and a socket's path with nothing there, kept by the case where the link leads to nothing. The paths of `refusedSays`, each with its case: an app answers whatever the lock's link says, one that listens later, no link, a link to nothing, a folder in the link's place, a killed app's socket file, and each of the last four in the background. The built app's cases hold that a refused app writes nothing under `run/` and that a running app whose link was taken away is found and hears each open. Another user's running app was not run. The last row of `gaps.md` *Not done* is gone.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798039755-one-daemon-holds-a-run-folder/changelog.md`
+```
+
 ### 2. A start on a copied folder, made as the new line says, opens on the original Owlery's background process and not on one of its own
 
 ```aicd
@@ -87,6 +93,12 @@ docs/architecture.ko.md:83, "… 사본으로 연 앱이 그 앱으로 넘어갑
 
 changelog.md:21, the last sentence
 To open a second Owlery with a background process of its own on the copy, first remove `SingletonLock`, `SingletonCookie`, `SingletonSocket` and `run/daemon.json` from the copy.
+```
+
+```aicd
+verdict: fixed dc9d6751a
+answer: Each text now says to remove the folder `run` whole beside the three links, and not `run/daemon.json` alone as the snippet did. With only that file removed the copy gets a daemon of its own, which reads in the copied `run/repositories.json` the chain stages the original's daemon runs, and `apps/desktop/src/daemon/daemon-chain-start.ts#resumeCut` then ends their process groups and starts them again, as `apps/desktop/test/chain-handover-cut.test.ts` holds for a daemon's own cut stages. That was read and not run on a copy. The two editions and the changelog name `run/daemon.json`, and the line speaks of the address of the background process. The rest of a copied `run/`: `daemon.lock` leads nowhere, since the copied file carries no lock and its id is only shown to a person; `cp` copied neither socket, and a daemon makes its own at its start; `owl-run` names the original's run folder until a daemon of the copy writes it anew; `panes.json` names the conversations of the original's panes. With the three links and `run/` removed, the built app on the copy started a daemon of its own and both ran. The code, the case, the Korean edition and the changelog changed in `b11c0d83d`, and `dc9d6751a` holds the last wording of the English one. `git grep -n -F "SingletonCookie"` still prints `frame/design.md` *Rule changes*, the orchestrator's, and the two round records.
+location: `apps/desktop/src/main/single-instance.ts`, `apps/desktop/test/single-instance.test.ts`, `agentory/threads/1798039755-one-daemon-holds-a-run-folder/changelog.md`
 ```
 
 ## Confirmations
