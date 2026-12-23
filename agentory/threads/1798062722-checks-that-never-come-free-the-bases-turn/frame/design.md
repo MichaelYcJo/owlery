@@ -4,6 +4,8 @@ The tree as read at `86f40ff06`.
 
 Owlery brings one work item of a base up to date at a time, and that work item holds the base's turn. #1894 freed the turn of a holder whose merge Owlery can no longer judge. Four states are left in which the holder keeps it with no end: its pull request conflicts with the base and lists no check, it lists no check for another reason, a check never ends, and `gh pr view` fails for that pull request alone (`frame/grounding.md` F1).
 
+Amended 2026-12-24 by the orchestrator, after review round 1: S10, H1 and H2 say what the build holds.
+
 ## Scope
 
 In:
@@ -103,4 +105,4 @@ The work changes no flow a user follows: no press is added, moved or removed, an
 | The part of #1894's S5 case that keeps the turn through several failed reads of the holder while the other's reads are answered | `apps/desktop/test/daemon-stage-turn.test.ts`, the case that opens "is kept at a read of the holder's pull request that GitHub does not answer" | S6 states the opposite for a second failed read. The case keeps the first failed read, which S7 states, and S6's case holds what follows |
 | The sentence that no merge reads what GitHub says of the merge | `apps/desktop/src/shared/protocol-github.ts#MergeState` | it is rewritten in place, since item 1 reads it |
 
-Framed 2026-12-24 by framer, before the build. Amended 2026-12-24 by the orchestrator, after review round 1: S10, H1 and H2 say what the build holds.
+Framed 2026-12-24 by framer, before the build.
