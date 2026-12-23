@@ -630,7 +630,7 @@ export class PullRequestSubject {
    * (`github.ts#pushTarget`), which git reads in the worktree only where the
    * person chose the merge. What it does with `mergeOwed`'s answer is
    * `pull-request-watch.ts#mergeTurn`'s.
-   * Where the merge is owed on every other condition, it waits for its turn
+   * Where the merge waits on the reads of GitHub, it waits for its turn
    * of the pull request's base (`merge-turns.ts`): `turn` where the work item
    * took one of that base as the watch's turn started, and one it takes
    * otherwise, which it ends once the merge has ended. In its turn it reads of
@@ -716,7 +716,7 @@ export class PullRequestSubject {
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const reads = await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods);
       const owing = mergeOwed({ ...given, releaseHold: releaseHold(), reads });
-      // In this turn of the base, so a holder held on the tip again takes the turn back at its bring-up before another work item's read of the base.
+      // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       this.bringUp.onRead(item.id, found);
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) return { ...read, held: (await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why)).held };

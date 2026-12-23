@@ -254,7 +254,7 @@ export interface FailedCheckRef {
   name: string;
 }
 
-/** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */
+/** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and the daemon's delegated merge reads from it whether the pull request conflicts with its base, where GitHub does not list a check that merge needs (`daemon/chain/pull-request.ts#mergeOwed`). */
 export interface MergeState {
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   status: "DIRTY" | "UNKNOWN" | "BLOCKED" | "BEHIND" | "UNSTABLE" | "HAS_HOOKS" | "CLEAN";

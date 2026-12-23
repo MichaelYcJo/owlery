@@ -113,11 +113,13 @@ export interface TurnHolder {
  * at its head, that a check failed, or that the checks passed, so the read
  * merges it or holds it. A chain that runs keeps the turn, and so does a read
  * that could judge the merge and found the inspection cleared and the checks
- * still running or none listed yet. A holder whose read holds the merge on the base's tip
- * again frees the turn in that read's turn of the base, and takes it back
- * there where the bring-up starts its chain again
- * (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work item takes it
- * between the two.
+ * still running or none listed yet. A holder whose checks passed and whose
+ * read holds the merge on the base's tip again frees the turn in that read's
+ * turn of the base, and takes it back there where the bring-up starts its
+ * chain again (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work
+ * item takes it between the two. One whose pull request conflicts with its
+ * base and lists no check keeps the turn at such a read, and frees it where the
+ * bring-up starts nothing.
  */
 export function turnFreed(holder: TurnHolder): boolean {
   if (!holder.stands || holder.chain === "stopped" || holder.pullRequest !== "open" || !holder.chosen) return true;
