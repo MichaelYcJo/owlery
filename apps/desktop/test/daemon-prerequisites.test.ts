@@ -518,6 +518,33 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([read?.says.includes("Owlery holds no work item"), kinds(read).includes("build")]).toEqual([false, true]);
   });
 
+  it("says, after a restart, that the first was archived, and not that Owlery holds no work item for its issue, where an archive removed the first's folder and its branch is deleted, and builds the second where the first's pull request is stored as merged with a merge commit the base holds (#1706, A10)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, made, runDir, handMany, restart } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
+    c().send({ type: "planArchive", requestId: 800, id: first });
+    const plan = await c().message("archivePlan", (m) => m.requestId === 800);
+    c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    expect((await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801))).type).toBe("done");
+    git(made.repo, "branch", "-D", "--", c().workItem(first)?.branch ?? "");
+    await restart();
+    // A start of the second's chain reads the hold again.
+    expect(await c().startChain(second)).toBe("done");
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
+    // The next daemon finds the first's pull request stored as merged, as one read before the archive leaves it, and the base holds the merge commit.
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "main", "main^{tree}").trim();
+    git(made.repo, "merge", "--quiet", "--ff-only", merge);
+    const next = await restart(() => {
+      const file = join(runDir, "repositories.json");
+      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: object | null }[] }[] };
+      for (const item of stored.repositories.flatMap(({ workItems }) => workItems)) if (item.id === first) item.pullRequest = { ...item.pullRequest, state: "merged", mergeCommit: merge };
+      writeFileSync(file, JSON.stringify(stored));
+    });
+    await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+
   it("holds each of two work items whose plans name each other with a sentence that names the ring, reading the other's plan at its branch, and builds neither (P8)", async () => {
     const { adapter, started } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("first-work") ? "#8" : "#7")));
     const { c, handMany } = await handing(adapter);

@@ -233,7 +233,7 @@ export interface WorkItem {
   steps?: LeftStep[];
   /** What the reader did not read of the work item's record, and then of the `route` blocks of its routing. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
   unread: Unread[];
-  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. For a work item whose folder an archive removed it is the issue the archive kept, or null where it kept none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   issue?: WorkItemIssue | null;
   /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`). The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item made without an issue and from a daemon of an earlier build. */
   request?: number | null;

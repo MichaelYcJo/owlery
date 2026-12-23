@@ -101,7 +101,8 @@ describe("the issue of an earlier build's store", () => {
     const missing = committed({ [ROUTING]: routing(BRANCH) });
     const unread = committed({ [ROUTING]: routing(BRANCH), [ISSUE]: "no record\n" });
     const large = committed({ [ROUTING]: routing(BRANCH), [ISSUE]: `${issueText(7)}${"\n".repeat(REPOSITORY_FILE_BYTES)}` });
-    const linked = committed({ [ROUTING]: routing(BRANCH), "issue.md": issueText(7) }, () => symlinkSync("../../../issue.md", join(made.repo, ISSUE)));
+    // The commit holds a link's target as its text, so a target that reads as a record shows that no link is read.
+    const linked = committed({ [ROUTING]: routing(BRANCH) }, () => symlinkSync(issueText(7), join(made.repo, ISSUE)));
     expect(await numbers(store(whole, {}, { head: "owlery/none" }), store(two), store(whole, directory("2-again", BRANCH, 7)), store(missing), store(unread), store(large), store(linked))).toEqual([null, null, null, null, null, null, null]);
   });
 

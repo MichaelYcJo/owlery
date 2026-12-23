@@ -42,7 +42,7 @@ export interface PrerequisitesOptions {
 export interface PrerequisitesUses {
   /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
   store: RepositoryStore;
-  /** What was last read of each work item's record, whose issue stands, until the daemon ends, for a work item whose records neither its worktree nor its branch holds. */
+  /** What the lists carry of each work item's record, whose issue stands for a work item whose records neither its worktree nor its branch holds: the one last read, or, where an archive removed the folder, the one the archive's store gives (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
@@ -281,8 +281,9 @@ export class PrerequisitesSubject {
    * at the branch, read through the clone's git, whose `routing.md` names the
    * branch, where exactly one does, as `decision-record.ts#workItemDirectory`
    * finds one on disk, and the issue is its `issue.md` at the branch. Where
-   * neither gives an issue, it is the one the work item's record last read
-   * named, and null where that names none.
+   * neither gives an issue, it is the one the lists carry for the work item
+   * (`PrerequisitesUses.recordsRead`), as after an archive that removed the
+   * folder and a delete of the branch, and null where they carry none.
    */
   private async issueOf({ item, repository }: Held): Promise<{ issue: WorkItemIssue | null; inside: string | null }> {
     const { branch } = item;

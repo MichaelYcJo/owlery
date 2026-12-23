@@ -317,6 +317,25 @@ describe("the issue an archive that removes the folder keeps in its store (#1706
     expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
     expect(manifestIssue()).toBeNull();
   });
+
+  it("lists the issue the store names where git removed part of the folder and the archive says so, though no read listed it before (A3)", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 60_000 }, null);
+    const directory = withDirectory(workItem);
+    writeFileSync(join(directory, ISSUE_FILE), issueText(7));
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // A git whose removal of a worktree takes the work item's directory and then refuses.
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then rm -rf '${directory}'; echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "error", message: expect.stringContaining("Git removed the folder in part") });
+    const archived = await c.message("inbox", (m) => m.archived.some((w) => w.id === workItem.id));
+    expect(itemOf(archived, workItem.id)?.issue).toEqual(issueNamed(7));
+  });
 });
 
 describe("the ports a work item holds across an archive", () => {
