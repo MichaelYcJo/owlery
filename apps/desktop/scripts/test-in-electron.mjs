@@ -24,10 +24,10 @@
 // none.
 // A run whose words name no test file runs nothing and exits 1, unless its
 // words hold `--all`, which the scripts that run whole layers pass, so an
-// empty list of files is no run of every file (issue #932;
-// `test/launcher-list.test.ts`). The installed Electron is checked before that
-// refusal: a missing binary is a broken install, which fails every run
-// whatever its words, and the check reads two files and loads no package.
+// empty list of files is no run of every file (`launcher-words.mjs`, issue
+// #932; `test/launcher-list.test.ts`). The installed Electron is checked
+// before that refusal: a missing binary is a broken install, which fails every
+// run whatever its words, and the check reads two files and loads no package.
 import { accessSync, constants, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -36,6 +36,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronProblem } from "./installed-electron.mjs";
 import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
+import { ALL, launcherWords } from "./launcher-words.mjs";
 import { atOnceProblem } from "./layers.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
@@ -140,35 +141,8 @@ export function writeStandIn(/** @type {string} */ home) {
   return wrapper;
 }
 
-/** The word that asks for a run of every file of the projects the other words select. */
-const ALL = "--all";
-
 /** The line a run whose list of files is empty prints before it exits 1. */
 const EMPTY_LIST = `The launcher was given no test file and no ${ALL}, so its list of files was empty and it ran nothing: name the test files to run, or add ${ALL} to run every file of the projects its words select.`;
-
-/**
- * The words the launcher hands vitest for its own words `words`: `words`
- * with each `--all` taken out, where they hold `--all` or name a test file,
- * and null where they do neither. The test files are the filters vitest's
- * own reader of its command line (`parseCLI`) gives for the words, so the
- * value of an option written as the word after it, as in `-t <name>` or
- * `--reporter <name>`, names no file. Words that reader refuses are handed
- * on, so vitest says what it refused. The reader is loaded only for words
- * without `--all`, so a run of every file, such as one from a copy of the
- * launcher in a tree that holds no vitest of its own, loads none of it.
- */
-export async function launcherWords(/** @type {readonly string[]} */ words) {
-  const given = words.filter((word) => word !== ALL);
-  if (given.length < words.length) return given;
-  const { parseCLI } = await import("vitest/node");
-  let filter;
-  try {
-    ({ filter } = parseCLI(["vitest", "run", ...given]));
-  } catch {
-    return given;
-  }
-  return filter.length > 0 ? given : null;
-}
 
 /**
  * Runs `command` with `args` and `env`, and gives its exit code, or 1 where it
@@ -204,11 +178,12 @@ async function main() {
     process.exit(1);
   }
   // A run of no test file is refused before anything is made or asked of the machine, so it takes no slot and starts no vitest.
-  const words = await launcherWords(process.argv.slice(2));
-  if (words === null) {
+  const handed = await launcherWords(process.argv.slice(2));
+  if (handed === null) {
     process.stderr.write(`${EMPTY_LIST}\n`);
     process.exit(1);
   }
+  const { given: words, read } = handed;
   // Counts a run that measures names that are no counts are refused before a slot is taken or vitest starts, whose configuration would throw on them.
   const counts = atOnceProblem(process.env, availableParallelism());
   if (counts !== null) {
@@ -251,7 +226,7 @@ async function main() {
     // A run keeps its failures (`kept-failures.mjs`), and a launcher a case of a run starts, which holds the mark of a held turn, keeps none.
     if (process.env.OWLERY_TEST_TURN !== TURN_HELD.OWLERY_TEST_TURN) env[KEPT_RUN] = keptRun({ folder: process.cwd(), started, pid: process.pid, words: process.argv.slice(2) });
     const waitFrom = Date.now();
-    release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
+    release = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
     for (const stop of leaving) stop();
     status = await runVitest(electron, [vitest, "run", ...words], env, run);
