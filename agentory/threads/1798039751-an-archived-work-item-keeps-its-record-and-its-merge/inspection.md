@@ -1,12 +1,15 @@
 # Inspection: 1798039751-an-archived-work-item-keeps-its-record-and-its-merge
 
-`<clone>` is the inspector's clone at the audited commit. `T` stands for `node scripts/test-in-electron.mjs`, run in `<clone>/apps/desktop`. Each break below was made alone in the clone and taken back. Unbroken, the five files `daemon-archived-record`, `daemon-archived-issue`, `branch-issue`, `archived-record` and `worktree-archive` passed there, 74 cases.
+`<clone>` is the inspector's clone at the audited commit. `T` stands for `node scripts/test-in-electron.mjs`, run in `<clone>/apps/desktop`. Each break below was made alone in the clone and taken back. The rows of the first table's first part were run at `ddd92a99f`, where `daemon-archived-record` and `daemon-work-items-archive-panes` passed unbroken, 32 cases. The rows from "A reversal, an answer and a step are refused" on were run at `6cf97e6b2`, and no commit since touched the code they break but the sentence of the refusal. Unbroken, the five files `daemon-archived-record`, `daemon-archived-issue`, `branch-issue`, `archived-record` and `worktree-archive` passed there, 74 cases.
 
 ## Claims re-run
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The refusal's sentence holds for each end of an archive: the folder kept, the folder removed, the archive refused | `apps/desktop/src/daemon/daemon-wiring-word.ts:74`; `trail/rounds/round-3.md`, *Confirmations* | a probe on the batch world of `daemon-archived-record.test.ts`: two work items of one request, the first archived with its folder kept, and the same `answerBatch` pressed during the archive, after it, and after a restore | does not hold for an answer to a batch. During the archive it is refused with "Send it again once the archive has ended, and where it removed the folder, once you restored the work item.". Sent again after the archive that kept the folder, it is refused with "Work item 1 holds no open question 1 of the batch of request 1.". It is `done` only after the restore |
+| After a batch cut between two of its writes, the refusal asks for what was not written, and that is then taken | `trail/rounds/round-4.md`, finding 1 and its close | a probe on the batch world of `daemon-archived-record.test.ts`: the second work item's archive begins once the first one's answer is written, once with an archive that ends well and a restore after it, once with an archive git refuses | holds: refused with "Once the archive has ended, restore the work item if it is archived, then send again what was not written.". At both ends the whole batch sent again is refused, and the second work item's answer alone is `done` and stands in its record |
+| A test holds the changed behaviour: the first judged clause of a small change | commit `c02030ae5` | `apps/desktop/src/daemon/daemon-wiring-word.ts` as `47552c00a` holds it; `T test/daemon-archived-record.test.ts test/daemon-work-items-archive-panes.test.ts` | holds: red on 10 cases, each at the refusal, the cut batch's among them |
+| The change alters no format another program reads: the second judged clause | commit `c02030ae5` | `git show c02030ae5` | holds: it changes the words of an `error` a person reads, a comment and two tests, and no message's shape, stored file or field |
+| An answer to a batch is refused during an archive that keeps the folder and after it, and is taken once the work item is restored | the first inspection's reason; commit `6e7a09abf` | the new case of `daemon-work-items-archive-panes.test.ts`, unbroken, and with archived work items left in a request's batch (`apps/desktop/src/shared/batch.ts`) | holds: green, and red under the break |
 | A reversal, an answer and a step are refused while an archive runs, and none answered `done` is lost | `trail/rounds/round-2.md`, finding 1's `answer:` | the archive's check out of `personWrote`; `T test/daemon-archived-record.test.ts` | holds: red on 5 cases, the first a word answered `done` while the folder is copied |
 | A word on a removed work item asks for the restore, whatever stands at the path | `trail/rounds/round-1.md`, finding 1 | the store's check out of `personWrote`; the same file | holds: red on 8 cases, one of them a word answered `done` into a worktree a person made |
 | A batch is refused at its start and in its loop | `trail/rounds/round-2.md`, finding 1's `answer:` | each check out alone; the same file | holds: red on 1 case each |
@@ -35,11 +38,15 @@
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md`, R8 | it says of each word that it is sent again "once the archive has ended, and after a restore where it removed the folder". An answer to a batch needs the restore after an archive that kept the folder too |
 | `trail/rounds/round-3.md`, *Confirmations* | it says of an archive that keeps the folder that "a person waits and sends again, and nothing is lost". An answer to a batch sent again is refused until the restore |
-| `changelog.md`, the first item, "because a restore would not bring back a word written while the folder is copied" | read in `keepInStore`: a word written into a record already listed as changed and not yet copied would be in the store. "might not" holds in each case. The comment at `apps/desktop/src/daemon/daemon-wiring-word.ts:74` says the same as certain |
 
 ```aicd
 target: 6cf97e6b2cd55b2a5c8120ecded6873ddd73b82a against e3f1529eca830dca60802f87f2efa1a80c350fe6
 Verdict: withheld reason: changelog.md's first item says that after an archive that kept the folder "the word is taken", and an answer to a batch of questions, which the same item counts among the words, is refused then until the work item is restored; the refusal at apps/desktop/src/daemon/daemon-wiring-word.ts:75 asks the person to send that answer again once the archive has ended, which is refused, and the comment at line 74 says the sentence holds for each end of an archive
+```
+
+```aicd
+target: ddd92a99f198f0bdbfc3ef3596644c303533ae21 against e3f1529eca830dca60802f87f2efa1a80c350fe6
+confirms: round-4#1
+Verdict: cleared
 ```
