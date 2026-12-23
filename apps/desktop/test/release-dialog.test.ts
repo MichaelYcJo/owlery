@@ -166,9 +166,8 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-releases li button");
     await app.until(`document.getElementById("release-error").textContent !== ""`, "the refusal of the press the daemon does not know");
     expect(await text("release-error")).toBe(UNKNOWN_REQUEST_SAYS);
-    // The refusal draws no row, so the press is on again at the next draw.
-    await pressRefresh(app, "page");
-    await app.until(`!document.querySelector("#release-releases li button").disabled`, "the row's press on again");
+    // The refusal draws the row again, so the press is on without a wait for the daemon's next lists.
+    expect(await value(`document.querySelector("#release-releases li button").disabled`)).toBe(false);
     // The refusal scrolled the dialog to its foot.
     await app.evaluate(`document.querySelector("#release-releases li button").scrollIntoView()`);
     await app.click("#release-releases li button");

@@ -496,7 +496,10 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   hold.draw(() => {
     // The refusal of a press is the dialog's error's to show, and the status line's where the dialog closed since, with the window's own sentence where the daemon does not know the press.
     const said = refusalSays(refusal);
-    if (!takeRefusal(refusal) && pressed && !answered(requestId, said)) tell(said);
+    if (takeRefusal(refusal) || !pressed) return;
+    // The row's press was drawn off while the daemon had it, so the dialog is drawn again with its refusal.
+    if (answered(requestId, said)) showRelease();
+    else tell(said);
   });
   return true;
 }
