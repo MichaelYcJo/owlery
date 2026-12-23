@@ -423,4 +423,28 @@ describe("the inspection after a restart of the daemon", () => {
     await readWhile('[ "$1" = log ]', back);
     expect(await state()).toBe("lapsed");
   });
+
+  it("sends the route and the roles once a folder that is copied back holds its `.git`, where its records came back before it, and reads nothing at the same head until then", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
+    const a = stood.workItems[0]!;
+    commitInspection(a.worktree, { workItem: "1795396355-cleared-work", branch: branchOf(a), base: a.baseCommit });
+    await stood.d.close();
+    const link = join(a.worktree, ".git");
+    const text = readFileSync(link, "utf8");
+    rmSync(link);
+    // The daemon starts on the folder without its `.git`, so its first read of the head finds the directory there and git fails in it.
+    const c = await chainClient(await stood.start(), cleanups);
+    let asked = 1;
+    const facts = async () => {
+      expect(await c.asked({ type: "readLists", requestId: asked++ })).toMatchObject({ type: "done" });
+      const { route, roles } = c.workItem(a.id)!;
+      return { route: route?.route, roles };
+    };
+    expect(await facts()).toEqual({ route: undefined, roles: null });
+    const watched = watchedGit(stood.made.base);
+    expect([await facts(), watched.calls("log")]).toEqual([{ route: undefined, roles: null }, 0]);
+    watched.stop();
+    writeFileSync(link, text);
+    expect(await facts()).toEqual({ route: "whole", roles: { planning: expect.any(String), implementation: expect.any(String) } });
+  });
 });

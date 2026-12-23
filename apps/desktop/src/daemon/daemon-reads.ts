@@ -198,7 +198,7 @@ export class ReadsSubject {
    * repository's working tree what it holds of the records place, then
    * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), then what the merged commit
    * of each merged work item with a reversed decision holds (`late-reversals.ts#LateReversalsSubject.read`), and tells
-   * every client where a count changed, a branch's head moved, a record
+   * every client where a count changed, a branch's head moved, the facts of a head were read again, a record
    * reads otherwise, a repository's records place is another, what a
    * work item's owed words wait for changed, its late reversals changed or why a person's hand act is
    * held reads otherwise than in the list last given, as where the work
@@ -248,15 +248,16 @@ export class ReadsSubject {
 
   /**
    * Reads one work item's new commits from git, and answers whether a count
-   * changed or its branch's head moved, as `branch-read-change.ts#branchReadChange`
+   * changed, its branch's head moved or the facts of the head that stayed were
+   * read again, as `branch-read-change.ts#branchReadChange`
    * judges what the read changes against what is kept. How far a branch is ahead of its
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
    * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, or where the worktree holds the
-   * work item's directory and did not at that read, as after a folder that was
-   * gone stands again, and so is the base's hotfix prefix
+   * work item's directory and its `.git` and did not at that read, as after a
+   * folder that was gone stands again, and so is the base's hotfix prefix
    * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
    * distance from the base changed while the head stayed (`changesOf`). Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
@@ -291,8 +292,10 @@ export class ReadsSubject {
     if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const kept = this.branches.get(item.id);
-    // What was read at this head without the work item's directory is read again once the worktree holds it, as after a folder that was gone stands again.
-    const again = head !== null && kept?.withoutDirectory === true && workItemDirectory(item.worktree, item.branch) !== null;
+    // A folder that is still being copied back can hold the work item's directory and no `.git` yet, and git reads nothing in it then.
+    const directoryReads = (): boolean => existsSync(join(item.worktree, ".git")) && workItemDirectory(item.worktree, item.branch) !== null;
+    // What was read at this head without the two is read again once the worktree holds them, as after a folder that was gone stands again.
+    const again = head !== null && kept?.withoutDirectory === true && directoryReads();
     const change = branchReadChange({ head: again ? null : (kept?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
     if (change.distance) this.aheadCounts.set(item.id, distance);
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read.
@@ -314,11 +317,11 @@ export class ReadsSubject {
     }
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const found = workItemDirectory(item.worktree, item.branch) !== null;
+    const found = directoryReads();
     const inspected = this.inspectionOf(item, moved);
     const [commits, changes, inspection, marks, cameBack, { route, reviewed, roles, skeleton, workflow }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), inspected.then((read) => this.cameBackOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(repo, item.baseBranch)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, withoutDirectory: !found || workItemDirectory(item.worktree, item.branch) === null });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, withoutDirectory: !found || !directoryReads() });
     this.commitCounts.set(item.id, count);
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
