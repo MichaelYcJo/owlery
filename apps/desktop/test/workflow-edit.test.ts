@@ -422,6 +422,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     } finally {
       renameSync(`${item.worktree}.away`, item.worktree);
     }
+    // The refused reading is made again once the lists no longer say that the folder is gone, though the text stands as it was asked (#1910).
+    await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetxy"')), true);
     // The daemon tells no one of the folder's return before its next read. The drawing held the keyboard meanwhile, so the keys go on in it with no press (#1910).
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
     await undoAll();

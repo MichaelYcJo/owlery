@@ -2,15 +2,12 @@
 // the sentence of its bar, the words of an entry's mark, the rows its tree
 // shows of the folders it holds open, where the keyboard and a press take a
 // row, the words of a file it does not draw, the sentence that says the file
-// differs from the side its line was read at, what it says in place of
-// what it asked where the daemon refused, and the key whose change reads the
-// tab again. Like every module of this folder,
+// differs from the side its line was read at, and what it says in place of
+// what it asked where the daemon refused. Like every module of this folder,
 // it draws nothing.
 import type { DiffHunk, DiffSide } from "../../shared/protocol-diff";
 import type { FolderEntry, WorktreeFileRead } from "../../shared/protocol-files";
-import type { SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { changesKey } from "./diff";
 import { shortCommit } from "./words";
 
 /** The label of the Files tab, which stands after the Changes tab and before the panes' tabs. */
@@ -46,18 +43,6 @@ export function marksSays(from: string | null | undefined, workItem: Pick<WorkIt
   if (workItem.baseBranch === null) return `Marked against ${commit}, the work item's base commit. No base branch is recorded.`;
   if (from === workItem.baseCommit) return `Marked against ${commit}, the commit the branch started from.`;
   return `Marked against ${commit}, the commit the branch last shares with \`${workItem.baseBranch}\`.`;
-}
-
-/**
- * The key of what the tab shows that the lists can move: what the Changes
- * tab's key holds (./diff, `changesKey`), and the daemon's reason that the
- * work item is held, since the worktree's folder can come back with the head
- * and the changes as the last list gave them. The tab reads its open folders
- * and its file again where the key moves. A daemon of an earlier build sends
- * no reason, and the key then moves as `changesKey` does.
- */
-export function filesKey(workItem: WorkItem, sessions: readonly SessionInfo[]): string {
-  return JSON.stringify([changesKey(workItem, sessions), workItem.handHeld ?? null]);
 }
 
 /** The letter of an entry's mark after its name and the word a screen reader says for it, or null for an entry that carries no letter: a folder that holds a change is marked by its ink, and an entry no change touches carries none. */

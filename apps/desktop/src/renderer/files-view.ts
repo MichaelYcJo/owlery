@@ -10,9 +10,10 @@
 // which work items a save changes (./workflow-edit). An answer of the daemon
 // that draws the file or its head again waits while the mouse's button is down or a menu of the head stands
 // open (./draws). It reads its folders and its file again where the work item's
-// head or changes move, a pane of it changes its state or the daemon's reason
-// that the work item is held changes, as where its folder went or came back, and
-// at "Refresh", and a read never replaces an unsaved text; where a refused read
+// head or changes move or a pane of it changes its state, and at "Refresh", and
+// a folder or a file whose read was refused where the daemon's reason that the
+// work item is held is no longer what it was at the ask, as where the worktree's
+// folder came back. A read never replaces an unsaved text; where a refused read
 // takes the place of a text that has the keyboard, the sentence of the refusal
 // takes it, and the text of a file that can be edited, drawn while the sentence
 // has it, takes it back; it lets everything go when another part comes in front
@@ -31,14 +32,14 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import type { TextDrawing } from "./diff-editor";
 import { fileDraws } from "./draws";
 import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
-import { askTree, drawTree, dropTree, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
+import { askTree, drawTree, dropTree, readRefusedFoldersAgain, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
 import { keepKeyboard } from "./keyboard";
-import { byId, codeNodes, held, part, request, send, withCode } from "./shared";
+import { byId, codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { lettingGo, readKept } from "./unsaved-edits";
-import { REFRESH } from "./view/diff";
-import { differsSays, FILE_READING, fileNotDrawnSays, filesKey, filesRefusalSays, marksSays } from "./view/files";
+import { changesKey, REFRESH } from "./view/diff";
+import { differsSays, FILE_READING, fileNotDrawnSays, filesRefusalSays, marksSays } from "./view/files";
 import { listsMark } from "./view/unsaved-edits";
 import { saveCommits } from "./view/workflow-edit";
 import { holdDraft, hostReading, readDraftAgain, releaseReading, takeReadingRefusal } from "./workflow-edit";
@@ -46,20 +47,22 @@ import { holdDraft, hostReading, readDraftAgain, releaseReading, takeReadingRefu
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
 
-/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, the daemon's answer or refusal, the line to keep at the top of what is in sight once a read again is drawn, and the line the cursor was on where the sentence of a refusal took the text's place with its keyboard, null otherwise. */
+/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, what held the work item as it was asked and whether that ask was refused, the daemon's answer or the refusal in the file's place, the line to keep at the top of what is in sight once a read again is drawn, and the line the cursor was on where the sentence of a refusal took the text's place with its keyboard, null otherwise. */
 interface FileShown {
   workItemId: number;
   path: string;
   line: Lines | null;
   since: DiffSide | null;
   request: number | null;
+  handHeld: string | null | undefined;
+  refused: boolean;
   read: WorktreeFileRead | null;
   refusal: string | null;
   keep: number | null;
   cursor: number | null;
 }
 
-/** What the tab holds while it is in front: the work item, the key it was read at (./view/files, `filesKey`), its places in the page, the file, the edit the daemon kept that the tab takes back, undefined while its read waits and null where none is taken back or once its file is drawn with it, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
+/** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, the edit the daemon kept that the tab takes back, undefined while its read waits and null where none is taken back or once its file is drawn with it, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
 let tab:
   | {
       workItemId: number;
@@ -109,16 +112,16 @@ function begin(workItem: WorkItem): NonNullable<typeof tab> {
   split.className = "files-split";
   split.append(tree, shown);
   files.replaceChildren(bar, split);
-  const current: NonNullable<typeof tab> = { workItemId: workItem.id, key: filesKey(workItem, held.sessions), says, tree, shown, file: null, back: null, fileVersion: 0, headVersion: 0, drawn: null };
+  const current: NonNullable<typeof tab> = { workItemId: workItem.id, key: changesKey(workItem, held.sessions), says, tree, shown, file: null, back: null, fileVersion: 0, headVersion: 0, drawn: null };
   tab = current;
   askTree(workItem.id);
   const back = takeKept(workItem.id);
   if (back !== undefined) {
-    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, read: back.read, refusal: null, keep: back.top, cursor: null };
+    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, handHeld: workItem.handHeld, refused: false, read: back.read, refusal: null, keep: back.top, cursor: null };
     askFile(current, back.path, back.line, back.since, back.top);
   } else if (listsMark(workItem, lettingGo(workItem.id))) {
     current.back = undefined;
-    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, read: null, refusal: null, keep: null, cursor: null };
+    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, handHeld: workItem.handHeld, refused: false, read: null, refusal: null, keep: null, cursor: null };
     readKept(workItem.id, (answer) => takeBack(current, answer));
   }
   return current;
@@ -137,7 +140,7 @@ function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null |
   const named = current.file !== null && current.file.request === null && current.file.read === null && current.file.refusal === null ? current.file : null;
   if (answer === null || "refusal" in answer || lettingGo(current.workItemId)) {
     current.back = null;
-    if (named !== null) current.file = answer !== null && "refusal" in answer ? { ...named, refusal: answer.refusal } : null;
+    if (named !== null) current.file = answer !== null && "refusal" in answer ? { ...named, refused: true, refusal: answer.refusal } : null;
   } else {
     current.back = answer;
     if (named !== null || current.file?.path !== answer.path) askFile(current, answer.path, null, null, null);
@@ -150,7 +153,7 @@ function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null |
 function askFile(current: NonNullable<typeof tab>, path: string, line: Lines | null, since: DiffSide | null, keep: number | null): void {
   if (current.file?.request != null) letGoAsks.add(current.file.request);
   const same = current.file?.path === path && keep !== null;
-  current.file = { workItemId: current.workItemId, path, line, since, request: request(), read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep, cursor: same ? current.file!.cursor : null };
+  current.file = { workItemId: current.workItemId, path, line, since, request: request(), handHeld: handHeldNow(current.workItemId), refused: false, read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep, cursor: same ? current.file!.cursor : null };
   // A file asked anew is drawn as read; a read again keeps the drawing until its answer comes.
   if (!same) current.fileVersion += 1;
   send({ type: "readWorktreeFile", requestId: current.file.request!, workItemId: current.workItemId, path, since });
@@ -160,21 +163,35 @@ function askFile(current: NonNullable<typeof tab>, path: string, line: Lines | n
 function readAgain(workItemId: number): void {
   const workItem = held.workItems.find((item) => item.id === workItemId);
   if (tab === undefined || tab.workItemId !== workItemId || workItem === undefined) return;
-  tab.key = filesKey(workItem, held.sessions);
+  tab.key = changesKey(workItem, held.sessions);
   readTreeAgain();
-  const file = tab.file;
-  if (file !== null) askFile(tab, file.path, file.line, file.since, drawing?.lineInSight() ?? file.keep ?? file.line?.first ?? 1);
+  readFileAgain(tab);
+}
+
+/** Reads the tab's file again, where it holds one, keeping its line in sight. */
+function readFileAgain(current: NonNullable<typeof tab>): void {
+  const { file } = current;
+  if (file !== null) askFile(current, file.path, file.line, file.since, drawing?.lineInSight() ?? file.keep ?? file.line?.first ?? 1);
+}
+
+/** Reads again what was refused, each folder of the tree and the file on its own, where what holds the work item is no longer what it was at the ask. What was read stands as it is, so a hold that starts or ends takes nothing the person has open. */
+function readRefusedAgain(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+  readRefusedFoldersAgain();
+  const { file } = current;
+  if (file !== null && file.refused && file.handHeld !== workItem.handHeld) readFileAgain(current);
 }
 
 /**
  * Draws the Files tab of the view's work item in its place: the bar's
  * sentence, the tree and the file, each only where what it shows changed.
- * It starts the tab where it holds another work item or none, and reads it
- * again where the work item's key moved.
+ * It starts the tab where it holds another work item or none, reads it again
+ * where the work item's key moved, and otherwise what was refused of it where
+ * what holds the work item changed since (`readRefusedAgain`).
  */
 export function showFiles(workItem: WorkItem): void {
   const current = begin(workItem);
-  if (current.key !== filesKey(workItem, held.sessions)) readAgain(workItem.id);
+  if (current.key !== changesKey(workItem, held.sessions)) readAgain(workItem.id);
+  else readRefusedAgain(workItem, current);
   const says = marksSays(treeFrom(), workItem);
   const selected = current.file?.path ?? null;
   const treeKey = JSON.stringify([treeVersion(), selected]);
@@ -350,10 +367,12 @@ function takeReadRefused(requestId: number, said: string): void {
   if (letGoAsks.delete(requestId) || tab === undefined || file == null || file.request !== requestId) return;
   // A refused read of a file that holds an unsaved text leaves the drawing as it stands.
   if (editUnsaved(file.path)) {
-    tab.file = { ...file, request: null };
+    tab.file = { ...file, request: null, refused: true };
+    // What holds the work item may have changed while the read was on its way.
+    redraw();
     return;
   }
-  tab.file = { ...file, request: null, read: null, refusal: said };
+  tab.file = { ...file, request: null, refused: true, read: null, refusal: said };
   tab.fileVersion += 1;
   redraw();
 }

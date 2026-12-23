@@ -550,6 +550,35 @@ describe("the edit of a file in the Files tab in the built app", () => {
     }
   });
 
+  it("keeps the text of a file with nothing unsaved where it stands through a folder that goes and comes back with nothing else moving, with its scroll, its selection, its undo and the keyboard, and the tree with it (#1910)", async () => {
+    await open("long.txt");
+    await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollHeight * 0.4; })()`);
+    await until(async () => ((await lineAtTop()) ?? 0) > 100 || undefined, "long.txt scrolled past line 100");
+    const target = `line ${String(((await lineAtTop()) ?? 0) + 2)}`;
+    await caretAtEnd(target);
+    await app.type(CONTENT, "x");
+    await undoAll();
+    for (let presses = 0; presses < 2; presses += 1) await app.key(CONTENT, { ...KEYS.ArrowLeft, modifiers: 8 });
+    const stands = (): Promise<unknown> => app.evaluate(`({ drawing: document.querySelector("#files .cm-editor").hasAttribute("data-before"), head: document.querySelector("#files .file-head").hasAttribute("data-before"), rows: document.querySelectorAll("#files .tree-row").length, refused: document.querySelectorAll("#files .tree-refused, #files .file-refused").length, scroll: document.querySelector("#files .cm-scroller").scrollTop, selected: getSelection().toString() })`);
+    await markDrawn();
+    const before = await stands();
+    expect(before).toMatchObject({ drawing: true, refused: 0, selected: target.slice(-2) });
+    const editable = (on: boolean): Promise<void> => app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "${String(on)}"`, on ? "the file taking typing again" : "the file read-only, its folder gone");
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await editable(false);
+      expect(await stands()).toEqual(before);
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await editable(true);
+    expect(await keyboardOn()).toBe("text");
+    expect(await stands()).toEqual(before);
+    await app.key(CONTENT, COMMAND.shiftZ);
+    expect(await lines()).toContain(`${target}x`);
+    await undoAll();
+  });
+
   it('says that the file changed on disk under an unsaved edit once a save of it is refused and at each read again, waits with "Save" until the disk holds the text the edit started from again or "Discard edit and read again" draws the disk\'s text, and keeps the person\'s text meanwhile (E13)', async () => {
     const notes = join(item.worktree, "notes.txt");
     await open("notes.txt");
@@ -760,7 +789,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("${CONTENT}").contains(document.activeElement)`)).toBe(true);
   });
 
-  it("keeps an unsaved text where a read of the file again is refused, as when the worktree is gone (E10)", async () => {
+  it("keeps an unsaved text where a read of the file again is refused, as when the worktree is gone (E10), and reads the tree and the file again with no press once it is back, so the head says that the file changed on disk meanwhile (#1910)", async () => {
     await open("crlf.txt");
     await caretAtEnd("two");
     await app.type(CONTENT, " unsaved");
@@ -771,17 +800,17 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
     expect(await head()).toMatchObject({ unsaved: true, tab: true });
+    // The daemon's lists tell of the folder that is gone, and then of its return, and nothing else of the work item moves.
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only, its folder gone");
+    writeFileSync(join(`${item.worktree}.away`, "crlf.txt"), "written while away\r\n");
+    renameSync(`${item.worktree}.away`, item.worktree);
+    await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]') && document.querySelector("${CHANGED}:not([hidden])")`, "the tree listed again and the change on disk said, with no press");
+    expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {
-    // The case before took the worktree away over an unsaved edit; the worktree comes back, and that edit is discarded, before the edit this case keeps. Run alone, the case finds neither.
-    const away = `${item.worktree}.away`;
-    if (existsSync(away)) renameSync(away, item.worktree);
-    await app.click("#files .files-bar button");
-    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
+    // The case before left an unsaved edit, which is discarded before the edit this case keeps. Run alone, the case finds none.
     await ((await head()).unsaved ? openOver("notes.txt") : open("notes.txt"));
-    // Where the daemon's read of the work items told the page the folder was gone, the page holds the work item read-only until its next read tells it the folder is back, and a letter typed until then is lost.
-    await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "notes.txt taking typing once the worktree is back");
     const [first = ""] = await lines();
     await caretAtEnd(first);
     await app.type(CONTENT, " kept at the delete");
