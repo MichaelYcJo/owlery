@@ -57,6 +57,11 @@ The fix looks at the file again right before each of the two appends. The read a
 // and a second daemon on the same run folder. The ledger then holds one entry of that build.
 ```
 
+```aicd
+verdict: fixed fabf0fdfa
+answer: The ledger is read again right before the append in the body of `Ledger.addLater`, which drops an entry of a chain's stage where the ledger holds one of the same stage, round, start and session, and the closing daemon's stopped session and the next daemon's `resumeCut` both append through it, so no new unit was needed and `addOnce` was not built (8c2283d90). The closing daemon's entry of a check's run it ended had the same window, which predates this work, and goes the same way (fabf0fdfa). The race case is `chain-handover-cut.test.ts`, "enters a stage once where the next daemon starts while the one before it still closes", once for each order of the two writes: the build ignores `SIGTERM`, the first daemon's close is not awaited, and each daemon has found no entry and is held in its read of the session's log until the case lets it go. Both orders are red with the check taken out, on the count of 2 entries. For a check's run the case is `chain-gate.test.ts`, "enters a run its daemon's close ended once", where the closing daemon is held by the command's end while the case writes the next daemon's entry; it was red before its fix. One mutant survived at first, `each.session` without its null default, and the in-memory part of the new case of `ledger.test.ts` turns it red. The time of one read stays open between two processes, as H4 says. `role:stopped` holds a case where the next daemon signals the installed CLI again while it ends: the CLI still wrote its total, and the one entry holds it.
+```
+
 ### 2. A crash's stage takes the cost of whoever went on with its conversation before the next daemon started
 
 ```aicd
@@ -82,6 +87,11 @@ own turn and stops there, which needs a measurement of what the log shows at a s
 total is taken as now, and H6 and the changelog name this limit.
 ```
 
+```aicd
+verdict: fixed ab9fa22ea
+answer: The limit is named and nothing is coded, as the row of `frame/plan.md` *Judgments of the run* decides: `changelog.md` says that what a person used by going on with the stage's conversation before Owlery started again is counted in the stage's cost, and the comment of `cutUsage` now says that the calls after the newest total may hold an earlier stage's and a person's, as H6 does.
+```
+
 ### 3. The policy still says that the daemon holds no entry in memory
 
 ```aicd
@@ -99,6 +109,11 @@ The daemon holds no entry in memory between two reads, except an entry whose app
 
 docs/architecture.ko.md, 상태는 세 곳에 둡니다:
 데몬은 장부를 읽을 때가 아니면 항목을 메모리에 두지 않습니다. 다만 덧붙이기에 실패한 항목은 그 항목을 적는 덧붙이기가 성공할 때까지, 결과 없이 끝난 단계의 항목은 그 프로세스가 끝나고 로그를 읽을 때까지 메모리에 남습니다. 그 항목까지 담아야 하는 읽기는 그 항목을 기다립니다.
+```
+
+```aicd
+verdict: fixed 370358c7a
+answer: Both editions of `docs/architecture.md` name the entry of a stage that ended with no result as the second exception, and that a read that must hold it waits for it, and `## Rule changes` holds the change with the same words. The text says "until it writes it as said above" in place of the record's "until the stage's process has ended and its log is read", since the entry is also written 3 seconds after a stop where the process has not ended. The finding's search still prints `docs/architecture.md:325`, which is the corrected sentence, and nothing else.
 ```
 
 ## Confirmations
