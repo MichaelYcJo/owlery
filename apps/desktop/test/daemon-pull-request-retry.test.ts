@@ -84,7 +84,7 @@ describe("the press of \"Retry pull request\"", () => {
     return { ...at, ...(await stoppedAtStage(at, () => stood.gh.answer("edit", EDIT_REFUSED))) };
   }
 
-  it("runs the pull request stage alone on a press after GitHub refused the body's edit once: the daemon answers `done` before the lists that carry the chain running, the stage pushes, lists, edits and reads, the chain rests at the end of its route with the stage's sentence and the stored pull request is pushed at the head, with no role session; a second press, an unknown work item and an uncommitted change are refused with nothing started (S1, S4)", async () => {
+  it("runs the pull request stage alone on a press after GitHub refused the body's edit once: the daemon answers `done` before the lists that carry the chain running, the turn reads the stored pull request, the stage pushes, lists, edits and reads, the chain rests at the end of its route with the stage's sentence and the stored pull request is pushed at the head, with no role session; a second press, an unknown work item and an uncommitted change are refused with nothing started (S1, S4)", async () => {
     const stood = await withOpenPullRequest();
     const { c, a, started, remote, cleared } = stood;
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, pushed: stood.earlier });
@@ -108,7 +108,7 @@ describe("the press of \"Retry pull request\"", () => {
     expect(c.messages.slice(answered).some((m) => m.type === "inbox" && m.workItems.find(({ id }) => id === a.id)?.chain?.state === "running")).toBe(true);
 
     const chain = await c.chain(a.id, "rested");
-    expect(callsAfter(stood, before).slice(0, 3)).toEqual(["list", "edit", "view"]);
+    expect(callsAfter(stood, before).slice(0, 4)).toEqual(["view", "list", "edit", "view"]);
     expect([chain.says, chain.atEnd]).toEqual([pullRequestCarriesSays(1, cleared), true]);
     expect(stagesOf(chain).slice(-2)).toEqual([["pull-request", "failed"], ["pull-request", "finished"]]);
     expect(chain.stages.slice(0, -1)).toEqual(stood.stopped.stages);
@@ -119,7 +119,7 @@ describe("the press of \"Retry pull request\"", () => {
     expect(pullRequestRetry(c.workItem(a.id)!)).toEqual({ refused: "The work item's chain did not stop where its pull request stage failed, so there is no pull request stage to run again." });
   });
 
-  it("runs no stage and calls no gh where the watch rewrote the body before the press, and rests at the end of its route with the sentence of the open pull request (S6)", async () => {
+  it("runs no stage and calls gh for reads of the pull request alone where the watch rewrote the body before the press, and rests at the end of its route with the sentence of the open pull request (S6)", async () => {
     const stood = await withOpenPullRequest();
     const { c, a, started } = stood;
     // GitHub took the push and refused the edit alone: its head is the worktree's, so the watch's next read rewrites the body and stores the head as pushed.

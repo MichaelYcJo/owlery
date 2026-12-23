@@ -92,7 +92,7 @@ export interface ChainRunUses {
   word: Pick<WordSubject, "inWorktree">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
-  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure">;
+  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
   chainStart: Pick<ChainStartSubject, "chainSet" | "nameCopy" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
@@ -212,7 +212,9 @@ export class ChainRunSubject {
    * (`chain-turn.ts#stepAct`), and the rest after the judgment
    * (`chain-turn.ts#judgedAct`). The run
    * takes each read and each act, keeps its own state and orders them as
-   * follows. At the top of each turn it commits the person's change of the route in
+   * follows. At the top of each turn it reads the pull request the work item stores from GitHub, as each
+   * stage does before it starts where an earlier one of its turn ran
+   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
@@ -341,12 +343,15 @@ export class ChainRunSubject {
     let released = false;
     try {
       for (;;) {
+        // GitHub is asked first, so what the turn reads of the ledger and the work item stands as it is once GitHub answered.
+        await this.pullRequest.mergedMeanwhile.atTurn(workItemId);
         // The entry of a session of the work item that was stopped is waited for, so what this turn reads of the ledger, a launch's budgets among it, holds what that session used.
         await this.ledger.settled(workItemId);
         // The top of the turn decides from the daemon's close, `whyNoRun`, the sessions, the setup and the store whether the run ends, the chain stops or waits, or the turn reads on (`chain-turn.ts#turnOpens`).
         const opened = turnOpens(workItemId, { closed: () => this.closed, whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), workItem: (id) => this.store.workItem(id) });
         if (opened.is === "ends") return;
         if (opened.is === "stops") throw new ChainStop(opened.says);
+        this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
         if (opened.is === "waits") {
           // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
           await this.sessionsIdle(workItemId, () => {
@@ -478,7 +483,7 @@ export class ChainRunSubject {
         this.machine.settleHold();
         this.checkIdle();
         this.reads.readBranchNow(workItemId);
-        // The watch passes over a work item while its chain runs.
+        // The watch passes over a work item while its chain runs: its turns and stages read the stored pull request for a merge (`merged-meanwhile.ts`), and its pull request stage stores the one it sent.
         this.pullRequest.scheduleWatch();
         // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
         if (request !== null) this.chainStart.startRequest(request);
