@@ -1,0 +1,183 @@
+// layer: daemon
+// The records of a work item whose folder a person removed by hand, as the
+// lists a client is sent carry them (#1902, `frame/design.md` B1 to B5, B7, B8
+// and B10): what its branch holds, once the pass read the branch and after the
+// daemon starts again, after a folder that was read half removed, at a head the
+// branch moved to, and once the folder came back; what stays where the branch
+// does not answer; and the times of its blocks. Every daemon runs on a
+// temporary repository with git real. What a commit of a branch says is
+// `branch-record.test.ts`'s, how often git is asked is
+// `daemon-archived-issue.test.ts`'s, and a folder an archive removed is
+// `daemon-archived-record.test.ts`'s.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
+import { answerTo, issueNamed, issueText } from "./daemon-archive-cases";
+import { DIRECTORY, decided, newest, recordOf, working } from "./daemon-record-cases";
+import { type Client, NONE_RUNNING, cleanups, heldGit, itemOf, logged } from "./daemon-run";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** A record with a decision, 1, a question that parks, 2, and a step, 3; an issue, a frame and a round. */
+const committed = (directory: string): void => {
+  const asked = withQuestion(withDecision("", decided("Leave the phone out.")), { asks: "May it push?", grounds: "A push needs the person's approval." });
+  writeFileSync(join(directory, RECORD_FILE), withStep(asked, { does: "Buy the name.", how: "At the registrar.", grounds: "docs/name.md.", by: "the framer" }));
+  writeFileSync(join(directory, ISSUE_FILE), issueText(7));
+  mkdirSync(join(directory, "frame"));
+  writeFileSync(join(directory, "frame", "design.md"), "# Design\n");
+  mkdirSync(join(directory, "trail", "rounds"), { recursive: true });
+  writeFileSync(join(directory, "trail", "rounds", "round-1.md"), "# Round 1\n");
+};
+/** What the lists carry of `committed`, whose decision and question were first read at `since`. */
+const listed = (since: number) => ({
+  decisions: [{ id: 1, state: "decided", says: "Leave the phone out.", since }],
+  questions: [{ id: 2, asks: "May it push?", answer: null, since }],
+  steps: [{ id: 3, does: "Buy the name.", state: "left" }],
+  unread: [],
+  recorded: { framed: true, rounds: 1 },
+  issue: issueNamed(7),
+});
+/** Has the daemon read the records now, and gives what its newest lists then carry of the work item's. */
+const readNow = async (c: Client, id: number) => {
+  expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" });
+  return recordOf(itemOf(newest(c), id));
+};
+/** The decisions the lists carry, each by what it decided. */
+const saying = (record: { decisions: { says: string }[] }): string[] => record.decisions.map(({ says }) => says);
+/** Commits a record with one decision on a branch whose worktree is gone, from another worktree. */
+function decidedOnBranch(repo: string, base: string, branch: string, what: string): void {
+  const other = join(base, "other-worktree");
+  git(repo, "worktree", "prune");
+  git(repo, "worktree", "add", "--quiet", other, branch);
+  writeFileSync(join(other, DIRECTORY, RECORD_FILE), withDecision("", decided(what)));
+  git(other, "commit", "--quiet", "--all", "-m", "decide");
+  git(repo, "worktree", "remove", "--force", other);
+}
+
+describe("the records of a work item whose folder is gone by hand", () => {
+  it("are those its branch holds once the pass read it and in the first lists after a restart, with nothing that nobody committed, and a decision or a question still in the state it was last read in keeps its time (B1, B2, B10)", async () => {
+    const s = await working(committed);
+    const file = join(s.worktree, DIRECTORY, RECORD_FILE);
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    s.clock.now = 20;
+    // No commit holds the second decision, nor the reversal of it.
+    writeFileSync(file, withReversal(withDecision(readFileSync(file, "utf8"), decided("Leave the tablet out.")), 4, "Keep it."));
+    expect((await readNow(s.c, s.id)).decisions).toMatchObject([{ id: 1, since: 10 }, { id: 4, state: "reversed", since: 20 }]);
+    s.clock.now = 30;
+    rmSync(s.worktree, { recursive: true });
+    const read = await readNow(s.c, s.id);
+    expect(read).toMatchObject(listed(10));
+    expect([read.decisions.length, read.questions.length, read.steps?.length]).toEqual([1, 1, 1]);
+    await s.d.close();
+    s.clock.now = 40;
+    const { ready, c } = await s.start();
+    expect(recordOf(itemOf(ready, s.id))).toEqual(read);
+    expect(await readNow(c, s.id)).toEqual(read);
+    expect(existsSync(s.worktree)).toBe(false);
+  });
+
+  it("are the branch's after a read that found the folder half removed, with new times, are the folder's own once it stands again, and are read again where it goes again at the same head (B3, B7, B10)", async () => {
+    const s = await working(committed);
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    // A removal takes the files of the folder before the folder.
+    rmSync(join(s.worktree, "agentory"), { recursive: true });
+    expect(saying(await readNow(s.c, s.id))).toEqual([]);
+    s.clock.now = 20;
+    rmSync(s.worktree, { recursive: true });
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(20));
+
+    git(s.repo, "worktree", "prune");
+    git(s.repo, "worktree", "add", "--quiet", s.worktree, s.branch);
+    writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), withDecision("", decided("Leave the watch out.")));
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the watch out."]);
+    rmSync(s.worktree, { recursive: true });
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the phone out."]);
+  });
+
+  it("are those of the head a commit moved the branch to while the folder is gone, also for a work item that keeps no base commit (B4)", async () => {
+    const s = await working(committed);
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    rmSync(s.worktree, { recursive: true });
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    decidedOnBranch(s.repo, s.base, s.branch, "Leave the watch out.");
+    expect(await readNow(s.c, s.id)).toMatchObject({ decisions: [{ says: "Leave the watch out." }], questions: [], steps: [], recorded: { framed: true, rounds: 1 }, issue: issueNamed(7) });
+    await s.d.close();
+
+    const file = join(s.runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { baseCommit: string | null }[] }[] };
+    stored.repositories[0]!.workItems[0]!.baseCommit = null;
+    writeFileSync(file, JSON.stringify(stored));
+    const { c } = await s.start();
+    decidedOnBranch(s.repo, s.base, s.branch, "Leave the car out.");
+    expect(saying(await readNow(c, s.id))).toEqual(["Leave the car out."]);
+  });
+
+  it("stay as last held where git fails or does not answer in time, which the log says once and the next read tries again, where the branch is gone and while another work item holds its name, and are none after a start that finds no branch (B5)", async () => {
+    const s = await working(committed, { branchReadMs: 1_000 });
+    const log = logged();
+    /** Why the log says the records were not read from the branch, a line for each time. */
+    const said = (): string[] => log.flatMap((line) => line.split(`the records of work item ${String(s.id)}, whose folder is gone, were not read from its branch: `)[1] ?? []);
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), withDecision("", decided("Not committed.")));
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Not committed."]);
+
+    // Git fails for the files of a commit while the file `broken` stands.
+    const bin = join(s.base, "failing-bin");
+    const broken = join(s.base, "broken");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `[ "$3" = ls-tree ] && [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; }\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => void (process.env.PATH = path));
+    writeFileSync(broken, "");
+    rmSync(s.worktree, { recursive: true });
+    for (const _ of [1, 2]) expect(await readNow(s.c, s.id)).toMatchObject({ decisions: [{ says: "Not committed." }], issue: issueNamed(7) });
+    expect(said()).toEqual([expect.stringContaining("the drive is gone")]);
+    rmSync(broken);
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    process.env.PATH = path;
+
+    // Git does not answer for the files of the head a commit moved the branch to.
+    decidedOnBranch(s.repo, s.base, s.branch, "Leave the watch out.");
+    const held = heldGit(s.base, '[ "$3" = ls-tree ]');
+    expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
+    expect([held.waiting(), said().length]).toEqual([true, 2]);
+    held.release();
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the watch out."]);
+
+    // The branch is gone, and then another work item of the repository holds its name at a head that decides otherwise.
+    git(s.repo, "branch", "-m", s.branch, "kept");
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the watch out."]);
+    await s.d.close();
+    const without = await s.start();
+    expect(recordOf(itemOf(without.ready, s.id))).toMatchObject({ decisions: [], questions: [], steps: [], issue: null });
+    expect(saying(await readNow(without.c, s.id))).toEqual([]);
+    await without.d.close();
+    git(s.repo, "branch", "-m", "kept", s.branch);
+    const file = join(s.runDir, "repositories.json");
+    const alone = readFileSync(file, "utf8");
+    const stored = JSON.parse(alone) as { repositories: { workItems: { id: number; worktree: string }[] }[] };
+    const [first] = stored.repositories[0]!.workItems;
+    stored.repositories[0]!.workItems.push({ ...first!, id: s.id + 1, worktree: `${s.worktree}-again` });
+    writeFileSync(file, JSON.stringify(stored));
+    const beside = await s.start();
+    expect(saying(await readNow(beside.c, s.id))).toEqual([]);
+    expect(said()).toHaveLength(2);
+  });
+
+  it("stay as last read while an archived work item whose archive kept the folder is listed, and are the branch's in the first lists after a restart (B8)", async () => {
+    const s = await working(committed);
+    writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), withDecision("", decided("Not committed.")));
+    expect(await answerTo(s.c, { type: "archiveWorkItem", id: s.id, running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    rmSync(s.worktree, { recursive: true });
+    expect(saying(await readNow(s.c, s.id))).toEqual(["Not committed."]);
+    await s.d.close();
+    s.clock.now = 30;
+    const { ready } = await s.start();
+    expect(itemOf(ready, s.id)?.archivedAt).toEqual(expect.any(Number));
+    expect(recordOf(itemOf(ready, s.id))).toMatchObject({ ...listed(30), decisions: [{ says: "Leave the phone out." }] });
+  });
+});

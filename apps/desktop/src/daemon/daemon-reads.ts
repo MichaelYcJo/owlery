@@ -1,6 +1,7 @@
 // The reads from outside, one subject of the daemon: the read from git of
-// each work item's new commits and of its branch, with its record and what
-// its owed words wait for, at an interval while a client is connected and at
+// each work item's new commits and of its branch, with its record, from its
+// folder or, where that is gone by hand, from the branch, and what its owed
+// words wait for, at an interval while a client is connected and at
 // once where a chain's end or a restore asks for it, and the branch such a
 // read gives a work item with no branch yet, and the records a client reads
 // at a work item's head for its inspection sheet. The root (`daemon.ts#Daemon`)
@@ -88,7 +89,7 @@ export interface ReadsUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the reads call, by the name the root holds each subject under. */
-  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  record: Pick<RecordSubject, "readRecord" | "readAtHead" | "goneByHand" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
   /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
@@ -190,7 +191,8 @@ export class ReadsSubject {
   /**
    * Reads from git the new commits of each work item that is not archived,
    * from its worktree its record of decisions and questions and what its
-   * records say of its chain, and from each
+   * records say of its chain, or, where a person removed the worktree's folder,
+   * from its branch once the pass knows its head (`readFromBranch`), and from each
    * repository's working tree what it holds of the records place, then
    * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), then what the merged commit
    * of each merged work item with a reversed decision holds (`late-reversals.ts#LateReversalsSubject.read`), and tells
@@ -200,8 +202,9 @@ export class ReadsSubject {
    * held reads otherwise than in the list last given, as where the work
    * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
-   * records are read first and without a wait, so a `ready` that goes out
-   * before git has answered still carries them.
+   * records on disk are read first and without a wait, so a `ready` that goes
+   * out before git has answered still carries them. For a work item whose
+   * records are read from its branch it carries what was last held.
    */
   private async readCommits(): Promise<void> {
     const open = this.store.workItems().filter(({ item }) => item.archivedAt === null);
@@ -222,7 +225,7 @@ export class ReadsSubject {
         asks.forEach(({ held, asked }, at) => reads.set(held, { asked, read: read[at]! }));
       }),
     );
-    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held)))))];
+    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held))))), ...(await Promise.all(open.map((held) => this.readFromBranch(held, reads.get(held)))))];
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
@@ -230,6 +233,15 @@ export class ReadsSubject {
     // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();
+  }
+
+  /** Has the records of a work item whose folder is gone by hand read at the commit its branch stands at, as the pass read it, and answers whether they read otherwise (`daemon-record.ts#RecordSubject.readAtHead`). It asks nothing of a work item with no branch, of one whose branch was not found, or of one whose folder stands or was removed by an archive. */
+  private async readFromBranch(held: Held, given: BranchReadOf | undefined): Promise<boolean> {
+    const branch = given === undefined ? held.item.branch : given.asked.branch;
+    if (branch === null || !this.record.goneByHand(held)) return false;
+    // A work item from before the base commit was recorded is in no read of its repository's branches, so its head is asked for alone.
+    const head = given === undefined ? await branchHead(held.repository.folder, branch) : given.read.head;
+    return head === null ? false : this.record.readAtHead(held, { branch, head });
   }
 
   /**

@@ -5,9 +5,12 @@
 // of its blocks. A work item's records are read in its worktree, or, while a
 // store of an archive that removed its folder stands, in that store's copy of
 // them, where nothing is written. Where the folder is gone and no such store
-// gives anything, as after a person removed it by hand, the work item keeps the
-// issue it last named there, or, after a start of the daemon, the one its
-// branch named at that start. The root (`daemon.ts#Daemon`) builds it once, and passes it
+// gives anything, as after a person removed it by hand, they are read from a
+// commit of the work item's branch (`branch-record.ts`): at the daemon's start,
+// and, for a work item that is not archived, in a pass that finds the branch at
+// a commit they were not read at. Until such a read answers, the work item keeps
+// what was last read of it. Its issue is the one it last named in the folder,
+// or, after a start of the daemon, the one its branch named at that start. The root (`daemon.ts#Daemon`) builds it once, and passes it
 // by name the state it reads that other subjects share and the acts of
 // other subjects it calls (`RecordUses`).
 import { existsSync } from "node:fs";
@@ -15,18 +18,18 @@ import { join } from "node:path";
 import type { Recorded } from "../shared/protocol-chain";
 import type { Decision, DecisionKind, LeftStep, Question, Unread } from "../shared/protocol-decisions";
 import type { WorkItemIssue } from "../shared/protocol-github";
-import { NOTHING_RECORDED, readChainRecords } from "./chain-records";
+import { type BranchAsked, RECORD_TEXTS, branchRecord, branchToAsk } from "./branch-record";
+import { NOTHING_RECORDED } from "./chain-records";
 import { cutText } from "./daemon-text";
 import { decisionHanded } from "./decision-handed";
-import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
-import { type DecisionRecord, readDecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
+import { workItemDirectory, writeRecord } from "./decision-record";
+import { type DecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { directoryFromTop } from "./late-reversals";
+import { type RecordFiles, filesOnDisk, readRecords } from "./record-files";
 import type { RecordTimes } from "./record-times";
-import { NO_BLOCKS, type RecordTaken, recordSent, timedBlocks } from "./records-sent";
+import { recordSent, timedBlocks } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
-import { repositoryFileText } from "./repository-file";
-import { routeUnread } from "./routing-declaration";
 import type { StoredRecord } from "./worktree-archive";
 
 /** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it (`records-sent.ts#recordSent`). */
@@ -44,9 +47,13 @@ export interface RecordRead {
 /** What the daemon holds of a work item's records before it read any of them. */
 export const NO_RECORD: RecordRead = { decisions: [], questions: [], steps: [], unread: [], issue: null, recorded: NOTHING_RECORDED };
 
+/** How long a pass waits for git to give the records a branch holds, in milliseconds, before it ends git and goes on. */
+const BRANCH_READ_MS = 5_000;
+
 /** The options of the daemon the record reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface RecordOptions {
   now?: () => number;
+  branchReadMs?: number;
 }
 
 /** The state of the daemon the record reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -71,6 +78,10 @@ export class RecordSubject {
   private readonly storedRecord: RecordUses["storedRecord"];
   // The issue each work item last named, by its id, which stands for one whose folder is gone. It is kept apart from `recordsRead`, since a read while a folder is being removed finds the folder standing and its `issue.md` gone already.
   private readonly lastNamed = new Map<number, WorkItemIssue>();
+  // The branch and its commit at which a pass last read the records of each work item whose folder is gone by hand, by the work item's id. A commit never changes, so while the branch stands there git is asked for nothing of them. A read in the folder or in a store takes the entry out.
+  private readonly readAt = new Map<number, string>();
+  // What the last read of each such work item's branch threw where it failed, by the work item's id, so the log does not say it again at each pass while it stays.
+  private readonly failed = new Map<number, string>();
 
   constructor(private readonly options: RecordOptions, uses: RecordUses) {
     this.store = uses.store;
@@ -87,7 +98,8 @@ export class RecordSubject {
    * whose folder an archive removed would be read as one that holds no record,
    * or in a folder a person made at its path, and the times of its blocks would
    * go. One whose folder is gone and that no store gives, as one whose store
-   * does not read, is not read, so the times of its blocks stay.
+   * does not read, is not read here: where its branch answered at the start it
+   * was read there (`readFromBranch`), and otherwise the times of its blocks stay.
    */
   readArchived(): void {
     for (const held of this.store.workItems()) {
@@ -102,9 +114,54 @@ export class RecordSubject {
     return this.storedRecord(item.id) === undefined && !existsSync(item.worktree);
   }
 
-  /** Gives a work item whose folder is gone the issue its branch names, as the daemon's start read it (`start-reads.ts#readAtStart`), and leaves the rest of what the daemon holds of its records. Where the folder came back meanwhile, the next read of its records takes the folder's own. */
-  namedByBranch({ item }: Held, issue: WorkItemIssue): void {
-    this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue });
+  /** The branch asked for the records of a work item whose folder is gone by hand, or null where the folder is not and where no branch answers for it (`branch-record.ts#branchToAsk`). */
+  private branchAsked(held: Held): BranchAsked | null {
+    return this.goneByHand(held) ? branchToAsk(held, this.store.workItems()) : null;
+  }
+
+  /** Holds the records of a work item whose folder is gone by hand, its issue among them, from the files its branch held at the daemon's start (`start-reads.ts#readAtStart`). Where the folder came back meanwhile, the next read of its records takes the folder's own. */
+  readFromBranch({ item }: Held, files: RecordFiles): void {
+    this.take(item.id, files, this.issueIn(files).issue);
+  }
+
+  /**
+   * Reads the records of a work item whose folder is gone by hand at `head`,
+   * the commit a pass found its branch `branch` at, within
+   * `RecordOptions.branchReadMs`, and answers whether they read otherwise than
+   * what was held. It asks git nothing where a pass read
+   * them at that commit of that branch already, where the folder is not gone by
+   * hand, where the work item is archived and where no branch answers for it.
+   * What was held stays, with the times of its blocks, where the commit does
+   * not say (`branch-record.ts#branchRecord`), and where git failed or had not
+   * answered in that time, which the log says where the read before it did not
+   * fail for the same reason, and which the next pass tries again. The issue stays the one the work item last named.
+   */
+  async readAtHead({ item: { id } }: Held, { branch, head }: { branch: string; head: string }): Promise<boolean> {
+    /** The branch to ask as the store and the disk stand now, or null where it is another by now, as after a delete, an archive, a rename or the folder's return. */
+    const asked = (): BranchAsked | null => {
+      const held = this.store.workItem(id);
+      const found = held === undefined || held.item.archivedAt !== null ? null : this.branchAsked(held);
+      return found?.branch === branch ? found : null;
+    };
+    const at = `${head} ${branch}`;
+    const before = asked();
+    if (before === null || this.readAt.get(id) === at) return false;
+    let files: RecordFiles | null;
+    try {
+      files = await branchRecord(before, RECORD_TEXTS, AbortSignal.timeout(this.options.branchReadMs ?? BRANCH_READ_MS), head);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      if (this.failed.get(id) !== said) console.error(`the records of work item ${String(id)}, whose folder is gone, were not read from its branch: ${said}`);
+      this.failed.set(id, said);
+      return false;
+    }
+    this.failed.delete(id);
+    if (asked() === null) return false;
+    this.readAt.set(id, at);
+    if (files === null) return false;
+    const changed = this.take(id, files, this.lastNamed.get(id) ?? null);
+    this.flushTimes();
+    return changed;
   }
 
   /** The issue of a work item whose folder does not name it: the one the store of the archive that removed the folder gives, or, where the folder is gone by hand, the one it last named, null where that is none, and undefined where the folder stands and answers. */
@@ -188,18 +245,6 @@ export class RecordSubject {
     return written;
   }
 
-  /** What the reader does not read of the `route` blocks of the routing in the work item's directory (`routing-declaration.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
-  private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
-    if (directory === null) return [];
-    let text: string | null = null;
-    try {
-      text = repositoryFileText(join(directory, ROUTING_FILE));
-    } catch {
-      text = null;
-    }
-    return text === null ? [] : routeUnread(text);
-  }
-
   /**
    * Reads a work item's record of decisions, questions and steps from its worktree,
    * committed or not, or from the copy an archive's store holds, as stated below,
@@ -221,37 +266,37 @@ export class RecordSubject {
    * a record the reader refuses, or that cannot be read, is no issue, and the
    * log says why where the read changed. After the record's unread lines it
    * names each `route` block of the work item's routing that the reader does
-   * not read, as the worktree holds the routing (`routeUnreadOf`). What it
+   * not read, as the directory holds the routing (`record-files.ts#readRecords`). What it
    * read is handed to `records-sent.ts#recordSent`, which gives what a client
    * is sent of it. While a store of an archive of the work item stands, the
    * directory is the store's copy, whatever stands at the folder's path, and
    * the issue is the one the store gives. A store that holds no copy says
    * nothing of the records, so the read then takes the store's issue, and
    * leaves the rest of what the daemon held, and the times of its blocks, as
-   * they stood. Where the folder is gone by hand, the issue is the one the work
-   * item last named, and git is not asked for it.
+   * they stood. Where the folder is gone by hand, it reads nothing: what the
+   * daemon held and the times of its blocks stay as they stood, with the issue
+   * the work item last named, until its branch answers (`readAtHead`).
    */
   readRecord(held: Held): boolean {
     const { item } = held;
+    if (this.goneByHand(held)) return this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue: this.lastNamed.get(item.id) ?? null });
+    this.readAt.delete(item.id);
+    this.failed.delete(item.id);
     const stored = this.storedRecord(item.id);
     if (stored !== undefined && stored.copy === undefined) return this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue: stored.issue });
     const directory = stored === undefined ? workItemDirectory(item.worktree, item.branch) : (stored.copy?.folder ?? null);
-    let record: RecordTaken = NO_BLOCKS;
-    if (directory !== null) {
-      try {
-        const text = repositoryFileText(join(directory, RECORD_FILE));
-        if (text !== null) record = readDecisionRecord(text);
-      } catch (error) {
-        record = { cannotRead: error instanceof Error ? error.message : String(error) };
-      }
-    }
-    const kept = this.issueWithoutFolder(held);
-    const { issue, unread: issueUnread } = kept === undefined ? this.issueIn(directory) : { issue: kept, unread: null };
-    const since = this.times.since(item.id, timedBlocks(record), (this.options.now ?? Date.now)());
-    const read = recordSent({ record, issue, routeUnread: this.routeUnreadOf(directory), recorded: readChainRecords(directory), since });
-    const changed = this.keep(item.id, read);
+    const files = filesOnDisk(directory);
+    const { issue, unread: issueUnread } = stored === undefined ? this.issueIn(files) : { issue: stored.issue, unread: null };
+    const changed = this.take(item.id, files, issue);
     if (changed && issueUnread !== null) console.error(`the issue's record of work item ${String(item.id)} names no issue: ${issueUnread}`);
     return changed;
+  }
+
+  /** Holds what the files of a work item's directory say, with that issue, and answers whether it is another than was held. Each block takes its time from the store of the times. */
+  private take(id: number, files: RecordFiles, issue: WorkItemIssue | null): boolean {
+    const { record, routeUnread, recorded } = readRecords(files);
+    const since = this.times.since(id, timedBlocks(record), (this.options.now ?? Date.now)());
+    return this.keep(id, recordSent({ record, issue, routeUnread, recorded, since }));
   }
 
   /** Holds what was read of a work item's records for the lists, and answers whether it is another than was held. */
@@ -265,14 +310,13 @@ export class RecordSubject {
   /** What an archive that removes the folder writes into its store of the work item's records: the path of its directory from the worktree's top, null where no directory is the work item's, and the issue the `issue.md` there names, committed or not, null where it is missing or does not read. */
   worktreeRecord({ item }: Held): { record: string | null; issue: WorkItemIssue | null } {
     const record = directoryFromTop(item);
-    return { record, issue: this.issueIn(record === null ? null : join(item.worktree, record)).issue };
+    return { record, issue: this.issueIn(filesOnDisk(record === null ? null : join(item.worktree, record))).issue };
   }
 
   /** The issue the `issue.md` of a work item's directory names, with why it names none where the file stands and its reader refuses it or it cannot be read. */
-  private issueIn(directory: string | null): { issue: WorkItemIssue | null; unread: string | null } {
-    if (directory === null) return { issue: null, unread: null };
+  private issueIn(files: RecordFiles): { issue: WorkItemIssue | null; unread: string | null } {
     try {
-      const text = repositoryFileText(join(directory, ISSUE_FILE));
+      const text = files.text(ISSUE_FILE);
       const issue = text === null ? null : readIssueRecord(text);
       return { issue, unread: text !== null && issue === null ? "its reader refuses it" : null };
     } catch (error) {

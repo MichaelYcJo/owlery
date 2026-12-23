@@ -242,7 +242,7 @@ export interface WorkItem {
   archivedAt: number | null;
   /** When an archive removed its folder and kept its work in the daemon's run folder, or null where no archive removed it. The daemon reads it from the stores in its run folder, whatever `repositories.json` says, so a work item whose store stands is an archived one. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   folderRemoved?: number | null;
-  /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
+  /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. It reads the record in the work item's worktree, committed or not, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch, which holds nothing that nobody committed. Until its branch was read, and where the branch does not say, the list is as it was last read. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
   decisions: Decision[];
   /** The questions of its batch and the questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
   questions: Question[];
@@ -256,7 +256,7 @@ export interface WorkItem {
   request?: number | null;
   /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
   noBatch?: string | null;
-  /** What the work item's records say of its chain, as the daemon last read them in its worktree, or in the copy the store of an archive that removed its folder holds. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
+  /** What the work item's records say of its chain, as the daemon last read them where it read the record of its decisions. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
   recorded?: Recorded;
   /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
   inspection?: Inspection | null;

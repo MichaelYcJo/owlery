@@ -4,8 +4,8 @@
 // its records say of its chain, as the lists carry each work item
 // (`daemon-record.ts#RecordRead`), and the records of its inspection sheet,
 // as a `readBackRecords` is answered. The record's subject
-// (`daemon-record.ts#RecordSubject.readRecord`) reads each file and asks the
-// times store for each block's first time, and the reads' subject
+// (`daemon-record.ts#RecordSubject`) has the files read, on disk or in a commit
+// (`record-files.ts`), and asks the times store for each block's first time, and the reads' subject
 // (`daemon-reads.ts#ReadsSubject.readBackRecords`) reads the sheet's records
 // at the head; each hands this module what it read. This module reads no
 // file and no state of the daemon.
@@ -23,7 +23,7 @@ export type RecordBlocks = Pick<DecisionRecord, "decisions" | "questions" | "noB
 /** A work item's record as the subject read it: what the reader gave, or why the record that stands cannot be read. */
 export type RecordTaken = RecordBlocks | { cannotRead: string };
 
-/** The record of a work item with no directory of its own, in its worktree or in the store of an archive that removed it, or whose directory holds no record. */
+/** The record of a work item with no directory of its own, or whose directory holds no record. */
 export const NO_BLOCKS: RecordBlocks = { decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] };
 
 /** What the daemon read of a work item's records, as `recordSent` takes it. */
