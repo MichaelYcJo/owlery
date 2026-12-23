@@ -35,6 +35,12 @@ function keepingKeyboard(draw: () => void): void {
 }
 ```
 
+```aicd
+verdict: fixed 126a82656
+answer: Written in other words than the paste-ready fix, in `d147ed4f2`, `8254c5a2a` and `126a82656`: `keepingKeyboard` keeps the scroll of a head drawn again and that of the titles in it, which scroll on their own, and gives the menu that holds the keyboard back the place it had in the head's sight, so a line that comes above it, as where the file differs, does not push it out, which the scroll alone would let happen. It compares no paths, since another file's head is drawn first while the file is read and holds nothing to scroll. The case "keeps, in a low window, the head's scroll" at 1440 by 420 holds an empty commit with the keyboard on the menu, one with the keyboard elsewhere, a commit that changes the file, and another file at its top. Each of the three lines that set a scroll, taken out alone, turns it red; the first of them survived until `126a82656` added the commit with the keyboard elsewhere.
+location: `apps/desktop/src/renderer/files-view.ts`, `apps/desktop/test/workflow-edit.test.ts`
+```
+
 ### 2. The keyboard on a fact's "Open file" is lost at each list the daemon sends
 
 ```aicd
@@ -53,6 +59,12 @@ The same function already keeps the keyboard on a place of the approval line thr
   const factHeld = document.activeElement instanceof HTMLButtonElement && viewFactList.contains(document.activeElement) ? document.activeElement.title : undefined;
   // After it:
   if (factHeld !== undefined) [...viewFactList.querySelectorAll("button")].find((button) => button.title === factHeld)?.focus({ preventScroll: true });
+```
+
+```aicd
+verdict: fixed d147ed4f2
+answer: As the paste-ready fix writes it: the button of the fact list with the same title gets the keyboard back after the list is drawn anew, the issue's address among them. The case "keeps the keyboard on a fact's "Open file" through the lists the daemon sends" is red with the line taken out of effect. "Open file" of a changed file, in the list `viewDetail`, stood before this work and still loses the keyboard at each list.
+location: `apps/desktop/src/renderer/work-item-view.ts`, `apps/desktop/test/workflow-edit.test.ts`
 ```
 
 ### 3. No case holds that the keyboard stays on a menu when the file is drawn anew, nor that a refused read waits for an open menu
@@ -85,6 +97,11 @@ The two cases belong in `apps/desktop/test/workflow-edit.test.ts`. The first is 
 
 The second opens a menu in the form the case of S21 gives it, has the daemon refuse the read that "Refresh" or a commit asks for, and expects the menu open until it is closed and the refusal drawn after it. The case of S16 moves the worktree away, which makes such a refusal.
 
+```aicd
+verdict: fixed 126a82656
+answer: Two cases of `workflow-edit.test.ts`: "keeps the keyboard on a menu where a commit changes the file, which is then drawn anew", red with `keepingKeyboard` taken from around `drawFile`, and "keeps an open menu where the daemon refuses a read of the file, and says the refusal in the file's place once the menu closed", red with `fileDraws.draw` taken from around `takeReadRefused`. The first waits for a new text and not for a new head, so a head drawn alone cannot stand in for it. `126a82656` has the second wait until the tree is listed again, without which the case after it failed once.
+```
+
 ### 4. No case holds the workflow's names where the daemon was given no role bundle
 
 ```aicd
@@ -106,6 +123,11 @@ The case stands beside the others of H6, with the reader that gives none:
     commitAll(repo, "chore: choose the workflow team");
     expect((await routeAt(item, head(repo), () => Promise.resolve(null))).workflow).toEqual({ name: "team", inspector: "checks" });
   });
+```
+
+```aicd
+verdict: fixed d147ed4f2
+answer: The case "names the workflow the head chooses and its module where the reader gives none, as in a daemon given no role bundle" stands beside the others of H6 in `inspection-state.test.ts`, and is red with the arm of `read === null` giving null. The code is unchanged.
 ```
 
 ## Confirmations
