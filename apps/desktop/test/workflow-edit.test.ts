@@ -745,6 +745,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       expect(stands).toMatchObject({ whole: true, keyboard: true });
       expect(stands.scroll).toBeGreaterThan(stood.scroll);
       expect(Math.abs(stands.top - stood.top)).toBeLessThanOrEqual(1);
+      // Another file's head starts at its top.
+      await open(NEEDS);
+      await app.until(`document.querySelector(${JSON.stringify(ROUND_MODEL)})`, "the other file's menus");
+      expect(await app.evaluate(`(() => { const head = document.querySelector("#files .file-head"); return [head.scrollHeight > head.clientHeight, head.scrollTop]; })()`)).toEqual([true, 0]);
     } finally {
       await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false });
     }

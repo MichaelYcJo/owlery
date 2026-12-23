@@ -201,23 +201,22 @@ function hostDraft(workItem: WorkItem, file: FileShown, head: HTMLElement, revea
   if (named !== null && drawing !== null) hostReading(head, workItem.id, file.path, named, drawing, saveCommits(file.read?.edit), reveal);
 }
 
-/** Runs `draw`, which draws the file or its head anew. A head of the same file keeps its scroll, and that of the sentence of what a save changes, which goes to the new head. The keyboard goes back to an element of the head that held it and stands in the new head, as a menu of the draft's choices does, and that element keeps its place in the head's sight where the head holds more or less above it than before. */
+/** Runs `draw`, which draws the file or its head anew. A head drawn again keeps its scroll, and that of the sentence of what a save changes, which goes to the new head. Another file starts at the top, since its head is drawn first while it is read, and a head holds nothing to scroll then. The keyboard goes back to an element of the head that held it and stands in the new head, as a menu of the draft's choices does, and that element keeps its place in the head's sight where the head holds more or less above it than before. */
 function keepingKeyboard(draw: () => void): void {
   const holding = document.activeElement;
   const before = document.querySelector("#files .file-head");
-  const path = before?.querySelector(".path")?.textContent;
   const top = before?.scrollTop ?? 0;
   const says = before?.querySelector(".draft-saves-says");
   const saysTop = says?.scrollTop ?? 0;
   const stoodAt = holding === null || before?.contains(holding) !== true ? null : holding.getBoundingClientRect().top - before.getBoundingClientRect().top;
   draw();
   const after = document.querySelector("#files .file-head");
-  const same = after !== null && after.querySelector(".path")?.textContent === path;
-  if (same) after.scrollTop = top;
-  if (same && says != null) says.scrollTop = saysTop;
-  if (stoodAt === null || !(holding instanceof HTMLElement) || holding === document.activeElement || after?.contains(holding) !== true) return;
+  if (after === null) return;
+  after.scrollTop = top;
+  if (says != null) says.scrollTop = saysTop;
+  if (stoodAt === null || !(holding instanceof HTMLElement) || holding === document.activeElement || !after.contains(holding)) return;
   holding.focus({ preventScroll: true });
-  if (same) after.scrollTop += holding.getBoundingClientRect().top - after.getBoundingClientRect().top - stoodAt;
+  after.scrollTop += holding.getBoundingClientRect().top - after.getBoundingClientRect().top - stoodAt;
 }
 
 /** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. */
