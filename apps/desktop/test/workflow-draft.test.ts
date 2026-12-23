@@ -70,7 +70,7 @@ describe("the path of a draft", () => {
     expect(draftNamed(MODULE)).toEqual(M);
     expect(draftNamed("agentory/workflows/owl-chain.json")).toEqual({ kind: "workflow", name: OWL_CHAIN });
     expect(draftNamed("agentory/inspectors/owl-chain.json")).toEqual({ kind: "inspector", name: OWL_CHAIN });
-    for (const path of ["agentory/workflows/team/guide.json", "agentory/workflows/Team.json", "agentory/workflows/my team.json", "agentory/workflows/.json", "agentory/workflows/team.md", "agentory/workflows/team", "docs/agentory/workflows/team.json", "agentory/inspectors/m/checks.json", "agentory/config.json"]) expect(draftNamed(path), path).toBeNull();
+    for (const path of ["agentory/workflows/team/guide.json", "agentory/workflows/Team.json", "agentory/workflows/my team.json", "agentory/workflows/.json", "agentory/workflows/team.md", "agentory/workflows/team", "docs/agentory/workflows/team.json", "agentory/workflows-team.json", "agentory/inspectors-m.json", "agentory/inspectors/m/checks.json", "agentory/config.json"]) expect(draftNamed(path), path).toBeNull();
   });
 });
 
