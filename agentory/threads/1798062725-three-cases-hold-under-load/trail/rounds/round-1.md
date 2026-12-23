@@ -47,6 +47,12 @@ One order stays open under it. A timed read of the release's close, once every t
     expect(await planAsks()).toBe(1);
 ```
 
+```aicd
+verdict: fixed 5791b73a4
+answer: the case counts the `planRelease` messages the window sends for `0.9.0`, once before and once after the two refreshes, in place of the calls of `gh`. The record's fix was taken without its wait for the setup's sentence: the count leaves out the plan of `0.8.0` by its version, and with that plan's call held until after the first count the case still passed. The replaced count handled two things. A drop at either draw is kept: with the dialog comparing `held.releases` whole, this case alone failed with `expected 2 to be 1`. The setup's late call is dropped, as it is no ask of the plan the case keeps. The comment says what the count holds, and that a plan dropped at a new `readAt` of the release's `close` adds to it. `1f9ed2c4a` corrects *Scope* item 1, S1, the grounding's row, `changelog.md` and `pr.md`. The search for "two plans" now prints this record alone. `trail/phases/phase-1.md` describes the change as the phase left it, its table's row F1 among it, and stays.
+location: `apps/desktop/test/release-dialog.test.ts`
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issues ask, finding 1 aside. For #1772, the case holds the first work item's gate until it has read the second's hold, and the daemon gives the base's turns in the order the work items were made (`apps/desktop/src/daemon/merge-turns.ts#mergeOrder`), so no late answer lets the second go first. The build shows this with a late answer of the stand-in and a slowed run, in place of the run under load #1772 names. The late answer gives the issue's own failure each time, which a loaded run would give now and then. For #1808, the time is named by a measure, and the end-to-end case took 3.4 s in this round's run beside another file.
