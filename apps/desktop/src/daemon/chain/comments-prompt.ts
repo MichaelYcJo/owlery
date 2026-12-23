@@ -13,6 +13,7 @@ import { shellQuote } from "../hooks";
 import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
 import type { MemoStop } from "../memo-hold";
+import { addedSentencesLine } from "./added-sentences";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
@@ -97,7 +98,9 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * edits no line of the record, which Owlery writes and commits only where
  * every comment holds a close block. Then each path no commit holds that an
  * earlier stage left (`drafts`), as a draft no party has read, where one
- * stands, and the heavy runs the pass owes (`prompts.ts#heavyRunsLines`).
+ * stands, the read of the sentences the pass adds about the code
+ * (`added-sentences.ts#addedSentencesLine`), and the heavy runs the pass
+ * owes (`prompts.ts#heavyRunsLines`).
  * Where the daemon's chain gives the sentence the chain's last pass stopped
  * with (`stopped`), a line of the list names it (`prompts.ts#stoppedLine`),
  * and where the pass's stage wrote the committed batch's record back over
@@ -162,6 +165,8 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    addedSentencesLine(null),
+    "",
     ...heavyRunsLines(given.runs),
   ].join("\n");
   const diff = kept.map(({ check, failure }) => [`The failure of the check \`${check.name}\` at \`${check.head}\`${failure.cut ? `, its last ${String(failure.text.length)} characters: GitHub gave more before them.` : ", as GitHub gave it:"}`, "", fenced(failure.text, "text")].join("\n")).join("\n");

@@ -14,6 +14,7 @@ import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { type MemoUnread, memoUnreadLines } from "../memo-unread";
 import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
+import { addedSentencesLine } from "./added-sentences";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
@@ -260,8 +261,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * the form `closesForm` shows, and edits no line of the round record, which
  * Owlery writes and commits, then each path no commit
  * holds that an earlier stage left (`drafts`), such as a fix pass the
- * daemon's end cut, as a draft no party has read, where one stands, and
- * then the heavy runs the pass owes (`heavyRunsLines`). Where the daemon's
+ * daemon's end cut, as a draft no party has read, where one stands, then
+ * the read of the sentences the pass adds about the code
+ * (`added-sentences.ts#addedSentencesLine`), and then the heavy runs the
+ * pass owes (`heavyRunsLines`). Where the daemon's
  * chain gives the sentence its last pass on the record stopped with
  * (`stopped`), a line of the list names it (`stoppedLine`), and where the
  * pass's stage wrote the committed round record back over the worktree's
@@ -298,6 +301,8 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    addedSentencesLine(null),
+    "",
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
@@ -766,7 +771,9 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * to before it hands back where the checker reads a project, naming no
  * command: the repository's own configuration names it. Every path but the
  * worktree's is from the top of the worktree the prompt names
- * (`openingLine`). The stage is given no diff, and no place for its
+ * (`openingLine`). Above the heavy runs it names the read of the sentences
+ * the phase's commits add about the code, from the commit the phase starts
+ * after (`added-sentences.ts#addedSentencesLine`). The stage is given no diff, and no place for its
  * commands: the daemon appends the scratch folder it makes when the session
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
@@ -796,6 +803,8 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     ...(given.drafts.length === 0
       ? ["The worktree holds no path an earlier stage of this phase left."]
       : ["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``)]),
+    "",
+    addedSentencesLine(given.from),
     "",
     ...heavyRunsLines(given.runs),
   ].join("\n");

@@ -64,13 +64,16 @@ export const PATH_READERS = {
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
+  // A case bundles the runner of its own process, whose imports are followed too.
+  "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/kept-failures.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
-  "apps/desktop/scripts/suite-folder.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-folder.mjs": ["apps/desktop/test/suite-folders-left.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-folders-left.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
   "apps/desktop/scripts/case-times.mjs": ["apps/desktop/test/case-times.test.ts"],
   // A case runs the lister of the candidates over the repository's own suite, the cases of its option `--new` name these folders to git, and the lister reads each file of code of these folders for its imports of the suite's helpers.
@@ -120,7 +123,9 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
+  // A case holds the sentence of both editions that names the two kinds of a run's folder the code counts.
+  "docs/architecture.ko.md": ["apps/desktop/test/gate-leftovers.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],

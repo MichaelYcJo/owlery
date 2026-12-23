@@ -246,7 +246,7 @@ describe("a Claude Code pane and the owl chain", () => {
       removeFolder(base);
     });
     const shell = join(at, "holding-shell");
-    standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile :; do sleep 0.05; done`);
+    standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile [ -d '${base}' ]; do sleep 0.05; done`);
     const read = (pane: number): string[] => {
       const file = join(base, `launches-${String(pane)}.txt`);
       return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];

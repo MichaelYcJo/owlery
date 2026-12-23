@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The program: it writes a script into its temporary folder and starts it detached, in a group of its own, so no stop of the run's group reaches it. The child waits while the case's folder stands, so it never outlives the case. The program waits, for 30 s at most, until the child has read its script and written `started` into the case's folder, so a run that removes its folder as soon as the command ends cannot remove the script before the child has opened it, as a loaded machine let it. */
+/** The program: it writes a script into its temporary folder and starts it detached, in a group of its own, so no stop of the run's group reaches it, and with an empty environment, so nothing shows that the run started it on any machine: macOS hides the environment of `/bin/sh` only where System Integrity Protection is on (#1848). The child waits while the case's folder stands, so it never outlives the case. The program waits, for 30 s at most, until the child has read its script and written `started` into the case's folder, so a run that removes its folder as soon as the command ends cannot remove the script before the child has opened it, as a loaded machine let it. */
 const PROGRAM = [
   'const { spawn } = require("node:child_process");',
   'const { existsSync, writeFileSync } = require("node:fs");',
@@ -16,7 +16,7 @@ const PROGRAM = [
   "const out = process.argv[2];",
   'const script = join(tmpdir(), "left.sh");',
   "writeFileSync(script, ': > \"$1/started\"; while [ -d \"$1\" ]; do sleep 0.05; done\\n');",
-  'const child = spawn("/bin/sh", [script, out], { detached: true, stdio: "ignore" });',
+  'const child = spawn("/bin/sh", [script, out], { detached: true, stdio: "ignore", env: {} });',
   "child.unref();",
   'const started = join(out, "started");',
   "const until = Date.now() + 30000;",

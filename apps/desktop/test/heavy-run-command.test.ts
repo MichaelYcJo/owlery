@@ -11,7 +11,8 @@
 // against a run folder no daemon listens in or one whose turn socket the
 // case serves itself, or writes a line to the socket itself; none starts a
 // `Daemon` or an agent. The runner against a daemon of its own stands in
-// `heavy-run.test.ts`.
+// `heavy-run.test.ts`, and a runner in a process of its own that a `SIGKILL`
+// ends in `heavy-run-killed.test.ts`.
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { constants, tmpdir } from "node:os";
@@ -45,10 +46,10 @@ function naming(folder: string, heavy: unknown): void {
   commitAll(folder, "chore: name the heavy commands");
 }
 
-/** Runs the runner in a folder, with the run folder, `$OUT` and the variables given in its environment, with the place for its run's folder and the signals' target `more` gives, `/tmp` and none where it gives none, and keeps each line it says on its error output while it runs. */
+/** Runs the runner in a folder, with the run folder, `$OUT` and the variables given in its environment, with the place for its run's folder and the signals' target `more` gives, a place of the case's own and none where it gives none, since the run also removes what earlier runs left in that place, and keeps each line it says on its error output while it runs. */
 function runner(folder: string, runDir: string, out: string, args: string[], env: Record<string, string> = {}, more: Pick<CommandContext, "gateFolderParent" | "signalTarget"> = {}): { end: Promise<CommandEnd>; said: string[] } {
   const said: string[] = [];
-  const end = chainCommand(["run", ...args], { cwd: folder, env: { PATH: process.env.PATH, OWLERY_RUN_DIR: runDir, OUT: out, ...env }, bundleDir: BUNDLE, version: VERSION, now: () => NOW, say: (line) => said.push(line), ...more });
+  const end = chainCommand(["run", ...args], { cwd: folder, env: { PATH: process.env.PATH, OWLERY_RUN_DIR: runDir, OUT: out, ...env }, bundleDir: BUNDLE, version: VERSION, now: () => NOW, say: (line) => said.push(line), gateFolderParent: place(), ...more });
   return { end, said };
 }
 
@@ -71,9 +72,6 @@ function signalTarget(parent: string): SignalTarget & { listeners: Map<EndSignal
     raised,
   };
 }
-
-/** The real path of `/tmp`, under which the runner makes each run's folder where it is given no other place. */
-const TMP = realpathSync("/tmp");
 
 /** The temporary folder the runner hands a heavy command: the folder `tmp` of a run's folder in `parent`, named `owlery-heavy-`, the id of the case's own process, which runs the runner, a hyphen and the six characters the system picks (H2, H3 of #1620). */
 const heavyTmp = (parent: string): RegExp => new RegExp(`^${parent}/owlery-heavy-${String(process.pid)}-[A-Za-z0-9]{6}/tmp$`, "u");
@@ -130,15 +128,16 @@ describe("the runner of heavy commands", () => {
 });
 
 describe("the folder of a heavy command's run", () => {
-  it("is the command's `TMPDIR`, the folder `tmp` of a folder of the run's own under `/tmp`, so a child the command left running names the run's folder in its arguments, and the folder no longer stands once the runner has ended, for `install` as for any name (S8 of #1620)", async () => {
+  it("is the command's `TMPDIR`, the folder `tmp` of a folder of the run's own in the place for runs' folders, so a child the command left running names the run's folder in its arguments, and the folder no longer stands once the runner has ended, for `install` as for any name (S8 of #1620)", async () => {
     const on = await commandOn(cleanups);
     naming(on.repo, { install: leavingCommand(on.folder) });
-    const run = runner(on.repo, on.runDir, on.folder, ["install"]);
+    const parent = place();
+    const run = runner(on.repo, on.runDir, on.folder, ["install"], {}, { gateFolderParent: parent });
     expect(await run.end).toEqual({ code: 0, out: "", err: "" });
     expect(run.said).toEqual([noDaemonSays("install")]);
     const left = leftIn(on.folder);
     cleanups.push(() => endChild(left.child));
-    expect(left.tmp).toMatch(heavyTmp(TMP));
+    expect(left.tmp).toMatch(heavyTmp(parent));
     expect(left.notes).toBeUndefined();
     expect(alive(left.child)).toBe(true);
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${on.folder}`);

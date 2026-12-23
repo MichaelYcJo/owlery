@@ -79,6 +79,17 @@ function changesSays(authors: readonly (string | null)[]): string {
 }
 
 /**
+ * What a line whose inspection is cleared says (`cleared`, "Cleared" or
+ * "Cleared again") where the merge the person delegated waits for a release
+ * that closes (`release`, the version its pull request names,
+ * `PullRequest.releaseHold`), as in "Cleared, the merge waits for release
+ * 0.2.0", and `cleared` alone where the pull request names none.
+ */
+function clearedSays(cleared: string, release: string | undefined): string {
+  return release === undefined ? cleared : `${cleared}, the merge waits for release ${release}`;
+}
+
+/**
  * What a result `passed` says of the kept checks, `listCount` being how many
  * GitHub listed, N the kept checks that concluded neutral and M the skipped
  * ones. Where N is 0: "Checks passed" where none is skipped, "Checks passed, 2
@@ -312,7 +323,9 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * did (`changesSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
- * "Cleared"; a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
+ * "Cleared"; its inspection cleared and the merge the person delegated
+ * waiting for a release that closes (`release`), "Cleared" and that release
+ * (`clearedSays`); a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
  * words. Every other row, a row this build has no words for among them,
  * says what its pane says (`paneText`). On a way back, where the daemon sent
  * what came back from the pull request (`WorkItem.cameBack`, #72 W6 and
@@ -323,12 +336,13 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * waiting for its pass while a handed section stands open and as the
  * inspection lapsed once each is closed; a chain that runs between two stages
  * says "Between stages", checks that run say they run on the new head, and a
- * cleared inspection says "Cleared again", since the daemon reads what came
+ * cleared inspection says "Cleared again", with the release its merge waits
+ * for after it where it waits for one, since the daemon reads what came
  * back at a cleared head with that cleared commit. Once the way back ended,
  * which is once what came back names that cleared commit and the work item's
  * pull request is finished, its checks passed or none listed, merged or
- * closed, or no pull request was read, only the row `cleared` names what came
- * back, and every other row says what it says otherwise. A failed check and
+ * closed, or no pull request was read, only the rows `cleared` and `release`
+ * name what came back, and every other row says what it says otherwise. A failed check and
  * new writing on the pull request say what they say otherwise. While a search is typed it is
  * the branch, where the letters that match are marked.
  */
@@ -343,8 +357,8 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   }
   const chain = chainOf(workItem);
   // What came back on a way back goes before the words of the row it passes through (`came-back.ts#wayBackLine`), until the
-  // way back ends: its inspection cleared again, and its pull request's row finished or no pull request read. Only the row
-  // `cleared` names what came back after the end.
+  // way back ends: its inspection cleared again, and its pull request's row finished or no pull request read. Only the rows
+  // `cleared` and `release` name what came back after the end.
   const back = workItem.cameBack ?? null;
   const pulled = pullRequestOf(workItem);
   const over = back !== null && back.cleared !== null && (pulled === null || pullRequestRow(pulled).is === "finished");
@@ -358,7 +372,10 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   if (why === "between" && back !== null && !over) return { says: "stage", text: wayBackLine(back, BETWEEN_STAGES) };
   if (why === "framing") return { says: "batch", text: "Its request is still being framed" };
   if (why === "lapsed") return { says: "inspection", text: back === null ? INSPECTION_LAPSED : wayBackLine(back, back.events.some(({ close }) => close === "open") ? BATCH_WAITS : INSPECTION_LAPSED) };
-  if (why === "cleared") return { says: "inspection", text: back === null ? CLEARED_LINE : wayBackLine(back, CLEARED_AGAIN) };
+  if (why === "cleared" || why === "release") {
+    const release = why === "release" ? pulled?.releaseHold : undefined;
+    return { says: "inspection", text: back === null ? clearedSays(CLEARED_LINE, release) : wayBackLine(back, clearedSays(CLEARED_AGAIN, release)) };
+  }
   if (why === "checks" && back !== null) return { says: "pull-request", text: wayBackLine(back, CHECKS_ON_NEW_HEAD) };
   if (why === "reviewed") return { says: "inspection", text: reviewedLine(workItem) };
   const wrote = why === "wrote" ? pullRequestOf(workItem) : null;

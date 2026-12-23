@@ -598,7 +598,8 @@ describe("the broad gate of a work item's chain", () => {
     expect(alive(left.child)).toBe(true);
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
     const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    // The child runs with an empty environment, so nothing shows where it comes from; and where a gate runs the suite, the child's arguments name the folder of that run too, since the case's folder stands in it.
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 

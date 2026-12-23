@@ -15,7 +15,8 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { gateStoppedSays } from "../src/daemon/chain/says";
 import { END_SIGNALS, type EndSignal, signalEndSays, signalEnds } from "../src/daemon/chain-command-signals";
-import { leftRemovedSays, makerGone } from "../src/daemon/gate-folders-left";
+import { leftRemovedSays } from "../src/daemon/gate-folders-left";
+import { makerGone } from "../src/daemon/run-makers";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { alive } from "./built-app";
 import { commandOn } from "./chain-command-run";
@@ -85,6 +86,8 @@ describe("the run folders of the chain command's gate", () => {
       expect(await ran).toEqual({ code: 1, out: "", err: `${gateStoppedSays(BROAD_GATE, `the chain command got ${signal}, which ended the command`)}\n` });
       await until(() => (raised.length > 0 ? true : undefined), "the signal raised again", { read: () => raised });
       expect([raised, said]).toEqual([[[signal, []]], [signalEndSays(signal)]]);
+      // The run left no process, so nothing is said of any (S5 of #1773).
+      expect(on.told.filter((line) => line.includes("left"))).toEqual([]);
       expect(alive(pid)).toBe(false);
       expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
       expect(readdirSync(parent)).toEqual([]);
@@ -94,15 +97,19 @@ describe("the run folders of the chain command's gate", () => {
     }
   });
 
-  it("holds no handler of a signal before the gate runs nor once its command has ended and the run passed, so a signal then ends the command by the system's default action (S9)", async () => {
+  it("holds no handler of a signal before the gate runs nor once its command has ended and the run passed, so a signal then ends the command by the system's default action, and takes them off once the run's folder is gone, so a signal that comes during the removal still has what Owlery ended said (S9, S10 of #1761)", async () => {
     const set: EndSignal[][] = [];
+    const parent = place();
+    // What the place for runs' folders held each time a handler came off.
+    const heldAtOff: string[][] = [];
     const listeners = new Map<EndSignal, () => void>();
-    const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => undefined }, () => undefined);
-    const on = await commandOn(cleanups, { gate: "true", gateFolderParent: place(), signals });
+    const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void (listeners.delete(each) && heldAtOff.push(readdirSync(parent))), raise: () => undefined }, () => undefined);
+    const on = await commandOn(cleanups, { gate: "true", gateFolderParent: parent, signals });
     await owesGate(on);
     set.push([...listeners.keys()]);
     expect(await on.said(["gate"])).toMatchObject({ recorded: "gate", round: 1 });
     set.push([...listeners.keys()]);
     expect(set).toEqual([[], []]);
+    expect(heldAtOff).toEqual([[], [], []]);
   });
 });

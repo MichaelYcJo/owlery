@@ -246,7 +246,7 @@ describe("the role bundle", () => {
       "Where the diff reaches neither, the note is a row and no reason.",
       "The line of the test files a run skipped whole, which opens `The run at`, names no file the gate passed over: it is the run's account of what it did not run, since a skipped file runs only under its script and every later gate skips it too. It is a row and no reason, whatever the diff reaches.",
       "Owlery's sentence about an earlier run names no file, so it is a row and no reason by itself.",
-      "Owlery's paragraph of the processes a run left, which opens `Once its command had ended`, names no file the gate passed over: it names each process by its command line, its id, its age and its CPU time, or says the processes were not read, and no command line tells which case of the diff started the process. It is a row and no reason, whatever the diff reaches.",
+      "Owlery's paragraph of the processes a run left, which opens `Once its command had ended`, names no file the gate passed over: it names each process by its command line, its id, its age, its CPU time and what became of it, that Owlery ended it or that it was not ended and why, or says the processes were not read, and no command line tells which case of the diff started the process. It is a row and no reason, whatever the diff reaches.",
       "A `withheld` reason that an earlier inspection gave on a note is answered where a later run block of the same check stands below the note and its run wrote no note naming the file. A block of another check below the note answers nothing. A check writes a new block only after the branch changed that check's input, by the work's fix or by a merge of the base that fixed the case's cause.",
     ]) expect(definition, named).toContain(named);
   });
@@ -565,12 +565,12 @@ describe("the role bundle", () => {
       expect(crafter, said).toContain(said);
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to no such read; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code alone; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
-      // H6 of #1179: the rule binds a fix pass, and a phase closes with no read of its range.
-      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), and leaves the rest of its range to the round.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
       ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
       ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).

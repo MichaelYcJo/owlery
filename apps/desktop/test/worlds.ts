@@ -9,6 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll } from "vitest";
 import { removeFolder } from "./remove-folder";
+import { CASE_MS } from "./waits";
 
 /** What a case does at its end, in the reverse of the order it was pushed. */
 type Cleanups = (() => Promise<void> | void)[];
@@ -120,13 +121,21 @@ export function copyWorld<T extends { base: string }>(read: WorldRead<T>, cleanu
  * A world for the cases of the file or the group whose body calls it: built
  * by `build` in a `beforeAll`, so no case's time holds the build, read there
  * by `readWorld`, and removed in an `afterAll`. `copy` gives a case a copy of
- * it (`copyWorld`).
+ * it (`copyWorld`). The `beforeAll` takes `limitMs`, the case limit where the
+ * caller gives none, since a build does what a case that built its own world
+ * would do. Under Vitest's own limit of 10 s a hook, a broad gate of
+ * 2026-12-22 cut the builds of four files, at 1-minute loads of 30.5 at its
+ * start and 13.3 at its end on 12 cores. In the records of eight whole runs
+ * of that day on the owner's Mac and of four hosted runs of 2026-12-21 and
+ * 2026-12-22, the longest build under that limit that passed took 9.9 s, and
+ * the longest of a build whose file gave it a longer limit took 12.7 s
+ * (#1815).
  */
-export function world<T extends { base: string }>(build: () => T | Promise<T>): { copy(cleanups: Cleanups): Promise<T> } {
+export function world<T extends { base: string }>(build: () => T | Promise<T>, limitMs = CASE_MS): { copy(cleanups: Cleanups): Promise<T> } {
   let read: WorldRead<T> | undefined;
   beforeAll(async () => {
     read = readWorld(await build());
-  });
+  }, limitMs);
   afterAll(() => {
     if (read !== undefined) removeFolder(read.value.base);
   });

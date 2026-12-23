@@ -4,7 +4,7 @@
 // an open release's milestone is refused for, and in which order, the line
 // each issue adds to the milestone's description, and the description the
 // milestone takes with the lines, once for each issue whatever day its line
-// names (#1238, `frame/design.md` T2, T4 and H5). The daemon's acts on these
+// names (#1238, `frame/design.md` T2, T4 and H5; #1739's A14). The daemon's acts on these
 // stand in `daemon-releases.test.ts`.
 import { describe, expect, it } from "vitest";
 import { describedWithTakeOn, outsideRefusal, takeOnLine, takeOnRefusal, takenLead } from "../src/daemon/release-take-on";
@@ -33,7 +33,7 @@ const RELEASE: Release = {
   proposal: null,
   numberTaken: null,
 };
-const FACTS = { release: RELEASE, repositoryKept: true, made: new Set([919]) };
+const FACTS = { release: RELEASE, repositoryKept: true, made: new Set([919]), closes: true };
 
 describe("what a take-on's press is refused for (T2)", () => {
   it("refuses a press for a release the daemon keeps none of, one that does not read open, and one whose repository it no longer keeps", () => {
@@ -41,6 +41,15 @@ describe("what a take-on's press is refused for (T2)", () => {
     expect(takeOnRefusal({ issues: [5] }, { ...FACTS, release: undefined })).toBe("Owlery keeps no release of no id");
     expect(["opening", "closing", "closed", "paused"].map((state) => takeOnRefusal({ release: 3, issues: [5] }, { ...FACTS, release: { ...RELEASE, state } }))).toEqual(["opening", "closing", "closed", "paused"].map((state) => `Release 0.8.0 reads ${state}, and only an open release takes an issue on`));
     expect(takeOnRefusal({ release: 3, issues: [5] }, { ...FACTS, repositoryKept: false })).toBe("Owlery keeps no repository of release 0.8.0 any more, so it hands none of its issues over");
+  });
+
+  it("refuses a press for an open release that holds the merges into its branch while it closes, names it and says that it closes, before it reads the issues, and lets it through once a person lifted the hold, and in a daemon that runs no close (#1739's A14, A12)", () => {
+    const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: PRESS, holdsSince: PRESS };
+    const refused = (more: Partial<Release>, closes = true) => takeOnRefusal({ release: 3, issues: [5] }, { ...FACTS, release: { ...RELEASE, ...more }, closes });
+    const says = "Release 0.8.0 is closing and holds the merges into release/v0.8.0 until its tag stands, so it takes no issue on: move the issue to the milestone of a later release";
+    expect(refused({ close })).toBe(says);
+    expect(takeOnRefusal({ release: 3 }, { ...FACTS, release: { ...RELEASE, close } })).toBe(says);
+    expect([refused({ close: { ...close, holdsSince: null } }), refused({ close }, false)]).toEqual([null, null]);
   });
 
   it("refuses no list of issues, an empty one, an entry that is no whole number from 1, an issue named twice and an issue that has a work item of the release, and lets through issues that meet none", () => {
@@ -54,7 +63,7 @@ describe("what a take-on's press is refused for (T2)", () => {
 
   it("says the first refusal in its order where a press meets several", () => {
     const issues = [919, 919, 0];
-    expect(takeOnRefusal({ release: 3, issues }, { release: { ...RELEASE, state: "closing" }, repositoryKept: false, made: FACTS.made })).toBe("Release 0.8.0 reads closing, and only an open release takes an issue on");
+    expect(takeOnRefusal({ release: 3, issues }, { release: { ...RELEASE, state: "closing" }, repositoryKept: false, made: FACTS.made, closes: true })).toBe("Release 0.8.0 reads closing, and only an open release takes an issue on");
     expect(takeOnRefusal({ release: 3, issues }, { ...FACTS, repositoryKept: false })).toBe("Owlery keeps no repository of release 0.8.0 any more, so it hands none of its issues over");
     expect(takeOnRefusal({ release: 3, issues }, FACTS)).toBe("0 is no issue's number: an issue is named by a whole number from 1");
     expect(takeOnRefusal({ release: 3, issues: [919, 919] }, FACTS)).toBe("Issue #919 is named twice: name each issue once");

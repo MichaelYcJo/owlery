@@ -95,7 +95,7 @@ describe("the run's app folder", () => {
     const named = process.env.OWLERY_TEST_APP ?? "";
     const run = dirname(named);
     const temporary = realpathSync(tmpdir());
-    expect([basename(named), basename(run), temporary === join(run, "tmp") || dirname(run) === temporary, named.includes("/apps/desktop/")]).toEqual(["app", expect.stringMatching(/^owlery-suite-[A-Za-z0-9]{6}$/u), true, false]);
+    expect([basename(named), basename(run), temporary === join(run, "tmp") || dirname(run) === temporary, named.includes("/apps/desktop/")]).toEqual(["app", expect.stringMatching(/^owlery-suite-[1-9][0-9]*-[A-Za-z0-9]{6}$/u), true, false]);
   });
 });
 
