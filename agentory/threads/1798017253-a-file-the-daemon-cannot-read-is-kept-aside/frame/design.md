@@ -74,6 +74,7 @@ In `accounts.json`, a usage value, a value of the history, a word on a login or 
 | A19 a word given meanwhile | Given A16, when a person sets the repository or the work item to an account that is kept, then that replaces the kept setting. A window shows none and sends nothing where the person leaves it at none, so the kept setting then stays | a case beside A16 |
 | A20 a removed account | Given a person who removes an account, then each setting that named it is cleared as today. Where the daemon ends between the removal and the clearing, the setting reads as none and no later account takes its id | the case of the removal, which stands; A21 for the rest |
 | A21 an account gone from a file that reads | Given an `accounts.json` that reads and no longer holds an account a setting names, as after an edit by hand, then the settings stand and read as none as in A16 and A17, no account added later takes the id, and nothing is said | the case of `apps/desktop/test/daemon-accounts.test.ts` on such a file, rewritten |
+| A22 a folder that is not listed | Given the folder `unsaved-edits/`, which stands and which the system refuses to list, when the daemon starts, then the folder stays as it is, no unsaved edit is kept once the daemon stops, and the status line and the log say both | a case of the store |
 
 ## User flow
 
@@ -100,6 +101,7 @@ The work changes no flow a user follows: a sentence that the status line already
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
 | the shared acts on a refused file | `apps/desktop/src/daemon/repositories.ts#keptPath`, `apps/desktop/src/daemon/repositories.ts#readJson`, `apps/desktop/src/daemon/repositories.ts#SetAside` | `apps/desktop/src/daemon/state-file.ts` |
+| the functions that made the two texts for a file kept aside | `apps/desktop/src/daemon/repositories.ts#setAsideNotice`, `apps/desktop/src/daemon/releases.ts#releasesSetAsideNotice` | the store's own words in `apps/desktop/src/daemon/state-file.ts`, with the texts unchanged |
 | each store's own copy of the rename and its failure | `apps/desktop/src/daemon/repositories.ts#keepAside`, `apps/desktop/src/daemon/releases.ts#keepAside`, `apps/desktop/src/daemon/line-comments.ts#keepAside`, `apps/desktop/src/daemon/pane-records.ts#keepAside`, `apps/desktop/src/daemon/unsaved-edits.ts#keepAside` | `apps/desktop/src/daemon/state-file.ts` |
 | the budgets store's three log lines for a file it does not read | `apps/desktop/src/daemon/budgets.ts#BudgetsStore` | the one text of H2, in the log and in the status line |
 | the assertion that nothing is said of a budget that does not read | `apps/desktop/test/budgets-store.test.ts`, the case that opens "reads a value that does not read as no budget for its place" | the case keeps what it says of the values read, and A4's case for `budgets.json` holds what is said |
