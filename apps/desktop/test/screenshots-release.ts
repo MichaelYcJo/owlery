@@ -106,7 +106,8 @@ async function opened(inbox: () => Promise<void>, folder: string, tag?: string):
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
-  await app.until(`document.getElementById("release-dialog").open && document.querySelectorAll("#release-issues input").length === 2`, "the dialog with the first milestone's issues");
+  // The dialog asks two things at its opening, the milestone's issues and what a hand-over's work item runs, and draws every row anew at each answer. An answer that comes while the button of a pick is down takes the pick's box out of the page, and no click follows, so the picks wait for both (issue #1209).
+  await app.until(`document.getElementById("release-dialog").open && document.querySelectorAll("#release-issues input").length === 2 && [...document.querySelectorAll("#release-releases > li")].some((row) => row.textContent.includes("A hand-over's work item"))`, "the dialog with the first milestone's issues and what a hand-over's work item runs");
   await app.click(`#release-issues li:nth-child(1) input`);
   await app.click(`#release-issues li:nth-child(2) input`);
   await app.until(`document.querySelectorAll("#release-picks li").length === 2`, "both issues picked");
