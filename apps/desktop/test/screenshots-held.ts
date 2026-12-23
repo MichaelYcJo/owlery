@@ -27,7 +27,7 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
       "machine-hold": async () => {
         await inbox();
         await app.click("#machine-button");
-        await app.until(`document.getElementById("machine-dialog").open && document.getElementById("machine-usageHold")?.value === ${JSON.stringify(String(HELD_AT))} && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3 && document.querySelectorAll("#machine-caps .worktrees-left li").length === 1`, `the field "Hold runs at usage" at ${String(HELD_AT)}, under the heavy commands that ran and the ready worktree the daemon could not remove`);
+        await app.until(`document.getElementById("machine-dialog").open && document.getElementById("machine-usageHold")?.value === ${JSON.stringify(String(HELD_AT))} && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3 && document.querySelectorAll("#machine-caps .worktrees-left li").length === 1 && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2`, `the field "Hold runs at usage" at ${String(HELD_AT)}, under the heavy commands that ran, the ready worktree the daemon could not remove and the two heavy commands the run holds, the ready worktree's setup no longer among them`);
         // The dialog stands taller than the window, so the row is scrolled into sight as a person scrolls to it, once the lists above it are drawn: a list drawn after the scroll moves the row below the fold. The foot stands over the dialog's lower edge, so the row is centred and stands whole above it.
         await app.evaluate(`document.querySelector('#machine-caps [data-cap="usageHold"]').scrollIntoView({ block: "center" })`);
       },

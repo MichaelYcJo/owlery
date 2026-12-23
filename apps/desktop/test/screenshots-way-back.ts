@@ -29,6 +29,7 @@ import { gateText } from "../src/daemon/inspection-records";
 import { BATCH_WAITS, wayBackLine } from "../src/renderer/view/came-back";
 import { withCloses } from "./batch-closes";
 import { inspectionWith, roundRecord } from "./chain-roles";
+import { pressRefresh } from "./refresh-press";
 import { app, listed } from "./screenshots-app";
 import { OFFERED, OFFERED_RECORDS, WORK_ITEMS } from "./screenshots-scene";
 import { git } from "./repositories";
@@ -71,11 +72,12 @@ function commitPath(worktree: string, path: string, subject: string, trailer = t
   return git(worktree, "rev-parse", "HEAD").trim();
 }
 
-/** Takes the view's commits back, and waits until the inbox's line reads the cleared inspection again. */
+/** Takes the view's commits back, has the daemon read git again, and waits until the inbox's line reads the cleared inspection again. */
 async function takeBack(): Promise<void> {
   if (held === null) return;
   git(held.worktree, "reset", "--quiet", "--hard", held.head);
   held = null;
+  await pressRefresh(app);
   await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
   await app.until(`document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(CLEARED)}`, `the line of ${OFFERED} cleared again`);
 }
@@ -88,6 +90,7 @@ export const wayBackViews: { show: Record<WayBackView, () => Promise<void>>; lea
       const { worktree } = await writeBatch();
       commitPath(worktree, BATCH, "chore: hand what came back from the pull request, batch 1", false);
       await app.click("#nav-inbox");
+      await pressRefresh(app);
       await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(SAYS)} && document.querySelector('${LINE} .mark[data-inspection="lapsed"]')`, `the line of ${OFFERED} on its way back, naming the failed check before the lapse`);
       // The line is scrolled into the list's middle and not pressed, since a press opens the work item's view.
       await app.evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: "center" })`);
@@ -110,13 +113,14 @@ export const wayBackViews: { show: Record<WayBackView, () => Promise<void>>; lea
       const inspection = `${DIRECTORY}/inspection.md`;
       writeFileSync(join(worktree, inspection), inspectionWith(readFileSync(join(worktree, inspection), "utf8"), OFFERED_RECORDS, 2, `${reviewed} against main`));
       commitPath(worktree, inspection, "chore: record the inspector's verdict");
+      await pressRefresh(app);
       const earlier = `document.querySelector("#back .earlier-run")`;
       const says = `The check records came back in batch 1 and was fixed in ${fix.slice(0, 7)}.`;
       // The scene's work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
       await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(OFFERED_ID)}"]').scrollIntoView({ block: "nearest" })`);
       await app.click(`#repositories button[data-work-item="${String(OFFERED_ID)}"]`);
-      // The sheet's records and the work item's own inspection come in two answers of the daemon, so the view waits for the inspection to name the commit the second run cleared, as the sheet's record does.
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Cleared at ${reviewed.slice(0, 7)}`)} && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".lapse")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${handed.slice(0, 7)}`)}) && ${earlier}.querySelector(".came-back .event-says")?.textContent === ${JSON.stringify(says)} && document.querySelector("#back .back-record")`, `the view of ${OFFERED} with its sheet in front, the earlier inspection listing the failed check that came back with the commit that fixed it`);
+      // The sheet's records and the work item's own inspection come in two answers of the daemon, so the view waits for the inspection to name the commit the second run cleared, in the column and in the sheet's head, as the sheet's record does.
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Cleared at ${reviewed.slice(0, 7)}`)} && document.querySelector("#back .back-head .head")?.textContent === ${JSON.stringify(`Cleared at ${reviewed.slice(0, 7)}`)} && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".lapse")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${handed.slice(0, 7)}`)}) && ${earlier}.querySelector(".came-back .event-says")?.textContent === ${JSON.stringify(says)} && document.querySelector("#back .back-record")`, `the view of ${OFFERED} with its sheet in front, the earlier inspection listing the failed check that came back with the commit that fixed it`);
     },
   },
   leave: {
