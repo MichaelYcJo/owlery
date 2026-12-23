@@ -284,7 +284,7 @@ import { readsTheFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
 import { releaseHoldViews } from "./screenshots-release";
-import { atRest } from "./screenshots-rest";
+import { takenAtRest } from "./screenshots-rest";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
@@ -299,13 +299,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const behind = releaseHoldViews(() => showViews.inbox());
   const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...behind.show };
   const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...behind.leave };
-
-  /** The page at rest: the pointer on nothing, and each motion that ends over and drawn (./screenshots-rest.ts). */
-  const rest = async (): Promise<void> => {
-    // A hover, sent as the page stands.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await app.evaluate(atRest());
-  };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
@@ -347,11 +340,14 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
         await choose("appearance", shot.appearance);
         await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
         await show[shot.view]();
-        await rest();
-        // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
-        const machine = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
-        if (machine.length > 0) throw new Error(drawsMachine(shot.view, machine, sceneFolder.folder));
-        const png = await capture();
+        // The pointer rests on nothing: a hover, sent as the page stands.
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        const png = await takenAtRest(shot.view, (expression) => app.evaluate(expression), async () => {
+          // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
+          const machine = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
+          if (machine.length > 0) throw new Error(drawsMachine(shot.view, machine, sceneFolder.folder));
+          return await capture();
+        });
         writeFileSync(join(folder, shot.file), png);
         written.push({ size: pngSize(png), hash: createHash("sha256").update(png).digest("hex") });
         await leave[shot.view]?.();

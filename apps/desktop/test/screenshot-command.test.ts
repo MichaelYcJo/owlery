@@ -16,7 +16,7 @@ import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
 import { THEMES } from "../src/shared/appearance";
 import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
 import { askedUntilKept } from "./screenshots-kept";
-import { atRest } from "./screenshots-rest";
+import { atRest, takenAtRest } from "./screenshots-rest";
 import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 /** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
@@ -36,12 +36,18 @@ function kept(after = 0) {
 /** A motion of the page, as `Document#getAnimations` gives one: a transition of `property` on the element `id`, which ends at `endTime`. */
 const motion = (property: string, id: string, playState: string, endTime: number) => ({ transitionProperty: property, playState, effect: { target: { id }, getComputedTiming: () => ({ endTime }) } });
 
-/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. */
-function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0) {
+/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. The page draws no frame past `last`, and its clock runs a timer once the frame it waits for does not come. */
+function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0, last = Infinity) {
   let frames = 0;
   const world = {
     document: { getAnimations: () => at(frames), querySelectorAll: (selector: string) => (selector === ".xterm-scrollable-element > .scrollbar.visible" ? [...Array.from({ length: bars(frames) }, () => ({ getClientRects: () => [{}] })), { getClientRects: () => [] }] : []) },
+    setTimeout: (callback: () => void, ms: number) => {
+      if (frames >= last) queueMicrotask(callback);
+      return ms;
+    },
+    clearTimeout: () => undefined,
     requestAnimationFrame: (callback: () => void) => {
+      if (frames >= last) return;
       queueMicrotask(() => {
         frames++;
         callback();
@@ -49,7 +55,7 @@ function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames
     },
     performance: { now: () => frames * 16 },
   };
-  return { rests: (ms?: number) => runInNewContext(atRest(ms), world) as Promise<void>, drawn: () => frames };
+  return { rests: (ms?: number) => runInNewContext(atRest(ms), world) as Promise<string>, drawn: () => frames };
 }
 
 describe.skipIf(RUN)("the screenshot command, without the app", () => {
@@ -322,7 +328,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
   it("holds a view at rest once each motion that ends has ended and the page has drawn since, one that began at the drawing of the view's last change among them", async () => {
     // The motion begins at the second frame, which draws the change, and a second one begins as the first ends.
     const moving = page((frames) => [...(frames >= 2 && frames < 9 ? [motion("opacity", "tabs", "running", 100)] : []), ...(frames >= 9 && frames < 12 ? [motion("color", "tabs", "running", 100)] : [])]);
-    await moving.rests();
+    expect(await moving.rests()).toBe("");
     expect(moving.drawn()).toBe(13);
     const still = page(() => []);
     await still.rests();
@@ -333,7 +339,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     const scrolled = page((frames) => (frames >= 30 && frames < 80 ? [motion("opacity", "bar", "running", 800)] : []), (frames) => (frames < 30 ? 1 : 0));
     await scrolled.rests();
     expect(scrolled.drawn()).toBe(81);
-    await expect(page(() => [], () => 1).rests(160)).rejects.toThrow("these motions still ran: a terminal's scrollbar");
+    expect(await page(() => [], () => 1).rests(160)).toBe("the page never came to rest; after 160 ms these motions still ran: a terminal's scrollbar");
   });
 
   it("does not wait for a motion that never ends, nor for one that is paused or finished", async () => {
@@ -342,11 +348,40 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(turning.drawn()).toBe(2);
   });
 
-  it("fails a view whose motion still runs past the bound, and names the motion", async () => {
+  it("gives up on a page whose motion still runs past the bound, and names the motion", async () => {
     const endless = page(() => [motion("opacity", "tabs", "running", 100)]);
-    await expect(endless.rests(160)).rejects.toThrow("the page never came to rest; after 160 ms these motions still ran: opacity of tabs");
+    expect(await endless.rests(160)).toBe("the page never came to rest; after 160 ms these motions still ran: opacity of tabs");
     // 160 ms are ten frames of the page.
     expect(endless.drawn()).toBe(10);
+  });
+
+  it("gives up on a page that draws no frame, before its first one, between two, while a motion runs and after the last motion", async () => {
+    const undrawn = "the page drew no frame in 2 s";
+    expect(await page(() => [], undefined, 0).rests()).toBe(undrawn);
+    expect(await page(() => [], undefined, 1).rests()).toBe(undrawn);
+    expect(await page(() => [motion("opacity", "tabs", "running", 100)], undefined, 4).rests()).toBe(undrawn);
+    expect(await page((frames) => (frames < 4 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, 4).rests()).toBe(undrawn);
+  });
+
+  it("captures a view only once the page answered that it stands at rest, and names the view and the page's sentence where it does not", async () => {
+    const order: string[] = [];
+    let answer: (sentence: string) => void = () => undefined;
+    const taken = takenAtRest(
+      "parked",
+      () => {
+        order.push("asked");
+        return new Promise((settle) => (answer = settle));
+      },
+      () => Promise.resolve(order.push("captured")),
+    );
+    await new Promise((settle) => setImmediate(settle));
+    expect(order).toEqual(["asked"]);
+    answer("");
+    await taken;
+    expect(order).toEqual(["asked", "captured"]);
+    const never = "the page never came to rest";
+    await expect(takenAtRest("parked", () => Promise.resolve(never), () => Promise.resolve(order.push("captured")))).rejects.toThrow(`the view parked was not captured: ${never}`);
+    expect(order).toEqual(["asked", "captured"]);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
