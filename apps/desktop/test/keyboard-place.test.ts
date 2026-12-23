@@ -13,7 +13,8 @@
 // The look of the run folder holds no work item, so the summary lists each.
 // Two cases commit on the branch of the first work item, whose view they open:
 // the records of a chain that cleared it, an issue, and a file they then change
-// while it is open in the Files tab.
+// while it is open in the Files tab. The Accounts dialog lists an account of
+// the run folder's `accounts.json` beside the system's.
 // The cases share one app and run in the order they stand in: the later ones
 // archive work items through a second client of the daemon, which leaves the
 // keyboard of the window where it is.
@@ -110,8 +111,8 @@ describe("the keyboard over a draw of the window in the built app", () => {
     await app.until(`document.querySelector('#view-detail button[title="Open ${NOTES} in the Files tab"]') && document.querySelector("#place-tabs .tab.back") && document.querySelector("#view-fact-list .fact-link")`, "the view with the changed file, the inspection sheet's tab and the issue");
   }
 
-  /** Archives a work item through a second client of the daemon, and waits for the daemon's answer. */
-  async function archive(id: number): Promise<void> {
+  /** Sends a request through a second client of the daemon, which leaves the window's keyboard alone, and waits for the daemon's answer. */
+  async function fromElsewhere(request: ClientMessage & { requestId: 1 }): Promise<void> {
     const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
     const socket = new WebSocket(`ws://127.0.0.1:${String(port)}`);
     try {
@@ -119,15 +120,17 @@ describe("the keyboard over a draw of the window in the built app", () => {
         socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
         socket.addEventListener("message", (event) => {
           const message = JSON.parse(String(event.data)) as ServerMessage;
-          if (message.type === "ready") socket.send(JSON.stringify({ type: "archiveWorkItem", requestId: 1, id, running: { panes: [], headless: [] } } satisfies ClientMessage));
+          if (message.type === "ready") socket.send(JSON.stringify(request));
           if (message.type === "done" && message.requestId === 1) resolve();
-          if (message.type === "error" && message.requestId === 1) reject(new Error(`the daemon archived nothing: ${message.message}`));
+          if (message.type === "error" && message.requestId === 1) reject(new Error(`the daemon refused ${request.type}: ${message.message}`));
         });
       });
     } finally {
       socket.close();
     }
   }
+
+  const archive = (id: number): Promise<void> => fromElsewhere({ type: "archiveWorkItem", requestId: 1, id, running: { panes: [], headless: [] } });
 
   beforeAll(async () => {
     first = temporaryRepository("project");
@@ -169,6 +172,7 @@ describe("the keyboard over a draw of the window in the built app", () => {
         gh,
         inspectMain: true,
         writeRun: (runDir) => {
+          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: second.base, made: false, signedIn: null, loginEndsAt: null, limits: [], history: [] }], adding: [], systemLimits: [] }), { mode: 0o600 });
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 3, nextGroupId: 1, repositories }));
           writeFileSync(join(runDir, "last-look.json"), JSON.stringify({ at: Date.now() - HOUR, sessions: [], workItems: [] }), { mode: 0o600 });
         },
@@ -415,6 +419,48 @@ describe("the keyboard over a draw of the window in the built app", () => {
     expect(await cursor()).toBe(2);
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
+  });
+
+  it("leaves the keyboard on \"Show\" of a hidden repository and on an account's button over a draw, and gives it to no other button where that one is gone (K4, K9)", async () => {
+    await app.click("#hidden-repositories");
+    await app.until(`document.getElementById("hidden-dialog").open`, "the dialog of the hidden repositories");
+    await hold("#hidden-list button");
+    await redraw();
+    expect(await on("#hidden-list button"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    await app.click("#hidden-close");
+    await app.click("#accounts-button");
+    await app.until(`document.querySelectorAll("#accounts-list li").length === 2`, "the Accounts dialog with its two accounts");
+    const remove = `#accounts-list li[data-account="1"] button:last-of-type`;
+    await hold(remove);
+    await fromElsewhere({ type: "setDefaultAccount", requestId: 1, id: 1 });
+    await drawn();
+    expect(await on(remove), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    const makeDefault = `#accounts-list li[data-account="0"] button`;
+    expect(await app.evaluate(`document.querySelector('${makeDefault}').textContent`)).toBe("Make the default");
+    await hold(makeDefault);
+    await fromElsewhere({ type: "setDefaultAccount", requestId: 1, id: 0 });
+    await drawn();
+    expect(await keyboardOn()).toBe("the page");
+  });
+
+  it("keeps an account's new name as it is being typed over a draw, with the keyboard and the selection, so the next letter lands where the person types (K10)", async () => {
+    const field = `#accounts-list li[data-account="1"] input`;
+    const says = (): Promise<unknown[]> => app.evaluate(`(({ value, selectionStart, selectionEnd }) => [value, selectionStart, selectionEnd])(document.querySelector('${field}'))`);
+    const rename = `#accounts-list li[data-account="1"] button:nth-last-of-type(2)`;
+    await hold(rename);
+    await app.key(rename, KEYS.Enter);
+    // The press puts the keyboard in the field, with the name it holds selected.
+    expect([await on(field), await says()]).toEqual([true, ["Work", 0, 4]]);
+    await app.type(field, "Workshop");
+    await app.evaluate(`(() => { window.__held = document.activeElement; window.__held.setSelectionRange(4, 6); })()`);
+    await fromElsewhere({ type: "setDefaultAccount", requestId: 1, id: 1 });
+    await drawn();
+    expect([await on(field), await says()]).toEqual([true, ["Workshop", 4, 6]]);
+    await app.type(field, "-");
+    expect(await says()).toEqual(["Work-op", 5, 5]);
+    await app.key(field, KEYS.Enter);
+    await app.until(`document.querySelector('#accounts-list li[data-account="1"] .account-name span')?.textContent === "Work-op"`, "the account under the name typed");
+    await app.click("#accounts-close");
   });
 
   it("gives the keyboard to the line the inbox selects in place of one that is gone, whose work item Enter opens, and to nothing where no line is left (K2, K3)", async () => {

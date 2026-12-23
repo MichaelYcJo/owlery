@@ -814,7 +814,7 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
-  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take: an answer to a request of a dialog that closed since is let go.
+  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take, once a press held in the window ended: an answer to a request of a dialog that closed since is let go.
   milestones: takeRelease,
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
@@ -946,7 +946,7 @@ initRestore();
 initRecords();
 initConversations();
 initAdoptions();
-initRelease();
+initRelease(draws);
 initSettle(draws);
 // The dialog of a carry gives the person back to the place that opened it: a work item's view, over which the status line says how a carry ended, or the dialog of the settle.
 initCarry(draws, {

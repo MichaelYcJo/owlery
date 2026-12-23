@@ -9,9 +9,11 @@
 //
 // Every draw a daemon's answer asks for goes through the window's hold
 // (./press), and a draw replaces the parts only where they changed, so a
-// press of a row keeps its click and the keyboard keeps its place.
+// press of a row keeps its click. The keyboard keeps its place through
+// ./keyboard.
 import type { Repository } from "../shared/protocol-repository";
 import { openCarry } from "./carry";
+import { keepKeyboard } from "./keyboard";
 import type { DrawHold } from "./press";
 import { byId, request, send } from "./shared";
 import { tell } from "./sidebar";
@@ -51,6 +53,7 @@ function rowElement(directory: string, { says, carries }: SettleRowWords): HTMLE
   const press = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: CARRY_OPENS });
   press.dataset.directory = directory;
   press.dataset.decision = String(carries);
+  press.dataset.keyboard = `carry ${directory} ${String(carries)}`;
   // Each row's press reads the same, so a screen reader hears which decision it carries.
   press.setAttribute("aria-label", `${CARRY_OPENS} decision ${String(carries)} of ${directory}`);
   press.addEventListener("click", () => {
@@ -71,13 +74,12 @@ function entry(directory: string, rows: readonly SettleRowWords[]): HTMLLIElemen
   return item;
 }
 
-/** Draws the parts of a plan, where they are not the ones the page holds. A row's press that had the keyboard has it again, and "Close" takes it where that row went. */
+/** Draws the parts of a plan, where they are not the ones the page holds. */
 function showParts(parts: ReturnType<typeof settleDialog>["parts"]): void {
   const now = JSON.stringify(parts);
   if (now === drawnParts) return;
   drawnParts = now;
   const place = byId("settle-parts");
-  const on = document.activeElement instanceof HTMLButtonElement && place.contains(document.activeElement) ? document.activeElement.dataset : null;
   place.hidden = parts === null;
   place.replaceChildren(
     ...(parts ?? []).map((part) => {
@@ -89,7 +91,6 @@ function showParts(parts: ReturnType<typeof settleDialog>["parts"]): void {
       return section;
     }),
   );
-  if (on !== null) (carryPress(on.directory ?? "", Number(on.decision)) ?? byId("settle-close")).focus();
 }
 
 /**
@@ -98,8 +99,10 @@ function showParts(parts: ReturnType<typeof settleDialog>["parts"]): void {
  * branch, why the plan is blocked, the directories the commit removes and
  * keeps, the button, the carry made since the dialog opened, and a refusal.
  * No row's press is on while the commit's answer is awaited, which the dialog
- * has to stay open for. It closes the dialog where the window's lists no
- * longer hold the repository, or hold it with no records root.
+ * has to stay open for. A row's press that had the keyboard has it again,
+ * and "Close" takes it where that press went or is off. It closes the dialog
+ * where the window's lists no longer hold the repository, or hold it with no
+ * records root.
  */
 export function showSettle(): void {
   const repository = repositoryOf(settleRepository);
@@ -119,8 +122,14 @@ export function showSettle(): void {
   say("settle-branch", words.branch);
   say("settle-blocked", words.blocked);
   say("settle-carried", carried);
-  showParts(words.parts);
-  for (const press of document.querySelectorAll<HTMLButtonElement>("#settle-parts button")) press.disabled = settleRequest !== undefined;
+  keepKeyboard(
+    byId("settle-parts"),
+    () => {
+      showParts(words.parts);
+      for (const press of document.querySelectorAll<HTMLButtonElement>("#settle-parts button")) press.disabled = settleRequest !== undefined;
+    },
+    () => byId("settle-close"),
+  );
   // Written only where it changes, so a draw does not have a screen reader read the refusal again.
   if (SETTLE.error.textContent !== refused) SETTLE.error.textContent = refused;
   SETTLE.button.textContent = words.submit.label;
