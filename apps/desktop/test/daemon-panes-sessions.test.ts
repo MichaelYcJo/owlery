@@ -4,10 +4,12 @@
 // end. A hook carried as a neutral event, which needs no pane, stands in
 // `daemon.test.ts`. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -24,16 +26,20 @@ describe("sessions", () => {
   });
 
   it("keeps a session alive when its client leaves, and replays the output the client missed", async () => {
-    const { url } = await daemonWithWorkItem(paneWork);
+    // The pane prints its second line once the case lets it, by a file in the work item's folder, and writes another file once it has printed.
+    const { url, workItem } = await daemonWithWorkItem(paneWork, {
+      commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; while [ ! -e go ]; do sleep 0.05; done; echo second; : > printed; sleep 30"], env: {} }),
+    });
     const first = await client(url);
     await first.message("ready");
     first.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     const { session } = await first.message("started");
     await first.until(() => (first.messages.some((m) => m.type === "output" && m.data.includes("first")) ? true : undefined));
     first.socket.close();
+    await until(() => (first.socket.readyState === first.socket.CLOSED ? true : undefined), "the first client's socket closed");
 
-    // A wait that measures time on purpose: "second" is printed within it, while no client is connected.
-    await pause(500, "a line printed while no client is connected");
+    writeFileSync(join(workItem.worktree, "go"), "");
+    await until(() => (existsSync(join(workItem.worktree, "printed")) ? true : undefined), "the pane to print while no client is connected");
     const second = await client(url);
     const ready = await second.message("ready");
     expect(ready.sessions).toEqual([{ id: session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE }]);

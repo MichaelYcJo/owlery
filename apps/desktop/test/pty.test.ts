@@ -1,6 +1,9 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TerminalSession } from "../src/daemon/pty";
 import { STATE_MS, until } from "./waits";
@@ -69,6 +72,29 @@ describe("TerminalSession", () => {
     const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", "kill -TERM $$"], cwd: process.cwd(), cols: 80, rows: 24 });
     const end = await new Promise<[number, number]>((resolve) => session.onExit((code, signal) => resolve([code, signal])));
     expect(end).toEqual([0, 15]);
+  });
+
+  it("gives the output nobody has read yet when the process is killed, before it reports the exit", async () => {
+    // A daemon keeps a pane's last output at an archive only where a kill loses none of what the daemon has not read.
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const printed = join(folder, "printed");
+    const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", 'echo unread; : > "$0"; exec sleep 30', printed], cwd: process.cwd(), cols: 80, rows: 24 });
+    let out = "";
+    session.onData((chunk) => (out += chunk));
+    const atExit = new Promise<string>((resolve) => session.onExit(() => resolve(out)));
+    try {
+      // The process has printed once its file stands. This wait holds the thread, which a wait of `waits.ts` would give up, so nothing is read before the kill.
+      try {
+        execFileSync("/bin/sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.01; done', printed], { timeout: STATE_MS });
+      } catch (cause) {
+        throw new Error(`the process wrote no file within the timeout of ${String(STATE_MS)} ms`, { cause });
+      }
+      expect([existsSync(printed), out]).toEqual([true, ""]);
+    } finally {
+      session.kill();
+    }
+    expect(await atExit).toContain("unread");
+    rmSync(folder, { recursive: true });
   });
 
   it("leaves no pseudo-terminal open in this process once its processes have ended, by themselves or by kill()", async () => {

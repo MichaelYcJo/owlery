@@ -235,18 +235,20 @@ describe("the launcher's slots", () => {
     await free(...slots);
   });
 
-  it("takes no slot for a run of `logic` files alone (R12)", async () => {
+  it("takes no slot for a run of `logic` files alone, with a filter or a bail written as two words too (R12, S1 of #581)", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
     const [logic = ""] = filesByLayer(APP_DIR).logic;
-    const run = launch([logic], { port, dist, out, mark: "a" });
-    await until(() => (marked("a.started") ? true : undefined));
-    expect([held.connections(), run.said()]).toEqual([0, []]);
-    writeFileSync(join(out, "a.go"), "");
-    expect(await run.exit).toEqual({ code: 0, signal: null });
+    for (const [mark, words] of [["a", [logic]], ["b", [logic, "--bail", "1"]], ["c", ["-t", "a case", logic]]] as const) {
+      const run = launch([...words], { port, dist, out, mark });
+      await until(() => (marked(`${mark}.started`) ? true : undefined));
+      expect([words, held.connections(), run.said()]).toEqual([words, 0, []]);
+      writeFileSync(join(out, `${mark}.go`), "");
+      expect(await run.exit).toEqual({ code: 0, signal: null });
+    }
   });
 
-  it("leaves a tree with an unnamed layer to vitest", async () => {
+  it("leaves a tree with an unnamed layer to vitest, and starts it in a tree that holds no vitest's reader for the words beside `--all` (S4 of #581)", async () => {
     const { out, dist, port, marked } = await runs();
     // The launcher of a tree whose one test file names no layer.
     const tree = folder();
@@ -256,11 +258,13 @@ describe("the launcher's slots", () => {
     mkdirSync(join(tree, "node_modules"));
     symlinkSync(join(APP_DIR, "node_modules", "electron"), join(tree, "node_modules", "electron"));
     const held = await occupy(port);
-    const run = launch(["--all"], { port, dist, out, mark: "a", launcher, cwd: tree });
-    await until(() => (marked("a.started") ? true : undefined));
-    expect([held.connections(), run.said()]).toEqual([0, []]);
-    writeFileSync(join(out, "a.go"), "");
-    expect(await run.exit).toEqual({ code: 0, signal: null });
+    for (const [mark, words] of [["a", ["--all"]], ["b", ["--all", "unnamed"]]] as const) {
+      const run = launch([...words], { port, dist, out, mark, launcher, cwd: tree });
+      await until(() => (marked(`${mark}.started`) ? true : undefined));
+      expect([words, held.connections(), run.said()]).toEqual([words, 0, []]);
+      writeFileSync(join(out, `${mark}.go`), "");
+      expect(await run.exit).toEqual({ code: 0, signal: null });
+    }
   });
 
   it("takes no slot inside a run (R12)", async () => {

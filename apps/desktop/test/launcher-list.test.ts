@@ -6,7 +6,7 @@
 // of vitest that writes what it was given, once for words it refuses and once
 // for words it takes, and one starts it with Electron and vitest over a tree
 // of the case's own. The other words, and the words of each script of the
-// app, are calls of `launcherWords` in `launcher-words.test.ts`.
+// app, are calls of `scripts/launcher-words.mjs` in `launcher-words.test.ts`.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
