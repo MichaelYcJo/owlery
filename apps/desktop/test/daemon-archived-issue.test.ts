@@ -72,7 +72,7 @@ const newest = (c: Client): Listed => c.messages.filter((m): m is Listed => m.ty
 const refused = async (c: Client, number: number): Promise<boolean> => ((await answerTo(c, { type: "takeOnIssues", release: 1, issues: [number] })) as { message?: string }).message === refusal(number);
 
 describe("the issue of a work item whose folder an archive removed", () => {
-  it("counts for the release's row and the refusal of a press, before and after a restart, with the branch deleted, also for a store an earlier build wrote, whose manifest the start leaves as it is (A1, A2, A5)", async () => {
+  it("counts for the release's row and the refusal of a press, before and after a restart, with the branch deleted, also for a store an earlier build wrote, whose manifest the start leaves as it is, and for one whose manifest names the issue and whose commit git dropped (A1, A2, A5)", async () => {
     const { repo, d, c, start, workItem, manifest } = await releasing();
     expect(await refused(c, 7)).toBe(true);
     expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
@@ -93,6 +93,13 @@ describe("the issue of a work item whose folder an archive removed", () => {
     const third = await start();
     expect([itemOf(third.ready, workItem.id)?.issue, offered(third.ready), await refused(third.c, 7)]).toEqual([issueNamed(7), [8, 9], true]);
     expect(readFileSync(manifest, "utf8")).toBe(JSON.stringify(earlier));
+    await third.d.close();
+
+    // A store whose manifest names the issue and no copy, as the build before the copy wrote it (#1706), once git no longer holds the archived commit.
+    rmSync(join(manifest, "..", STORE_RECORD), { recursive: true });
+    writeFileSync(manifest, JSON.stringify({ ...earlier, issue: issueNamed(7), head: { branch: String(workItem.branch), commit: "d".repeat(40) } }));
+    const fourth = await start();
+    expect([itemOf(fourth.ready, workItem.id)?.issue, offered(fourth.ready), await refused(fourth.c, 7)]).toEqual([issueNamed(7), [8, 9], true]);
   });
 
   it("is none for a store whose manifest says the worktree named none, which no start searches for in the archived commit, nor in a folder a person made at its path (A4)", async () => {
