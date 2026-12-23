@@ -102,8 +102,6 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
 - **Say of a folder gone by hand that a merged commit does not hold a reversal, after a restart too.** The read of the branch finds the directory the line needs. No open issue holds it. The hand-back holds its text.
 - **Put the worktree of a folder gone by hand back at its path, from its branch, at one press.** The daemon knows the branch and the path. No open issue holds it, and #898 is about the restore's own listing. It is a new act, so it is not taken here.
 
-Framed 2026-12-24 by framer, before the build.
-
 ## Amendment of 2026-12-24, by the orchestrator
 
 It folds in what phase 1 found.
@@ -112,3 +110,5 @@ It folds in what phase 1 found.
 - **An archived work item whose store this build cannot read is one whose folder is gone by hand,** by the definition above. It shows its committed record after a start, where it showed none before.
 - **`apps/desktop/src/daemon/record-files.ts` is a module of the change.** It holds the one reading of a work item's files, for a directory on disk and for a commit.
 - **`apps/desktop/test/daemon-record-cases.ts` is the helper of the daemon's cases of a folder that is gone.** `apps/desktop/test/daemon-archived-record.test.ts` and `apps/desktop/test/daemon-branch-record.test.ts` start from it.
+
+Framed 2026-12-24 by framer, before the build.
