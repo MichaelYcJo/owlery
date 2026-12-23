@@ -12,7 +12,7 @@
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s, the call that opens an issue at a person's carry of a
 // reversed decision, which is `issue-opening.ts`'s, the call that reads which repository the checkout's `origin`
-// names and whether it takes issues, at that carry's draft and at its press, which is `daemon-carry.ts`'s, the
+// names and whether it takes issues, at that carry's draft and at its press, which is `origin-repository.ts`'s, the
 // call that reads a repository's releases with the
 // person's permission on it, whose drafts the inbox shows, which is
 // `draft-releases.ts`'s, the call that reads a repository's newest tags with
@@ -125,7 +125,7 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
+  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, the repository's folder for the calls of its issues and of its dialog of shared workflows, and for a carry's read of an `origin` that SSH reads, a temporary repository whose one remote that is (`origin-repository.ts`). */
   cwd: string;
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */

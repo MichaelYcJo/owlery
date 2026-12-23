@@ -38,6 +38,7 @@ export interface RefusedItem {
   branch: string | null;
   baseBranch: string | null;
   route: Pick<StoredRoute, "route"> | null;
+  pullRequest: { number: number; state: string } | null;
   chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached">[] } | null;
 }
 
@@ -96,7 +97,8 @@ export interface StartReads<H extends RefusedHeld> {
  * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a window
  * shows as it is, or null where it can. The first of these that holds is
  * the reason: a chain of the work item is running; a session of it is
- * working; the person chose the direct route for it, in the "New work item"
+ * working; its pull request merged, which leaves no step of its route to run;
+ * the person chose the direct route for it, in the "New work item"
  * form, in a Claude Code pane or in the work item's view, and no directory
  * of its worktree's records names its branch (`DIRECT_NO_CHAIN`), since a
  * routing that names the branch stands over the person's answer; the work
@@ -143,6 +145,8 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   const { worktree, branch } = held.item;
   if (reads.running(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
   if (reads.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
+  const { pullRequest } = held.item;
+  if (pullRequest?.state === "merged") return `The work item's pull request #${String(pullRequest.number)} merged, so no step of its route is left to run.`;
   // A routing that names the branch stands over the person's answer, as the person's step in by an edit of `routing.md`.
   if (held.item.route?.route === "direct" && reads.directories(worktree, branch).length === 0) return DIRECT_NO_CHAIN;
   if (branch === null) return NO_BRANCH_FOR_CHAIN;

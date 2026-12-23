@@ -1,7 +1,7 @@
 // The send of a work item's pending line comments, decided from what the
 // subject of the line comments (`daemon-line-comments.ts#LineCommentsSubject`)
 // reads: whether the send is refused, and why, from the comments pending,
-// what runs in the work item, its records, where its worktree stands, the
+// what runs in the work item, its pull request, its records, where its worktree stands, the
 // changes no commit holds, its workflow and the batches its head holds open;
 // what runs, read again in the worktree's turn; and the number of the next
 // batch from the records its head holds. Each function takes what the
@@ -101,7 +101,8 @@ export interface SendReads extends RunsReads {
 /**
  * Why a send of a work item's pending comments is refused now, as a sentence
  * the window shows, or null where nothing refuses it, read in this order: no
- * comment pending; what runs (`runsSays`); no branch or no directory of its
+ * comment pending; what runs (`runsSays`); a pull request that merged, which
+ * leaves no step of the route to run the comments' pass as; no branch or no directory of its
  * own, with the direct route's own sentence where the stored route is
  * direct; a worktree that cannot take a commit on its branch, with
  * `whyNoCommit`'s reason; a change or an untracked file outside the work
@@ -111,10 +112,11 @@ export interface SendReads extends RunsReads {
  * refuses. A read that throws anything but the workflow's or the order's
  * refusal throws on.
  */
-export async function sendRefused(item: { worktree: string; branch: string | null; route: { route: string } | null }, pending: number, reads: SendReads): Promise<string | null> {
+export async function sendRefused(item: { worktree: string; branch: string | null; route: { route: string } | null; pullRequest: { number: number; state: string } | null }, pending: number, reads: SendReads): Promise<string | null> {
   if (pending === 0) return NOTHING_PENDING;
   const runs = runsSays(reads);
   if (runs !== null) return runs;
+  if (item.pullRequest?.state === "merged") return `The work item's pull request #${String(item.pullRequest.number)} merged, so no pass of a crafter's takes the comments in. They stay here unsent: copy what still holds into a new work item or an issue.`;
   const directory = reads.directory();
   if (directory === null || item.branch === null) return item.route?.route === "direct" ? DIRECT_ROUTE : NO_RECORDS;
   const why = await reads.whyNoCommit(item.branch);

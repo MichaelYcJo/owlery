@@ -35,7 +35,7 @@ describe("what a work item offers at its inspection's place", () => {
     expect(inspectionOffer(item({ pullRequest: OPEN }))).toEqual({ offers: "first" });
   });
 
-  it("offers nothing, with a sentence that says why, where the daemon read no branch, the work item is archived, the route takes no inspection, the chain runs or is parked, the inspection is cleared, and where no verdict stands and no pull request is open (acceptance rows 7 and 10)", () => {
+  it("offers nothing, with a sentence that says why, where the daemon read no branch, the work item is archived, the route takes no inspection, the chain runs or is parked, the pull request merged, the inspection is cleared, and where no verdict stands and no pull request is open (acceptance rows 7 and 10)", () => {
     const refused = (more: Partial<WorkItem>): string => {
       const offer = inspectionOffer(item(more));
       if (!("refused" in offer)) throw new Error(`offered ${offer.offers}`);
@@ -54,8 +54,14 @@ describe("what a work item offers at its inspection's place", () => {
     const none = "The branch holds no lapsed inspection, no verdict that withholds or stays undecided, and no open pull request, so Owlery offers no inspection: the chain of a pane's session gives one.";
     expect(refused({})).toBe(none);
     expect(refused({ recorded: recorded(null) })).toBe(none);
-    // A pull request that merged or closed offers no first inspection.
-    expect(refused({ pullRequest: { ...OPEN, state: "merged" } })).toBe(none);
+    // A pull request that merged leaves no step to run, so none is offered of a lapsed inspection, a verdict that clears nothing or a branch with neither (#1842).
+    const merged: PullRequest = { ...OPEN, state: "merged" };
+    const over = "The work item's pull request #7 merged, so no step of its route is left to run.";
+    expect(refused({ pullRequest: merged })).toBe(over);
+    expect(refused({ inspection: LAPSED, pullRequest: merged })).toBe(over);
+    expect(refused({ recorded: recorded("withheld"), pullRequest: merged })).toBe(over);
+    // One that closed offers no first inspection, and a new one where the inspection lapsed.
+    expect(inspectionOffer(item({ inspection: LAPSED, pullRequest: { ...OPEN, state: "closed" } }))).toEqual({ offers: "new" });
     expect(refused({ pullRequest: { ...OPEN, state: "closed" } })).toBe(none);
     // A cleared verdict the head does not hold, as after a rebase, offers nothing either.
     expect(refused({ recorded: recorded("cleared"), pullRequest: OPEN })).toBe(none);

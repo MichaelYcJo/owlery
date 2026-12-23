@@ -14,7 +14,7 @@
 // changed, and reads that a refusal which says GitHub may hold the issue stands
 // at the next opening. No case reaches GitHub, and what the dialog says of each
 // state is `view-carry.test.ts`'s.
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
@@ -23,6 +23,7 @@ import { CARRY_OPENS } from "../src/renderer/view/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
+import { client } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
@@ -264,6 +265,35 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     expect([await at("carry-above", "hidden"), await at("carry-error", "textContent"), await fields()]).toEqual([true, mayStand, [COMPOSED, false, body.replaceAll(before, head()), false, "", false, OPENS, false]]);
     expect(body).toContain(before);
     expect(opened().length).toBe(opens + 1);
+    await app.click("#carry-cancel");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+  });
+
+  it("says the issue of a carry from another window that this one waited behind, though the checkout moved by its turn, and says it again at the next opening (S15)", async () => {
+    // A second client of the daemon stands for the other window.
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const other = await client(`ws://127.0.0.1:${String(port)}`, token);
+    await other.message("ready");
+    gh.answer("issue create", { out: `${address(15)}\n`, wait: true });
+    // An earlier case let every call of its kind go.
+    rmSync(join(made.base, "gh-stand-in", "go-issue-create"), { force: true });
+    const opens = opened().length;
+    await openCarry(FIRST);
+    other.send({ type: "carryDecision", requestId: 1, id: 1, directory: FIRST, decision: 1, commit: head(), repository: "https://github.com/owner/project", to: { title: "The other window's", body: "A body" } });
+    await until(() => opened().length > opens || undefined, "the other window's gh to start");
+    const drafts = await value<number>(`window.__came.carryDraft`);
+    await app.click("#carry-submit");
+    // A draft's answer on the page's socket says that the daemon holds the page's carry, which was sent before it.
+    await value(`window.__socket.send(JSON.stringify({ type: "draftCarry", requestId: 1_000_001, id: 1, directory: ${JSON.stringify(FIRST)}, decision: 1 }))`);
+    await app.until(`window.__came.carryDraft > ${String(drafts)}`, "the draft asked after the carry");
+    git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: the checkout moves again");
+    gh.go("issue create");
+    const says = `Another carry of this decision ran first, so this one opened no issue: the first opened issue #15, ${address(15)}, and its commit was not made. Carry to #15.`;
+    await app.until(`document.getElementById("carry-error").textContent === ${JSON.stringify(says)}`, "the issue of the other window's carry");
+    await app.click("#carry-cancel");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+    await openCarry(FIRST);
+    expect([await at("carry-error", "textContent"), opened().length - opens]).toEqual([says, 1]);
     await app.click("#carry-cancel");
     await keeps(FIRST, FOURTH, FIFTH, SIXTH);
   });
