@@ -47,11 +47,11 @@
 // setup file of every project names the whole suite (issue #977).
 //
 // A given `package.json` names the files that read it, as any other path
-// does. Vitest counts it among the paths whose change reruns every file, so
-// the listing gives vitest no such path. It is handed no base to compare the
-// file with, so it cannot name the files a changed dependency reaches: the
-// broad gate runs every file for that change (`scripts/gate-course.mjs`,
-// issue #561).
+// does. Vitest by default reruns every file for a change of one, so the
+// listing hands vitest an empty list of the patterns that rerun every file.
+// The listing is handed no base to compare the file with, so it cannot name
+// the files a changed dependency reaches: the broad gate runs every file for
+// that change (`scripts/gate-course.mjs`, issue #561).
 //
 // For a given path that names no file or folder of the repository, the
 // command says so in one line on its error stream and goes on with the
