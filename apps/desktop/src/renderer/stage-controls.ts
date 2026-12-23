@@ -11,9 +11,11 @@
 // tab keeps what stands while it reads its list again. So its mark goes once
 // the tab has read the control's file again after the answer (`letMarksGo`),
 // and the second press of a double click does not send the act again. A draw
-// that takes a control away reads where it stood right before
-// (`keyboardPlace`), and `giveListKeyboard` and `giveFileKeyboard` give the
-// keyboard on right after.
+// that takes a file away reads which control held the keyboard right before
+// (`keyboardPlace`), and `giveListKeyboard` gives it on right after. A new
+// drawing of a file's lines gives it to the hunk's control now at the place
+// (./drawn-keyboard), and `giveFileKeyboard` to the file's own where no hunk
+// is left.
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
@@ -105,10 +107,9 @@ export function indexSays(workItemId: number): HTMLElement | null {
   return said;
 }
 
-/** Where the staging control that holds the keyboard stands: its file's path, its place among the file's controls (0 the file's, then each hunk's), and the paths of the files after and before it. */
+/** Where the staging control that holds the keyboard stands: its file's path, and the paths of the files after and before it. */
 export interface KeyboardPlace {
   path: string;
-  place: number;
   next: string | null;
   previous: string | null;
 }
@@ -120,7 +121,7 @@ export function keyboardPlace(): KeyboardPlace | null {
   const file = holding.closest<HTMLElement>("#changes .diff-file");
   if (file === null) return null;
   const pathOf = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
-  return { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
+  return { path: file.dataset.path ?? "", next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
 }
 
 /** Gives the keyboard, right after a list was drawn that holds the kept file no more, to the control of the file that stood after it, or before it, or else to the work item's message field (./commit-bar, `takeKeyboard`). `fileOf` finds a file's element in the list drawn. */
@@ -130,8 +131,7 @@ export function giveListKeyboard(kept: KeyboardPlace, workItemId: number, fileOf
   else file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
 }
 
-/** Gives the keyboard, right after the kept file's lines were drawn again, to its control now at the kept place, or to its last where the file holds fewer now: a hunk's, or the file's own where the drawing holds no hunk. */
-export function giveFileKeyboard(kept: KeyboardPlace, file: HTMLElement): void {
-  const controls = file.querySelectorAll<HTMLElement>("button[data-index-act]");
-  controls[Math.min(kept.place, controls.length - 1)]?.focus({ preventScroll: true });
+/** Gives the keyboard to a file's own control, where its lines were drawn again and hold no hunk to give it to. */
+export function giveFileKeyboard(file: HTMLElement): void {
+  file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
 }

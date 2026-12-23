@@ -27,7 +27,8 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
-import { drawHunks, type HunksDrawing, markedRow } from "./diff-editor";
+import { drawHunks, type HunksDrawing, type KeyboardOfDrawing, markedRow } from "./diff-editor";
+import { stillOwed } from "./drawn-keyboard";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
@@ -48,7 +49,7 @@ const ROWS_KEPT = 2000;
 /** What a file's place shows: what the daemon answered of its lines, with whether the file was deleted, which decides the controls under the answer, or the daemon's refusal. */
 type Shows = { body: DiffFileBody; deleted: boolean } | { refused: string };
 
-/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what it shows, and the drawing of its lines, null for a body that draws none. */
+/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what it shows, the drawing of its lines, null for a body that draws none, and the control of the last drawing that is owed the keyboard, where that drawing was let go off the screen. */
 interface FilePlace {
   entry: DiffFileEntry;
   element: HTMLElement;
@@ -57,6 +58,7 @@ interface FilePlace {
   asked: number | null;
   shows: Shows | null;
   drawing: HunksDrawing | null;
+  keyboard: KeyboardOfDrawing | null;
 }
 
 /** The tab's bar over a source: its element, its last part, which is the commit bar, and the two sentences above that part, each null where the bar does not say it: what the source is read between, and the last refused staging act. */
@@ -331,7 +333,7 @@ function newPlace(entry: DiffFileEntry, control: HTMLElement | null): FilePlace 
   const body = document.createElement("div");
   body.className = "file-body";
   element.append(header, body);
-  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, shows: null, drawing: null };
+  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, shows: null, drawing: null, keyboard: null };
 }
 
 /** Has an element say `text`, and leaves the words that already do, with a selection in them. */
@@ -370,6 +372,7 @@ function askLines(workItemId: number, now: Asked, place: FilePlace): void {
 function letGo(place: FilePlace): void {
   if (place.shows === null && place.asked === null) return;
   place.body.style.minHeight = `${String(place.body.getBoundingClientRect().height)}px`;
+  if (place.drawing !== null) place.keyboard = place.drawing.keyboard();
   place.drawing?.destroy();
   place.drawing = null;
   place.shows = null;
@@ -401,20 +404,30 @@ function placeAsked(requestId: number): FilePlace | undefined {
   return undefined;
 }
 
+/** The line of a file's drawing at the height `top` of the page, for `keepPlace` (./changes-place): the height of its top now, and what gives that height in the drawing the place then holds. */
+function lineOf(place: FilePlace, top: number): { top: number; now(): number | null } | null {
+  const row = place.drawing?.rowAt(top) ?? null;
+  return row === null ? null : { top: row.top, now: () => place.drawing?.topOf(row) ?? null };
+}
+
 /**
  * Has a file's place show what the daemon answered of its lines, which
  * `draw` draws in the emptied place, giving the drawing of lines it made, or
  * null where it drew none. Where the place shows the same already, its
  * drawing stays, with the keyboard, the selection and the comments in it.
- * Where a staging control in the drawing held the keyboard, the file's
- * control now at its place takes it.
+ * Where the file is drawn again, the line at the top of the view stays there
+ * (./changes-place), and the control that takes the place of the one that
+ * held the keyboard, or was owed it, takes it: the same line's, or the
+ * staging control now at the place of a hunk's, the file's own where the
+ * drawing holds no hunk.
  */
 function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null): void {
   place.asked = null;
   place.element.toggleAttribute("data-reading", false);
   letMarksGo(place.element);
   if (place.shows !== null && JSON.stringify(place.shows) === JSON.stringify(shows)) return;
-  const keyboard = keyboardPlace();
+  const keyboard = place.drawing === null ? place.keyboard : place.drawing.keyboard();
+  place.keyboard = null;
   keepPlace(changes, () => {
     place.drawing?.destroy();
     place.shows = shows;
@@ -423,8 +436,9 @@ function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null)
     place.drawing = draw();
     // The place is given back by the heights the page holds then, so the new drawing is measured first.
     place.drawing?.measure();
-  });
-  if (keyboard !== null && keyboard.path === place.entry.path) giveFileKeyboard(keyboard, place.element);
+  }, { file: place.element, lineAt: (top) => lineOf(place, top) });
+  if (keyboard === null || place.drawing?.takeKeyboard(keyboard) === true) return;
+  if (keyboard.hunk !== null && stillOwed(keyboard.owed)) giveFileKeyboard(place.element);
 }
 
 /** Draws what a file holds in its place: its hunks, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */

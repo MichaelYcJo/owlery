@@ -390,4 +390,119 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await app.evaluate(`document.querySelector("#changes .changes-refused")`)).toBeNull();
     expect(await lists()).toBe(refused + 1);
   });
+
+  /** The number on the new side and the text of the first line under the bar's edge, and how far its top is from the edge. */
+  const lineInSight = (): Promise<[string, string, number]> =>
+    app.evaluate(`(() => { const edge = document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom; const line = [...document.querySelectorAll("#changes .cm-line")].find((each) => each.getBoundingClientRect().bottom > edge + 1); return [line.dataset.new ?? "", line.textContent, line.getBoundingClientRect().top - edge]; })()`);
+  /** Scrolls the tab until line `line` of a file stands `above` pixels over the bar's edge, by the lines the editor draws on the way. */
+  const scrollToLine = async (path: string, line: number, above = 0): Promise<void> => {
+    for (let time = 0; time < 6; time += 1) {
+      await app.evaluate(`(() => {
+        const lines = [...document.querySelectorAll('${file(path)} .cm-line[data-new]')];
+        if (lines.length === 0) return ${find(file(path))}.scrollIntoView();
+        const nearest = lines.reduce((best, each) => (Math.abs(Number(each.dataset.new) - ${String(line)}) < Math.abs(Number(best.dataset.new) - ${String(line)}) ? each : best));
+        const box = nearest.getBoundingClientRect();
+        document.getElementById("changes").scrollTop += box.top - document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom + (${String(line)} - Number(nearest.dataset.new)) * box.height + ${String(above)};
+      })()`);
+      await app.evaluate(FRAMES_PAST);
+      await read();
+    }
+  };
+  /** The number on the new side of the line whose comment control holds the keyboard, the hunk whose staging control does, or the tag of the element that does. */
+  const keyboardOn = (): Promise<string> => app.evaluate(`(() => { const on = document.activeElement; return on.dataset.new ?? on.closest("[data-hunk]")?.dataset.hunk ?? on.tagName; })()`);
+  /** Four hundred lines, of which three near the 300th read the same, with `more` lines after the tenth. */
+  const long = (more = 0, change: (text: string, line: number) => string = (text) => text): string => {
+    const texts = Array.from({ length: 400 }, (_, at) => change([298, 300, 302].includes(at + 1) ? "}" : `w ${String(at + 1)}`, at + 1));
+    return `${[...texts.slice(0, 10), ...Array.from({ length: more }, (_, at) => `more ${String(at + 1)}`), ...texts.slice(10)].join("\n")}\n`;
+  };
+
+  it("keeps the line being read at its height, and the keyboard on its line's comment control, where the file they stand in changed (A9 and A15)", async () => {
+    commit({ "w.txt": long() });
+    await read();
+    await scrollToLine("w.txt", 300, 5);
+    const [, , from] = await lineInSight();
+    const stands = async (number: string, text: string): Promise<void> => {
+      const [line, says, at] = await lineInSight();
+      expect([line, says]).toEqual([number, text]);
+      expect(Math.abs(at - from), `the line stands ${String(at)} px from the edge, and not ${String(from)}`).toBeLessThanOrEqual(1);
+    };
+    await stands("300", "}");
+    await app.evaluate(`${find(control("w.txt", 304))}.focus()`);
+    // Two lines put in above give the number 300 to an equal line, and then a hundred and fifty more move the line far past what the editor drew.
+    commit({ "w.txt": long(2) });
+    await read();
+    await stands("302", "}");
+    expect(await keyboardOn()).toBe("306");
+    commit({ "w.txt": long(152) });
+    await read();
+    await stands("452", "}");
+    expect(await keyboardOn()).toBe("456");
+    // The line goes with the ones around it, and the line whose control has the keyboard is rewritten: the place holds the line that follows, and the page has the keyboard.
+    commit({ "w.txt": long(152, (text, line) => (line === 304 ? "written again" : text)).replace("}\nw 299\n}\nw 301\n", "") });
+    await read();
+    await stands("450", "}");
+    expect(await keyboardOn()).toBe("BODY");
+    // Each line is written again, so none is found, and the place stays.
+    commit({ "w.txt": long(152, (_, line) => `other ${String(line)}`).replaceAll("more", "other more") });
+    await read();
+    await stands("450", "other 298");
+  });
+
+  it("gives the keyboard back to a line's comment control that a scroll took out of the page once it is drawn again, though the file's whole drawing was let go, and gives none back after a press of the pointer or once another element had the keyboard (#958, A16 and A17)", async () => {
+    commit({ "w.txt": long(), "x.txt": lines("x", 300) });
+    await read();
+    const drawn = (): Promise<boolean> => app.evaluate(`${find(control("w.txt", 20))} !== null`);
+    /** Puts the keyboard on line 20's control and scrolls to a place that no longer draws it. */
+    const away = async (path: string, line: number): Promise<void> => {
+      await scrollToLine("w.txt", 15);
+      await app.evaluate(`${find(control("w.txt", 20))}.focus()`);
+      await scrollToLine(path, line);
+      expect(await drawn()).toBe(false);
+      expect(await keyboardOn()).toBe("BODY");
+    };
+    const back = async (): Promise<string> => {
+      await scrollToLine("w.txt", 15);
+      expect(await drawn()).toBe(true);
+      return keyboardOn();
+    };
+    await away("w.txt", 390);
+    expect(await back()).toBe("20");
+    await away("x.txt", 200);
+    expect(await app.evaluate(`${find(`${file("w.txt")} .cm-editor`)}`)).toBeNull();
+    // The file changes while nothing of it is drawn, and the control of the same line takes the keyboard.
+    commit({ "w.txt": long(3) });
+    await read();
+    await scrollToLine("w.txt", 18);
+    expect(await keyboardOn()).toBe("23");
+    for (const [path, line] of [["w.txt", 390], ["x.txt", 200]] as const) {
+      await away(path, line);
+      await app.click("#changes .changes-says");
+      expect(await back()).toBe("BODY");
+      await away(path, line);
+      await app.evaluate(`(() => { const refresh = document.querySelector("#changes .changes-bar button"); refresh.focus(); refresh.blur(); })()`);
+      expect(await back()).toBe("BODY");
+    }
+  });
+
+  it("gives the keyboard back to a hunk's staging control that a scroll took out of the page, and after its act to the control of the hunk now at its place in a file of many hunks", async () => {
+    commit({ "w.txt": long(), "x.txt": null });
+    await read();
+    writeFileSync(join(item.worktree, "w.txt"), long(0, (text, line) => (line % 20 === 5 ? `${text}, changed` : text)));
+    await show("unstaged");
+    const hunk = (line: number): string => `${file("w.txt")} .cm-line[data-hunk="${String(line - 3)},7,${String(line - 3)},7"] button[data-index-act]`;
+    await scrollToLine("w.txt", 200);
+    await app.evaluate(`${find(hunk(205))}.focus()`);
+    await scrollToLine("w.txt", 25);
+    expect(await app.evaluate(`${find(hunk(205))}`)).toBeNull();
+    expect(await keyboardOn()).toBe("BODY");
+    await scrollToLine("w.txt", 200);
+    expect(await keyboardOn()).toBe("202,7,202,7");
+    await app.key(hunk(205), { ...KEYS.Enter, down: "keyDown" });
+    await app.until(`document.activeElement.closest("[data-hunk]")?.dataset.hunk === "222,7,222,7"`, "the keyboard on the control of the hunk after the staged one");
+    await read();
+    expect(git(item.worktree, "diff", "--cached", "-U0", "--", "w.txt")).toContain("+w 205, changed");
+    expect(await keyboardOn()).toBe("222,7,222,7");
+    git(item.worktree, "reset", "--quiet", "--hard");
+    await show("branch");
+  });
 });
