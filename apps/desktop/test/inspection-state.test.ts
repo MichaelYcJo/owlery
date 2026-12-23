@@ -483,6 +483,14 @@ describe("the route and the skeleton a head's reading holds (`routeAt`)", () => 
     expect([(await routeAt(item, head(repo), reader)).workflow, reads()]).toEqual([{ name: "team", inspector: "checks" }, 1]);
   });
 
+  it("names the workflow the head chooses and its module where the reader gives none, as in a daemon given no role bundle (H6 of #350)", async () => {
+    const { item, repo } = clearedBranch();
+    write(repo, "agentory/config.json", '{ "Workflow": "team" }\n');
+    write(repo, "agentory/workflows/team.json", '{ "inspector": "checks" }');
+    commitAll(repo, "chore: choose the workflow team");
+    expect((await routeAt(item, head(repo), () => Promise.resolve(null))).workflow).toEqual({ name: "team", inspector: "checks" });
+  });
+
   it("names, where the loaders refuse the workflow, the one the head chooses and the module its file names there, whatever the worktree holds, and no module where the file is not held or names none (H6 of #350)", async () => {
     const { item, repo } = clearedBranch();
     const FILE = "agentory/workflows/team.json";

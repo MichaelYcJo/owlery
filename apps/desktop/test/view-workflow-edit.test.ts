@@ -136,14 +136,14 @@ describe("what the head says of the work items a save changes", () => {
     expect(own(TEAM, item(1, null))).toBe("Owlery cannot read which workflow this work item runs, so it cannot say whether a save changes it.");
   });
 
-  it("names each other work item of the repository that runs a file of the name, from its own branch, and none that runs another, is of another repository or carries no word of it (S25)", () => {
+  it("names each other work item of the repository whose branch chooses a file of the name, as one that reads what its own branch holds, and none that chooses another, is of another repository or carries no word of it (S25)", () => {
     const others = (named: DraftNamed, listed: Item[]): string | null | undefined => savesSays(named, item(1, "solo", "x"), [item(1, "solo", "x"), ...listed], true)?.others;
     const { workflow: _none, ...unsaid } = item(9, "team");
     const beside = [item(5, "solo"), item(6, "team", "m", 2), item(7, null), unsaid];
     expect(others(TEAM, beside)).toBeNull();
-    expect(others(TEAM, [item(2, "team"), ...beside])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" runs its own copy.');
-    expect(others(TEAM, [item(2, "team"), item(3, "team"), ...beside, item(4, "team")])).toBe('Until a commit of the file reaches their branches through their bases, these run their own copies: "Work 2", "Work 3" and "Work 4".');
-    expect(others(MODULE, [item(2, "team"), item(3, "team", "owl-chain")])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" runs its own copy.');
+    expect(others(TEAM, [item(2, "team"), ...beside])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" reads what its own branch holds.');
+    expect(others(TEAM, [item(2, "team"), item(3, "team"), ...beside, item(4, "team")])).toBe('Until a commit of the file reaches their branches through their bases, these read what their own branches hold: "Work 2", "Work 3" and "Work 4".');
+    expect(others(MODULE, [item(2, "team"), item(3, "team", "owl-chain")])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" reads what its own branch holds.');
   });
 
   it("adds, for the module this work item is inspected under alone, that a commit of the branch that changes it stops the broad gate and the inspection (S26)", () => {

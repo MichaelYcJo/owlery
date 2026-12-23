@@ -193,9 +193,10 @@ function ownSays(named: DraftNamed, workItem: Runs, commits: boolean): string {
  * changes, in the work item `workItem`, with `listed` the work items the
  * daemon lists, that one among them: a save commits to that one's branch, and
  * each work item reads its workflow and its module at the head of its own.
- * Each other work item of the repository that runs a file of the name is
- * named by its title, in the order of the lists, after what holds of them, so
- * a person reads that first however many there are. Null where the daemon sent
+ * Each other work item of the repository whose branch chooses a file of the
+ * name, held there or not, is named by its title, in the order of the lists,
+ * after what holds of them, so a person reads that first however many there
+ * are. Null where the daemon sent
  * nothing of the work item's workflow (S29), and for a file of the name
  * `owl-chain`, which no work item runs and whose reading says that it stops
  * every stage (S7).
@@ -205,7 +206,7 @@ export function savesSays(named: DraftNamed, workItem: Runs, listed: readonly Ru
   const titles = listed.filter((other) => other.id !== workItem.id && other.repoId === workItem.repoId && runsFile(named, other)).map(({ title }) => `"${title}"`);
   return {
     own: ownSays(named, workItem, commits),
-    others: titles.length === 0 ? null : titles.length === 1 ? `Until a commit of the file reaches its branch through its base, ${titles[0] ?? ""} runs its own copy.` : `Until a commit of the file reaches their branches through their bases, these run their own copies: ${joined(titles)}.`,
+    others: titles.length === 0 ? null : titles.length === 1 ? `Until a commit of the file reaches its branch through its base, ${titles[0] ?? ""} reads what its own branch holds.` : `Until a commit of the file reaches their branches through their bases, these read what their own branches hold: ${joined(titles)}.`,
     stops: named.kind === "inspector" && runsFile(named, workItem) ? "A commit of this branch that changes the module stops this work item's broad gate and inspection until the change merges through another branch." : null,
   };
 }

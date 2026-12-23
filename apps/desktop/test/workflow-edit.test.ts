@@ -163,7 +163,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       return undefined;
     }, "the edit undone");
 
-  /** Holds each ask for a reading the page sends from here on, until `releaseAsks`, and notes each state the head's sentence takes in `window.states`. */
+  /** Holds each ask for a reading the page sends from here on, until `releaseAsks`, and notes each state the head's sentence takes in `window.states`, and each message of the daemon in `window.arrived`, with "file refused" after the refusal of the last read of a file. */
   const holdAsks = (): Promise<unknown> =>
     app.evaluate(`(() => {
       window.heldAsks = []; window.holdingAsks = true; window.states = [];
@@ -171,7 +171,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       new MutationObserver(() => window.states.push([reading.textContent, reading.classList.contains("refused")])).observe(reading, { attributes: true, childList: true, subtree: true });
       if (window.sendOf) return;
       window.sendOf = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (data) { if (!window.arrived) { window.arrived = []; this.addEventListener("message", (event) => window.arrived.push(JSON.parse(event.data).type)); } if (window.holdingAsks && JSON.parse(data).type === "readWorkflowDraft") window.heldAsks.push([this, data]); else window.sendOf.call(this, data); };
+      WebSocket.prototype.send = function (data) { if (!window.arrived) { window.arrived = []; this.addEventListener("message", (event) => { const sent = JSON.parse(event.data); window.arrived.push(sent.type); if (sent.type === "error" && sent.requestId === window.fileAsk) window.arrived.push("file refused"); }); } if (JSON.parse(data).type === "readWorktreeFile") window.fileAsk = JSON.parse(data).requestId; if (window.holdingAsks && JSON.parse(data).type === "readWorkflowDraft") window.heldAsks.push([this, data]); else window.sendOf.call(this, data); };
     })()`);
   const releaseAsks = (): Promise<unknown> => app.evaluate(`(() => { window.holdingAsks = false; for (const [socket, data] of window.heldAsks.splice(0)) window.sendOf.call(socket, data); })()`);
 
@@ -597,6 +597,43 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(await app.evaluate(standing)).toEqual({ kept: true, open: false, offers: ["owl-chain", "fresh", "other"], keyboard: true });
   });
 
+  it("keeps the keyboard on a menu where a commit changes the file, which is then drawn anew", async () => {
+    await open(TEAM);
+    await app.until(`document.querySelector(${JSON.stringify(ROUND_MODEL)})`, "the menus drawn");
+    await app.evaluate(`(() => { document.querySelector(${JSON.stringify(ROUND_MODEL)}).focus(); document.querySelector("${CONTENT}").old = true; })()`);
+    writeFileSync(join(item.worktree, TEAM), readFileSync(join(item.worktree, TEAM), "utf8").replace(/\n$/u, "\n\n"));
+    git(item.worktree, "commit", "--quiet", "-am", "chore: end the file with an empty line");
+    await app.until(`document.querySelector("${CONTENT}") && document.querySelector("${CONTENT}").old !== true && document.querySelector(${JSON.stringify(ROUND_MODEL)})`, "the file drawn anew");
+    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(ROUND_MODEL)})`)).toBe(true);
+  });
+
+  it("keeps an open menu where the daemon refuses a read of the file, and says the refusal in the file's place once the menu closed (S16, S21)", async () => {
+    await open(TEAM);
+    await says(READS, false);
+    await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); })()`);
+    await holdAsks();
+    await releaseAsks();
+    await app.click(INSPECTOR);
+    const stands = `document.querySelector(${JSON.stringify(INSPECTOR)})?.matches(":open") === true && document.querySelector("#files .file-refused") === null`;
+    await app.until(stands, "the menu open");
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      // "Refresh" with no pointer, since a press outside the menu closes it.
+      await app.evaluate(`document.querySelector("#files .files-bar button").click()`);
+      await app.until(`window.arrived?.includes("file refused")`, "the refusal of the read");
+      // A wait that measures time on purpose: the draw the refusal asked for comes no later than a few of its asks for the menu's end.
+      await pause(5 * MENU_ASK_MS, "the asks for the menu's end");
+      expect(await app.evaluate(stands)).toBe(true);
+      await app.key(":focus", KEYS.Escape);
+      await app.until(`document.querySelector("#files .file-refused")?.textContent.includes("is gone") && document.querySelector(${JSON.stringify(INSPECTOR)}) === null`, "the refusal in the file's place");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+      await app.evaluate(`document.getElementById("in-page").remove()`);
+    }
+    await app.click("#files .files-bar button");
+    await says(READS, false);
+  });
+
   it("holds no reading in the head of a file that is no workflow file and no module file (S8)", async () => {
     await open(OTHER);
     await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === "{}" && document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file drawn, taking typing");
@@ -612,7 +649,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   };
   const facts = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#view-fact-list dt")].map((term) => term.textContent + ": " + (term.nextElementSibling.querySelector(".fact-name")?.textContent ?? term.nextElementSibling.textContent) + (term.nextElementSibling.querySelector("button.quiet") ? ", " + term.nextElementSibling.querySelector("button.quiet").textContent : ""))`);
 
-  it("opens the work item's workflow from the view's fact, names the work item a save changes and a second that runs the file from its own branch, and the save commits the one path on the first's branch alone (S23, S25, S28)", async () => {
+  it("opens the work item's workflow from the view's fact, names the work item a save changes and a second whose own branch chooses the file, and the save commits the one path on the first's branch alone (S23, S25, S28)", async () => {
     expect(await facts()).toEqual(expect.arrayContaining(["Workflow: team, Open file", "Inspector module: owl-chain"]));
     await openFact(TEAM);
     const own = "A save changes this work item, at its next step.";
@@ -632,7 +669,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       requests += 1;
       socket?.send(JSON.stringify({ type: "createWorkItem", requestId: requests, repo: made.repo, title, cols: 80, rows: 24 }));
     });
-    await savesSay(`${own} Until a commit of the file reaches its branch through its base, "${title}" runs its own copy.`);
+    await savesSay(`${own} Until a commit of the file reaches its branch through its base, "${title}" reads what its own branch holds.`);
     // The line being typed keeps its place on the screen as the head says more.
     expect(Math.abs((await caret()).top - stands.top)).toBeLessThanOrEqual(1);
     // However much the head says of other work items, it takes under four lines for it, which scroll, and in a low window the head scrolls and leaves the text room.
@@ -669,6 +706,56 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await savesSay("A save commits nothing here, so it changes no work item until the file is committed.");
     await open(OTHER);
     expect(await app.evaluate(`document.querySelector("${SAVES}")`)).toBeNull();
+  });
+
+  it("keeps, in a low window, the head's scroll and that of the titles through a commit of the branch, and the menu that holds the keyboard where it stood in the head as a commit changes the file and the head says more above it", async () => {
+    // Opened from the Changes tab, the head says where the file differs from the one its line was read of.
+    await app.click("#place-tabs .tab.changes .label");
+    const opens = `#changes [data-path="${TEAM}"] button[title="Open ${TEAM} in the Files tab"]`;
+    await app.until(`document.querySelector(${JSON.stringify(opens)})`, "the file among the branch's changes");
+    await app.evaluate(`document.querySelector(${JSON.stringify(opens)}).scrollIntoView({ block: "center" })`);
+    await app.click(opens);
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(TEAM)} && document.querySelector(${JSON.stringify(BUILD_MODEL)})`, "the file drawn from the Changes tab with its menus");
+    await says(READS, false);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 420, deviceScaleFactor: 0, mobile: false });
+    const at = (menu: string): Promise<{ scroll: number; titles: number; top: number; whole: boolean; keyboard: boolean }> =>
+      app.evaluate(`(() => { const head = document.querySelector("#files .file-head"); const menu = document.querySelector(${JSON.stringify(menu)}); const box = head.getBoundingClientRect(); const own = menu.getBoundingClientRect(); return { scroll: head.scrollTop, titles: head.querySelector(".draft-saves-says").scrollTop, top: own.top - box.top, whole: own.top >= box.top - 1 && own.bottom <= box.bottom + 1, keyboard: document.activeElement === menu }; })()`);
+    /** Puts the keyboard on a menu, brings the menu to the head's `edge` and scrolls the titles. */
+    const standOn = async (menu: string, edge: "start" | "end"): Promise<void> => {
+      await app.evaluate(`(() => { const menu = document.querySelector(${JSON.stringify(menu)}); menu.focus(); menu.scrollIntoView({ block: "${edge}" }); document.querySelector("${SAVES} .draft-saves-says").scrollTop = 9; document.querySelector("#files .file-head").old = true; })()`);
+    };
+    const drawnAgain = `document.querySelector("#files .file-head").old !== true && document.querySelector("${SAVES} .draft-saves-says")`;
+    try {
+      await app.until(`(() => { const head = document.querySelector("#files .file-head"); return head.scrollHeight > head.clientHeight; })()`, "the head scrolling in a low window");
+      await standOn(INSPECTOR, "end");
+      const before = await at(INSPECTOR);
+      expect(before).toMatchObject({ titles: 9, whole: true, keyboard: true });
+      expect(before.scroll).toBeGreaterThan(0);
+      git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head in a low window");
+      await app.until(drawnAgain, "the head drawn again");
+      expect(await at(INSPECTOR)).toEqual(before);
+      await standOn(ROUND_MODEL, "end");
+      const stood = await at(ROUND_MODEL);
+      expect(stood).toMatchObject({ whole: true, keyboard: true });
+      expect(await app.evaluate(`document.querySelector("#files .file-differs")`)).toBeNull();
+      writeFileSync(join(item.worktree, TEAM), `${readFileSync(join(item.worktree, TEAM), "utf8")}\n`);
+      git(item.worktree, "commit", "--quiet", "-am", "chore: end the file with one more empty line");
+      await app.until(`${drawnAgain} && document.querySelector("#files .file-differs")`, "the changed file drawn, with where it differs said");
+      const stands = await at(ROUND_MODEL);
+      expect(stands).toMatchObject({ whole: true, keyboard: true });
+      expect(stands.scroll).toBeGreaterThan(stood.scroll);
+      expect(Math.abs(stands.top - stood.top)).toBeLessThanOrEqual(1);
+    } finally {
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false });
+    }
+  });
+
+  it("keeps the keyboard on a fact's \"Open file\" through the lists the daemon sends, which draw the facts anew", async () => {
+    const button = `#view-fact-list button[title="Open ${TEAM} in the Files tab"]`;
+    await app.evaluate(`(() => { const button = document.querySelector(${JSON.stringify(button)}); button.old = true; button.focus(); })()`);
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head under a fact");
+    await app.until(`document.querySelector(${JSON.stringify(button)}).old !== true`, "the facts drawn anew");
+    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(button)})`)).toBe(true);
   });
 
   it("opens a refused workflow from the fact with its marked line in sight at the first reading, which no later reading brings back, and says of the module the work item is inspected under what a commit of it stops (S26, S28)", async () => {

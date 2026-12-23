@@ -163,6 +163,8 @@ export function showView(): void {
   viewRepo.textContent = repoNameOf(workItem);
   viewFactsTitle.textContent = line.title;
   showState(viewState, line.state, since);
+  // The facts are drawn anew at each list of the daemon, and the keyboard stays on the button of a fact it stood on.
+  const factHeld = document.activeElement instanceof HTMLButtonElement && viewFactList.contains(document.activeElement) ? document.activeElement.title : undefined;
   viewFactList.replaceChildren(
     ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link, file }) => {
       const term = document.createElement("dt");
@@ -186,6 +188,7 @@ export function showView(): void {
       return [term, said];
     }),
   );
+  if (factHeld !== undefined) [...viewFactList.querySelectorAll("button")].find((button) => button.title === factHeld)?.focus({ preventScroll: true });
   showQuestions(workItem);
   showBatch(workItem);
   showInspection(workItem);
