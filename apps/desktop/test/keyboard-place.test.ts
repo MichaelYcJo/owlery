@@ -1,8 +1,9 @@
 // layer: app
 // Where the keyboard stands once the window has drawn a place again (#1538,
-// #1855), on the real path but for GitHub itself. Each case puts the keyboard
-// on a control, has the daemon send its lists again through the sidebar's
-// refresh, and reads that the control was drawn anew and has the keyboard.
+// #1855), on the real path but for GitHub itself. A case puts the keyboard on
+// a control, has the window draw the control's place again, as by the
+// sidebar's refresh, a commit or a second client of the daemon, and reads
+// where the keyboard is then.
 // The app starts with two repositories in the run folder's
 // `repositories.json`, the second hidden from the sidebar. The first holds
 // three work items whose chain stopped and an archived one, and its clone's
