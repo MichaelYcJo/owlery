@@ -127,7 +127,7 @@ describe("the pull request's notification", () => {
     const told = (body: string) => [{ workItemId: 1, title: "Work item 1", body }];
     const dana = wrote(1, "dana", { kind: "review", review: "changes-requested" });
     expect(notified([writtenOn([])], writtenOn([dana]))).toEqual(told("dana wrote on the pull request"));
-    // A window that first holds the pull request, as at its start, tells what it holds that the person has not handed or set aside; an approval is a person's writing too.
+    // A work item that a later list adds has what it holds told, but for what the person handed or set aside; an approval is a person's writing too.
     expect(notified([], writtenOn([wrote(2, "lee", { taken: "set aside" }), dana, wrote(3, "kim", { kind: "review", review: "approved" }), wrote(4, "lee")]))).toEqual(told("dana wrote on the pull request (3 new)"));
     // Writing the window held is told no more, and an event is one by its kind and its id.
     expect(notified([writtenOn([dana])], writtenOn([dana, wrote(5, "lee")]))).toEqual(told("lee wrote on the pull request"));

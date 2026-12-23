@@ -864,7 +864,7 @@ describe("a work item's pull request", () => {
     const failing = (...events: FailedCheck[]): WorkItem => ({ ...FAILED, pullRequest: pullRequest({ ...FAILED.pullRequest, failedChecks: events }) });
     const notified = (before: readonly WorkItem[], now: WorkItem, sessions: SessionInfo[] = [], inFront: number | undefined = undefined) => pullRequestNotifications(before, [now], sessions, KINDS, inFront);
     expect(notified([PENDING], failing(event("build"), event("lint")))).toEqual([toldOf("build"), toldOf("lint")]);
-    // A window that first holds the work item, as at its start, tells each event it holds.
+    // A work item that a later list adds has each event it holds told.
     expect(notified([], failing(event("build")))).toEqual([toldOf("build")]);
     // An event the window held is told no more, while a second check that fails at the same head, with the line already waiting, is told alone.
     expect(notified([failing(event("build"))], failing(event("build")))).toEqual([]);
