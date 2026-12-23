@@ -145,7 +145,7 @@ describe("RepositoryStore", () => {
     expect([next! >= 2 ** 40, repository! >= 2 ** 40, store.newRequest() >= 2 ** 40]).toEqual([true, true, true]);
     const read = new RepositoryStore(dir);
     expect(read.listAwaited()).toBe(true);
-    read.passOver([4, next! + 6, Number.MAX_SAFE_INTEGER]);
+    read.passOver([next! + 6, 4, Number.MAX_SAFE_INTEGER]);
     // Not the id next above a drawn one, which the kept file may hold.
     const { id } = read.addWorkItem(PLACE).item;
     expect([id >= next! + 6 + 2 ** 40, Number.isSafeInteger(id)]).toEqual([true, true]);
