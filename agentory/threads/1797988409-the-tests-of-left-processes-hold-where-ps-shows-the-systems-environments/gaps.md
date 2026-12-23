@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | closed The hosted `unit` and `app` jobs pass at the branch's head on the draft pull request into `main`, the last item of the issue's *Done when* | ran `gh pr checks 1849` at `e9762ec8d`: the four hosted jobs and `check` passed on the draft pull request #1849, which is closed unmerged. The commits after it change the work item's records alone. |
-| The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run: the orchestrator, once the rounds end |
+| closed The whole suite, the repository-wide lint and the typecheck over the finished change | recorded in `trail/gate.md`: the run at `e9762ec8d` passed, one file on its second run, and the one at `f2be31508` owed no test file |
 
 ## Not done
 
