@@ -5,7 +5,7 @@
 ### What phase 3 acts on
 
 - `apps/desktop/src/daemon/accounts.ts#unreadSays` says today that a repository or a work item that was set to one of the accounts is no longer set to it. That is what the code does at this phase: `apps/desktop/src/daemon/daemon-accounts.ts#AccountsSubject` still clears such a setting at the start. Phase 3 stops the clearing, so it rewrites the sentence, the case of `apps/desktop/test/daemon-accounts.test.ts` that opens "starts a repository and a work item set to an account under System default", and the words of `docs/architecture.md` and its Korean edition that say such a setting is cleared when the daemon starts.
-- An unread `accounts.json` that states a `nextId` above the id of System default hands that number on (A10). One that states none starts again from the first id. The ids that settings and other files still name are *Scope* item 5, and this phase reads none of them.
+- The next id after an unread `accounts.json` is *Scope* item 5's, and this phase reads none of the ids that settings and other files still name.
 - `apps/desktop/src/daemon/accounts.ts#AccountStore` takes the clock as its second argument, as each store of this phase does.
 
 ### Choices from the rows `left to the build`
