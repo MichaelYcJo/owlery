@@ -7,21 +7,20 @@
 // whole with its line numbers, its marked lines set apart, read-only, or in a
 // drawing that takes typing, undo and redo where the Files tab edits the file
 // and that turns read-only and back in place, neither taking the keyboard from
-// it, and keeps its text and its history while its place is away. Either drawing of a text marks one more
-// line after it was drawn, as the line of a key the loaders refuse
-// (./workflow-edit), and that mark moves with its line, and a drawing that
-// takes typing writes over a span of its text as one step of its history, as
-// a choice of that head's menus asks. CodeMirror draws
-// only the lines near the screen, so a drawing holds no element for most of a
-// long file. In the page, a hunk's head carries `data-hunk`, its four numbers
-// joined by commas, and a drawn line carries `data-old` and `data-new` where
-// it has that side's number, the places where later controls of a hunk and a
-// line stand. A drawing given a hunk's control draws it at the end of each
-// hunk's head, as the stage controls give it (./stage-controls). A drawing
-// given a line's hook draws a third gutter of a control for each line, which
-// Tab reaches once and the arrows move within, and puts elements under its
-// lines and sets a span of them apart, where the line comments
-// (./line-comments) ask.
+// it, and keeps its text and its history while its place is away. Either drawing
+// of a text marks one more line after it was drawn, as the line of a key the
+// loaders refuse (./workflow-edit), and that mark moves with its line, and a
+// drawing that takes typing writes over a span of its text as one step of its
+// history, as a choice of that head's menus asks. CodeMirror draws only the
+// lines near the screen, so a drawing holds no element for most of a long file.
+// In the page, a hunk's head carries `data-hunk`, its four numbers joined by
+// commas, and a drawn line carries `data-old` and `data-new` where it has that
+// side's number, the places where later controls of a hunk and a line stand. A
+// drawing given a hunk's control draws it at the end of each hunk's head, as the
+// stage controls give it (./stage-controls). A drawing given a line's hook draws
+// a third gutter of a control for each line, which Tab reaches once and the
+// arrows move within, and puts elements under its lines and sets a span of them
+// apart, where the line comments (./line-comments) ask.
 import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
@@ -554,7 +553,7 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
       const composing = view.compositionStarted;
       view.dispatch({ effects: editability.reconfigure(takes(on)) });
       if (on || !composing || document.activeElement !== view.contentDOM) return;
-      // The text keeps the keyboard, so nothing else ends the composition open in it: the keyboard leaves the text, which ends it, and comes back at once.
+      // The text keeps the keyboard, so its turn to read-only ends no composition open in it: the keyboard leaves the text, which ends it, and comes back at once.
       view.contentDOM.blur();
       view.focus();
     },

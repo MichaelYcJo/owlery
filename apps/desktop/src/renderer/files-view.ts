@@ -9,19 +9,20 @@
 // loaders' reading of the text drawn, the menus that choose its values and
 // which work items a save changes (./workflow-edit). An answer of the daemon
 // that draws the file or its head again waits while the mouse's button is down or a menu of the head stands
-// open (./draws). It reads its folders and its file again where the work item's head
-// or changes move, a pane of it changes its state or the daemon's reason that the
-// work item is held changes, as where its folder went or came back, and at
-// "Refresh", and a read never replaces an unsaved text; where a refused read
+// open (./draws). It reads its folders and its file again where the work item's
+// head or changes move, a pane of it changes its state or the daemon's reason
+// that the work item is held changes, as where its folder went or came back, and
+// at "Refresh", and a read never replaces an unsaved text; where a refused read
 // takes the place of a text that has the keyboard, the sentence of the refusal
-// takes it, and a text drawn while the sentence has it takes it back; it lets everything go when another
-// part comes in front or the view is left, but an unsaved edit, which
-// ./file-edit keeps for the work item and the tab draws again, at the line
-// that was in sight, when it comes back. Where the page holds no edit of the
-// work item and the daemon's lists name one the daemon keeps, as after a load
-// of the page, the tab takes that edit back as it starts (./unsaved-edits)
-// and draws its file at its top with the kept text unsaved (./file-edit,
-// `drawTakenBack`). What it says is ./view/files.
+// takes it, and the text of a file that can be edited, drawn while the sentence
+// has it, takes it back; it lets everything go when another part comes in front
+// or the view is left, but an unsaved edit, which ./file-edit keeps for the work
+// item and the tab draws again, at the line that was in sight, when it comes
+// back. Where the page holds no edit of the work item and the daemon's lists
+// name one the daemon keeps, as after a load of the page, the tab takes that
+// edit back as it starts (./unsaved-edits) and draws its file at its top with
+// the kept text unsaved (./file-edit, `drawTakenBack`). What it says is
+// ./view/files.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
@@ -231,7 +232,7 @@ function refusalHasKeyboard(current: NonNullable<typeof tab>): boolean {
   return document.activeElement !== null && document.activeElement === current.shown.querySelector(":scope > .file-text > .file-refused");
 }
 
-/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. Where the keyboard is in the text and a read again of the file draws another, the new text has it, with the cursor on the line of the same number or on the last line of a shorter one. Where that read is refused, the sentence of the refusal has the keyboard, and gives it to the text a later read draws, with the cursor on that same line, where the keyboard is on the sentence then. */
+/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. Where the keyboard is in the text and a read again of the file draws another, the new text has it where the file can be edited, with the cursor on the line of the same number or on the last line of a shorter one. Where that read is refused, the sentence of the refusal has the keyboard, and gives it the same way to the text a later read draws, where the keyboard is on the sentence then. */
 function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   const file = current.file;
   // A read again keeps the line in sight, and an opening asks for none, whose text starts with no keyboard.

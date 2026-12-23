@@ -51,10 +51,10 @@ export function marksSays(from: string | null | undefined, workItem: Pick<WorkIt
 /**
  * The key of what the tab shows that the lists can move: what the Changes
  * tab's key holds (./diff, `changesKey`), and the daemon's reason that the
- * work item is held, which changes where the worktree's folder went or came
- * back, though its head and its changes stand as they were. The tab reads its
- * open folders and its file again where the key moves. A daemon of an earlier
- * build sends no reason, and the key then moves as `changesKey` does.
+ * work item is held, since the worktree's folder can come back with the head
+ * and the changes as the last list gave them. The tab reads its open folders
+ * and its file again where the key moves. A daemon of an earlier build sends
+ * no reason, and the key then moves as `changesKey` does.
  */
 export function filesKey(workItem: WorkItem, sessions: readonly SessionInfo[]): string {
   return JSON.stringify([changesKey(workItem, sessions), workItem.handHeld ?? null]);
