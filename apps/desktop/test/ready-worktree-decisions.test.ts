@@ -13,7 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlanDisk } from "../src/shared/protocol-machine";
 import { type MadeFrom, sameMadeFrom, walkDigest } from "../src/daemon/ready-made-from";
 import { copyFailedSays, failedSays, heldBy, keepReadySetting } from "../src/daemon/ready-worktree";
-import { type Keeping, READY_FILE, readKeepings, writeKeepings } from "../src/daemon/ready-worktrees-file";
+import { type Keeping, READY_FILE, ReadyFile } from "../src/daemon/ready-worktrees-file";
+import { readKeepings, writeKeepings } from "./ready-file";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -92,7 +93,8 @@ describe("the keeper's file", () => {
   it("reads keeping off and no ready worktree leaving everywhere where no run folder is given, the file is absent, as an earlier build's run folder holds none, or does not read; keeping off for an entry that does not read; and no ready worktree leaving from a file an earlier build of this work wrote, which holds no list of them, or for an entry of the list that does not read", () => {
     const runDir = folder();
     const none = { keepings: new Map(), leaving: new Map() };
-    expect([readKeepings(undefined), readKeepings(runDir)]).toEqual([none, none]);
+    const unkept = new ReadyFile(undefined);
+    expect([{ keepings: unkept.keepings, leaving: unkept.leaving }, readKeepings(runDir)]).toEqual([none, none]);
     for (const text of ["{ not json", "null", JSON.stringify({ repositories: null, leaving: null }), JSON.stringify({ repositories: [], leaving: ["/r/leaving"] })]) {
       writeFileSync(join(runDir, READY_FILE), text);
       expect(readKeepings(runDir)).toEqual(none);

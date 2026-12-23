@@ -251,7 +251,7 @@ export function checkAfterListing<P extends ConversationPane>(act: ConversationA
   const why = reads.whyNoRun();
   if (why !== null) throw new Error(why);
   checkNoLivePane(act, reads.started());
-  if (account !== null && !reads.holds(account)) throw new Error(act === "resume" ? `No account ${String(account)} is kept, so the pane's conversation is not resumed.` : `No account ${String(account)} is kept, so the conversation is not brought in.`);
+  if (account !== null && !reads.holds(account)) throw new Error(act === "resume" ? `Owlery keeps no such account, so the pane's conversation is not resumed.` : `Owlery keeps no such account, so the conversation is not brought in.`);
 }
 
 /** The fields of a client's `changeAccount` the decision reads, each as the client sent it. */
@@ -337,6 +337,6 @@ export interface AfterExit {
 export function changeAfterExit(to: number, found: AfterExit): { refusal: string; says: string | null } | null {
   if (!found.inTime) return { refusal: "The pane's process did not end in time, so its account was not changed. The pane ends once its process exits.", says: null };
   if (found.ended()) return { refusal: "The pane was closed before its account changed.", says: null };
-  if (!found.holds(to)) return { refusal: `No account ${String(to)} is kept.`, says: `\r\n[the pane could not start: no account ${String(to)} is kept]\r\n` };
+  if (!found.holds(to)) return { refusal: `Owlery keeps no such account.`, says: `\r\n[the pane could not start: Owlery keeps no such account]\r\n` };
   return null;
 }

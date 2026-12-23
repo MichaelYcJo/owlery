@@ -6,13 +6,10 @@
 // (`release-opening.ts`, and the daemon's subject that runs it) says when a
 // release is added and changed; this module reads the file, gives the ids
 // and writes it whole.
-import { renameSync } from "node:fs";
-import { join } from "node:path";
 import { isRouteChoice } from "../shared/protocol-route";
 import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, type TakenNumber, INTEGRATION_BRANCH, isReleaseVersion } from "../shared/protocol-release";
 import { proposalRead } from "./release-opening-proposal";
-import { type SetAside, keptPath, readJson } from "./repositories";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
 export const RELEASES_FILE = "releases.json";
 
@@ -130,11 +127,24 @@ interface Entry {
   under: OpeningStep | null;
 }
 
-/** The sentence a person reads of a `releases.json` the store set aside. */
-export function releasesSetAsideNotice({ refused, keptAs }: SetAside): string {
-  return keptAs === null
-    ? `Owlery could not read its list of releases at ${refused}, nor move it aside. The file stays as it is, and no change to a release is kept once the daemon stops.`
-    : `Owlery could not read its list of releases, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`;
+/** What the store says of a `releases.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its list of releases", did: "started with none", lost: "no change to a release" };
+
+/** What the store takes of its file: the fields beside the list, the next id among them, and each release with the entry it was read from. */
+interface Read {
+  top: Record<string, unknown> & { nextReleaseId: number };
+  releases: { raw: Record<string, unknown>; release: Release }[];
+}
+
+/** The store's reading of its file (`state-file.ts#Reading`): a whole `nextReleaseId` and a list of releases each of which `releaseOf` reads. Nothing is taken of any other. */
+function storeRead(value: unknown): Taken<Read> {
+  if (!isRecord(value) || !isWhole(value.nextReleaseId) || !Array.isArray(value.releases)) return { taken: null, unread: true };
+  const { releases: list, ...top } = value as Record<string, unknown> & { nextReleaseId: number; releases: unknown[] };
+  const releases = list.flatMap((raw) => {
+    const release = releaseOf(raw);
+    return release === null ? [] : [{ raw: raw as Record<string, unknown>, release }];
+  });
+  return releases.length === list.length ? { taken: { top, releases }, unread: false } : { taken: null, unread: true };
 }
 
 /**
@@ -144,11 +154,9 @@ export function releasesSetAsideNotice({ refused, keptAs }: SetAside): string {
  * next id beside the releases, so that no id is given twice. A missing file
  * reads as no release. A file that holds no JSON, or that is not of that
  * form, a whole `nextReleaseId` and a list of releases each of which
- * `releaseOf` reads, is kept aside in the run folder as
- * `releases-unread-<YYYYMMDDTHHMMSSZ>.json` (`repositories.ts#keptPath`), the
- * store starts with no release, and `setAside()` answers what it did, which
- * `releasesSetAsideNotice` says to a person. Where the file cannot be moved,
- * the store keeps its releases in memory alone, so nothing writes over it.
+ * `releaseOf` reads, is kept aside or, where it cannot be moved, never
+ * written over (`state-file.ts#StateFile`), the store starts with no
+ * release, and `setAside()` answers what became of the file.
  *
  * A field this build does not know, in a release or beside the list, in its
  * close too, is written back as it stood, and a release whose state is none
@@ -168,50 +176,28 @@ export class ReleaseStore {
   private readonly entries: Entry[] = [];
   private top: Record<string, unknown> = {};
   private nextId = 1;
-  private file: string | undefined;
-  private aside: SetAside | null = null;
+  private readonly file: StateFile;
   private unwritten = false;
 
   constructor(
     runDir: string | undefined,
     private readonly now: () => number = Date.now,
   ) {
-    if (runDir === undefined) return;
-    this.file = join(runDir, RELEASES_FILE);
-    const value = readJson(this.file);
-    if (value === undefined) return;
-    const read = isRecord(value) && isWhole(value.nextReleaseId) && Array.isArray(value.releases) ? value.releases.map((raw) => ({ raw, release: releaseOf(raw) })) : null;
-    if (read === null || read.some(({ release }) => release === null)) {
-      this.keepAside(runDir, this.file);
-      return;
-    }
-    const { releases: _releases, ...top } = value as Record<string, unknown>;
-    this.top = top;
-    for (const { raw, release } of read) {
-      const held = release as Release;
-      const entry: Entry = { raw: raw as Record<string, unknown>, release: held, under: null };
-      if (held.state === "opening" && held.stopped === null) this.change(entry, { stopped: { step: OPENING_STEPS[0] as OpeningStep, says: DAEMON_ENDED } });
+    this.file = new StateFile(runDir, RELEASES_FILE);
+    const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), this.now);
+    if (read === null) return;
+    this.top = read.top;
+    for (const { raw, release } of read.releases) {
+      const entry: Entry = { raw, release, under: null };
+      if (release.state === "opening" && release.stopped === null) this.change(entry, { stopped: { step: OPENING_STEPS[0] as OpeningStep, says: DAEMON_ENDED } });
       this.entries.push(entry);
     }
-    this.nextId = Math.max(top.nextReleaseId as number, ...this.entries.map(({ release }) => release.id + 1));
+    this.nextId = Math.max(read.top.nextReleaseId, ...this.entries.map(({ release }) => release.id + 1));
   }
 
-  /** Moves the refused file to a name nothing stands at. Where the move fails, the store writes no file. */
-  private keepAside(runDir: string, file: string): void {
-    let keptAs: string | null = null;
-    try {
-      const path = keptPath(runDir, "releases", this.now());
-      renameSync(file, path);
-      keptAs = path;
-    } catch {
-      this.file = undefined;
-    }
-    this.aside = { refused: file, keptAs };
-  }
-
-  /** What the store did with a file it could not read at its start, or null where it read the file or found none. */
+  /** What became of a file the store could not read at its start, or null where it read the file or found none. */
   setAside(): SetAside | null {
-    return this.aside;
+    return this.file.setAside();
   }
 
   /** Every release, in the order they were added. */
@@ -408,10 +394,10 @@ export class ReleaseStore {
 
   /** Writes the whole file: the fields beside the list as they stood, the next id, and each release as its entry holds it, stopped at the step under way where one runs. */
   private write(): void {
-    if (this.file === undefined) return;
+    if (this.file.path === undefined) return;
     const releases = this.entries.map(({ raw, under }) => (under === null ? raw : { ...raw, stopped: { step: under, says: DAEMON_ENDED } }));
     try {
-      writeWholeFile(this.file, `${JSON.stringify({ ...this.top, nextReleaseId: this.nextId, releases }, null, 2)}\n`);
+      this.file.write(`${JSON.stringify({ ...this.top, nextReleaseId: this.nextId, releases }, null, 2)}\n`);
       this.unwritten = false;
     } catch (error) {
       if (!this.unwritten) console.error(`the releases were not written, so the next daemon reads them as they last stood: ${error instanceof Error ? error.message : String(error)}`);

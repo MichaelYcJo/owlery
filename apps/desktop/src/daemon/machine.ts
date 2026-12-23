@@ -3,12 +3,12 @@
 // an option, as it is given the holder of keep-awake, so that its cases read
 // a machine of their own.
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, statfsSync } from "node:fs";
+import { statfsSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { capRefusal } from "../shared/machine";
 import type { Cap, MachineReading } from "../shared/protocol-machine";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, settingsSays } from "./state-file";
 
 const FILE = "limits.json";
 
@@ -180,6 +180,19 @@ function givenReading(text: string): MachineReading {
   return { memoryBytes: amount("memoryBytes"), cores: whole("cores"), performanceCores: whole("performanceCores"), load: amount("load", 0), disk: { freeBytes: amount("freeBytes"), totalBytes: amount("totalBytes") } };
 }
 
+/** The reading of `limits.json`: each cap whose value `setCaps` would take, and the file as unread where it is no object, or where a cap's key holds a value it would refuse (`shared/machine.ts#capRefusal`). */
+function capsRead(json: unknown): Taken<Partial<Record<Cap, number>>> {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return { taken: null, unread: true };
+  const taken: Partial<Record<Cap, number>> = {};
+  let unread = false;
+  for (const cap of CAPS) {
+    const set = (json as Record<string, unknown>)[cap];
+    if (capRefusal(cap, set) === null) taken[cap] = set as number;
+    else if (set !== undefined) unread = true;
+  }
+  return { taken, unread };
+}
+
 /**
  * The caps a person set. Like the choice of keep-awake they are the daemon's
  * state: they live in `limits.json` in the run directory, one key for each
@@ -188,29 +201,25 @@ function givenReading(text: string): MachineReading {
  * usage limit at which runs are held under `usageHold`, readable by
  * the user alone, and are
  * read at start, so they outlive the daemon. A key that is absent, or holds a
- * value `setCaps` would refuse, is a cap that follows its proposal. Given no
- * run directory, the caps are kept in memory alone.
+ * value `setCaps` would refuse, is a cap that follows its proposal. A file
+ * that holds such a value, and one that holds no object, is kept aside at the
+ * store's start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became of it.
+ * Given no run directory, the caps are kept in memory alone.
  */
 export class LimitsStore {
   private readonly caps: Record<Cap, number | null> = { agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null };
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // No person has set a cap here, or the file is not ours.
-      return;
-    }
-    // A value that is no object holds no cap.
-    const stored = Object(value) as Record<string, unknown>;
-    for (const cap of CAPS) {
-      const set = stored[cap];
-      if (capRefusal(cap, set) === null) this.caps[cap] = set as number;
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    Object.assign(this.caps, this.file.start(capsRead, (refused) => settingsSays({ what: "the limits you set for this machine", lost: "no change to the limits" }, refused), now));
+    this.file.renew(() => this.text());
+  }
+
+  /** What became of a file the store could not read whole at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   get(): Record<Cap, number | null> {
@@ -220,9 +229,22 @@ export class LimitsStore {
   /** Sets the caps named, null returning one to its proposal. They are held before they are written, so a write that throws leaves the daemon with them in memory. */
   set(changes: Partial<Record<Cap, number | null>>): void {
     for (const cap of CAPS) if (changes[cap] !== undefined) this.caps[cap] = changes[cap];
-    if (this.file === undefined) return;
-    writeWholeFile(this.file, JSON.stringify(Object.fromEntries(CAPS.flatMap((cap) => (this.caps[cap] === null ? [] : [[cap, this.caps[cap]]])))));
+    this.file.write(this.text());
   }
+
+  /** The caps as the file holds them, each that is set. */
+  private text(): string {
+    return JSON.stringify(Object.fromEntries(CAPS.flatMap((cap) => (this.caps[cap] === null ? [] : [[cap, this.caps[cap]]]))));
+  }
+}
+
+/** What the store says of an `agent-memory.json` it could not read (`state-file.ts#asideSays`). */
+const MEMORY_WORDS: AsideWords = { what: "its measurements of the agents' memory", did: "started with none", lost: "no measurement" };
+
+/** The reading of `agent-memory.json`: the last `AGENTS_KEPT` whole numbers above 0 of its list, or the file as unread where it holds no list. */
+function measuresRead(json: unknown): Taken<number[]> {
+  if (!Array.isArray(json)) return { taken: null, unread: true };
+  return { taken: json.filter((kilobytes): kilobytes is number => typeof kilobytes === "number" && Number.isInteger(kilobytes) && kilobytes > 0).slice(-AGENTS_KEPT), unread: false };
 }
 
 /**
@@ -232,28 +254,27 @@ export class LimitsStore {
  * read them. They live in `agent-memory.json` in the run directory, as a
  * list, readable by the user alone, and are read at start, so they outlive
  * the daemon. A value of the file that is no whole number above 0 is left
- * out. Given no run directory, they are kept in memory alone. The agents
+ * out. A file that holds no list is kept aside at the store's start or, where
+ * it cannot be moved, never written over (`state-file.ts#StateFile`), and
+ * `setAside()` answers what became of it. Given no run directory, they are
+ * kept in memory alone. The agents
  * that live are known by a name the daemon gives them. At each reading the
  * daemon tells the store which agents live, and the store forgets the
  * others: one it forgot is a new agent where its name comes again.
  */
 export class AgentMemoryStore {
-  private kept: { kilobytes: number }[] = [];
+  private kept: { kilobytes: number }[];
   private readonly living = new Map<string, { kilobytes: number }>();
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, MEMORY_FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // Nothing was measured here, or the file is not ours.
-      return;
-    }
-    if (!Array.isArray(value)) return;
-    this.kept = value.filter((kilobytes): kilobytes is number => typeof kilobytes === "number" && Number.isInteger(kilobytes) && kilobytes > 0).slice(-AGENTS_KEPT).map((kilobytes) => ({ kilobytes }));
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, MEMORY_FILE);
+    this.kept = (this.file.start(measuresRead, (refused) => asideSays(MEMORY_WORDS, refused), now) ?? []).map((kilobytes) => ({ kilobytes }));
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The measures kept, the agent read first first. */
@@ -271,7 +292,7 @@ export class AgentMemoryStore {
       this.living.set(agent, measured);
       this.kept = [...this.kept, measured].slice(-AGENTS_KEPT);
     }
-    if (this.file !== undefined) writeWholeFile(this.file, JSON.stringify(this.kilobytes()));
+    this.file.write(JSON.stringify(this.kilobytes()));
     return true;
   }
 

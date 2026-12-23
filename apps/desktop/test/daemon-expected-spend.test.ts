@@ -17,7 +17,7 @@ import { type ModelOutcome, ModelOutcomes } from "../src/daemon/model-outcomes";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type Budgets, noBudgets } from "../src/shared/budgets";
 import type { ServerMessage } from "../src/shared/protocol";
-import type { Account } from "../src/shared/protocol-accounts";
+import { type Account, accountFor } from "../src/shared/protocol-accounts";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import type { LineIs, WorkItem } from "../src/shared/protocol-work-item";
 import { type Client, cleanups, client, daemon, PROOFER } from "./daemon-run";
@@ -88,7 +88,8 @@ function subject(runDir: string | undefined, accounts: Account[] = [account(0, f
     {
       ledger: { readRepository: (repo) => (held.reads++, ledger.readRepository(repo)) },
       outcomes: { ofRepository: (repo) => (held.reads++, outcomes.ofRepository(repo)) },
-      accounts: { listed: () => accounts, defaultId: () => 0 },
+      accounts: { listed: () => accounts },
+      accountsSubject: { accountFor: (own, workItem, repository) => accountFor(own, workItem, repository, 0) },
       budgets: () => held.budgets,
     },
   );

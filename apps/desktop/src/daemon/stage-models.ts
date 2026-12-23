@@ -8,7 +8,6 @@
 // (../shared/stage-ranges). Nothing here knows the `Daemon` class, and the
 // chain command reads the same files from the run folder its environment
 // names.
-import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { GUESS_COUNTED_WORDS } from "../shared/guessed-cost";
 import type { LedgerEntry } from "../shared/protocol-ledger";
@@ -18,7 +17,7 @@ import { type StageRange, nearestEnd } from "../shared/stage-ranges";
 import { ROUTING_FILE } from "./decision-record";
 import { chosenModels, routeRows } from "./routing-declaration";
 import { type Stage, type Workflow, holdsStage, stageFor } from "./workflow";
-import { writeWholeFile } from "./whole-file";
+import { type SetAside, StateFile, type Taken, readStateFile, settingsSays } from "./state-file";
 import { fileAt } from "./commit-reads";
 import type { OpenStage } from "./judged-models";
 import { type ClearedPart, type ModelOutcome, clearedOf } from "./model-outcomes";
@@ -59,6 +58,25 @@ export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null
   return end === null ? given : { model: end, from: "range" };
 }
 
+/** The reading of `stage-models.json`: the choice of each stage of `ROLE_STAGES` that holds one, and the file as unread where it is no object, or where the value under such a stage's key is no choice. A key that names no stage is never taken, and makes no file unread. */
+function defaultsRead(json: unknown): Taken<Map<StageName, ModelChoice>> {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return { taken: null, unread: true };
+  const taken = new Map<StageName, ModelChoice>();
+  let unread = false;
+  for (const { stage } of ROLE_STAGES) {
+    const model = (json as Record<string, unknown>)[stage];
+    if (isModelChoice(model)) taken.set(stage, model);
+    else if (model !== undefined) unread = true;
+  }
+  return { taken, unread };
+}
+
+/** The person's default of a stage as the file of the run folder holds it now, for a pane's chain command: it reads the file as the store does, and moves, writes and says nothing of one that does not read (`state-file.ts#readStateFile`). */
+export function personalDefaults(runDir: string): (stage: StageName) => ModelChoice | null {
+  const { taken } = readStateFile(join(runDir, STAGE_MODELS_FILE), defaultsRead);
+  return (stage) => taken?.get(stage) ?? null;
+}
+
 /**
  * The person's default model of each stage. It is the daemon's state: it
  * lives in `stage-models.json` in the run folder, as `{"round":"sonnet"}`, one
@@ -66,29 +84,25 @@ export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null
  * read at the store's start, so the defaults outlive the daemon. Only the
  * keys of the stages of `ROLE_STAGES` are read, a value that is no choice is
  * read as no default for its stage, and a file that holds no object, or none,
- * as no default at all. Given no run folder, the defaults are kept in memory
+ * as no default at all. A file that stands and holds such a value or no
+ * object is kept aside at the store's start or, where it cannot be moved,
+ * never written over (`state-file.ts#StateFile`), and `setAside()` answers
+ * what became of it. Given no run folder, the defaults are kept in memory
  * alone.
  */
 export class StageModelsStore {
-  private readonly chosen = new Map<StageName, ModelChoice>();
-  private readonly file: string | undefined;
+  private readonly chosen: Map<StageName, ModelChoice>;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, STAGE_MODELS_FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // No person has chosen here, or the file is not ours.
-      return;
-    }
-    if (typeof value !== "object" || value === null) return;
-    // Only the stages' own keys are read, so a key that names no stage is never taken.
-    for (const { stage } of ROLE_STAGES) {
-      const model = (value as Record<string, unknown>)[stage];
-      if (isModelChoice(model)) this.chosen.set(stage, model);
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, STAGE_MODELS_FILE);
+    this.chosen = this.file.start(defaultsRead, (refused) => settingsSays({ what: "the default models you set for the stages", lost: "no change to the default models" }, refused), now) ?? new Map<StageName, ModelChoice>();
+    this.file.renew(() => this.text());
+  }
+
+  /** What became of a file the store could not read whole at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The person's default of a stage, or null where the stage follows its workflow's model. */
@@ -100,12 +114,15 @@ export class StageModelsStore {
   set(stage: StageName, model: ModelChoice | null): void {
     if (model === null) this.chosen.delete(stage);
     else this.chosen.set(stage, model);
-    if (this.file === undefined) return;
-    const whole = Object.fromEntries(ROLE_STAGES.flatMap(({ stage: name }) => {
+    this.file.write(this.text());
+  }
+
+  /** The defaults as the file holds them, in the order of the stages. */
+  private text(): string {
+    return JSON.stringify(Object.fromEntries(ROLE_STAGES.flatMap(({ stage: name }) => {
       const kept = this.chosen.get(name);
       return kept === undefined ? [] : [[name, kept]];
-    }));
-    writeWholeFile(this.file, JSON.stringify(whole));
+    })));
   }
 }
 

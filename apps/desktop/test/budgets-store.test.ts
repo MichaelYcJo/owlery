@@ -1,7 +1,8 @@
 // layer: logic
 // The store of the person's budgets (`src/daemon/budgets.ts`): the file it
 // keeps in a run folder, and what it makes of a file that is absent, that does
-// not read or that holds values that do not. Each case that writes a file
+// not read or that holds values that do not. What becomes of such a file, and
+// what is said of it, stands in `state-file-stores.test.ts`. Each case that writes a file
 // writes it under a temporary folder of its own.
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,35 +82,22 @@ describe("the budgets a store keeps", () => {
     expect(store.get().stages.round).toEqual({ tokens: 5, usd: null });
   });
 
-  it("reads a value that does not read as no budget for its place, and names nothing in the log for it", () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it("reads a value that does not read as no budget for its place", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const folder = runFolder();
     writeFileSync(join(folder, BUDGETS_FILE), JSON.stringify({ stages: { round: { tokens: 400000, usd: "x" }, build: { tokens: 0.5, usd: 3 }, gate: { tokens: 1 } }, workItem: { usd: 20.001 } }));
     expect(new BudgetsStore(folder).get()).toEqual(with_({ round: { tokens: 400000, usd: null }, build: { tokens: null, usd: 3 } }));
-    expect(log).not.toHaveBeenCalled();
   });
 
-  it("holds no budget and names the file in the log where it is no JSON or holds no object, and a store of a build with a field it does not know keeps the fields it reads", () => {
+  it("holds no budget where the file is no JSON or holds no object, and a store of a build with a field it does not know keeps the fields it reads", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     for (const text of ["{not json", "[1]x", "null", "5", '"x"']) {
-      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const folder = runFolder();
       writeFileSync(join(folder, BUDGETS_FILE), text);
       expect(new BudgetsStore(folder).get(), text).toEqual(noBudgets());
-      expect(log, text).toHaveBeenCalledTimes(1);
-      expect(String(log.mock.calls[0]?.[0]), text).toContain(join(folder, BUDGETS_FILE));
-      log.mockRestore();
     }
     const folder = runFolder();
     writeFileSync(join(folder, BUDGETS_FILE), JSON.stringify({ later: true, stages: {}, workItem: { tokens: 3, usd: null, per: "day" } }));
     expect(new BudgetsStore(folder).get().workItem).toEqual({ tokens: 3, usd: null });
-  });
-
-  it("names the file in the log where it stands and cannot be read", () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const folder = runFolder();
-    writeFileSync(join(folder, BUDGETS_FILE), "{}", { mode: 0o000 });
-    expect(new BudgetsStore(folder).get()).toEqual(noBudgets());
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(String(log.mock.calls[0]?.[0])).toContain(join(folder, BUDGETS_FILE));
   });
 });
