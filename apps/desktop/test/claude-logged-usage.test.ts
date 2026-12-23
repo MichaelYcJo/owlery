@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { loggedUsageIn } from "../src/daemon/adapters/claude-logged-usage";
 
 const CONVERSATION = "0f0e0d0c-1111-4222-8333-444455556666";
@@ -44,7 +45,7 @@ const used = (model: string, [inputTokens, outputTokens, cacheReadTokens, cacheW
 describe("what a conversation used, from Claude Code's log of it", () => {
   it("gives the CLI's own total with its costs, marked as it is told, where the total stands after the last model call, and as a guess where the total holds a model of no known price (S9)", async () => {
     const lines = [{ type: "user", message: { role: "user", content: 'the word "assistant"' } }, call("m1", [1, 2, 3, 4]), total(0.25, { "owl-1": [1, 2, 3, 4] }), { type: "last-prompt" }];
-    expect(await loggedUsageIn(folderWith(lines), CONVERSATION, true)).toEqual({ of: "conversation", usage: { costUsd: 0.25, converted: true, models: [used("owl-1", [1, 2, 3, 4], 0.25)] } });
+    expect(await claudeAdapter({}).loggedUsage?.(folderWith(lines), CONVERSATION, true)).toEqual({ of: "conversation", usage: { costUsd: 0.25, converted: true, models: [used("owl-1", [1, 2, 3, 4], 0.25)] } });
     const guessed = [call("m1", [1, 2, 3, 4]), total(0.25, { "owl-1": [1, 2, 3, 4] }, { hasUnknownModelCost: true })];
     expect(await loggedUsageIn(folderWith(guessed), CONVERSATION, false)).toEqual({ of: "conversation", usage: { costUsd: 0.25, converted: false, guessed: true, models: [used("owl-1", [1, 2, 3, 4], 0.25)] } });
   });
@@ -91,9 +92,9 @@ describe("what a conversation used, from Claude Code's log of it", () => {
     }
   });
 
-  it("reads the log that was written last where two project folders keep the conversation, and a line longer than the part it reads at once, in letters of several bytes", async () => {
+  it("reads the log that was written last where two project folders keep the conversation, and a total on a line longer than the part it reads at once, in letters of several bytes, that no line break ends", async () => {
     const folder = folderWith([call("m1", [1, 1, 1, 1]), total(0.1, { "owl-1": [1, 1, 1, 1] })], "-a");
-    const newer = keep(folder, [{ type: "user", message: { content: "부엉이".repeat(300_000) } }, call("m1", [2, 2, 2, 2], "부엉이"), total(0.2, { 부엉이: [2, 2, 2, 2] })], "-b");
+    const newer = keep(folder, [call("m1", [2, 2, 2, 2], "부엉이"), JSON.stringify(total(0.2, { 부엉이: [2, 2, 2, 2] }, { more: "부엉이".repeat(300_000) }))], "-b");
     const later = new Date(Date.now() + 60_000);
     utimesSync(newer, later, later);
     expect(await loggedUsageIn(folder, CONVERSATION, true)).toEqual({ of: "conversation", usage: { costUsd: 0.2, converted: true, models: [used("부엉이", [2, 2, 2, 2], 0.2)] } });

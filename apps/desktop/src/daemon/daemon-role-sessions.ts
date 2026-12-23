@@ -343,8 +343,8 @@ export class RoleSessionsSubject {
   /**
    * Stops a headless session that works or waits for the machine: it stops its run, and the session is
    * `failed` with the error `why` and says what stopped it, which every
-   * client is told at once. It gives the promise of the run's end and of its
-   * entry in the ledger, and nothing where the adapter is still
+   * client is told at once. It gives the promise of the run's end, and
+   * nothing where the adapter is still
    * starting, whose run is stopped once it has started. A session that
    * waits for the machine leaves the queue with no run to stop, and gets no
    * entry in the ledger, since nothing ran.
@@ -356,7 +356,7 @@ export class RoleSessionsSubject {
     session.info.stopped = stopped;
     // The session's end is written before its run is stopped, so an exit the stop brings at once changes nothing of it.
     this.headlessChanged(session);
-    return session.run?.stop().then(() => this.ledger.settled(session.info.workItemId));
+    return session.run?.stop();
   }
 
   /**

@@ -183,7 +183,7 @@ describe("the entry of a session that ended with no result", () => {
     await next;
   });
 
-  it("is waited for by a delete of the work item, which leaves the entry in the ledger's file", async () => {
+  it("is added to the ledger's file where a delete of the work item ended the session and the work item is gone by then", async () => {
     const runDir = mkdtempSync(join(tmpdir(), "owlery-stopped-"));
     cleanups.push(() => removeFolder(runDir));
     const logged = held();
@@ -194,11 +194,9 @@ describe("the entry of a session that ended with no result", () => {
     c.send({ type: "readLoss", requestId: 2, id: workItem.id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === 2);
     c.send({ type: "deleteWorkItem", requestId: 3, id: workItem.id, stamp: loss.stamp, force: true, running: { ...NONE_RUNNING, headless: [id] } });
-    await failed(c, id);
-    await answered(c);
-    expect(c.messages.some((m) => m.type === "done" && m.requestId === 3)).toBe(false);
-    logged.release();
     await c.message("done", (m) => m.requestId === 3);
+    logged.release();
+    await d.close();
     expect(JSON.parse(readFileSync(join(runDir, "ledger.jsonl"), "utf8"))).toMatchObject({ workItemId: workItem.id, stopped: "request", usage: TOTAL });
   });
 
@@ -279,7 +277,11 @@ describe("a chain and the entry of a session that ended with no result", () => {
     const asked = await d.startRoleSession(id, "Q", PROOFER);
     await c.until(() => (seen.taken === 1 ? true : undefined));
     await c.asked({ type: "stopHeadless", requestId: 1, id: asked.id });
+    const waits = vi.spyOn(Ledger.prototype, "settled");
+    cleanups.push(() => waits.mockRestore());
     expect(await c.startChain(id)).toBe("done");
+    // The chain waits for the entry before it reads whose turn it is.
+    await c.until(() => (waits.mock.calls.length > 0 ? true : undefined));
     await c.asked({ type: "readLedger", requestId: 2, workItemId: 4242 });
     expect(c.workItem(id)?.chain).toMatchObject({ state: "running", stages: [] });
     logged.release();
