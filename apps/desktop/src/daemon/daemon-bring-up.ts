@@ -208,7 +208,7 @@ export class BringUpSubject {
     return owed;
   }
 
-  /** Forgets the start of the chain for a merge of the base the work item had, so the next read tries the merge again: at a person's start of its chain (`daemon-chain-start.ts#ChainStartSubject.beginChain`), and at each start asked for a chain that rested on a hold, one that is refused among them (`daemon-chain-start.ts#ChainStartSubject.startResting`), since a merge pass the usage limit held or ended is no failed try (#1738). */
+  /** Forgets the start of the chain for a merge of the base the work item had, so a later read tries the merge again: at a person's start of its chain (`daemon-chain-start.ts#ChainStartSubject.beginChain`), and at each start asked for a chain that rested on a hold, one that is refused among them (`daemon-chain-start.ts#ChainStartSubject.startResting`), since a merge pass the usage limit held or ended is no failed try (#1738). */
   forgetsStart(workItemId: number): void {
     this.tried.delete(workItemId);
   }

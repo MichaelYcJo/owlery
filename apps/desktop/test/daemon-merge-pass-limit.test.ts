@@ -8,7 +8,8 @@
 // (A10), a later read hands the merge over at the same head and commit, with
 // the files an ended pass left named in the prompt (A8), after a second limit
 // too (A9) and after a start that was refused (A13). A limit that names no
-// reset time stops the chain, and the merge is then the person's (A7). Every
+// reset time stops the chain, and the merge is then the person's (A7), and so
+// does an ended pass whose merge git refuses to take back. Every
 // daemon runs on the fake adapter with the suite's stand-in for `gh`, on a
 // copy of the world of `merge-pass-world.ts`. What the bring-up owes while the
 // chain rests, the base's turn and a base that moves among it, stands in
@@ -20,7 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays, limitHoldsSays } from "../src/daemon/base-bring-up";
 import type { MachineReader } from "../src/daemon/machine";
 import type { Chain } from "../src/shared/protocol-chain";
-import { BASE } from "./bring-up-world";
+import { BASE, baseMoved } from "./bring-up-world";
 import type { CrafterWork } from "./chain-roles";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
@@ -85,8 +86,8 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     c.send({ type: "readLists", requestId: 2 });
     expect(staged(await restsAtEnd(c, w.a.id, MADE.length))).toEqual(MADE);
     expect(w.crafted.filter(mergesPrompt)).toHaveLength(1);
-    // The held pass left nothing, so its prompt names no path an earlier stage left.
-    expect(w.crafted[0]).not.toContain("left these paths uncommitted");
+    // The held pass left nothing, so its prompt names no path as one left before the merge.
+    expect(w.crafted[0]).not.toContain("before this merge began");
     expect([git(w.a.worktree, "merge-base", "--is-ancestor", w.moved, "HEAD"), w.pushed()]).toEqual(["", head(w.a.worktree)]);
   });
 
@@ -109,7 +110,7 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     expect(staged(await restsAtEnd(c, w.a.id, MADE.length))).toEqual(MADE);
   });
 
-  it("goes back at the reset after each limit that ended the pass, with the file the ended pass left named to the next as a draft, and is made with that file committed (A1, A2, A8, A9)", async () => {
+  it("goes back at the reset after each limit that ended the pass, with the file the ended pass left named to the next, and is made with that file committed (A1, A2, A8, A9)", async () => {
     let clock = NOW;
     let limits = 2;
     const w = await conflicting(
@@ -136,7 +137,7 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
       c.send({ type: "readLists", requestId: ended * 10 + 2 });
     }
     expect(staged(await restsAtEnd(c, w.a.id, 2 + MADE.length))).toEqual(["fix-pass failed", "fix-pass failed", ...MADE]);
-    expect(w.crafted.map((prompt) => [mergesPrompt(prompt), prompt.includes(`that no commit holds.\n- \`${MEETING}\`\n`)])).toEqual([[true, false], [true, true], [true, true]]);
+    expect(w.crafted.map((prompt) => [mergesPrompt(prompt), prompt.includes(`stops on it for the person.\n- \`${MEETING}\`\n`)])).toEqual([[true, false], [true, true], [true, true]]);
     expect([git(w.a.worktree, "show", `HEAD:${MEETING}`), status(w.a.worktree), w.pushed()]).toEqual(["Both greetings stand.\n", [], head(w.a.worktree)]);
   });
 
@@ -147,6 +148,33 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     expect([staged(stopped), stopped.says.includes("the agent named no reset time, so the chain stopped")]).toEqual([["fix-pass failed"], true]);
     await reads(c, w.a.id, 1, conflictSays(BASE, ["feature.txt"]));
     expect([w.crafted.length, runs(c, w.a.id), c.workItem(w.a.id)?.chain]).toEqual([1, 1, stopped]);
+  });
+
+  it.each([
+    {
+      state: "an edit of a resolution it staged",
+      path: "feature.txt",
+      edits: (cwd: string) => {
+        writeFileSync(join(cwd, "feature.txt"), "Half a resolution\n");
+        git(cwd, "add", "--", "feature.txt");
+        writeFileSync(join(cwd, "feature.txt"), "More of it\n");
+      },
+    },
+    { state: "an unstaged edit of a merged file", path: "shared.txt", edits: (cwd: string) => writeFileSync(join(cwd, "shared.txt"), "The base's line\nThe crafter's line\n") },
+  ])("stops the chain at once with git's words, and says on the pull request that the merge is the person's, where the limit ended the pass on $state, so git refuses to take the merge back (#1738)", async ({ path, edits }) => {
+    const w = await conflicting(
+      (cwd, prompt) => {
+        if (mergesPrompt(prompt)) edits(cwd);
+        return undefined;
+      },
+      { fake: { limitEnd: (prompt) => (mergesPrompt(prompt) ? { status: "reached", used: 1, resetsAt: RESETS, window: "five_hour" } : null) } },
+    );
+    baseMoved(w.made, w.remote, { "shared.txt": "The base's line\n" });
+    const c = await w.start();
+    const stopped = await c.chain(w.a.id, "stopped");
+    expect([staged(stopped), stopped.says.includes(`the merge was still under way, and Owlery could not take it back: error: Entry '${path}' not uptodate. Cannot merge.`)]).toEqual([["fix-pass failed"], true]);
+    await reads(c, w.a.id, 1, conflictSays(BASE, ["feature.txt"]));
+    expect([w.crafted.length, runs(c, w.a.id), mergeUnderWay(w.a.worktree), head(w.a.worktree), c.workItem(w.a.id)?.chain]).toEqual([1, 1, true, w.at, stopped]);
   });
 
   it("goes to the crafter at a read after \"Start now\" while the limit still holds, with no stage of the run that takes it held; a stage of that run that reaches the limit rests the chain again, and the next start is held (A10, H2)", async () => {
