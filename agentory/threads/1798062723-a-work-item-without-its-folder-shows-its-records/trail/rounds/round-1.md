@@ -39,6 +39,12 @@ const folderGoneReads = (worktree: string): string => `The folder ${worktree} is
 
 `ReadsUses.record` holds `goneByHand` already. The round ran this form in its clone with the probe and `apps/desktop/test/daemon-branch-record.test.ts`, which passed, and both requests then gave the sentence. It ran neither the typecheck nor the files of `readBackRecords` against it. The case belongs in `apps/desktop/test/daemon-branch-record.test.ts`: the two requests for a work item whose folder is gone.
 
+```aicd
+verdict: fixed ad9519954
+answer: both requests now refuse with "The worktree <path> is gone, so Owlery cannot read the records of its stages." The refusal is in my own words: it goes through `standing` of `diff-reads.ts`, which the Changes and Files tabs refuse through already, and not through a new function of `daemon-reads.ts`, and it asks whether the folder stands, so it also holds for a work item whose folder an archive removed. The case stands in `apps/desktop/test/daemon-branch-record.test.ts` and was seen red with each of the two calls taken out. The other reads of a worktree the window offers say already that it is gone.
+location: `apps/desktop/src/daemon/diff-reads.ts`, `apps/desktop/src/shared/protocol.ts`, `agentory/threads/1798062723-a-work-item-without-its-folder-shows-its-records/changelog.md`
+```
+
 ### 2. After a restart without the folder, the route, the roles and the inspection are missing, and they stay missing once the folder is back until the branch moves
 
 ```aicd
@@ -71,6 +77,12 @@ The defect stood before this change, which reads the records beside these facts 
 
 The round ran this form in its clone with the probe, and the route and the roles were back at the next read. The comment of `readBranch` that says the facts are read only at another head owes the exception too.
 
+```aicd
+verdict: fixed 766730c7a
+answer: the facts read at a head while the worktree held no directory of the work item are read again at the same head once it holds one, also where the folder went or came back during a read. The fix is in my own words: a field `withoutDirectory` of `BranchReading` in place of a set, and the work item's directory in place of the folder, since a folder can stand without it. The hotfix prefix is read in the repository's folder now, so it is right without the worktree. The code is in ad9519954 and the last cases in 766730c7a. The cases also show what the round did not run: a cleared inspection is missing after a restart without the folder, and is back with it. The facts stay missing while the folder is gone, since each of their readers takes the worktree. That is more than a small change, so `frame/design.md` *Out* and the changelog name it, and #1922 is where it goes.
+location: `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/test/daemon-reads-records.test.ts`, `agentory/threads/1798062723-a-work-item-without-its-folder-shows-its-records/frame/design.md`, `agentory/threads/1798062723-a-work-item-without-its-folder-shows-its-records/changelog.md`
+```
+
 ### 3. The documents and two comments that name where a late reversal's record is read leave out the branch
 
 ```aicd
@@ -100,6 +112,11 @@ apps/desktop/src/daemon/daemon-parts.ts:142:
 ```
 
 `## Rule changes` of `frame/design.md` owes an item for each of the two document sentences, in the form of the items there.
+
+```aicd
+verdict: fixed 3de5c322e
+answer: the four sentences are as the snippet gives them. The two items of `## Rule changes` are not written yet: the orchestrator writes them from the documents' diff after this pass. The two commands print, beside the four corrected places, lines that stand: `docs/architecture.md:401` with its Korean twin, `chain-records.ts`, `daemon-record.ts:6`, `protocol-chain.ts:100` and `protocol-work-item.ts:245` name the branch already, `record-files.ts:2` speaks of a directory on disk, and the lines of `daemon-archive.ts`, `daemon-word.ts`, `daemon-work-items.ts`, `worktree-loss.ts`, `late-reversals.ts:50` and `daemon-record.ts:114` and `:195` speak of the archive's store alone.
+```
 
 ### 4. The sentences on when the pass reads the branch do not hold after a start, nor where the folder came back and went again
 
@@ -132,6 +149,12 @@ pr.md:3:
 and while it runs, for a work item that is not archived, when it finds the branch at a commit it has not read them at since the folder went, and once more after a start.
 ```
 
+```aicd
+verdict: fixed 3de5c322e
+answer: each place now says that the pass reads at a head that no pass has read the file at since the daemon started or last found the folder standing. The words are wider than the snippet's, since after a restart "since the folder went" is false: the new daemon's first pass reads again. Row B9 of `frame/design.md` and the nit's row of `frame/plan.md` had the same claim and are corrected too. The command prints no line of `docs`, of the frame, of `pr.md` or of the daemon's reading of a record that still makes it. What it prints are this record's own quotes and lines on other subjects, such as the files a store could not read at its start.
+location: `agentory/threads/1798062723-a-work-item-without-its-folder-shows-its-records/frame/plan.md`, `agentory/threads/1798062723-a-work-item-without-its-folder-shows-its-records/frame/design.md`
+```
+
 ### 5. The head of `record-files.ts` says that a committed record is judged as the same record on disk, which a link is not
 
 ```aicd
@@ -154,6 +177,11 @@ Why it matters: a `decisions.md` that is a link gives one unread line on disk, "
   /** A file's text, or null where none stands at the path, as where a commit holds a link there. It throws a sentence that says why where what stands there cannot be read. */
 ```
 
+```aicd
+verdict: fixed 3de5c322e
+answer: both comments are as the snippet gives them. The command prints no line.
+```
+
 ### 6. The pull request's text says that the records could be missing while Owlery ran, where they always were
 
 ```aicd
@@ -171,6 +199,11 @@ When a person removed a work item's folder by hand, its decisions, questions and
 
 changelog.md:3, the first sentence:
 Issue #1902: when you removed a work item's folder by hand, its decisions, questions and steps left the window within seconds, though they were committed on its branch.
+```
+
+```aicd
+verdict: fixed 3de5c322e
+answer: `pr.md` and `changelog.md` say that the decisions, questions and steps left the window at Owlery's next read of its work items. The words are my own in part: `pr.md` says that the branch still held those that were committed, since what nobody committed was on no branch, and the changelog names the next read and no number of seconds. The changelog's sentence is in ad9519954 and `pr.md`'s in 3de5c322e. The search of `could be missing` prints this record's lines alone.
 ```
 
 ## Confirmations
