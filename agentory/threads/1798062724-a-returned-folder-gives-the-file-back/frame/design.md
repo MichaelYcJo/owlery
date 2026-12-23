@@ -49,6 +49,16 @@ The work has no handover: it has one phase, and no message, stored format or pro
 ## Rule changes
 
 - change
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  from: Files 탭에 연 파일의 글에 키보드가 있을 때, 저장하지 않은 편집이 없고 커밋이 그 파일을 바꾸면 새 글이 키보드를 받고, 커서는 같은 번호의 줄에, 글이 더 짧아졌으면 마지막 줄에 섭니다.
+  to: Files 탭에 연 파일의 글에 키보드가 있을 때, 저장하지 않은 편집이 없고 커밋이 그 파일을 바꾸면 새 글이 키보드를 받고, 커서는 같은 번호의 줄에, 글이 더 짧아졌으면 마지막 줄에 섭니다. 그 읽기가 거절되면 거절을 말하는 문장이 글의 키보드를 받아 두었다가, 사람이 키보드를 옮기지 않았다면 나중에 읽혀 고칠 수 있게 그려진 글에 같은 방식으로 돌려줍니다.
+- change
+  file: docs/architecture.md
+  section: Screen framework: Electron
+  from: Where the text of the file open in the Files tab has the keyboard and a commit changes that file with nothing unsaved, the new text takes it, with the cursor on the line of the same number, or on the last line of a shorter text.
+  to: Where the text of the file open in the Files tab has the keyboard and a commit changes that file with nothing unsaved, the new text takes it, with the cursor on the line of the same number, or on the last line of a shorter text. Where that read is refused, the sentence of the refusal takes the keyboard from the text, and gives it the same way to the text that a later read draws for editing, where the person did not move it.
+- change
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
   from: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽고, 다른 부분이 앞에 오면 사람이 고치고 저장하지 않은 파일의 글 말고는 아무것도 붙들지 않습니다.
@@ -57,7 +67,12 @@ The work has no handover: it has one phase, and no message, stored format or pro
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
   from: 파일이 열려 있을 때 그중 하나가 시작되면 파일은 그 자리에서 읽기 전용이 되고, 저장하지 않은 글은 그대로 남습니다.
-  to: 파일이 열려 있을 때 그중 하나가 시작되면 파일은 그 자리에서 읽기 전용이 되고, 저장하지 않은 글은 그대로 남습니다. 작업 트리의 폴더가 없는 동안에도 같습니다. 다만 저장하지 않은 글이 없는 파일을 브랜치의 헤드가 움직였을 때처럼 그동안 다시 읽게 되면, 나중에 다시 읽혀 그려질 때까지 읽지 못한 까닭이 그 자리에 나옵니다. 어느 쪽이든 사람의 키보드를 잃지 않으므로, 그사이 사람이 키보드를 옮기지 않았다면 파일을 다시 고칠 수 있게 되었을 때 글에 이어서 칠 수 있습니다.
+  to: 파일이 열려 있을 때 그중 하나가 시작되면 파일은 그 자리에서 읽기 전용이 되고, 저장하지 않은 글은 그대로 남습니다. 작업 트리의 폴더가 없는 동안에도 같습니다. 다만 브랜치의 헤드가 움직였거나 사람이 파일을 열어서 저장하지 않은 글이 없는 파일을 그동안 읽게 되면, 나중에 다시 읽혀 그려질 때까지 읽지 못한 까닭이 그 자리에 나옵니다. 키보드가 글에 있었다면 어느 쪽이든 그 키보드를 빼앗지 않으므로, 그사이 사람이 키보드를 옮기지 않았다면 파일을 다시 고칠 수 있게 되었을 때 글에 이어서 칠 수 있습니다.
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 글이 바뀔 때와 브랜치의 머리가 움직일 때 다시 읽고, 거절은 저장을 막지 않습니다.
+  to: 글이 바뀔 때와 브랜치의 머리가 움직일 때 다시 읽고, 읽지 못했다면 작업을 붙드는 까닭이 그 뒤로 바뀌었을 때에도 다시 읽습니다. 읽는 쪽의 거절은 저장을 막지 않습니다.
 - change
   file: docs/product.md
   section: File explorer and editor
@@ -67,7 +82,12 @@ The work has no handover: it has one phase, and no message, stored format or pro
   file: docs/product.md
   section: File explorer and editor
   from: - **A person edits and saves a file in the Files tab while nothing changes the work item, and a save of a tracked file is a hand commit.** While the work item's chain runs, a session of it works, or a pane's stage or the worktree's broad gate stands, a file is drawn read-only and its head says why, and a file open when one of them starts turns read-only in place with any unsaved text kept.
-  to: - **A person edits and saves a file in the Files tab while nothing changes the work item, and a save of a tracked file is a hand commit.** While the work item's chain runs, a session of it works, or a pane's stage or the worktree's broad gate stands, a file is drawn read-only and its head says why, and a file open when one of them starts turns read-only in place with any unsaved text kept. The same holds while the worktree's folder is gone, except for a file with nothing unsaved that is read again meanwhile, as where the branch's head moved. Its place then says why the file cannot be read, until a later read draws it again. Neither loses the person's keyboard, so typing goes on in the text once the file can be edited again, unless the person moved the keyboard meanwhile.
+  to: - **A person edits and saves a file in the Files tab while nothing changes the work item, and a save of a tracked file is a hand commit.** While the work item's chain runs, a session of it works, or a pane's stage or the worktree's broad gate stands, a file is drawn read-only and its head says why, and a file open when one of them starts turns read-only in place with any unsaved text kept. The same holds while the worktree's folder is gone, except for a file with nothing unsaved that is read meanwhile, as where the branch's head moved or the person opens it. Its place then says why the file cannot be read, until a later read draws it. Where the keyboard was in the text, neither takes it from the person, so typing goes on in the text once the file can be edited again, unless the person moved the keyboard meanwhile.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: The reading is taken again as the text changes and where the branch's head moves, and a refusal holds no save.
+  to: The reading is taken again as the text changes and where the branch's head moves, and one that was refused also once the reason that holds the work item has changed since. A loader's refusal holds no save.
 
 ## Removes
 
