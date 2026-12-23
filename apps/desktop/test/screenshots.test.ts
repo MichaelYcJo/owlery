@@ -261,8 +261,8 @@
 // ./screenshots-held.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
-// what its shot shows, and the run then takes the shot once the page stands at
-// rest, and waits for no fixed time (./screenshots-rest.ts). The scene stands
+// what its shot shows, and the run then takes the shot once each pane on
+// screen shows its lines and the page stands at rest, and waits for no fixed time (./screenshots-rest.ts). The scene stands
 // under one folder, which one run holds at a time (./screenshots-folder.ts),
 // and before each shot the run reads the text the page draws and fails at a
 // view that names a folder of the machine (./screenshots-drawn-paths.ts).
@@ -342,7 +342,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
         await show[shot.view]();
         // The pointer rests on nothing: a hover, sent as the page stands.
         await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-        const png = await takenAtRest(shot.view, (expression) => app.evaluate(expression), async () => {
+        const png = await takenAtRest(shot.view, app, async () => {
           // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
           const machine = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
           if (machine.length > 0) throw new Error(drawsMachine(shot.view, machine, sceneFolder.folder));

@@ -16,7 +16,7 @@ import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
 import { THEMES } from "../src/shared/appearance";
 import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
 import { askedUntilKept } from "./screenshots-kept";
-import { atRest, takenAtRest } from "./screenshots-rest";
+import { atRest, PANES_PRINTED, takenAtRest } from "./screenshots-rest";
 import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 /** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
@@ -363,25 +363,46 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(await page((frames) => (frames < 4 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, 4).rests()).toBe(undrawn);
   });
 
-  it("captures a view only once the page answered that it stands at rest, and names the view and the page's sentence where it does not", async () => {
+  it("reads each pane on screen printed once its cursor stands under the seven lines of the scene's stand-in, and asks nothing of a pane that is not on screen or that offers its resume", () => {
+    const pane = (row: number | null, { shown = true, offers = false } = {}) => ({ getClientRects: () => (shown ? [{}] : []), querySelector: (selector: string) => (selector === ".pane-offer" ? (offers ? {} : null) : selector === ".xterm-helper-textarea" ? { style: row === null ? { top: "", height: "" } : { top: `${String(row * 14.4)}px`, height: "14.4px" } } : null) });
+    const printed = (...panes: ReturnType<typeof pane>[]): unknown => runInNewContext(PANES_PRINTED, { document: { querySelectorAll: (selector: string) => (selector === "#stage .pane" ? panes : []) } });
+    expect(printed()).toBe(true);
+    expect(printed(pane(7))).toBe(true);
+    expect(printed(pane(8), pane(7))).toBe(true);
+    expect([pane(null), pane(0), pane(1), pane(6)].map((one) => printed(one))).toEqual([false, false, false, false]);
+    expect(printed(pane(7), pane(0))).toBe(false);
+    expect(printed(pane(0, { shown: false }), pane(0, { offers: true }))).toBe(true);
+  });
+
+  it("captures a view only once its panes' lines came and the page then answered that it stands at rest, and names the view and the page's sentence where it does not", async () => {
     const order: string[] = [];
+    let printed: () => void = () => undefined;
     let answer: (sentence: string) => void = () => undefined;
-    const taken = takenAtRest(
-      "parked",
-      () => {
+    const waiting = {
+      until: (expression: string, what: string) => {
+        expect(expression).toBe(PANES_PRINTED);
+        order.push(what);
+        return new Promise<void>((settle) => (printed = settle));
+      },
+      evaluate: () => {
         order.push("asked");
         return new Promise((settle) => (answer = settle));
       },
-      () => Promise.resolve(order.push("captured")),
-    );
-    await new Promise((settle) => setImmediate(settle));
-    expect(order).toEqual(["asked"]);
+    };
+    const turned = () => new Promise((settle) => setImmediate(settle));
+    const lines = "the lines of each pane on screen in the view parked";
+    const taken = takenAtRest("parked", waiting, () => Promise.resolve(order.push("captured")));
+    await turned();
+    expect(order).toEqual([lines]);
+    printed();
+    await turned();
+    expect(order).toEqual([lines, "asked"]);
     answer("");
     await taken;
-    expect(order).toEqual(["asked", "captured"]);
+    expect(order).toEqual([lines, "asked", "captured"]);
     const never = "the page never came to rest";
-    await expect(takenAtRest("parked", () => Promise.resolve(never), () => Promise.resolve(order.push("captured")))).rejects.toThrow(`the view parked was not captured: ${never}`);
-    expect(order).toEqual(["asked", "captured"]);
+    await expect(takenAtRest("parked", { until: () => Promise.resolve(), evaluate: () => Promise.resolve(never) }, () => Promise.resolve(order.push("captured")))).rejects.toThrow(`the view parked was not captured: ${never}`);
+    expect(order).toEqual([lines, "asked", "captured"]);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

@@ -4,7 +4,8 @@
 // that began late, and hides a view whose own wait came before the view was
 // whole. Each view waits for what its shot shows before the run asks this, in
 // ./screenshots-views.ts and the files beside it, since a page at rest can
-// still wait for the daemon's answer. The run reaches a shot only through
+// still wait for the daemon's answer. The lines of a pane are waited for here,
+// for every view that shows one. The run reaches a shot only through
 // `takenAtRest`, so no shot is taken without the wait. The module starts no
 // app, so the cases of ./screenshot-command.test.ts hold it, over a page the
 // case moves.
@@ -43,9 +44,27 @@ export const atRest = (ms = STATE_MS): string => `(async () => {
   return "";
 })()`;
 
-/** Gives what `take` captures of `view` once the page `evaluate` reads stands at rest, and fails with the view's name and the page's sentence where it does not, since every view of a run is taken from one line. */
-export async function takenAtRest<T>(view: string, evaluate: (expression: string) => Promise<unknown>, take: () => Promise<T>): Promise<T> {
-  const says = await evaluate(atRest());
+/**
+ * Whether each pane on screen shows the lines the scene's stand-in prints
+ * (`fixtures/sample-pane.sh`): seven, and the prompt under them, where it
+ * leaves the cursor. The daemon sends a pane's lines after its terminal came
+ * onto the stage. The terminal draws them on a canvas, so the page holds no
+ * word of them, but its text area follows the cursor. A pane listed again from
+ * its record offers its resume over a screen that printed nothing, so it is
+ * not waited for.
+ */
+export const PANES_PRINTED = `[...document.querySelectorAll("#stage .pane")].filter((pane) => pane.getClientRects().length > 0 && pane.querySelector(".pane-offer") === null).every((pane) => { const cursor = pane.querySelector(".xterm-helper-textarea")?.style; return cursor !== undefined && Math.round(parseFloat(cursor.top) / parseFloat(cursor.height)) >= 7; })`;
+
+/** The page as the wait for a view reads it: `until` waits for an expression that `what` names, and `evaluate` gives an expression's value (`BuiltApp`'s). */
+export interface ViewPage {
+  until(expression: string, what: string): Promise<void>;
+  evaluate(expression: string): Promise<unknown>;
+}
+
+/** Gives what `take` captures of `view` once each pane on screen shows what it printed and the page stands at rest, and fails with the view's name where either does not come, with the page's sentence of why it does not rest, since every view of a run is taken from one line. */
+export async function takenAtRest<T>(view: string, page: ViewPage, take: () => Promise<T>): Promise<T> {
+  await page.until(PANES_PRINTED, `the lines of each pane on screen in the view ${view}`);
+  const says = await page.evaluate(atRest());
   if (says !== "") throw new Error(`the view ${view} was not captured: ${String(says)}`);
   return await take();
 }
