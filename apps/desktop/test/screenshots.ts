@@ -83,6 +83,8 @@ export function drawingCases(themes: readonly Theme[]): DrawingCase[] {
  * that a measured run takes no more than half its case's limit. The runs of
  * 2026-12-23 it was set from took 1.0 s a shot, and 2.5 s a shot slowed
  * (`OWLERY_TEST_SLOW=1`), while other agents used the machine (issue #1209).
+ * A run of three themes with nothing beside it, at `e436d3f13` on the same
+ * day, took 0.8 s a shot: 151 s to 163 s a theme, of 1,000 s.
  * A view that hangs is ended before this limit, and named, by the bound of
  * its own wait, `STATE_MS`, or by that of the wait for the page at rest
  * (`screenshots-rest.ts#takenAtRest`). No workflow takes the run, so no
