@@ -40,7 +40,7 @@ describe("an issue to open", () => {
   it("is read from the address gh printed on a line of its own, and from nothing else", () => {
     expect(openedOf(`${URL}\n`)).toEqual({ number: 12, url: URL });
     expect(openedOf(`https://example.com/owner/project/issues/3\n${URL}\n`)?.number).toBe(12);
-    for (const printed of ["", "[]", "https://github.com/owner/project/pull/12\n", `see ${URL} for more\n`, "https://github.com/owner/project/issues/0\n"]) expect(openedOf(printed), printed).toBeNull();
+    for (const printed of ["", "[]", "https://github.com/owner/project/pull/12\n", `see ${URL}\n`, `${URL} for more\n`, "https://github.com/owner/project/issues/0\n"]) expect(openedOf(printed), printed).toBeNull();
   });
 });
 
