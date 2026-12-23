@@ -116,9 +116,9 @@ export class OpenPullRequestSubject {
    * chain's start asked for during the press makes its checks once the press
    * has ended, and a press asked for during a start reads the chain that start
    * ran. The turn goes on however the press ends. The press itself asks for no
-   * turn of a worktree and for no step of the queue of changes, which a start
-   * holds while it waits for this turn, so it waits for nothing that waits for
-   * it. A work item the daemon does not keep has no worktree, and its press is
+   * turn of a worktree, no step of the queue of changes and no base's turn. A
+   * start that waits for this turn holds one of the last two, so the press
+   * waits for nothing that waits for it. A work item the daemon does not keep has no worktree, and its press is
    * refused with no turn. The client is answered with `pullRequestOpened` once
    * the pull request is stored, before the lists that carry it, or with an
    * `error` that holds the refusal's sentence.
