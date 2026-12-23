@@ -176,7 +176,8 @@ describe("the inspection sheet, composed", () => {
     it("says no word of it where no cost is one (S4)", () => {
       const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }), entry(null)], 0);
       expect(back.guessed).toBeNull();
-      expect(JSON.stringify({ ...back, guessed: undefined })).not.toContain("a guess");
+      expect(back.rounds[0]?.stages.map(({ cost }) => costText(cost))).toEqual(["$0.28 converted"]);
+      expect([back.sums, back.outside]).toEqual([["The chain's stages cost $0.28 converted."], "1 session asked outside the chain cost $0.28 converted."]);
     });
   });
 
