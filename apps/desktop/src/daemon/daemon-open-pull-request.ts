@@ -42,7 +42,7 @@ export interface OpenPullRequestUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, whose entries of a work item a cleared head's body carries. */
-  ledger: Pick<Ledger, "read">;
+  ledger: Pick<Ledger, "readSettled">;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id. */
@@ -165,7 +165,7 @@ export class OpenPullRequestSubject {
     });
     if ("refused" in sends) throw new Error(sends.refused);
     const { head, from, under } = sends;
-    const body = (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt), runner));
+    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Awaited<ReturnType<typeof sendHead>>;
     try {

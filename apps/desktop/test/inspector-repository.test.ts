@@ -138,7 +138,7 @@ describe("a repository's own inspector module", () => {
     ];
     for (const [inspector, says] of cases) {
       const held = new Map([...committed(module()), ...holding({ [WORKFLOW]: mine(inspector) })]);
-      expect(() => repositoryWorkflowOf("mine", held, BUNDLE, repositoryModules(held)), says).toThrow(new WorkflowRefusal(says));
+      expect(() => repositoryWorkflowOf("mine", held, BUNDLE, repositoryModules(held)), says).toThrow(new WorkflowRefusal(says, { file: WORKFLOW, key: "inspector" }));
     }
     // A module the workflow names is refused as the module's file, at its key.
     const held = new Map([...committed({ ...module(), inspector: "other" }), ...holding({ [WORKFLOW]: mine("m") })]);

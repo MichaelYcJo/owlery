@@ -24,8 +24,8 @@ import type { Held, RepositoryStore } from "./repositories";
 export interface LedgerExportUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "repository">;
-  /** The cost ledger, read once for each export. */
-  ledger: Pick<Ledger, "readRepository">;
+  /** The cost ledger, read once for each export, once the entries on their way there stand. */
+  ledger: Pick<Ledger, "readRepository" | "settled">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -104,6 +104,7 @@ export class LedgerExportSubject {
   private async document(repoId: number): Promise<{ markdown: string; workItems: number } | null> {
     const repository = this.store.repository(repoId);
     if (repository === undefined) throw new Error(`Owlery keeps no repository under the id ${String(repoId)}, so it has no ledger to copy.`);
+    await this.ledger.settled();
     const { entries, unread } = this.ledger.readRepository(repository.folder);
     if (entries.length === 0) throw new Error("The ledger holds no stage of this repository yet, so there is nothing to copy.");
     const listed = new Map(repository.workItems.map((item) => [item.id, item]));

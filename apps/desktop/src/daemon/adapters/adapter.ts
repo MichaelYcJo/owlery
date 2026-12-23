@@ -182,6 +182,30 @@ export interface RoleAdapter {
    * read keeps none. An adapter without it lists nothing.
    */
   listConversations?(folder: string): Promise<KeptConversation[]>;
+  /**
+   * What the conversation `conversation`, which the config folder `folder`
+   * keeps, says it used, read from the agent's own log of it once the process
+   * that ran it has ended. `converted` is what the usage is marked with, since
+   * a log names no login. Null where the log is not found, cannot be read,
+   * holds a line of its usage in no form the adapter knows, or holds no
+   * usage. It opens the log for reading alone, keeps no text of it and does
+   * not reject. An adapter without it gives nothing to read.
+   */
+  loggedUsage?(folder: string, conversation: string, converted: boolean): Promise<LoggedUsage | null>;
+}
+
+/**
+ * What an agent's log of a conversation says it used
+ * (`RoleAdapter.loggedUsage`). `conversation`: the agent's own total stands
+ * after the last model call of the log, so the usage is the whole
+ * conversation's, every start of it, with the costs the agent computed, and
+ * is a guess where the total says it holds a model of no known price.
+ * `calls`: model calls follow the newest total, or no total stands, so the
+ * usage is the sum of those calls by model, with no cost.
+ */
+export interface LoggedUsage {
+  of: "conversation" | "calls";
+  usage: Usage;
 }
 
 /** A conversation a config folder keeps (`RoleAdapter.listConversations`): its id and the daemon's clock when its file was last written; where the adapter read it, the folder and the branch it last named, null where it named none, and its title or else its first prompt, null where it holds neither; and where it could not, `read` false alone. */

@@ -20,6 +20,7 @@ import { Daemon } from "../src/daemon/daemon";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
+import { MARKER } from "../src/shared/protocol-repository";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
@@ -51,7 +52,7 @@ describe("work items", () => {
     const worktree = join(root, "project", "fix-the-login-bug");
     const baseCommit = git(repo, "rev-parse", "HEAD").trim();
     // The repository's HEAD is on `main`, and its folder is named `project`. No branch was picked, so the creation made none.
-    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, folderRemoved: null, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, handHeld: null, lineComments: 0, unsavedEdit: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, branchHead: baseCommit, cameBack: null, took: null, roles: null, skeleton: null, buildCommits: 0, hotfix: null, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ports: FIRST_BLOCK, ...NOTHING_NEW });
+    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, folderRemoved: null, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, handHeld: null, lineComments: 0, unsavedEdit: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, branchHead: baseCommit, cameBack: null, took: null, roles: null, skeleton: null, workflow: { name: "owl-chain", inspector: "owl-chain" }, buildCommits: 0, hotfix: null, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ports: FIRST_BLOCK, ...NOTHING_NEW });
     expect(created.session).toEqual({ id: created.session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     expect(git(repo, "worktree", "list", "--porcelain")).toContain(`worktree ${worktree}\nHEAD ${baseCommit}\ndetached\n`);
     expect([branches(), git(worktree, "branch", "--show-current").trim()]).toEqual([before, ""]);
@@ -61,6 +62,21 @@ describe("work items", () => {
     const ready = await later.message("ready");
     expect(ready.workItems).toEqual([{ ...created.workItem, state: ASLEEP }]);
     expect(ready.sessions).toEqual([created.session]);
+  });
+
+  it("carries, from its creation, the workflow and the inspector module the commit it starts from chooses, by the key of the repository's `config.json` (H6 of #350)", async () => {
+    const { repo, root } = repository();
+    mkdirSync(join(repo, "agentory", "workflows"), { recursive: true });
+    writeFileSync(join(repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(repo, "agentory", "config.json"), '{ "Workflow": "team" }\n');
+    writeFileSync(join(repo, "agentory", "workflows", "team.json"), '{ "inspector": "checks" }\n');
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "chore: choose the workflow team");
+    const { url } = await daemon({ worktreesRoot: root });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Chosen", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated")).workItem.workflow).toEqual({ name: "team", inspector: "checks" });
   });
 
   it("carries only the fields the protocol names, none of them a vendor's", async () => {
@@ -109,7 +125,7 @@ describe("work items", () => {
       expect(Object.keys(lists.sessions[0]!).sort()).toEqual(lists === ready.lastLook ? SESSION_FIELDS.filter((key) => key !== "accountId" && key !== "signsIn" && key !== "name" && key !== "colour") : SESSION_FIELDS);
       const workItem = lists.workItems[0]!;
       // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor the head the inspection was read at, nor what came back on a way back, nor who plans and who builds it, nor how many of its commits are not the records' alone, nor when an archive removed its folder, nor the ports it holds, nor the path of its unsaved edit, and keeps the inspection reading the lists carried.
-      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "handHeld" && key !== "lineComments" && key !== "unsavedEdit" && key !== "hotfix" && key !== "took" && key !== "branchHead" && key !== "cameBack" && key !== "roles" && key !== "skeleton" && key !== "buildCommits" && key !== "folderRemoved" && key !== "ports") : WORK_ITEM_FIELDS);
+      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "handHeld" && key !== "lineComments" && key !== "unsavedEdit" && key !== "hotfix" && key !== "took" && key !== "branchHead" && key !== "cameBack" && key !== "roles" && key !== "skeleton" && key !== "workflow" && key !== "buildCommits" && key !== "folderRemoved" && key !== "ports") : WORK_ITEM_FIELDS);
       if (lists !== ready.lastLook) {
         expect(Object.keys(workItem.recorded!).sort()).toEqual(["framed", "gate", "rounds", "verdict"]);
         expect(Object.keys(workItem.recorded!.verdict!).sort()).toEqual(["commit", "is", "says"]);

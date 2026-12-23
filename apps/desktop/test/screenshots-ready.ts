@@ -9,6 +9,7 @@
 // other view, and the next appearance's `settings`, draws the scene as
 // before.
 import type { HeavyQueued } from "../src/shared/protocol-machine";
+import { pressRefresh } from "./refresh-press";
 import { app, listed } from "./screenshots-app";
 import { SETUP_FILES } from "./screenshots-scene";
 import { until } from "./waits";
@@ -37,6 +38,8 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await inbox();
   await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
   await until(async () => ((await readyQueued()).some((entry) => entry.state === "waiting") ? true : undefined), "the ready worktree's setup waiting at the place ready", { poll: 100, fails: async () => `the ready worktree's setup never waited at the place ready: ${await heavyNow()}` });
+  // The dialog reads whether the box is ticked from the lists the window holds as it opens, and never again, and the wait above reads the daemon's own. The refresh ends once the window holds them.
+  await pressRefresh(app);
   await open();
   await app.until(`document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(SETUP_FILES[".worktreesetup"].trim())} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with keeping ticked, the command and the ready worktree waiting");
 }

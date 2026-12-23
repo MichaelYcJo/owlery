@@ -334,7 +334,9 @@ export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
  * no route of, and stores its chain stopped on that routing, as the daemon's
  * chain stops (`chain/skeletons.ts#skeletonRefusesSays`). So its approval
  * line holds the crafter's and the inspector's places, with the framer's
- * and the proofer's skipped. Its view is the view "inspection-alone".
+ * and the proofer's skipped. Its view is the view "inspection-alone", and
+ * the view "workflow-edit" opens a second workflow file of its worktree
+ * (`refusedWorkflowText`).
  */
 export const ALONE = "Rename the export's columns";
 export const ALONE_RECORDS = "1795396359-rename-the-exports-columns";
@@ -347,6 +349,16 @@ export function aloneWorkflowText(): string {
   const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
   const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => SKELETONS["inspection-alone"].stages.some((pair) => pair.stage === kind)));
   return `${JSON.stringify({ ...owlChain, workflow: ALONE_WORKFLOW, skeleton: "inspection-alone", stages }, null, 2)}\n`;
+}
+/** The workflow file the run commits in the same work item's worktree beside that one, which no work item runs and the loaders refuse: the Owl Chain's file of the role bundle under the file's name, whose first stage names the model `REFUSED_MODEL`. The view "workflow-edit" opens it. */
+export const REFUSED_FILE = "agentory/workflows/team.json";
+/** A model the loaders refuse of a stage of a repository's own workflow. */
+export const REFUSED_MODEL = "claude-opus";
+/** The refused workflow's file as the run commits it, one key on a line, so the marked line is the key's. */
+export function refusedWorkflowText(): string {
+  const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).map(([kind, stage], at) => [kind, at === 0 ? { ...stage, model: REFUSED_MODEL } : stage]));
+  return `${JSON.stringify({ ...owlChain, workflow: "team", stages }, null, 2)}\n`;
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
@@ -435,13 +447,16 @@ export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(ownPath("apps/desktop/role-bu
 export const PANE_MODEL = "sonnet";
 /** How far the handed account's weekly window rose while each headless stage of the finished chain ran, as the first and the last used share its session handed over, by the stage's place in `FINISHED_STAGES`: round 1's and the inspection's by a whole percent or more, round 2's by less than one, and none for the fix pass's pane or the gate, whose entries keep no windows. */
 export const FINISHED_RISES = [[0.12, 0.15], null, [0.152, 0.155], null, [0.16, 0.178]] as const;
-/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives, the agent's definition and documents it was given and how far the account's weekly window rose while it ran (`FINISHED_RISES`); the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`), and no window, as for a pane whose status line handed over no value. */
-export function ranAs(entry: LedgerEntry, session: string | null, rise: readonly [number, number] | null): LedgerEntry {
+/** Whether each stage of the finished chain cost an amount its agent had no price for, by the stage's place in `FINISHED_STAGES`: round 2's did, so its line and the sum say that it is a guess. */
+export const FINISHED_GUESSES = [false, false, true, false, false] as const;
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives, the agent's definition and documents it was given and how far the account's weekly window rose while it ran (`FINISHED_RISES`), and its cost marked as a guess where `guessed` says so (`FINISHED_GUESSES`); the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`), and no window, as for a pane whose status line handed over no value. */
+export function ranAs(entry: LedgerEntry, session: string | null, rise: readonly [number, number] | null, guessed: boolean): LedgerEntry {
   if (entry.stage === null || entry.stage.role === null) return entry;
   if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
   const windows = rise === null ? null : [{ window: "seven_day", from: rise[0], to: rise[1], resetsAt: entry.startedAt + 4 * 24 * 60 * 60_000 }];
-  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] }, windows };
+  const usage = guessed && entry.usage !== null ? { ...entry.usage, guessed: true as const } : entry.usage;
+  return { ...entry, usage, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] }, windows };
 }
 /** The cleared work items of the scene's repository whose lines the run writes into the daemon's `ledger.jsonl` and `model-outcomes.jsonl` before the app starts, each with the tokens each of its two review rounds' sessions spent, converted at API prices. Their median passes the review rounds' budget of 400,000 tokens the run sets, so each line of the repository whose work item runs review rounds, by its route and its workflow's skeleton, and that has not finished or cleared says "Likely over budget" (#1100). Their numbers stand far above any the daemon gives the scene's work items. */
 export const CLEARED_BEFORE = [

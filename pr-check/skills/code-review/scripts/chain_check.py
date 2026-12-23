@@ -3445,7 +3445,7 @@ def judged_outcome(judged):
 
 
 # The name of the Owl Chain's workflow, as a verdict block's `workflow:` line
-# names it (`apps/desktop/src/daemon/workflow.ts#OWL_CHAIN`).
+# names it (`apps/desktop/src/shared/protocol-workflow-draft.ts#OWL_CHAIN`).
 OWL_CHAIN = "owl-chain"
 
 

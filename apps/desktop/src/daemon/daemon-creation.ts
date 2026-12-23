@@ -13,7 +13,7 @@ import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Release } from "../shared/protocol-release";
 import type { RouteChoice } from "../shared/protocol-route";
-import type { WorkItemPorts } from "../shared/protocol-work-item";
+import type { WorkItemPorts, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
@@ -23,6 +23,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import type { GitHubCli } from "./github";
 import { basePrefix } from "./hotfix-prefix";
+import { workflowNamedAt } from "./inspection-state";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { routingSays } from "./release-opening";
 import type { ReadyKeeper, ReadyTaken } from "./ready-worktree";
@@ -51,6 +52,16 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
     if (owned !== null) await removeBranch(place.repo, owned);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
+  }
+}
+
+/** The workflow a new worktree with no branch chooses at the commit it was checked out at (`inspection-state.ts#workflowNamedAt`), and null where git could not say, which the log then says. */
+async function workflowOfNew(id: number, place: Worktree): Promise<WorkItemWorkflow | null> {
+  try {
+    return await workflowNamedAt(place.worktree, null, place.baseCommit);
+  } catch (error) {
+    console.error(`the workflow of work item ${String(id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
   }
 }
 
@@ -236,11 +247,11 @@ export class CreationSubject {
         // The issue's record was committed a moment ago, so the answer carries the issue.
         if (picked !== null) this.record.readRecord(stored);
         if (place.branch === null) {
-          // The worktree was checked out at its base commit a moment ago, so it holds nothing new, and git is asked only for the base's hotfix prefix: a branch the worktree takes up at that commit is read under it, and no read asks again while the head and the base stand.
+          // The worktree was checked out at its base commit a moment ago, so it holds nothing new, and git is asked only for the base's hotfix prefix and for the workflow the commit chooses: a branch the worktree takes up at that commit is read under them, and no read asks again while the head and the base stand.
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-          const prefix = await basePrefix(place.worktree, place.baseBranch);
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], cameBack: null, route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix });
+          const [prefix, workflow] = await Promise.all([basePrefix(place.worktree, place.baseBranch), workflowOfNew(stored.item.id, place)]);
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], cameBack: null, route: null, reviewed: null, roles: null, skeleton: null, workflow, took: null, buildCommits: 0, prefix });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);

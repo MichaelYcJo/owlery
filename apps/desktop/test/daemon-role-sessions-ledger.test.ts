@@ -302,7 +302,7 @@ describe("headless sessions", () => {
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ state: "finished", stopped: null, usage: USAGE }], unread: 0 });
     });
 
-    it("enters a session its limit or a request stopped after its model calls with what the calls used, added up by model with no cost (S15, H7)", async () => {
+    it("enters a session its limit or a request stopped after its model calls, through an adapter that reads no log, with what the calls used, added up by model with no cost (S15, H7)", async () => {
       const first = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] };
       const second = { ...first, models: [{ ...first.models[0]!, model: "owl-2" }] };
       // The adapter reports two calls of one model and one of another, then works on with no result until it is stopped.

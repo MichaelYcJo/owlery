@@ -134,6 +134,19 @@ describe("Ledger", () => {
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { resumed: null })], unread: 0 });
   });
 
+  it("gives an entry whose cost is a guess with the mark, and a line with none, as one written before entries named it, with none (S2 of #141)", () => {
+    const runDir = runFolder();
+    const guess = entry(1000, { usage: { costUsd: 0.25, converted: true, guessed: true, models: [] } });
+    const ledger = new Ledger(runDir);
+    ledger.add(guess);
+    ledger.add(entry(2000));
+    expect(JSON.parse(lines(runDir)[0]!)).toMatchObject({ usage: { guessed: true } });
+    const { entries, unread } = new Ledger(runDir).read(7, 0);
+    expect(entries).toEqual([guess, entry(2000)]);
+    expect(entries.map(({ usage }) => usage !== null && "guessed" in usage)).toEqual([true, false]);
+    expect(unread).toBe(0);
+  });
+
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
     const runDir = runFolder();
     const ledger = new Ledger(runDir);
@@ -160,6 +173,36 @@ describe("Ledger", () => {
     const held = new Ledger(undefined);
     held.add(other);
     expect(held.ofRepository("/repos/project")).toEqual([other]);
+  });
+
+  it("adds an entry that is on its way once it is known, and has a reader that can wait for it wait for the entries of its own work item alone (H4 of #141)", async () => {
+    const ledger = new Ledger(runFolder());
+    let known = (_entry: LedgerEntry): void => {};
+    const written = ledger.addLater(7, new Promise((resolve) => (known = resolve)));
+    expect([ledger.settled(2), ledger.settled(7) === undefined, ledger.settled() === undefined]).toEqual([undefined, false, false]);
+    expect(await ledger.readSettled(2, 0)).toEqual({ entries: [], unread: 0 });
+    const reading = ledger.readSettled(7, 0);
+    expect(ledger.read(7, 0).entries).toEqual([]);
+    known(entry(5));
+    expect((await reading).entries).toEqual([entry(5)]);
+    await written;
+    expect(ledger.settled()).toBeUndefined();
+  });
+
+  it("adds no entry on its way of a chain's stage that another store on the folder entered meanwhile, by the stage, its round, its start and its session, and adds every entry that differs in one of them or names no chain's stage (H4 of #141)", async () => {
+    const runDir = runFolder();
+    const held = entry(5, { usage: null });
+    new Ledger(runDir).add(held);
+    const outside = entry(5, { chain: null, session: "s-outside" });
+    const others = [entry(5, { chain: { kind: "judgment", round: 1 } }), entry(5, { chain: { kind: "round", round: 2 } }), entry(4), entry(6), entry(5, { session: null }), outside, outside];
+    const ledger = new Ledger(runDir);
+    for (const each of [entry(5), ...others, entry(5, { session: null })]) await ledger.addLater(7, Promise.resolve(each));
+    expect(ledger.read(7, 0).entries).toEqual([held, ...others]);
+    // An entry no line of a file holds is kept as it was given, with no session where it names none.
+    const inMemory = new Ledger(undefined);
+    const { session: _, ...unnamed } = held;
+    for (const each of [unnamed, unnamed, { ...unnamed, session: null }]) await inMemory.addLater(7, Promise.resolve(each));
+    expect(inMemory.read(7, 0).entries).toEqual([unnamed]);
   });
 
   it("gives an empty ledger where its file does not exist", () => {
@@ -241,6 +284,8 @@ describe("Ledger", () => {
       { ...good, usage: { costUsd: 0.25, converted: "yes", models: [] } },
       { ...good, usage: { costUsd: 0.25, models: [] } },
       { ...good, usage: { costUsd: 0.25, converted: true, models: {} } },
+      // The mark of a guess is true where it stands, and nothing else.
+      ...[false, null, "true", 1].map((guessed) => ({ ...good, usage: { ...good.usage, guessed } })),
       { ...good, usage: { costUsd: 0.25, converted: true, models: [null] } },
       { ...good, usage: { costUsd: 0.25, converted: true, models: [{ ...model, model: 1 }] } },
       ...(["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd"] as const).map((count) => ({ ...good, usage: { ...good.usage, models: [{ ...model, [count]: "10" }] } })),

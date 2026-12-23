@@ -275,8 +275,8 @@ describe("the caps on the machine", () => {
     await pause(50, "no measure of a stored size beside the second");
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree]);
     asked[1]!.answer(null);
-    // A wait that measures time on purpose: the store is written within it once the second measure gave no size.
-    await pause(50, "the store's write after a measure with no size");
+    // A wait that measures time on purpose: a size kept for the measure that gave none would stand in the store within it.
+    await pause(50, "no size kept for a measure that gave none");
     const stored = () => JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize);
     expect(stored()).toEqual([{ kilobytes: 1000, measuredAt: expect.any(Number) }, null, { kilobytes: 100, measuredAt: 1 }]);
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "No setup", cols: 80, rows: 24, setupCommand: null });

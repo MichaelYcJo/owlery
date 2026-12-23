@@ -29,7 +29,7 @@ import { inspectorFileOf, inspectorNamed, moduleHeldAt, moduleNamedIn, repositor
 import { configFrom } from "./records-place";
 import { WORKFLOW_LABEL, routeRows } from "./routing-declaration";
 import { OWL_CHAIN, type Workflow, WorkflowRefusal, loadWorkflow } from "./workflow";
-import { WORKFLOW_NAME, heldAt, jsonOrNull, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf, workflowFolderOf } from "./workflow-repository";
+import { type Held, WORKFLOW_NAME, heldAt, jsonOrNull, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf, workflowFolderOf } from "./workflow-repository";
 
 /** The records root's `config.json`, from the repository's top. */
 const CONFIG_FILE = `${ROOT}/config.json`;
@@ -87,6 +87,32 @@ export async function workflowChoiceAt(worktree: string, directory: string | nul
 }
 
 /**
+ * Throws the refusal of a commit that holds the file of `owl-chain` in the
+ * workflows' folder or the inspectors'
+ * (`workflow-repository.ts#owlChainHeldSays`), which stops every stage of a
+ * work item, as `held` gives what the commit holds at the two files.
+ */
+export function refuseOwlChainHeld(held: ReadonlyMap<string, Held>): void {
+  const says = owlChainHeldSays(held, [workflowFileOf(OWL_CHAIN), inspectorFileOf(OWL_CHAIN)]);
+  if (says !== null) throw new WorkflowRefusal(says);
+}
+
+/**
+ * What the commit holds of the workflow `name` and of the inspector module
+ * its file names, as the loaders read them (`workflow-repository.ts#heldAt`,
+ * `inspector-repository.ts#moduleHeldAt`), with `draft` in the place of the
+ * workflow's file where one is given (`workflow-draft.ts`). It throws the
+ * refusal of a commit that holds a file of `owl-chain`
+ * (`refuseOwlChainHeld`), and git's words where git cannot read the commit.
+ */
+export async function workflowHeldAt(worktree: string, commit: string, name: string, draft: string | null = null): Promise<Map<string, Held>> {
+  const held = await heldAt(worktree, commit, name, [inspectorFileOf(OWL_CHAIN)], draft);
+  refuseOwlChainHeld(held);
+  const module = moduleNamedIn(held.get(workflowFileOf(name))?.text ?? null);
+  return module === null ? held : new Map([...held, ...(await moduleHeldAt(worktree, commit, module))]);
+}
+
+/**
  * The workflow the work item at `directory` of the worktree runs, with its
  * row, its key and its files read as the commit `head` holds them, and the
  * bundle at `bundleDir`: the Owl Chain's, read from the bundle, for the name
@@ -97,20 +123,16 @@ export async function workflowChoiceAt(worktree: string, directory: string | nul
  * throws a `workflow.ts#WorkflowRefusal` with the sentence of a choice that
  * does not read (`workflowChoiceAt`), of a commit that holds the file of
  * `owl-chain` in the workflows' folder or the inspectors'
- * (`workflow-repository.ts#owlChainHeldSays`), whichever workflow the work
+ * (`refuseOwlChainHeld`), whichever workflow the work
  * item runs, of a name whose file the commit does not hold, and of the
  * loader's refusal of a file, the module's among them, and git's words where
  * git cannot read the commit.
  */
 export async function workItemWorkflow(worktree: string, directory: string | null, head: string, bundleDir: string): Promise<Workflow> {
   const choice = await workflowChoiceAt(worktree, directory, head);
-  const held = await heldAt(worktree, head, choice.name, [inspectorFileOf(OWL_CHAIN)]);
-  const owlChainHeld = owlChainHeldSays(held, [workflowFileOf(OWL_CHAIN), inspectorFileOf(OWL_CHAIN)]);
-  if (owlChainHeld !== null) throw new WorkflowRefusal(owlChainHeld);
+  const held = await workflowHeldAt(worktree, head, choice.name);
   if (choice.name === OWL_CHAIN) return loadWorkflow(bundleDir);
-  const module = moduleNamedIn(held.get(workflowFileOf(choice.name))?.text ?? null);
-  const all = module === null ? held : new Map([...held, ...(await moduleHeldAt(worktree, head, module))]);
-  const workflow = repositoryWorkflowOf(choice.name, all, bundleDir, repositoryModules(all));
+  const workflow = repositoryWorkflowOf(choice.name, held, bundleDir, repositoryModules(held));
   if (workflow === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${workflowFileOf(choice.name)}.`);
   return workflow;
 }
@@ -136,7 +158,7 @@ export async function inspectorChoiceAt(worktree: string, directory: string | nu
   if (text === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${file}.`);
   const json = jsonOrNull(text);
   const at = { what: "workflow file", file, bundleDir: "" } as const;
-  if (typeof json !== "object" || json === null || Array.isArray(json)) throw new WorkflowRefusal(`The workflow file ${file} holds no JSON object, so no inspector module is named in it.`);
+  if (typeof json !== "object" || json === null || Array.isArray(json)) throw new WorkflowRefusal(`The workflow file ${file} holds no JSON object, so no inspector module is named in it.`, { file, key: null });
   return { workflow: choice.name, inspector: inspectorNamed(at, (json as { inspector?: unknown }).inspector) };
 }
 

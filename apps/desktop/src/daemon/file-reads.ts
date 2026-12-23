@@ -1,8 +1,9 @@
 // The reads of a work item's Files tab: the entries of one folder of its
 // worktree with each entry's mark against the commit the branch last shares
 // with its base (`readFolder`), and the file the worktree holds at a path
-// with whether it differs from the file a side holds there and what the read
-// says of editing it (`readWorktreeFile`, `hand-save.ts#editOf`). Each read runs when asked, in the worktree, kept
+// with whether it differs from the file a side holds there, what the read
+// says of editing it and which workflow file or inspector module file it is
+// (`readWorktreeFile`, `hand-save.ts#editOf`, `workflow-draft.ts#draftNamed`). Each read runs when asked, in the worktree, kept
 // nowhere and writing nothing: no file, no ref, and no write or lock of the
 // worktree's index. `git diff` refreshes the index it reads and writes it
 // back, whatever `--no-optional-locks` says, so the diff runs on a copy of the
@@ -22,6 +23,7 @@ import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
 import { editOf } from "./hand-save";
+import { draftNamed } from "./workflow-draft";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
@@ -250,7 +252,7 @@ async function fileOf(full: string): Promise<{ text: string | null; bytes: Buffe
  * path that holds no file, or a folder, gives no text; a link gives the path
  * it names and is not followed; a socket or a pipe is read as no file. A file
  * differs from a side's where git's cleaned form of it, through the path's
- * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. A file whose text is sent carries what the read says of editing it (`hand-save.ts#editOf`), from the bytes the text was decoded from, and every other path carries null. It throws the sentence a worktree that is gone, or a link among the
+ * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. A file whose text is sent carries what the read says of editing it (`hand-save.ts#editOf`), from the bytes the text was decoded from, and every other path carries null. A file whose text is sent carries what `workflow-draft.ts#draftNamed` names it as, a workflow file or an inspector module file, and every other path carries null there too. It throws the sentence a worktree that is gone, or a link among the
  * folders above the path, is refused with.
  */
 export async function readWorktreeFile(place: DiffPlace, path: string, since: DiffSide | null): Promise<WorktreeFileRead> {
@@ -268,5 +270,5 @@ export async function readWorktreeFile(place: DiffPlace, path: string, since: Di
   // `differs` speaks of a line drawn in the file, so a file drawn without lines asks nothing of it, and git's comparison, which reads the file through the path's attributes and holds it whole in its process, is not run for it.
   const drawn = named === null && !body.binary && !body.tooLarge;
   const [differs, edit] = await Promise.all([since === null || !drawn ? null : differsFrom(worktree, since, path, own), bytes === null ? null : editOf(worktree, place.branch, path, bytes)]);
-  return { ...body, differs, edit };
+  return { ...body, differs, edit, draft: body.text === null ? null : draftNamed(path) };
 }

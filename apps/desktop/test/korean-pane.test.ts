@@ -179,6 +179,7 @@ describe("the typed run, without a person", () => {
       // Bytes after the line's end are the next line's: the bar of this line holds no look at them.
       const settled = shown.length;
       appendFileSync(file, "x");
+      // A wait that measures time on purpose: a look of the bar after the line's end would have come within it.
       await pause(500, "a look of the bar after the line's wait, which must not come");
       expect(shown).toHaveLength(settled);
     } finally {

@@ -39,7 +39,7 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "branchHead", "buildCommits", "cameBack", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "handHeld", "hotfix", "id", "inspection", "issue", "lineComments", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "unsavedEdit", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "branchHead", "buildCommits", "cameBack", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "handHeld", "hotfix", "id", "inspection", "issue", "lineComments", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "unsavedEdit", "wordOwed", "workflow", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
@@ -170,18 +170,24 @@ export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ah
  * `git worktree add`, which makes a work item's folder, waits until
  * `release`, and every other command runs at once, the commands that
  * read a folder's repository among them. `when` names another command
- * to hold, as a test of the shell over git's arguments. `waiting` says
- * whether a held command has arrived, and `running` whether a command of
- * the stand-in still runs, as `pgrep -f` lists the processes at the call.
+ * to hold, as a test of the shell over git's arguments. A held command runs
+ * git once it is released, so it reads the repository as it stands then.
+ * Where `late` is given it runs git at once and hands the answer on at the
+ * release, so it holds what stood when it arrived. `waiting` says whether a
+ * held command has arrived, and with `late` whether git has answered it, and
+ * `running` whether a command of the stand-in still runs, as `pgrep -f` lists
+ * the processes at the call.
  */
-export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean; running: () => boolean } {
+export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]', late = false): { release: () => void; waiting: () => boolean; running: () => boolean } {
   const bin = join(base, "held-bin");
   const released = join(base, "git-released");
   const arrived = join(base, "git-arrived");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
   // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
-  standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
+  const hold = `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`;
+  const answer = `'${join(base, "git-answer")}'.$$`;
+  standIn(join(bin, "git"), `if ${when}; then ${late ? `PATH='${path}' git "$@" > ${answer}; code=$?; ${hold}; cat ${answer}; exit $code` : hold}; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   // A folder a case of another file's cleanups removed first holds no command left to release.
   const release = (): void => {
@@ -264,10 +270,10 @@ export async function noBranchWorld(title = "No branch yet") {
 export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
   const made = { base, repo, root, remove: () => removeFolder(base) };
-  const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");
-  return { made, runDir, c, worktree, lone, branches: () => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
+  return { d, made, runDir, c, worktree, lone, branches: () => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
 }
 
 /**
@@ -456,7 +462,7 @@ export async function handedOver(given: Pick<Awaited<ReturnType<typeof withWorkI
 /** The `requestId` of the `readLists` that `handedOver` waits for. */
 const HANDED_READ = 880;
 
-/** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
+/** Sends a start the daemon refuses, and waits for the refusal: the daemon has then taken what the same client sent before, and each message it had sent by then has arrived. What a message asked for can still be under way. */
 let refused = 900;
 export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<void> {
   const requestId = refused++;

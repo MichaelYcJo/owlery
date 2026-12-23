@@ -115,9 +115,9 @@ describe("the chain command", () => {
     ];
     writeFileSync(join(on.runDir, "ledger.jsonl"), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
     const record = [
-      { stage: "round", model: "opus", runs: 2, stopped: 0, meanCostUsd: 0.6, converted: true, workItems: 1, meanRounds: 2 },
-      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.1, converted: true, workItems: 1, meanRounds: 1 },
-      { stage: "fix-pass", model: "opus", runs: 1, stopped: 1, meanCostUsd: null, converted: false },
+      { stage: "round", model: "opus", runs: 2, stopped: 0, meanCostUsd: 0.6, converted: true, guessed: false, workItems: 1, meanRounds: 2 },
+      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.1, converted: true, guessed: false, workItems: 1, meanRounds: 1 },
+      { stage: "fix-pass", model: "opus", runs: 1, stopped: 1, meanCostUsd: null, converted: false, guessed: false },
     ];
     const stages = (round: { model: string; from: string }) => [
       { role: "framer", stage: "frame", model: "opus", from: "workflow" },

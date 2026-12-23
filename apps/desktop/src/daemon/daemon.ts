@@ -95,7 +95,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   silentStartMs?: number;
   /** How long the watch of a working pane's session log waits for a log that does not stand yet; `SESSION_LOG_WAIT_MS` of `session-log.ts` when absent. */
   sessionLogWaitMs?: number;
-  /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not; 3 seconds when absent. */
+  /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not, and before it enters a stopped run in the ledger with what its stream reported; 3 seconds when absent. */
   endWaitMs?: number;
   /** How long a headless session may work, from its start, before the daemon stops it; `HEADLESS_LIMIT_MS` of `daemon-role-sessions.ts` when absent. A session that waits for the machine runs no limit until it starts. */
   headlessLimitMs?: number;
@@ -177,7 +177,7 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
@@ -333,7 +333,7 @@ export class Daemon {
   /**
    * Closes the daemon: it ends its timers, its panes, its headless runs,
    * its broad gates and its clients, and resolves once each of those has
-   * ended and so has every git and `gh` it started in the background: the
+   * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
@@ -344,7 +344,9 @@ export class Daemon {
    * `daemon-carry.ts#CarrySubject`), the snapshots of the panes' turns
    * under way (`turn-bounds.ts#TurnBounds`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`), and the reads of the records
-   * of a ledger's export (`daemon-ledger-export.ts#LedgerExportSubject`), and
+   * of a ledger's export (`daemon-ledger-export.ts#LedgerExportSubject`), the
+   * reads of a Changes tab and of a Files tab (`daemon-diffs.ts#DiffsSubject`),
+   * the readings of a draft (`daemon-workflow-drafts.ts#WorkflowDraftsSubject`), and
    * the reads of an ask for a release's proposal, which it ends
    * (`daemon-release-proposal.ts#ReleaseProposalSubject.close`), and the
    * waits of the judgments of a release's number, which keep nothing
@@ -382,10 +384,12 @@ export class Daemon {
     const stops: Promise<void>[] = [];
     for (const session of this.headless.values()) {
       clearTimeout(session.limit);
-      // The close changes no session's state, and a session still working is entered as the daemon's stop, before its run's end can say anything else.
-      if (session.info.state === "working") this.parts.roleSessions.enter(session, "failed", "daemon");
+      // The close changes no session's state, and a session still working is entered as the daemon's stop, before its run's end can say anything else. Its entry is written once its run has ended.
+      if (session.info.state === "working") void this.parts.roleSessions.enter(session, "failed", "daemon");
       if (session.run) stops.push(session.run.stop());
     }
+    // The entries on their way are those sessions' and those of the ones stopped shortly before, one that left the list among them.
+    stops.push(this.parts.ledger.settled() ?? Promise.resolve());
     stops.push(...this.parts.accountsSubject.stopRefreshes());
     // A broad gate's command is ended as a stage's session is: its chain's run waits for the command's process, and the close waits for that run.
     for (const id of this.parts.gate.gates.keys()) {
@@ -404,6 +408,8 @@ export class Daemon {
     const proposing = this.parts.releaseProposal.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
     const diffsRead = this.parts.diffs.close();
+    // The readings of a workflow's or an inspector module's draft under way are waited for the same way.
+    const draftsRead = this.parts.workflowDrafts.close();
     // The exports of a ledger under way are waited for, and each starts no read of a further work item's records.
     const ledgersExported = this.parts.ledgerExport.close();
     // The ready setups under way are ended, and their processes waited for.
@@ -421,7 +427,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.parts.pullRequest.watching, this.parts.prerequisites.turning, ...this.parts.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, diffsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, diffsRead, draftsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.parts.machine.measured();

@@ -42,6 +42,7 @@ import type { RouteSubject } from "./daemon-route";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
+import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 
 /** A kind of message a client sends. */
 export type MessageKind = ClientMessage["type"];
@@ -97,12 +98,13 @@ export interface Subjects {
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   unsavedEdits: UnsavedEditsSubject;
+  workflowDrafts: Pick<WorkflowDraftsSubject, "readWorkflowDraft">;
   /** The clients' connection's handlers, which the root builds after the table, and its send of a message to one client. */
   clients: Pick<ClientsSubject, "looked" | "readLists" | "send">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -219,6 +221,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     keepUnsavedEdit: (socket, message) => unsavedEdits.keepUnsavedEdit(socket, message),
     dropUnsavedEdit: (socket, message) => unsavedEdits.dropUnsavedEdit(socket, message),
     readUnsavedEdit: (socket, message) => unsavedEdits.readUnsavedEdit(socket, message),
+    readWorkflowDraft: (socket, message) => workflowDrafts.readWorkflowDraft(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

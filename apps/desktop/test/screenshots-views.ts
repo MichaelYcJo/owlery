@@ -8,6 +8,7 @@ import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
 import { workflowText } from "../src/daemon/records-place";
 import { stageFor } from "../src/daemon/workflow";
+import { slugFor } from "../src/daemon/worktrees";
 import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
@@ -30,6 +31,7 @@ import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
+import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
@@ -52,6 +54,12 @@ const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 /** The merge button of the view's pull request, as its act, its label, whether it is disabled and its sentence, with bars between them, and what the finished work item's view draws there while its inspection is cleared and GitHub reads its pull request clean (`src/renderer/view/merge-pull-request.ts`). */
 const MERGE_DRAWN = `(() => { const act = document.getElementById("pull-request-act"); return act.hidden || document.getElementById("pull-request-offer").hidden ? "" : [act.dataset.pullRequestAct, act.textContent, act.disabled, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent].join("|"); })()`;
 const MERGE_SAYS = `merge|Merge|false|Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared.`;
+/** What the head of the inspection sheet says: the sheet's records and the merge button's sentence come in different answers of the daemon, so a view that changes the inspection waits for both. */
+const SHEET_HEAD = `document.querySelector("#back .back-head .head")?.textContent`;
+/** Whether the column and the sheet of the finished work item's view read its inspection lapsed by the commit. */
+const lapseDrawn = (commit: string): string => `document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed, cleared at ") && ${SHEET_HEAD}?.startsWith("Inspection lapsed, cleared at ") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${commit.slice(0, 7)}`)})`;
+/** Whether the merge button, the column and the sheet of that view read the inspection cleared at the head again. */
+const CLEARED_DRAWN = `${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${SHEET_HEAD}?.startsWith("Cleared at ") && !document.querySelector("#back .lapsed-by")`;
 /** The file whose presence has the stand-in for gh read the finished work item's pull request as conflicting (`fixtures/sample-gh/gh`). */
 const CONFLICT_FILE = (): string => join(app.userData, "run", "sample-gh.conflict");
 /** The finished work item's worktree and its cleared head, as the daemon lists them, which the view `merge-lapsed` moves and puts back. */
@@ -180,6 +188,8 @@ const openSettings = async (): Promise<void> => {
 const filterSidebar = (choice: "all" | "decided"): Promise<void> =>
   app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = ${JSON.stringify(choice)}; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
+/** The title of the second open issue the stand-in for gh lists (`fixtures/sample-gh/gh`), which no work item carries. */
+const PICKED_TITLE = "Export the history as CSV";
 /** From the inbox, opens the form and picks the second listed issue alone, which no work item carries: ↓ twice highlights it and Return picks it and closes the list. What "Open" then stands on is the app's, by the choice it remembers. */
 async function pickOneIssue(): Promise<void> {
   await show.inbox();
@@ -191,7 +201,8 @@ async function pickOneIssue(): Promise<void> {
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
   }
   await app.key("#work-item-issue", KEYS.Enter);
-  await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
+  // The pick gives the form the issue's title as its name, and the daemon then plans that name.
+  await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-branch").textContent.includes(${JSON.stringify(slugFor(PICKED_TITLE))})`, "the form with one issue picked, and the plan of the issue's name");
 }
 
 /** Brings a view to the front, as a person does, and waits until it is drawn. */
@@ -211,7 +222,11 @@ const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
-    await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
+    // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.
+    await sayingWhatStood(
+      app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`),
+      () => app.evaluate<string>(`document.getElementById("summary-sentence").textContent + " / " + ${SUMMARY_LINES}.map((line) => line.dataset.workItem + " " + line.querySelector(".mark")?.dataset.inspection).join()`),
+    );
   },
   inbox: async () => {
     // The inbox selects the work item whose view was open last, so the shown one's view opens first and the preview shows its question in each appearance.
@@ -266,7 +281,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   finished: async () => {
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && ${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer" && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 3 && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ${JSON.stringify(LIMIT_CELLS)}.every(([name, used]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".limit-used").textContent === used)) && document.querySelector("#back .back-foot .limit-used-says") && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, a column of the limit used after the cost with one rise under 1%, the fix pass's and the gate's cells empty and the sentence on the limit used, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, its framer's place skipped, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && ${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer" && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.querySelector(".converted")).length === 3 && [...document.querySelectorAll("#back .stage .cost .guessed")].map((words) => words.closest(".stage").querySelector(".name").textContent).join() === "Round 2" && document.querySelector("#back .back-foot .guessed-says") && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ${JSON.stringify(LIMIT_CELLS)}.every(([name, used]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".limit-used").textContent === used)) && document.querySelector("#back .back-foot .limit-used-says") && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, a column of the limit used after the cost with one rise under 1%, the fix pass's and the gate's cells empty and the sentence on the limit used, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, round 2's a guess with the sentence that says what one is, its pull request with its number, its state and each check under the lit inspection's place, its framer's place skipped, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
     // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
@@ -664,6 +679,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // A list of accepted inspectors, committed into the scene's `config.json`, which the daemon reads from the main checkout's working tree. The leave takes the commit back.
     writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
+    // The inbox behind the dialog counts the commit, once the daemon read git again.
+    await pressRefresh(app);
     await app.click("#sidebar section[data-repository] .repository-menu");
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
@@ -677,6 +694,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     git(made.repo, "add", WORKFLOW);
     writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
+    await pressRefresh(app);
     await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`);
     await app.click(CHECK_BUTTON);
     await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.includes("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && document.getElementById("records-move").textContent.endsWith("reads no record or commit in the spelling this app writes, \`aicd\` blocks and \`AICD-Routing:\` trailers, and fails the pull request of each work item the app records until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
@@ -690,17 +708,17 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-lapsed": async () => {
-    // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it.
+    // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it. The view waits for the daemon's own look at git: a press of the refresh would have it read the pull request again too, and the stand-in for gh would then give the new commit as GitHub's head, which takes the sentence away.
     finishedCleared = await finishedHead();
     const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)}) && ${lapseDrawn(lapsing)}`, "the merge button disabled, with the sentence of the lapse, and the column and the sheet reading the inspection lapsed by that commit");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-hotfix": async () => {
     // The finished work item's view once a commit after the cleared one lapsed its inspection and the base's `config.json` names the hotfix prefix its branch starts with: "Merge" stands pressable, and its sentence names the prefix and counts the merge the run stores under that exception.
     finishedCleared = await finishedHead();
-    commitFile(finishedCleared.worktree, "merge-hotfix.ts");
+    const lapsing = commitFile(finishedCleared.worktree, "merge-hotfix.ts");
     const branch = git(finishedCleared.worktree, "branch", "--show-current").trim();
     const prefix = branch.slice(0, branch.indexOf("/") + 1);
     if (prefix === "") throw new Error(`the finished work item's branch ${branch} has no prefix that ends with a slash`);
@@ -711,8 +729,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
     // The stand-in for gh gives the worktree's head as GitHub's, and the refresh of the sidebar's head has the daemon read the pull request again, so GitHub's head is the branch's head and the offer does not refuse the unpushed branch.
-    await app.click("#refresh-lists");
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
+    await pressRefresh(app);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)} && ${lapseDrawn(lapsing)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count, and the column and the sheet reading the inspection lapsed");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-stopped": async () => {
@@ -730,7 +748,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     const [failedBefore = "", failedAfter = ""] = rewriteFailureSays("0123456", { listed: 0, branch: unrewrittenBranch }).split("`0123456`");
     const [staleBefore = "", staleAfter = ""] = bodyStaleSays("0123456").split("0123456");
     const failure = `document.getElementById("pull-request-rewrite-failure").textContent`;
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UNREWRITTEN)} && !document.getElementById("view-pull-request").hidden && ${failure}.startsWith(${JSON.stringify(`${failedBefore}\``)}) && ${failure}.endsWith(${JSON.stringify(`\`${failedAfter}`)}) && ${failure}.length === ${String(failedBefore.length + failedAfter.length + 9)} && document.getElementById("pull-request-failure").textContent === "" && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|${staleBefore}`)}) && ${MERGE_DRAWN}.endsWith(${JSON.stringify(staleAfter)}) && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, `the view of ${UNREWRITTEN}, whose pull request #${String(UNREWRITTEN_PULL_REQUEST_NUMBER)} the watch did not rewrite the body of, with its sentence under the pull request and "Merge" disabled with the sentence that the body does not carry the inspection`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UNREWRITTEN)} && !document.getElementById("view-pull-request").hidden && ${failure}.startsWith(${JSON.stringify(`${failedBefore}\``)}) && ${failure}.endsWith(${JSON.stringify(`\`${failedAfter}`)}) && ${failure}.length === ${String(failedBefore.length + failedAfter.length + 9)} && document.getElementById("pull-request-failure").textContent === "" && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|${staleBefore}`)}) && ${MERGE_DRAWN}.endsWith(${JSON.stringify(staleAfter)}) && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${SHEET_HEAD}?.startsWith("Cleared at ") && document.querySelectorAll("#back .stage").length > 0`, `the view of ${UNREWRITTEN} with its sheet's records drawn, whose pull request #${String(UNREWRITTEN_PULL_REQUEST_NUMBER)} the watch did not rewrite the body of, with its sentence under the pull request and "Merge" disabled with the sentence that the body does not carry the inspection`);
     await app.evaluate(`document.getElementById("pull-request-rewrite-failure").scrollIntoView({ block: "center" })`);
   },
   merged: async () => {
@@ -902,6 +920,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#records-cancel");
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+    await pressRefresh(app);
     await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
   },
   "merge-conflict": async () => {
@@ -915,7 +934,8 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
-    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
+    await pressRefresh(app);
+    await app.until(CLEARED_DRAWN, "the merge button pressable, and the column and the sheet reading the inspection cleared at the head again");
   },
   "merge-hotfix": async () => {
     // The prefix and the commit after the cleared one are taken back, and the view offers the merge at the cleared head again, as every other view draws it.
@@ -924,7 +944,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
     // The daemon reads the pull request again, so GitHub's head, which the view took to the commit after the cleared one, is the cleared head again.
-    await app.click("#refresh-lists");
-    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
+    await pressRefresh(app);
+    await app.until(CLEARED_DRAWN, "the merge button pressable, and the column and the sheet reading the inspection cleared at the head again");
   },
 };

@@ -8,6 +8,7 @@ import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { Inspection } from "../shared/protocol-chain";
+import { GUESS_WORDS } from "../shared/guessed-cost";
 import { SHEET_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
 import { BACK_READING, backKey, backShown, markedBy, noStageSays, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
@@ -223,7 +224,7 @@ function timeCell(time: string | null): HTMLElement {
 function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
   const cost = part("cost", "");
   if (line.cost === "none") cost.append("No cost reported");
-  else if (line.cost !== null) cost.append(line.cost.amount, ...(line.cost.converted ? [" ", part("converted", "converted")] : []));
+  else if (line.cost !== null) cost.append(line.cost.amount, ...(line.cost.converted ? [" ", part("converted", "converted")] : []), ...(line.cost.guessed ? [" ", part("guessed", GUESS_WORDS)] : []));
   const element = item(
     acts !== undefined && markedBy(line.kind, acts.picked) ? "stage marked" : "stage",
     part("name", line.name),
@@ -326,7 +327,9 @@ function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
  * inspections; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
- * converted cost; the sentence on the limit used; the refused calls; and the lines not read. Where `back` is
+ * converted cost; the sentence on a cost that is a guess; the sentence on
+ * a stopped stage's cost; the sentence on the limit used; the refused
+ * calls; and the lines not read. Where `back` is
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup. A
  * view's `acts` mark the picked role's stages, put the sentence of a
@@ -376,7 +379,7 @@ function backParts(back: Back | string, inspection: Inspection | null | undefine
     }
     parts.push(chain);
   }
-  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...(back.limitUsed === null ? [] : [withCode("limit-used-says", back.limitUsed, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
+  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...(back.guessed === null ? [] : [withCode("guessed-says", back.guessed, "p")]), ...(back.stopped === null ? [] : [withCode("stopped-says", back.stopped, "p")]), ...(back.limitUsed === null ? [] : [withCode("limit-used-says", back.limitUsed, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
   if (foot.length > 0) {
     const element = document.createElement("div");
     element.className = "back-foot";

@@ -18,7 +18,9 @@
 // Changes tab in `protocol-diff.ts`; a work item's Files tab in `protocol-files.ts`; a person's own git acts in that tab, and a
 // person's save of a file in the Files tab, in `protocol-hand-git.ts`; a work item's pending line comments in
 // `protocol-line-comments.ts`; a work item's unsaved edit of a file, which the daemon keeps, in
-// `protocol-unsaved-edits.ts`; the machine in `protocol-machine.ts`; a
+// `protocol-unsaved-edits.ts`; the reading of a workflow file's or an
+// inspector module file's draft in `protocol-workflow-draft.ts`; the machine
+// in `protocol-machine.ts`; a
 // repository's shared workflows and inspector modules in
 // `protocol-adoption.ts`; the press that opens a work item's pull request in
 // `protocol-open-pull-request.ts`; the conversations the agent's CLI keeps
@@ -52,6 +54,7 @@ import type { RouteChoice } from "./protocol-route";
 import type { SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { DropUnsavedEdit, KeepUnsavedEdit, ReadUnsavedEdit, UnsavedEditDropped, UnsavedEditKept, UnsavedEditRead } from "./protocol-unsaved-edits";
+import type { ReadWorkflowDraft, WorkflowDraftRead } from "./protocol-workflow-draft";
 import type { ArchivePlan, RestorePlan, WorkItem, WorkItemLoss } from "./protocol-work-item";
 import type { Budgets } from "./budgets";
 import type { ModelChoice, StageModels, StageName } from "./stage-models";
@@ -236,7 +239,7 @@ export type ClientMessage =
   | { type: "readFileAt"; requestId: number; workItemId: number; commit: string; path: string }
   // Asks for the entries of one folder of a work item's worktree with their marks against the commit its branch last shares with its base, read when asked from the disk and git and kept nowhere (`protocol-files.ts#FolderRead`). `path` is "" for the worktree's top, and otherwise a folder's path from the top, refused as a `readDiffFile`'s path is. The daemon writes nothing to the worktree, its index or its refs. It answers with a `folder`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path refused as above or with a link among its parts, a folder that neither the disk, git's index nor the base holds, and a folder with more entries than `DIFF_FILES_LISTED` of `src/daemon/diff-reads.ts`. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readFolder"; requestId: number; workItemId: number; path: string }
-  // Asks for the file a work item's worktree holds at a path, as the disk holds it now, and whether it differs from the file `since` holds there, `since` null where the window asks for no comparison (`protocol-files.ts#WorktreeFileRead`). The daemon answers with a `worktreeFile`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path refused as a `readDiffFile`'s path is or with a link among the folders above it, and a `since` that is no side `protocol-diff.ts#DiffSide` names: a commit by its hash of 4 to 64 hexadecimal digits, or a tree by its whole hash. A path that holds no file, or a folder, is answered with `text` null. A `since` whose commit or tree git cannot read, or whose name git reads as a branch's or a tag's, is answered with `differs` null, and so is a file that is binary, past the daemon's bound or a link, whose `text` is null and whose lines no one draws. A link at the path is never followed: its answer names the path it holds. The answer's `edit` says whether the file can be edited and whether its save commits (`protocol-files.ts#FileEdit`), null where `text` is null. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  // Asks for the file a work item's worktree holds at a path, as the disk holds it now, and whether it differs from the file `since` holds there, `since` null where the window asks for no comparison (`protocol-files.ts#WorktreeFileRead`). The daemon answers with a `worktreeFile`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path refused as a `readDiffFile`'s path is or with a link among the folders above it, and a `since` that is no side `protocol-diff.ts#DiffSide` names: a commit by its hash of 4 to 64 hexadecimal digits, or a tree by its whole hash. A path that holds no file, or a folder, is answered with `text` null. A `since` whose commit or tree git cannot read, or whose name git reads as a branch's or a tag's, is answered with `differs` null, and so is a file that is binary, past the daemon's bound or a link, whose `text` is null and whose lines no one draws. A link at the path is never followed: its answer names the path it holds. The answer's `edit` says whether the file can be edited and whether its save commits (`protocol-files.ts#FileEdit`), null where `text` is null. The answer's `draft` names the workflow file or the inspector module file the path is, whose text a `readWorkflowDraft` may ask the reading of (`protocol-files.ts#WorktreeFileRead`), null for every other path and where `text` is null. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readWorktreeFile"; requestId: number; workItemId: number; path: string; since: DiffSide | null }
   // Asks for a work item's pending line comments (`protocol-line-comments.ts#LineComment`), which the daemon keeps in its run folder. The daemon answers with a `lineComments`, and with an `error` for an id it lists no work item under. Each message of a work item's line comments, this and the four below, is taken after the one before it has been answered, from every client, so an edit sent while a send is under way lands before it or is refused after it. A daemon of an earlier build answers each of the five with an `error` whose `unknown` is true.
   | { type: "readLineComments"; requestId: number; workItemId: number }
@@ -262,6 +265,8 @@ export type ClientMessage =
   | DropUnsavedEdit
   // Asks for the unsaved edit the daemon keeps for a work item. The daemon answers with an `unsavedEdit`, and with an `error` for an id it lists no work item under. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | ReadUnsavedEdit
+  // Asks for the loaders' reading of a text of a workflow file or an inspector module file of a work item's worktree, saved or not (`protocol-workflow-draft.ts#ReadWorkflowDraft`). The daemon answers with a `workflowDraft`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path that is no workflow file's and no inspector module file's, and a request that carries no text. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | ReadWorkflowDraft
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
@@ -360,6 +365,8 @@ export type ServerMessage =
   | UnsavedEditKept
   | UnsavedEditDropped
   | UnsavedEditRead
+  // Answers a `readWorkflowDraft` (`protocol-workflow-draft.ts#WorkflowDraftRead`). The daemon keeps none of it.
+  | WorkflowDraftRead
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `readCheckOutput`: the failed check's name, the whole id of the head it failed at and its `since`, as its event holds them, and the text the daemon keeps of what GitHub gave of the failure, its last characters as many as the daemon keeps at most (`CHECK_OUTPUT_CHARS` of `src/daemon/check-output.ts`). `cut` says that the text is as long as that bound, so it may open after the start of what GitHub gave. A daemon of an earlier build sends no `since`, and a client reads its absence as the `since` of the event whose row it pressed. The daemon keeps the text in its run folder, so a daemon started later answers the same.

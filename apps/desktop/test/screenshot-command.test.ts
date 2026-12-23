@@ -1,14 +1,72 @@
 // layer: logic
 // The cases of the screenshot command's own functions (./screenshots.ts),
 // which start no app and no process: the themes a run is asked for, the file of each view,
-// the run's folder, a PNG file's size, the pane a work item's events go to,
-// and the order of the scene's work items (./screenshots-scene.ts). The run
+// the cases a run draws them in with their limits, the run's folder, a PNG
+// file's size, the pane a work item's events go to, the order of the scene's
+// work items and its refused workflow file (./screenshots-scene.ts), and how a
+// view brings an answer the daemon keeps for a minute to the front
+// (./screenshots-kept.ts), over the daemon's own keeper on a clock the case
+// moves, and when a view stands at rest (./screenshots-rest.ts), over a page
+// whose frames the case draws. The run
 // itself is ./screenshots.test.ts, and these cases are skipped where
 // `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
 import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { createdPane, pngSize, runFolder, shots, themesAsked } from "./screenshots";
-import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
+import { THEMES } from "../src/shared/appearance";
+import { isModelChoice } from "../src/shared/stage-models";
+import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
+import { askedUntilKept } from "./screenshots-kept";
+import { atRest, PANES_PRINTED, sayingWhatStood, takenAtRest } from "./screenshots-rest";
+import { REFUSED_MODEL, refusedWorkflowText, RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+
+/** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
+function kept(after = 0) {
+  let now = 1_000_000;
+  let requests = 0;
+  const answers = new GitHubAnswers<string>(() => now);
+  const ask = async () => {
+    requests++;
+    const { kept: isKept, at } = await answers.answer("review", () => Promise.resolve("3 repositories"));
+    now += after;
+    return { says: `the answer of ${String(at)}`, refused: false, kept: isKept };
+  };
+  return { ask, move: (ms: number) => (now += ms), requests: () => requests, earlier: () => answers.answer("review", () => Promise.resolve("3 repositories")) };
+}
+
+/** A motion of the page, as `Document#getAnimations` gives one: a transition of `property` on the element `id`, which ends at `endTime`. */
+const motion = (property: string, id: string, playState: string, endTime: number) => ({ transitionProperty: property, playState, effect: { target: { id }, getComputedTiming: () => ({ endTime }) } });
+
+/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. Once `last` frames are drawn, `held` timers run out before the next one comes, and where `held` is not given no frame comes any more. A timer moves the clock by its time. */
+function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0, last = Infinity, held = Infinity) {
+  let frames = 0;
+  let ranOut = 0;
+  let waited = 0;
+  const withheld = (): boolean => frames >= last && ranOut < held;
+  const world = {
+    document: { getAnimations: () => at(frames), querySelectorAll: (selector: string) => (selector === ".xterm-scrollable-element > .scrollbar.visible" ? [...Array.from({ length: bars(frames) }, () => ({ getClientRects: () => [{}] })), { getClientRects: () => [] }] : []) },
+    setTimeout: (callback: () => void, ms: number) => {
+      if (withheld())
+        queueMicrotask(() => {
+          ranOut++;
+          waited += ms;
+          callback();
+        });
+      return ms;
+    },
+    clearTimeout: () => undefined,
+    requestAnimationFrame: (callback: () => void) => {
+      if (withheld()) return;
+      queueMicrotask(() => {
+        frames++;
+        callback();
+      });
+    },
+    performance: { now: () => frames * 16 + waited },
+  };
+  return { rests: (ms?: number) => runInNewContext(atRest(ms), world) as Promise<string>, drawn: () => frames };
+}
 
 describe.skipIf(RUN)("the screenshot command, without the app", () => {
   it("captures the theme a first run opens in where no theme is asked for", () => {
@@ -25,6 +83,13 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
 
   it("stands the stored work items first among the run's work items, in their order, so their ids count from 1", () => {
     expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
+  });
+
+  it("commits, for the view workflow-edit, a workflow file one of whose stages names a model the loaders refuse, on a line of its own", () => {
+    expect(isModelChoice(REFUSED_MODEL)).toBe(false);
+    const { stages } = JSON.parse(refusedWorkflowText()) as { stages: Record<string, { model: string }> };
+    expect(Object.values(stages).filter(({ model }) => !isModelChoice(model)).map(({ model }) => model)).toEqual([REFUSED_MODEL]);
+    expect(refusedWorkflowText().split("\n").filter((line) => line.includes(REFUSED_MODEL)).map((line) => line.trim())).toEqual([`"model": "${REFUSED_MODEL}"`]);
   });
 
   it("refuses a name that is no theme's, and names it", () => {
@@ -52,6 +117,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-files-finding.png",
       "night-watch-dark-file-edit.png",
       "night-watch-dark-file-held.png",
+      "night-watch-dark-workflow-edit.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-staging.png",
@@ -147,6 +213,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-files-finding.png",
       "night-watch-light-file-edit.png",
       "night-watch-light-file-held.png",
+      "night-watch-light-workflow-edit.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-staging.png",
@@ -231,11 +298,155 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(588);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(588);
+    expect(all).toHaveLength(594);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(594);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[569]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(570).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[575]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(576).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+  });
+
+  it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {
+    const cases = drawingCases(THEMES);
+    expect(cases.flatMap((drawn) => drawn.shots)).toEqual(shots(THEMES));
+    expect(cases.map((drawn) => THEMES.filter((theme) => drawn.title.includes(theme)))).toEqual([["night-watch"], ["register"], ["desk"], []]);
+    expect(cases.map((drawn) => [...new Set(drawn.shots.map((shot) => shot.theme))])).toEqual([["night-watch"], ["register"], ["desk"], ["night-watch", "register", "desk"]]);
+    expect([...new Set(cases.at(-1)?.shots.map((shot) => shot.view))]).toEqual(LAST_VIEWS);
+    // The limit of a count of shots, not of the run's own views, so a view added to the run changes no line here.
+    expect([6, 18, 188].map((count) => drawingLimit(count))).toEqual([90_000, 150_000, 1_000_000]);
+  });
+
+  it("takes a view's first answer where the daemon kept it, though its minute ends right after, and asks no more", async () => {
+    const view = kept(1);
+    await view.earlier();
+    view.move(KEPT_MS - 1);
+    await askedUntilKept("the search", view.ask);
+    expect(view.requests()).toBe(1);
+  });
+
+  it("asks once more after a new answer, where the daemon kept none and where the one it kept is a minute old, and the second answer is the kept one", async () => {
+    const none = kept(1);
+    await askedUntilKept("the search", none.ask);
+    expect(none.requests()).toBe(2);
+    const old = kept(1);
+    await old.earlier();
+    old.move(KEPT_MS);
+    await askedUntilKept("the search", old.ask);
+    expect(old.requests()).toBe(2);
+  });
+
+  it("fails a view whose request is refused, at the first request and at the second, and one whose second answer is no kept one, with what the dialog said", async () => {
+    const refusal = { says: "gh search repos ended with code 1", refused: true, kept: false };
+    let requests = 0;
+    await expect(askedUntilKept("the search", () => Promise.resolve((requests++, refusal)))).rejects.toThrow("the search was refused: gh search repos ended with code 1");
+    expect(requests).toBe(1);
+    const said = [{ says: "a new answer", refused: false, kept: false }, refusal];
+    await expect(askedUntilKept("the search", () => Promise.resolve(said.shift() ?? refusal))).rejects.toThrow("the search was refused: gh search repos ended with code 1");
+    const slow = kept(KEPT_MS);
+    await expect(askedUntilKept("the search", slow.ask)).rejects.toThrow("the search was asked again right after a new answer, and the answer was no kept one: the answer of 1060000");
+    expect(slow.requests()).toBe(2);
+  });
+
+  it("holds a view at rest once each motion that ends has ended and the page has drawn since, one that began at the drawing of the view's last change among them", async () => {
+    // The motion begins at the second frame, which draws the change, and a second one begins as the first ends.
+    const moving = page((frames) => [...(frames >= 2 && frames < 9 ? [motion("opacity", "tabs", "running", 100)] : []), ...(frames >= 9 && frames < 12 ? [motion("color", "tabs", "running", 100)] : [])]);
+    expect(await moving.rests()).toBe("");
+    expect(moving.drawn()).toBe(13);
+    const still = page(() => []);
+    await still.rests();
+    expect(still.drawn()).toBe(2);
+  });
+
+  it("waits for a terminal on screen to take its scrollbar away and for the fade after it, and not for the scrollbar of a terminal that is not on screen", async () => {
+    const scrolled = page((frames) => (frames >= 30 && frames < 80 ? [motion("opacity", "bar", "running", 800)] : []), (frames) => (frames < 30 ? 1 : 0));
+    await scrolled.rests();
+    expect(scrolled.drawn()).toBe(81);
+    expect(await page(() => [], () => 1).rests(160)).toBe("the page never came to rest; after 160 ms these motions still ran: a terminal's scrollbar");
+  });
+
+  it("does not wait for a motion that never ends, nor for one that is paused or finished", async () => {
+    const turning = page(() => [motion("transform", "refresh-lists", "running", Infinity), motion("opacity", "tabs", "paused", 100), motion("opacity", "tabs", "finished", 100)]);
+    await turning.rests();
+    expect(turning.drawn()).toBe(2);
+  });
+
+  it("gives up on a page whose motion still runs past the bound, and names the motion", async () => {
+    const endless = page(() => [motion("opacity", "tabs", "running", 100)]);
+    expect(await endless.rests(160)).toBe("the page never came to rest; after 160 ms these motions still ran: opacity of tabs");
+    // 160 ms are ten frames of the page.
+    expect(endless.drawn()).toBe(10);
+  });
+
+  it("gives up on a page that draws no frame, before its first one, between two, while a motion runs and after the last motion, once the bound has passed", async () => {
+    const undrawn = "the page drew no more frames; after 30000 ms it was given up on";
+    expect(await page(() => [], undefined, 0).rests()).toBe(undrawn);
+    expect(await page(() => [], undefined, 1).rests()).toBe(undrawn);
+    expect(await page(() => [motion("opacity", "tabs", "running", 100)], undefined, 4).rests()).toBe(undrawn);
+    expect(await page((frames) => (frames < 4 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, 4).rests()).toBe(undrawn);
+  });
+
+  it("waits on for a page whose next frame comes late, before its first one, while a motion runs and after the last motion, and for the motion still running then", async () => {
+    // Each late frame comes after three timers of 2 s have run out.
+    const still = page(() => [], undefined, 0, 3);
+    expect(await still.rests()).toBe("");
+    expect(still.drawn()).toBe(2);
+    const moving = (last: number) => page((frames) => (frames < 6 ? [motion("opacity", "tabs", "running", 100)] : []), undefined, last, 3);
+    for (const last of [4, 6]) {
+      const slow = moving(last);
+      expect(await slow.rests()).toBe("");
+      expect(slow.drawn()).toBe(7);
+    }
+  });
+
+  it("reads each pane on screen printed once its cursor stands behind the prompt under the seven lines of the scene's stand-in, and asks nothing of a pane that is not on screen or that offers its resume", () => {
+    const pane = (row: number | null, { shown = true, offers = false, left = "84px" } = {}) => ({ getClientRects: () => (shown ? [{}] : []), querySelector: (selector: string) => (selector === ".pane-offer" ? (offers ? {} : null) : selector === ".xterm-helper-textarea" ? { style: row === null ? { top: "", height: "", left: "" } : { top: `${String(row * 14.4)}px`, height: "14.4px", left } } : null) });
+    const printed = (...panes: ReturnType<typeof pane>[]): unknown => runInNewContext(PANES_PRINTED, { document: { querySelectorAll: (selector: string) => (selector === "#stage .pane" ? panes : []) } });
+    expect(printed()).toBe(true);
+    expect(printed(pane(7))).toBe(true);
+    expect(printed(pane(8), pane(7))).toBe(true);
+    expect([pane(null), pane(0), pane(1), pane(6)].map((one) => printed(one))).toEqual([false, false, false, false]);
+    expect(printed(pane(7, { left: "0px" }))).toBe(false);
+    expect(printed(pane(7), pane(0))).toBe(false);
+    expect(printed(pane(0, { shown: false }), pane(0, { offers: true }))).toBe(true);
+  });
+
+  it("captures a view only once its panes' lines came and the page then answered that it stands at rest, and names the view and the page's sentence where it does not", async () => {
+    const order: string[] = [];
+    let printed: () => void = () => undefined;
+    let answer: (sentence: string) => void = () => undefined;
+    const waiting = {
+      until: (expression: string, what: string) => {
+        expect(expression).toBe(PANES_PRINTED);
+        order.push(what);
+        return new Promise<void>((settle) => (printed = settle));
+      },
+      evaluate: () => {
+        order.push("asked");
+        return new Promise((settle) => (answer = settle));
+      },
+    };
+    const turned = () => new Promise((settle) => setImmediate(settle));
+    const lines = "the lines of each pane on screen in the view parked";
+    const taken = takenAtRest("parked", waiting, () => Promise.resolve(order.push("captured")));
+    await turned();
+    expect(order).toEqual([lines]);
+    printed();
+    await turned();
+    expect(order).toEqual([lines, "asked"]);
+    answer("");
+    await taken;
+    expect(order).toEqual([lines, "asked", "captured"]);
+    const never = "the page never came to rest";
+    await expect(takenAtRest("parked", { until: () => Promise.resolve(), evaluate: () => Promise.resolve(never) }, () => Promise.resolve(order.push("captured")))).rejects.toThrow(`the view parked was not captured: ${never}`);
+    expect(order).toEqual([lines, "asked", "captured"]);
+  });
+
+  it("adds to the words of a wait that failed what stood in the page, and that it could not be read where the page gave nothing, and reads nothing where the wait came", async () => {
+    const failed = () => Promise.reject(new Error("the window never showed the summary"));
+    await expect(sayingWhatStood(failed(), () => Promise.resolve("Nothing changed / "))).rejects.toThrow("the window never showed the summary; what stood there: Nothing changed / ");
+    await expect(sayingWhatStood(failed(), () => Promise.reject(new Error("the page is gone")))).rejects.toThrow("the window never showed the summary; what stood there: not readable: Error: the page is gone");
+    let reads = 0;
+    await sayingWhatStood(Promise.resolve(), () => Promise.resolve(String(reads++)));
+    expect(reads).toBe(0);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

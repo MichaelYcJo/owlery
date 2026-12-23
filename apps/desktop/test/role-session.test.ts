@@ -590,7 +590,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       console.log(text);
 
       // Whichever the CLI did, the next daemon leaves no process of the cut stage: it ended the group where the group still ran at its start, and signalled nothing where none did.
-      expect([entry.state, entry.stopped, entry.usage]).toEqual(["failed", "daemon", null]);
+      expect([entry.state, entry.stopped, entry.session]).toEqual(["failed", "daemon", stage.session?.id ?? null]);
       expect(signalled, "the next daemon signalled the cut stage's group exactly where it still ran").toBe(groupAtRestart > 0);
       expect(groupAfter, "no process of the cut stage's group runs after resumeCut").toBe(0);
       expect(after?.stages.filter((each) => each.pid !== undefined)).toEqual([]);

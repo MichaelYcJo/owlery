@@ -30,13 +30,14 @@ export interface History {
   stages: Partial<Record<StageName, number[]>>;
 }
 
-/** What the counted work items of a repository spent, in each unit, since a work item counts in dollars only where each of its usages holds a cost. */
+/** What the counted work items of a repository spent, in each unit, since a work item counts in dollars only where each of its usages holds a cost that is no guess. */
 export type Expectation = Record<BudgetUnit, History>;
 
-/** What an entry's usage counts in the unit, or null where it counts nothing there: the tokens a token budget adds up (`budget-hold.ts#usageTokens`), and the turn's cost in dollars. */
+/** What an entry's usage counts in the unit, or null where it counts nothing there: the tokens a token budget adds up (`budget-hold.ts#usageTokens`), and in dollars the turn's cost, unless it is a guess, since the amount is then not the price of the work. */
 function spendOf(usage: Usage | null, unit: BudgetUnit): number | null {
   if (usage === null) return null;
-  return unit === "tokens" ? usageTokens(usage) : usage.costUsd;
+  if (unit === "tokens") return usageTokens(usage);
+  return usage.guessed === true ? null : usage.costUsd;
 }
 
 /** The middle of the values, the mean of the two middle ones where they are even in number; the values are given at least one. */
@@ -52,7 +53,8 @@ export function median(values: readonly number[]): number {
  * of any repository. A work item counts where the record holds a line of it,
  * it holds at least one entry of an agent's session, which is every entry
  * but the broad gate's, and each such entry holds a usage; in dollars, each
- * usage also holds the turn's cost. The broad gate's entries add nothing.
+ * usage also holds the turn's cost, and none is a guess. The broad gate's
+ * entries add nothing.
  * Of the work items that count, the newest `NEWEST` are read, each once and
  * placed by its newest line: the latest time, and of two lines at one time,
  * the later in the file. An entry of no stage, which a daemon before release

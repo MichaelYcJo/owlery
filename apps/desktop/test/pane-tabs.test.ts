@@ -482,6 +482,8 @@ describe("a terminal pane's basics in the built app", () => {
     ] as const;
     const after: unknown[] = [];
     for (const [way, selector, place] of ways) {
+      // A row of the right column can stand under the column's fold, as a person then scrolls to it.
+      await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "nearest" })`);
       await app.click(selector);
       await app.until(`document.querySelector("#place-tabs .tab.${place}.active")`, `the place in front at ${way}`);
       await app.evaluate(FRAMES_PAST);

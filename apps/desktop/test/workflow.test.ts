@@ -210,13 +210,15 @@ describe("the Owl Chain's workflow", () => {
     expect(() => stageFor(own, SETTLER)).toThrow("The workflow owl-chain holds no stage settle: a release's settle runs the role bundle's own.");
   });
 
-  it("refuses a file it cannot read or that holds no JSON, naming the file", () => {
+  it("refuses a file it cannot read or that holds no JSON, naming the file, which the refusal carries with no key (H1 of #350)", () => {
     const gone = bundleCopy();
     rmSync(join(gone, WORKFLOW));
     expect(() => loadWorkflow(gone)).toThrow(`The workflow file ${join(gone, WORKFLOW)} cannot be read: `);
+    expect(() => loadWorkflow(gone)).toThrow(expect.objectContaining({ file: join(gone, WORKFLOW), key: null }));
     const broken = bundleCopy();
     writeFileSync(join(broken, MODULE), "{ not json\n");
     expect(() => loadWorkflow(broken)).toThrow(`The inspector module ${join(broken, MODULE)} holds no JSON: `);
+    expect(() => loadWorkflow(broken)).toThrow(expect.objectContaining({ file: join(broken, MODULE), key: null }));
   });
 });
 
