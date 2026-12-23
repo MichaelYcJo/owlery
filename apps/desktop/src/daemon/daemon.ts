@@ -129,6 +129,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   prPollMs?: number;
   /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;
+  /** How long after the watch's first read that found the checks of the work item that holds its base's turn still running at a head a read that finds them so there gives the turn on (`daemon-bring-up.ts#BringUpSubject.onRead`); `CHECKS_LIMIT_MS` of `base-bring-up.ts` when absent. */
+  checksLimitMs?: number;
   /** How long a client has to present the token. */
   helloTimeoutMs?: number;
   /** How long the daemon waits, with no session alive, no headless session working, no chain running and no client connected, before it asks to exit. */

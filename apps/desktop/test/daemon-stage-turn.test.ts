@@ -5,18 +5,21 @@
 // pull request's base once its stage left the pull request open, and holds it
 // while its checks run, so the daemon brings no other work item of that base
 // up beside it; the turn is freed as a work item brought up frees it, and kept
-// at a read of its pull request that GitHub does not answer (#1894). The
+// at one read of its pull request that GitHub does not answer (#1894). Two
+// reads in a row that find no check or get no answer, and checks that do not
+// end, pass the holder over, and its pull request says so (#1903). The
 // stage itself waits for no turn: each pull request opens as before. On a
 // world of two delegated work items of one base, a remote's branch that moved
 // so neither branch holds its tip, and the stand-in `turnGh`, which opens a
 // pull request at `gh pr create` and gives its checks running, passed or
-// failed. Every daemon runs on the fake adapter, so no case reaches GitHub
+// failed, or lists none. Every daemon runs on the fake adapter, so no case reaches GitHub
 // and none starts an agent or a pane. Whether a work item takes the turn,
-// from values, stands in `base-bring-up.test.ts`.
+// from values, stands in `base-bring-up.test.ts`, and what the bring-up keeps
+// of a holder's reads in `base-turn-reads.test.ts`.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { behindSays } from "../src/daemon/base-bring-up";
+import { behindSays, passedOverSays } from "../src/daemon/base-bring-up";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
@@ -49,6 +52,8 @@ interface Given {
   takingPending?: boolean;
   /** Whether the world is the one whose waiting work item is made first and whose taking one's routing keeps the merge with the person; otherwise the taking one is made first and every routing gives Owlery the merge. */
   kept?: boolean;
+  /** `daemon.ts#DaemonOptions.checksLimitMs` of each daemon of the copy, six hours where none is given. */
+  checksLimitMs?: number;
 }
 
 /**
@@ -62,7 +67,7 @@ interface Given {
  * by the person's choice in the window, whatever its routing says.
  */
 async function started(given: Given = {}) {
-  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false } = given;
+  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false, checksLimitMs } = given;
   const stood = await standing(cleanups, kept ? KEPT : TWO, { world: kept ? keptWork : twoWork, gateCommand: "false" });
   await stood.d.close();
   type Made = (typeof stood.workItems)[number] & { branch: string };
@@ -89,7 +94,7 @@ async function started(given: Given = {}) {
   if (takingPending) gh.set(`pending-${String(a.id)}`);
   const at = { a: head(a.worktree), c: head(c.worktree) };
   const moved = baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
-  const begin = () => stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+  const begin = () => stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, listsWaitMs: 60_000, checksLimitMs });
   const daemon = await begin();
   const cl = await client(daemon, cleanups);
   await cl.message("ready");
@@ -105,8 +110,20 @@ async function started(given: Given = {}) {
   let asks = 100;
   /** Has the watch read every pull request it follows again. */
   const readAll = (): void => cl.send({ type: "readLists", requestId: (asks += 1) });
-  return { ...stood, daemon, begin, c: cl, gh, folder, a, w: c, at, moved, passes, merged, callsOf, readAll };
+  /** Has the watch read every pull request it follows once more, and waits until those reads have ended. */
+  const readOnce = async (of = cl): Promise<void> => {
+    expect((await of.asked({ type: "readLists", requestId: (asks += 1) })).type).toBe("done");
+  };
+  /** Takes a mark of the stand-in away. */
+  const unset = (name: string): void => rmSync(join(folder, name));
+  return { ...stood, daemon, begin, c: cl, gh, folder, a, w: c, at, moved, passes, merged, callsOf, readAll, readOnce, unset };
 }
+
+/** The hold of a pull request for which GitHub lists no check. */
+const NO_CHECK = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+
+/** The holds of the taking and the waiting work item, as the client given holds them. */
+const holds = (s: Awaited<ReturnType<typeof started>>, of = s.c): (string | null | undefined)[] => [s.a, s.w].map(({ id }) => of.workItem(id)?.pullRequest?.held);
 
 /** Runs the taking work item's chain from its cleared head, the pull request stage alone, and gives the chain once it rests. */
 async function staged(s: Awaited<ReturnType<typeof started>>) {
@@ -213,24 +230,148 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect(head(s.w.worktree)).toBe(s.at.c);
   });
 
-  it("is kept at a read of the holder's pull request that GitHub does not answer, so the other work item waits behind it at its own next read (#1894 S5)", async () => {
+  it("is kept at a read of the holder's pull request that GitHub does not answer, and at another after a read it answered with checks that run, so the other work item waits behind it (#1894 S5, #1903 S7)", async () => {
     const s = await started();
     await staged(s);
     s.passes(s.w);
-    s.readAll();
-    await s.c.until(() => (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? true : undefined));
-    s.gh.set(`view-fails-${String(s.a.id)}`);
-    s.readAll();
-    await s.c.until(() => s.c.workItem(s.a.id)?.pullRequest?.failure ?? undefined);
-    // The watch's turns run one after another, and in each the waiting work item's read takes the base after the holder's, so once GitHub is asked a second time for the waiting work item's pull request, a read of it after the holder's failed read has ended.
-    const views = (): number => s.callsOf(s.w).filter((call) => call === "pr view").length;
-    for (let turn = 0; turn < 2; turn += 1) {
-      const before = views();
-      s.readAll();
-      // A waiting work item brought up is read no more while its chain runs, so its merge ends the wait too.
-      await s.c.until(() => s.merged(s.w) ?? (views() > before ? true : undefined));
+    const fails = `view-fails-${String(s.a.id)}`;
+    for (const answered of [false, true, false]) {
+      if (answered) s.unset(fails);
+      else s.gh.set(fails);
+      await s.readOnce();
+      expect([s.c.workItem(s.a.id)?.pullRequest?.failure === null, holds(s)[1], s.c.workItem(s.w.id)?.chain ?? null]).toEqual([answered, BEHIND, null]);
     }
-    expect([head(s.w.worktree), s.c.workItem(s.w.id)?.chain ?? null, s.c.workItem(s.w.id)?.pullRequest?.held]).toEqual([s.at.c, null, BEHIND]);
+  });
+
+  it("is kept while GitHub answers for neither work item, since no other's answered read tells the holder's failure from the network's (#1903 S7)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    for (const { id } of [s.a, s.w]) s.gh.set(`view-fails-${String(id)}`);
+    for (let read = 0; read < 3; read += 1) await s.readOnce();
+    s.unset(`view-fails-${String(s.w.id)}`);
+    await s.readOnce();
+    expect([holds(s)[1], s.c.workItem(s.w.id)?.chain ?? null, holds(s)[0]?.includes("went on") ?? false]).toEqual([BEHIND, null, false]);
+  });
+
+  it("goes on at the second read in a row that finds no check listed for the holder, whose pull request says so once after its hold; once the holder's checks passed the sentence is gone, and it waits behind the other and is brought up after that one merged (#1903 S4, S10, S11)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    await s.readOnce();
+    expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+    const passedOver = `${NO_CHECK} ${passedOverSays(BASE, "none")}`;
+    await s.readOnce();
+    s.gh.set(`pending-${String(s.w.id)}`);
+    expect(holds(s)[0]).toBe(passedOver);
+    // The other's read of that turn finds the turn free.
+    await s.c.chain(s.w.id, "rested");
+    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
+    await s.readOnce();
+    expect(holds(s)[0]).toBe(passedOver);
+    s.unset(`none-${String(s.a.id)}`);
+    s.passes(s.a);
+    await s.readOnce();
+    expect([holds(s)[0], head(s.a.worktree)]).toEqual([`${TIP} ${behindSays(BASE, TWO[1]!)}`, s.at.a]);
+    s.passes(s.w);
+    s.readAll();
+    await s.c.until(() => (s.c.workItem(s.w.id)?.pullRequest?.state === "merged" ? true : undefined));
+    s.readAll();
+    await s.c.until(() => s.merged(s.a));
+    expect(s.merged(s.a)?.[0]).toBe(s.at.a);
+  });
+
+  it("is kept while a workflow run of the holder's head that listed no check has not ended (#1903 S5)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    s.gh.set(`running-${String(s.a.id)}`);
+    for (let read = 0; read < 3; read += 1) await s.readOnce();
+    expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+  });
+
+  it("goes on at the second read in a row that GitHub does not answer for the holder while it answers for the other, whose chain merges the base, and the holder's pull request says so after the hold of its last answered read (#1903 S6, S10)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    await s.readOnce();
+    const [held] = holds(s);
+    s.gh.set(`view-fails-${String(s.a.id)}`);
+    await s.readOnce();
+    expect(holds(s)).toEqual([held, BEHIND]);
+    for (let read = 0; read < 2; read += 1) {
+      await s.readOnce();
+      expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "unanswered")}`);
+    }
+    await s.c.until(() => s.merged(s.w));
+    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
+  });
+
+  it("goes on at a read that finds the holder's check running as long after the first that did as the limit says, and the holder's pull request says so (#1903 S8, S10)", async () => {
+    const s = await started({ checksLimitMs: 1 });
+    await staged(s);
+    s.passes(s.w);
+    await s.readOnce();
+    const [held, waits] = holds(s);
+    expect([held?.startsWith("A check on the pull request's head still runs"), waits]).toEqual([true, BEHIND]);
+    await s.readOnce();
+    expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "running")}`);
+    await s.c.until(() => s.merged(s.w));
+    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
+  });
+
+  it("stays the holder's at a read with no check that hands it the merge of the base, though the read before gave nothing either, and its reads count from none again after the merged head is pushed (#1903 S1, H1)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    await s.readOnce();
+    expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+    s.gh.set(`conflicting-${String(s.a.id)}`);
+    await s.readOnce();
+    await s.c.until(() => s.merged(s.a));
+    await s.c.chain(s.a.id, "rested");
+    s.unset(`conflicting-${String(s.a.id)}`);
+    expect([s.merged(s.a), holds(s)[1]]).toEqual([[s.at.a, s.moved], BEHIND]);
+    await s.readOnce();
+    expect([holds(s), head(s.w.worktree)]).toEqual([[NO_CHECK, BEHIND], s.at.c]);
+    await s.readOnce();
+    expect(holds(s)[0]).toBe(`${NO_CHECK} ${passedOverSays(BASE, "none")}`);
+  });
+
+  it("starts no count from the reads of the daemon before: after a restart no work item holds the turn, so the first read of the one that had one empty read passes nothing over, and the other is brought up (#1903 S12)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    await s.readOnce();
+    expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+    await s.daemon.d.close();
+    const again = await client(await s.begin(), cleanups);
+    await again.message("ready");
+    await s.readOnce(again);
+    await s.readOnce(again);
+    await again.until(() => s.merged(s.w));
+    expect([holds(s, again)[0], s.merged(s.w)]).toEqual([NO_CHECK, [s.at.c, s.moved]]);
+  });
+
+  it("leaves no sentence of the daemon before on the pull request it passed over, at the first read of a daemon that starts again, one GitHub does not answer among them (#1903 S12)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    await s.readOnce();
+    await s.readOnce();
+    expect(holds(s)[0]).toBe(`${NO_CHECK} ${passedOverSays(BASE, "none")}`);
+    await s.c.chain(s.w.id, "rested");
+    await s.daemon.d.close();
+    s.gh.set(`view-fails-${String(s.a.id)}`);
+    const again = await client(await s.begin(), cleanups);
+    await again.message("ready");
+    await s.readOnce(again);
+    expect([holds(s, again)[0], again.workItem(s.a.id)?.pullRequest?.failure === null]).toEqual([NO_CHECK, false]);
   });
 
   it("is taken by no work item whose routing keeps the merge with the person, though the person's choice in the window gives it to Owlery, so the other is brought up at a read of the watch that reads none of the holder's routing (#1081 H2, A14)", async () => {

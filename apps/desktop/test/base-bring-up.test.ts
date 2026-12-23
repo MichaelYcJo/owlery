@@ -11,10 +11,12 @@
 // work item that waits behind the one that holds it, each way its holder
 // frees it, and the turns of two bases and of two repositories, and whether
 // a work item takes the turn at the end of its pull request stage (#1081's
-// H2). The reads behind the values, on real git through a daemon, stand in
+// H2), what each read of a holder adds to those before it and when they pass
+// it over (#1903's H1, H2), and the sentence its pull request then carries
+// (#1903's H3). The reads behind the values, on real git through a daemon, stand in
 // `daemon-bring-up.test.ts` and `daemon-stage-turn.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BaseTurns, type StageReads, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays, takesAtStage, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
+import { BaseTurns, CHECKS_LIMIT_MS, type HolderFound, NO_READS, type PassedWhy, type StageReads, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, heldWith, holderRead, limitHoldsSays, localBaseSays, passedOverSays, takesAtStage, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
 
 const TIP = "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
 
@@ -108,6 +110,63 @@ describe("the turn of a base, which one work item holds at a time (H4)", () => {
     turns.free(1);
     expect([turns.holder("/a", "release/x"), turns.holder("/b", "release/y"), turns.holds(1), turns.holds(2)]).toEqual([null, null, false, true]);
     expect([new BaseTurns().holder("/a", "release/y"), new BaseTurns().holds(2)]).toEqual([null, false]);
+  });
+});
+
+/** Why each read of a holder in its order passes it over, or null: each at the clock's hour given, with whether another work item asked for the turn after it. */
+function reads1903(...given: [found: HolderFound, hour: number, asked?: boolean][]): (PassedWhy | null)[] {
+  let kept = NO_READS;
+  return given.map(([found, hour, asked = true]) => {
+    const { reads, passes } = holderRead(kept, found, hour * 3_600_000, CHECKS_LIMIT_MS);
+    kept = { ...reads, asked };
+    return passes;
+  });
+}
+
+describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => {
+  const none: HolderFound = { is: "none" };
+  const unanswered: HolderFound = { is: "unanswered" };
+  const running = (head = "a"): HolderFound => ({ is: "running", head });
+
+  it("pass it over at the second in a row that gives nothing to wait for, with no check or no answer in either order, where another work item asked for the turn between the two (H1)", () => {
+    expect(reads1903([none, 0], [none, 0])).toEqual([null, "none"]);
+    expect(reads1903([unanswered, 0], [unanswered, 0])).toEqual([null, "unanswered"]);
+    expect(reads1903([none, 0], [unanswered, 0])).toEqual([null, "unanswered"]);
+    expect(reads1903([unanswered, 0], [none, 0])).toEqual([null, "none"]);
+    expect(reads1903([none, 0, false], [none, 0, false], [none, 0, true], [none, 0])).toEqual([null, null, null, "none"]);
+  });
+
+  it("start that count again at any other read (H1)", () => {
+    for (const other of [running(), { is: "other" } as const]) expect(reads1903([none, 0], [other, 0], [none, 0], [none, 0]), other.is).toEqual([null, null, null, "none"]);
+  });
+
+  it("pass it over at a read that finds the checks running six hours or more after the first that did at the same head, whether or not another work item asked, and not before (S8, S9, H2)", () => {
+    expect(reads1903([running(), 1, false], [running(), 6.9, false], [running(), 7, false])).toEqual([null, null, "running"]);
+  });
+
+  it("start the six hours again at a new head and after a read that finds nothing running, and leave them at a read GitHub did not answer (S9, H2)", () => {
+    expect(reads1903([running(), 0], [running("b"), 5], [running("b"), 10.9], [running("b"), 11])).toEqual([null, null, null, "running"]);
+    expect(reads1903([running(), 0], [none, 1], [running(), 7], [running(), 13])).toEqual([null, null, null, "running"]);
+    expect(reads1903([running(), 0], [unanswered, 3], [running(), 6])).toEqual([null, null, "running"]);
+    expect(reads1903([running(), 0], [{ is: "other" }, 3], [running(), 6])).toEqual([null, null, "running"]);
+  });
+});
+
+describe("the hold of a pull request whose base's turn passed it over (#1903 S10, H3)", () => {
+  it("names the base, that the turn went on, why, and that Owlery goes on reading", () => {
+    const says = (why: string): string => `Owlery brings one work item of release/x up to its tip at a time, and that turn went on from this one to the others that wait for it, because ${why}. Owlery goes on reading this pull request.`;
+    expect(passedOverSays("release/x", "none")).toBe(says("GitHub listed no check for this pull request"));
+    expect(passedOverSays("release/x", "unanswered")).toBe(says("GitHub did not answer Owlery for this pull request"));
+    expect(passedOverSays("release/x", "running")).toBe(says("Owlery waited six hours for the checks of this pull request and had not read them as ended"));
+  });
+
+  it("carries the sentence once after the hold, in place of one another read left, alone where no hold stands, and none once the work item stands passed over no more", () => {
+    const [none, running] = [passedOverSays("release/x", "none"), passedOverSays("release/x", "running")];
+    expect(heldWith("Held.", "release/x", "none")).toBe(`Held. ${none}`);
+    expect(heldWith(`Held. ${none}`, "release/x", "none")).toBe(`Held. ${none}`);
+    expect(heldWith(`Held. ${none}`, "release/x", "running")).toBe(`Held. ${running}`);
+    expect(heldWith(null, "release/x", "none")).toBe(none);
+    expect([heldWith(`Held. ${none}`, "release/x", null), heldWith(none, "release/x", null), heldWith("Held.", "release/x", null), heldWith(null, "release/x", null)]).toEqual(["Held.", null, "Held.", null]);
   });
 });
 
