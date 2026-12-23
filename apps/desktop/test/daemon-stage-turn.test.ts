@@ -55,6 +55,8 @@ interface Given {
   kept?: boolean;
   /** `daemon.ts#DaemonOptions.checksLimitMs` of each daemon of the copy, six hours where none is given. */
   checksLimitMs?: number;
+  /** `daemon.ts#DaemonOptions.commitPollMs` of each daemon of the copy, its own where none is given. */
+  commitPollMs?: number;
 }
 
 /**
@@ -68,7 +70,7 @@ interface Given {
  * by the person's choice in the window, whatever its routing says.
  */
 async function started(given: Given = {}) {
-  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false, checksLimitMs } = given;
+  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false, checksLimitMs, commitPollMs } = given;
   const stood = await standing(cleanups, kept ? KEPT : TWO, { world: kept ? keptWork : twoWork, gateCommand: "false" });
   await stood.d.close();
   type Made = (typeof stood.workItems)[number] & { branch: string };
@@ -95,7 +97,7 @@ async function started(given: Given = {}) {
   if (takingPending) gh.set(`pending-${String(a.id)}`);
   const at = { a: head(a.worktree), c: head(c.worktree) };
   const moved = baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
-  const begin = () => stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, listsWaitMs: 60_000, checksLimitMs });
+  const begin = () => stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, listsWaitMs: 60_000, checksLimitMs, commitPollMs });
   const daemon = await begin();
   const cl = await client(daemon, cleanups);
   await cl.message("ready");
@@ -326,13 +328,13 @@ describe("the turn a delegated work item takes at the end of its pull request st
   });
 
   it("is said lost no more once a read gives it back to the holder it passed over, before the holder's chain has merged the base (#1903 S11)", async () => {
-    const s = await started({ checksLimitMs: 1 });
+    const s = await started({ checksLimitMs: 1, commitPollMs: 60_000 });
     await staged(s);
     await s.readOnce();
     const [held] = holds(s);
     await s.readOnce();
     expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "running")}`);
-    // The hook holds the chain in its merge of the base, and another client's hello has the pull requests read, whose answer this one is not sent: what it reads there came of the take.
+    // The hook holds the chain in its merge of the base, and another client's hello has the pull requests read, whose answer this one is not sent. No timed read of the commits sends the lists either, so what this one reads there came of the take.
     const go = join(s.folder, "go");
     cleanups.push(() => writeFileSync(go, ""));
     standIn(join(s.made.repo, ".git", "hooks", "pre-merge-commit"), `while [ ! -e "${go}" ]; do sleep 0.05; done`);
