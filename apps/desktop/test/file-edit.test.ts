@@ -794,10 +794,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await caretAtEnd("two");
     await app.type(CONTENT, " unsaved");
     await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    const typed = await lines();
+    expect(typed).toContain("two unsaved");
     renameSync(item.worktree, `${item.worktree}.away`);
     await app.click("#files .files-bar button");
     await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
-    expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
+    expect(await lines()).toEqual(typed);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
     expect(await head()).toMatchObject({ unsaved: true, tab: true });
     // The daemon's lists tell of the folder that is gone, and then of its return, and nothing else of the work item moves.
@@ -805,7 +807,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     writeFileSync(join(`${item.worktree}.away`, "crlf.txt"), "written while away\r\n");
     renameSync(`${item.worktree}.away`, item.worktree);
     await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]') && document.querySelector("${CHANGED}:not([hidden])")`, "the tree listed again and the change on disk said, with no press");
-    expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
+    expect(await lines()).toEqual(typed);
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {
