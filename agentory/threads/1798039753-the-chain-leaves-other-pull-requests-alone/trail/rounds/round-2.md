@@ -40,6 +40,11 @@ The two items of *Rule changes* take the sentence of their edition.
 
 The other answer is a read at the end of the wait. The queue starts a session from a function that awaits nothing (`daemon-role-sessions.ts#RoleSessionsSubject.drainQueue`), so that read needs a state between queued and started. It is a change of its own, and an issue can hold it.
 
+```aicd
+verdict: fixed 4bd3b3448
+answer: each text named takes the round's wording: the changelog's first item, the rule in both editions with its two items of *Rule changes*, and *Scope*, Out 3
+```
+
 ### 2. The comment on the field that holds the reads names two callers and leaves out the two the fix added
 
 ```aicd
@@ -56,6 +61,11 @@ The search printed each other statement of the callers, in `merged-meanwhile.ts`
 
 ```ts
   /** The reads that find a merge a person made on GitHub since the daemon last read the stored pull request, which the chain's run, its stage, its gate and the sending call (`merged-meanwhile.ts`). */
+```
+
+```aicd
+verdict: fixed 4bd3b3448
+answer: the comment names the chain's run, its stage, its gate and the sending
 ```
 
 ## Confirmations
