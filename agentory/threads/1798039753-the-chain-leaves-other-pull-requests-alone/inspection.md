@@ -1,6 +1,6 @@
 # Inspection: 1798039753-the-chain-leaves-other-pull-requests-alone
 
-`<case file>` is `test/chain-merged-meanwhile.test.ts`, and `<run>` is `node scripts/test-in-electron.mjs <case file>` in `apps/desktop` of a clone of the branch at f4e97a301. The commits after it change no file of `apps/desktop/src` and not the case file.
+`<case file>` is `test/chain-merged-meanwhile.test.ts`, and `<run>` is `node scripts/test-in-electron.mjs <case file>` in `apps/desktop` of a clone of the branch at f2ec7ef4f. Each such run was taken at that commit. The rows that were read were read at 1b2e3d404, and the comments and docstrings changed since at f2ec7ef4f: between the two, outside the records, the diff changes comments of four source files alone.
 
 ## Claims re-run
 
@@ -25,7 +25,7 @@
 | A start pressed after a merge on GitHub reads the pull request before the first stage runs | `apps/desktop/src/daemon/daemon-chain-run.ts`, the first act of each turn | holds |
 | Each sentence of `changelog.md` | HEAD and the issue body | holds |
 | Each sentence the change adds to `docs/architecture.md` and `docs/architecture.ko.md` | HEAD | holds |
-| Each comment and docstring the change adds or rewrites | HEAD | does not hold at `apps/desktop/src/daemon/daemon-chain-run.ts:483`: it says that the chain's turns and stages read the pull request "for a merge alone". The pull request stage of the same run reads it with `gh pr view` once it sent the head, and stores its state, head and checks (`apps/desktop/src/daemon/daemon-pull-request.ts:320` and `:323`). The others hold |
+| Each comment and docstring the change adds or rewrites | HEAD | holds. The comment the first verdict withheld on, now at `apps/desktop/src/daemon/daemon-chain-run.ts:483`, names the reads for a merge and the pull request stage's store apart, as `apps/desktop/src/daemon/daemon-pull-request.ts:325` has it. The headers of `daemon-pull-request.ts`, `daemon-pull-request-comments.ts` and `merged-meanwhile.ts` hold against the calls at `daemon-pull-request.ts:326`, `:526` and `:809`, and against each call of `viewPullRequest` |
 
 ## Notes
 
@@ -34,4 +34,9 @@ No note.
 ```aicd
 target: 1b2e3d404 against 3703de544
 Verdict: withheld reason: the comment the build added at `apps/desktop/src/daemon/daemon-chain-run.ts:483` says that a running chain's turns and stages read the pull request for a merge alone, and the code contradicts it: the pull request stage reads it whole with `gh pr view` and stores it (`apps/desktop/src/daemon/daemon-pull-request.ts:320` and `:323`), as the comment on `watches` in `apps/desktop/src/daemon/pull-request-watch.ts` says
+```
+
+```aicd
+target: f2ec7ef4f against 3703de544
+Verdict: cleared
 ```
