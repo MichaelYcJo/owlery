@@ -1,6 +1,6 @@
 # Inspection: 1798017256-a-command-that-exits-at-once-keeps-its-output
 
-The first run audited `216ca4947`, and the second `ed0be9f01`: a row whose claim opens with "Second run" is the second's, and every other row is the first's. Each run's re-runs ran in a clone at the commit it audited, in the installed Electron run as Node, on macOS, the first at a 1-minute load of about 20 to 30 on 12 cores where no other load is named. "The earlier library" is the install of node-pty under this repository's patch as the base holds it.
+The first run audited `216ca4947`, the second `ed0be9f01` and the third `aaf1f57b3`: a row whose claim opens with "Second run" or "Third run" is that run's, and every other row is the first's. The re-runs of the first two ran in a clone at the commit each audited, in the installed Electron run as Node, on macOS, the first at a 1-minute load of about 20 to 30 on 12 cores where no other load is named. "The earlier library" is the install of node-pty under this repository's patch as the base holds it.
 
 ## Claims re-run
 
@@ -19,6 +19,9 @@ The first run audited `216ca4947`, and the second `ed0be9f01`: a row whose claim
 | Second run: the terminal takes the case's Control-S, and stops, before the call returns | `apps/desktop/test/pty.test.ts:134` | a probe of the case's steps with a process that looks for its file without a pause, 150 runs of each write | holds: 0 of 150 printed on with `writeSync`, and 25 of 150 with node-pty's own write, at a 1-minute load of about 14 to 21 |
 | Second run, first judged clause of a small change: a test holds the changed behaviour | `9815760ef` | the two rows above | holds: the commit changes a case alone, and the case still fails with the kill's resume taken out |
 | Second run, second judged clause of a small change: no format another program reads is altered | `9815760ef` | read `git diff 74e92d4e2..9815760ef` | holds: one test file and `changelog.md` |
+| Third run: each item of `## Rule changes` says what the change did to `docs/`, in both editions | `agentory/threads/1798017256-a-command-that-exits-at-once-keeps-its-output/frame/design.md:50` | a script that reads the four items from the committed design and compares them with `docs/architecture.md` and `docs/architecture.ko.md` at `1aed3956f` and at `aaf1f57b3` | holds: each `from` stands once in its section at the base, each `to` stands once in its section at HEAD and nowhere in it at the base, and the base with the two changes made equals HEAD with the two added rules taken out, character for character, in each edition |
+| Third run: the rewrite of `## Rule changes` dropped nothing another record or the build leans on | `a9649d9f6` and `aaf1f57b3` | `git grep -n -i 'rule change'` over the work item's records, and the two commits' diff | holds: *Scope* item 4 and `frame/grounding.md` point to the section for its two documents, which the items name. The table's placement of the new rule after the one on open pseudo-terminals has no field in the form, and both editions hold the rule there |
+| Third run: the repository's own check accepts the committed records | `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` | `python3 -B pr-check/skills/code-review/scripts/chain_check.py --baseline origin/release/next --root "$PWD"` | holds: it names the lapsed inspection alone, which this run answers, and reads no pull request body here |
 
 ## The change against the issue
 
@@ -40,5 +43,10 @@ Verdict: withheld reason: (1) ground (b), the crafter's claim that the case "end
 
 ```aicd
 target: ed0be9f01 against 1aed3956f
+Verdict: cleared
+```
+
+```aicd
+target: aaf1f57b3 against 1aed3956f
 Verdict: cleared
 ```
