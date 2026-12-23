@@ -185,10 +185,10 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
  * An adapter whose first build stage runs a stand-in for the agent's CLI: a
  * shell that leads a process group of its own, ignores the signals
  * `ignores` names, the hangup among them, from before its run stands, and
- * reports nothing, and whose
- * run's stop ends nothing, as a daemon that crashes ends no process. It ends
- * by itself once the folder the session was started in is gone. It names
- * itself `names` where that is given. Every other session is `inner`'s. `pid` names the stand-in once it started; the
+ * reports nothing, and whose run's stop ends nothing, as a daemon that
+ * crashes ends no process. It ends by itself once the folder the session was
+ * started in is gone. It names itself `names` where that is given. Every
+ * other session is `inner`'s. `pid` names the stand-in once it started; the
  * case's cleanup kills its group.
  */
 function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM", names?: string): { adapter: RoleAdapter; pid: () => number | undefined } {
