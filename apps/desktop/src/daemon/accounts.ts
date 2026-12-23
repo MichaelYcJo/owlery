@@ -131,8 +131,8 @@ function realOf(folder: string): string {
  * store, or holds an account that does not read, is kept aside at the store's
  * start or, where it cannot be moved, never written over
  * (`state-file.ts#StateFile`), the store starts with System default alone and
- * goes on from the next id that file states and past each id its accounts
- * name, and `setAside()` answers what became of it. An account the file calls
+ * goes on from the next id that file states and past each id its accounts and
+ * its `adding` name, and `setAside()` answers what became of it. An account the file calls
  * made is read as one handed over where its folder is not the one the store
  * makes for its id, `accounts/<id>` of the run directory, so a removal deletes
  * no folder the store did not make. A folder the store makes before its first
