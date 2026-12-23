@@ -3,7 +3,8 @@
 // rounds settle. Every session runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. A failure the chain hands to a
 // crafter's pass, and the stops of that hand-over, stand in
-// `chain-gate-failures.test.ts`.
+// `chain-gate-failures.test.ts`, and the one entry of a run whose daemon
+// closes over it in `chain-gate-closed.test.ts`.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

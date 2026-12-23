@@ -7,6 +7,7 @@
 // alone. A window's name and a share are `shared/protocol-accounts.ts`'s,
 // since the daemon's hold on a chain names them as the panel does. Like every
 // module of this folder, it draws nothing.
+import { guessWords } from "../../shared/guessed-cost";
 import { costWords } from "../../shared/inspection-sheet";
 import { type Account, accountFor, type AccountLimit, type AccountRefresh, shareWords, timeWords, type WindowForecast, windowWords } from "../../shared/protocol-accounts";
 import type { Repository } from "../../shared/protocol-repository";
@@ -42,11 +43,12 @@ function hasReset(limit: AccountLimit, now: number): boolean {
   return limit.resetsAt !== null && limit.resetsAt <= now;
 }
 
-/** An account's last refresh in words, `now` being the window's clock: that it runs, or how it ended, whether Claude Code handed over a value, and the cost its turn reported. Nothing where none ran. */
+/** An account's last refresh in words, `now` being the window's clock: that it runs, or how it ended, whether Claude Code handed over a value, and the cost its turn reported, with that it is a guess where it is one. Nothing where none ran. */
 function refreshWords(refresh: AccountRefresh | null, now: number): string | null {
   if (refresh === null) return null;
   if (refresh.state === "running") return "Refreshing the usage…";
-  const cost = refresh.usage === null || refresh.usage.costUsd === null ? "It reported no cost." : `It cost ${costWords(refresh.usage.costUsd)}${refresh.usage.converted ? ", converted at API prices and not charged" : ""}.`;
+  const guess = refresh.usage === null ? null : guessWords([refresh.usage], costWords);
+  const cost = refresh.usage === null || refresh.usage.costUsd === null ? "It reported no cost." : `It cost ${costWords(refresh.usage.costUsd)}${refresh.usage.converted ? ", converted at API prices and not charged" : ""}${guess === null ? "" : ` ${guess}`}.`;
   if (refresh.error !== null) return `The refresh ${ageOf(refresh.at, now)} ago failed: ${refresh.error} ${cost}`;
   return refresh.handed === 0 ? `The refresh ${ageOf(refresh.at, now)} ago ended, and Claude Code handed over no usage value. ${cost}` : `Refreshed ${ageOf(refresh.at, now)} ago. ${cost}`;
 }

@@ -28,6 +28,15 @@ function isGateRun(value: unknown): value is GateRun {
   return isRecord(value) && typeof value.command === "string" && isNumberOrNull(value.exitCode) && typeof value.output === "boolean";
 }
 
+/** The session a stored stage names (`ChainStage.session`): its id with the account it was launched under, or null for none, with those fields alone; nothing where the value or its account is of another form. */
+function sessionOf(value: unknown): ChainStage["session"] {
+  if (!isRecord(value) || typeof value.id !== "string" || value.id === "") return undefined;
+  const { id, account } = value;
+  if (account === null) return { id, account };
+  if (!isRecord(account) || !Number.isSafeInteger(account.id) || (account.id as number) < 0 || typeof account.name !== "string") return undefined;
+  return { id, account: { id: account.id as number, name: account.name } };
+}
+
 /** A stage as a file holds one: one written before a chain ran a broad gate has no `gate`, one written before a run named its check holds a run with no `check`, and one written before the rename to IADD may hold an earlier kind (`storedKind`). */
 type WrittenStage = Omit<ChainStage, "gate" | "kind"> & { kind: string; gate?: GateRun | null };
 
@@ -100,7 +109,7 @@ export function isChain(value: unknown): value is WrittenChain {
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
  * where they are `usage` and a finite number, a stage's `pid` where it is a
- * whole number above 0, and a stage's `reached` where it is `usage` on a
+ * whole number above 0, its `session` where it names one (`sessionOf`), and a stage's `reached` where it is `usage` on a
  * failed stage, and any other value of each is read as none. A chain an
  * earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
@@ -116,7 +125,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
@@ -142,16 +151,15 @@ export const CUT_START_WITHIN_MS = 60_000;
  * the daemon's clock in milliseconds (`ChainStage.startedAt`), and no later
  * than `CUT_START_WITHIN_MS` after it: a process that started before the
  * stage, or long after it, holds an id the system gave again, as it does
- * to every process after a restart of the machine, and is another's. A
- * start ps printed in another form, or no start at all, is read as the
- * stage's, so a process whose start cannot be read is ended rather than
- * left to run beside the stage started again.
+ * to every process after a restart of the machine, and is another's. So is
+ * one whose start ps printed in another form or not at all: nothing then
+ * shows that the process is the stage's, and it is not signalled.
  */
 export function cutStageRuns(printed: string | null, startedAt: number): boolean {
   if (printed === null) return false;
   const match = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/u.exec(printed.trim());
   const month = match === null ? -1 : PS_MONTHS.indexOf(match[1] ?? "");
-  if (match === null || month < 0) return true;
+  if (match === null || month < 0) return false;
   const [day = 0, hours = 0, minutes = 0, seconds = 0, year = 0] = match.slice(2).map(Number);
   const started = new Date(year, month, day, hours, minutes, seconds).getTime();
   return started >= Math.floor(startedAt / 1000) * 1000 && started <= startedAt + CUT_START_WITHIN_MS;
@@ -165,7 +173,7 @@ export function cutStageRuns(printed: string | null, startedAt: number): boolean
  * `stopped`: its stage's session ended with the daemon that started it, or
  * goes on with no reader. Its sentence says that the daemon
  * ended while the stage ran, the stage that was working is `failed` and
- * keeps its process id, and
+ * keeps its process id and its session, and
  * the chain is stopped since `now`, the clock of the daemon that reads it:
  * nothing holds when the daemon before it ended. The store names each such
  * work item (`RepositoryStore#cutAtLoad`), and the daemon ends the stage's

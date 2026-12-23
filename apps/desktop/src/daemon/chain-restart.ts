@@ -3,17 +3,20 @@
 // reads: whether a chain that rests in the state asked is started again, the
 // chain stored where a start again is refused, and what a stage the daemon's
 // end cut is owed at the next start: whether its process is ended, which
-// ledger entry is written for it, and that it keeps no process id. Each
-// function takes what the subject read, and each later read or act as a
-// function it calls at the point and in the order the subject took it before
-// the decisions stood here. None of them writes the store or the ledger,
-// signals a process or starts a chain: the subject keeps `endCut`'s read of
-// `ps` and its signals, the ledger's read and write, the store's writes, the
-// reads of the daemon's close and of `whyNoRun`, the start, and their order.
+// ledger entry is written for it, and that it keeps neither its process id
+// nor its session. Each function takes what the subject read, and each later
+// read or act as a function it calls at the point and in the order the
+// subject took it before the decisions stood here. None of them writes the
+// store or the ledger, signals a process or starts a chain: the subject keeps
+// `endCut`'s read of `ps` and its signals, the read of a session's log, the
+// ledger's read and write, the store's writes, the reads of the daemon's
+// close and of `whyNoRun`, the start, and their order.
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { DAEMON_ENDED } from "./chain/store";
+import type { LoggedUsage } from "./adapters/adapter";
 import { cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
+import { cutUsage } from "./stopped-usage";
 
 /** A work item as the start again of its chain reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RestartedItem {
@@ -81,20 +84,33 @@ export const LEDGER_STAGES: Record<ChainStageKind, LedgerEntry["stage"] | undefi
  * The ledger entry written for a cut stage, or null where none is owed: a
  * stage of a kind a ledger entry names, of which the ledger holds no entry
  * of the same kind, round and start, as after a crash, is given one with
- * `state` `failed`, `stopped` `daemon` and no usage, ending at the daemon's
- * time where its process was ended, and at its start where none was. The
- * ledger's entries are read whether or not the kind names an entry, and the
- * time only where an entry is written of a process that was ended.
+ * `state` `failed` and `stopped` `daemon`, ending at the daemon's
+ * time where its process was ended, and at its start where none was. A stage
+ * that stored its session (`ChainStage.session`) has an entry that names the
+ * session and its account, names the session as the conversation it went on
+ * with where an earlier entry of the work item names it too, and holds what
+ * the session's log says it used (`stopped-usage.ts#cutUsage`), read once
+ * its process was ended. A stage that stored none, and a log that gives
+ * nothing or whose read fails, leaves the entry with no usage. The
+ * work item's entries are read whether or not the kind names an entry, the
+ * time only where an entry is written of a process that was ended, and the
+ * log only where an entry is written of a session.
  */
-export function cutEntry(cut: Pick<ChainStage, "kind" | "round" | "startedAt">, item: { workItemId: number; repo: string; branch: string | null }, reads: { entries: () => readonly LedgerEntry[]; ended: boolean; now: () => number }): LedgerEntry | null {
+export async function cutEntry(cut: Pick<ChainStage, "kind" | "round" | "startedAt" | "session">, item: { workItemId: number; repo: string; branch: string | null }, reads: { entries: () => readonly LedgerEntry[]; ended: boolean; now: () => number; logged: (session: NonNullable<ChainStage["session"]>) => Promise<LoggedUsage | null> }): Promise<LedgerEntry | null> {
   const stage = LEDGER_STAGES[cut.kind];
-  const entered = reads.entries().some((entry) => entry.chain?.kind === cut.kind && entry.chain.round === cut.round && entry.startedAt === cut.startedAt);
+  const entries = reads.entries();
+  const entered = entries.some((entry) => entry.chain?.kind === cut.kind && entry.chain.round === cut.round && entry.startedAt === cut.startedAt);
   if (stage === undefined || entered) return null;
-  return { workItemId: item.workItemId, repo: item.repo, branch: item.branch, stage, chain: { kind: cut.kind, round: cut.round }, startedAt: cut.startedAt, endedAt: reads.ended ? reads.now() : cut.startedAt, state: "failed", stopped: "daemon", usage: null, account: null, model: null };
+  const entry: LedgerEntry = { workItemId: item.workItemId, repo: item.repo, branch: item.branch, stage, chain: { kind: cut.kind, round: cut.round }, startedAt: cut.startedAt, endedAt: reads.ended ? reads.now() : cut.startedAt, state: "failed", stopped: "daemon", usage: null, account: null, model: null };
+  const { session } = cut;
+  if (session === undefined) return entry;
+  const earlier = entries.filter((each) => each.session === session.id);
+  const logged = await reads.logged(session).catch(() => null);
+  return { ...entry, usage: cutUsage(logged, earlier), account: session.account, session: session.id, resumed: earlier.length === 0 ? null : session.id };
 }
 
-/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps no process id (`bare`, `daemon-chain-start.ts#withoutPid`): null where the stage stored none, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
-export function withoutCutPid(chain: Chain | null | undefined, cut: ChainStage, bare: (stage: ChainStage) => ChainStage): Chain | null {
-  if (cut.pid === undefined || !chain) return null;
+/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps neither its process id nor its session (`bare`, `daemon-chain-start.ts#withoutLive`): null where the stage stored neither, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
+export function withoutCutLive(chain: Chain | null | undefined, cut: ChainStage, bare: (stage: ChainStage) => ChainStage): Chain | null {
+  if ((cut.pid === undefined && cut.session === undefined) || !chain) return null;
   return { ...chain, stages: chain.stages.map((each) => (each === cut ? bare(cut) : each)) };
 }

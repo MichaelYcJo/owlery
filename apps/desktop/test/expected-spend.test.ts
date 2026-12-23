@@ -77,6 +77,14 @@ describe("which cleared work items an expectation reads", () => {
     expect(history.usd).toEqual({ workItems: [{ stages: { frame: 1.5, round: 2 }, unstaged: 0.5 }], stages: { frame: [1.5], round: [2] } });
   });
 
+  it("leaves a work item with a cost that is a guess out in dollars, and counts it in tokens (S8 of #141)", () => {
+    const entries = [entry(1, PROOFER, spent(100, 1)), entry(2, FRAMER, spent(20, 0.2)), entry(2, PROOFER, { ...spent(200, 2), guessed: true })];
+    const history = historyOf(REPO, entries, [line(1, 10), line(2, 20)]);
+    expect([totals(history.tokens), totals(history.usd)]).toEqual([[220, 100], [1]]);
+    // Nor do its sessions count in what a stage's sessions spent.
+    expect([history.tokens.stages, history.usd.stages]).toEqual([{ frame: [20], round: [200, 100] }, { round: [1] }]);
+  });
+
   it("counts a work item that cleared at several commits once, placed by its newest line, and counts nothing of another repository's lines and entries, nor of a line whose work item holds no entry (S5)", () => {
     const entries = [entry(1, PROOFER, spent(10, 1)), entry(2, PROOFER, spent(20, 2)), entry(3, PROOFER, spent(30, 3), "/work/other"), entry(5, PROOFER, spent(50, 5))];
     const lines = [line(1, 10), line(2, 20), line(1, 30), line(3, 40, "/work/other"), line(5, 50, "/work/other"), line(6, 60)];

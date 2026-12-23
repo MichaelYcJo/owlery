@@ -1,7 +1,8 @@
-// The daemon of `pnpm run role:run:cut` (`role-session.test.ts`), in a
+// The daemon of `pnpm run role:run:cut` (`role-session.test.ts`) and of the
+// crash of `pnpm run role:stopped` (`role-session-stopped.test.ts`), in a
 // process of its own, so the case can end that process with `SIGKILL` while a
 // crafter session the daemon started works, as a crash or `kill -9` ends the
-// app's daemon. The case bundles this file with esbuild and runs it with
+// app's daemon. Each case bundles this file with esbuild and runs it with
 // Electron's Node, the Node the daemon ships on. The environment names the
 // run folder (`OWLERY_CUT_RUN`), the folder the worktrees are made in
 // (`OWLERY_CUT_WORKTREES`), the role bundle (`OWLERY_CUT_BUNDLE`) and the
@@ -11,7 +12,9 @@
 // one line of JSON; each line of its input then names a work item whose
 // chain it starts as the person's start does (`Daemon#startChain`), and it
 // prints one line of JSON for each start: `started` with the id, or
-// `refused` with the sentence.
+// `refused` with the sentence. The line `close` closes the daemon
+// (`Daemon#close`): the process prints `closing` once the close has begun, and
+// ends once it is over.
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
@@ -48,6 +51,12 @@ async function main(): Promise<void> {
   writeDiscovery(runDir, { port, token, pid: process.pid });
   said({ port });
   for await (const line of createInterface({ input: process.stdin })) {
+    if (line === "close") {
+      const closed = daemon.close();
+      said({ closing: true });
+      await closed;
+      process.exit(0);
+    }
     const id = Number(line);
     daemon.startChain(id, true).then(
       () => said({ started: id }),

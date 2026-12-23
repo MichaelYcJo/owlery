@@ -72,6 +72,15 @@ describe("the document of a repository's ledger", () => {
     expect(second).not.toContain("converted");
   });
 
+  it("writes the words of a guess in the section that holds one, on the stage's line and in the sums with the sentence that says what a guess is, and none in a section that holds none (S4 of #141)", () => {
+    const usage = { costUsd: 0.3, converted: true, guessed: true, models: [] } as const;
+    const gone = { read: false, why: NOT_READ.unlisted } as const;
+    const [first, second] = sectionsOf(ledgerDocument([{ entries: [of(7, "feat/gone"), of(7, "feat/gone", { usage: { ...usage, models: [] } })], records: gone }, { entries: [of(8, "feat/y")], records: gone }], 0).markdown) as [string, string];
+    expect(first).toContain("| $0.30 converted (a guess) |");
+    expect(first).toContain("The chain's stages cost $0.58 converted ($0.30 of it a guess). A converted cost is the usage priced at API prices, and it is not a charge. A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.");
+    expect(second).not.toContain("a guess");
+  });
+
   it("writes, for a work item whose records were not read, the sentence that says why under its heading, then the table of its stages and the sums and no sentence of rounds, and leaves every other section as it is without it (A5)", () => {
     const gone = [of(7, "feat/gone"), of(7, "feat/gone", { chain: { kind: "inspection", round: 1 }, usage: null })];
     const alone = ledgerDocument([{ entries: ENTRIES, records: READ }], 0).markdown;

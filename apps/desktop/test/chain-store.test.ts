@@ -89,7 +89,16 @@ describe("a chain as the store reads it", () => {
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
   });
 
-  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, as none where ps exited naming no process, and as running where ps printed what it cannot read (#55, Scope item 8)", () => {
+  it("keeps the session and the account of the stage the daemon's end cut, a session launched under no account among them, with those fields alone, and reads one of another form as none (S15, S16 of #141)", () => {
+    const session = { id: "s-1", account: { id: 0, name: "System default" } };
+    const read = (held: unknown): ChainStage | undefined => chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [{ ...stage({ state: "working", endedAt: null }), session: held } as unknown as ChainStage] }), 9)?.stages[0];
+    expect(read(session)?.session).toEqual(session);
+    expect(read({ id: "s-1", account: null })?.session).toEqual({ id: "s-1", account: null });
+    expect(read({ ...session, more: 1, account: { ...session.account, folder: "/a" } })?.session).toEqual(session);
+    for (const held of [undefined, null, "s-1", {}, { id: "s-1" }, { id: "", account: null }, { id: 1, account: null }, { id: "s-1", account: 3 }, { id: "s-1", account: { id: 3 } }, { id: "s-1", account: { id: -1, name: "Work" } }, { id: "s-1", account: { id: "3", name: "Work" } }]) expect(read(held), JSON.stringify(held)).not.toHaveProperty("session");
+  });
+
+  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, and as another's where ps exited naming no process or printed what it cannot read, since nothing then shows that it is the stage's (#55, Scope item 8)", () => {
     const at = new Date(2026, 11, 1, 10, 23, 45, 600).getTime();
     expect(cutStageRuns("Tue Dec  1 10:23:45 2026", at)).toBe(true);
     expect(cutStageRuns("Tue Dec  1 10:23:46 2026\n", at)).toBe(true);
@@ -101,7 +110,7 @@ describe("a chain as the store reads it", () => {
     expect(cutStageRuns("Tue Dec  1 10:23:44 2026", at)).toBe(false);
     expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
     expect(cutStageRuns(null, at)).toBe(false);
-    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(true);
+    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(false);
   });
 
   it("says that Owlery holds the merge for the heavy decisions and the steps, and that the branch commits a path the ignore rules ignore (#55, Scope items 10 and 12)", () => {

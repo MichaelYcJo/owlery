@@ -18,7 +18,7 @@ import { accountFor, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/pr
 import { type HeadlessInfo, NO_WORK_ITEM } from "../shared/protocol-sessions";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { RoleStage } from "../shared/protocol-roles";
-import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
+import type { LoggedUsage, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
 import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
@@ -27,6 +27,7 @@ import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
+import { END_WAIT_MS } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -34,6 +35,7 @@ import type { Ledger } from "./ledger";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
+import { usageOnceEnded } from "./stopped-usage";
 import type { StageRangesStore } from "./stage-ranges";
 import { type SessionCache, keptOf, withCache } from "./stage-kept";
 import { LAST_WRITE_MS, type MayResume, type ResumedConversation, resumeOf } from "./session-resume";
@@ -81,6 +83,7 @@ export interface RoleSessionsOptions {
   runDir?: string;
   now?: () => number;
   headlessLimitMs?: number;
+  endWaitMs?: number;
   keptHeadless?: number;
   bundleDir?: string;
 }
@@ -104,7 +107,7 @@ export interface RoleSessionsUses {
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
-  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "broadcastAccounts">;
+  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "loggedUsage" | "broadcastAccounts">;
   /** The acts of the machine the role sessions call. */
   machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
   /** The check that no process runs a conversation. */
@@ -139,7 +142,7 @@ export interface HeadlessSession {
   run: RoleRun | undefined;
   /** Settled once the adapter has started the run or refused to: the run, or nothing where none started. It never rejects. */
   started: Promise<RoleRun | undefined>;
-  /** Settled once the session is no longer working. */
+  /** Settled once the session is no longer working and its entry is in the ledger, or it gets none. */
   ended: Promise<void>;
   /** Settles `ended`. */
   end: () => void;
@@ -147,6 +150,10 @@ export interface HeadlessSession {
   refusals: RefusedCall[];
   /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
   named: { id: string; model: string | null } | null;
+  /** Settled with the session's own id once its adapter reported it, and never for a session whose agent names none. */
+  naming: Promise<string>;
+  /** Settles `naming`. */
+  name: (id: string) => void;
   /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
   head: string | null;
   /** The stage of the work item's workflow the session is launched from, as the worktree's head held the workflow when the session began, which the adapter is given, or null where the daemon read no workflow and the adapter reads its own. */
@@ -162,7 +169,7 @@ export interface HeadlessSession {
   chain: LedgerEntry["chain"];
   /** The account the session was launched under, by its id and its name as they stood at its start, which its entry of the ledger names, or null for a session launched under none, through an adapter that declares no accounts. */
   account: { id: number; name: string } | null;
-  /** Whether the session's entry is in the ledger, or the session gets none: one whose adapter rejected its start, and one that ended while it waited for the machine, so that nothing ran. A session gets one entry at most. */
+  /** Whether the session's entry is in the ledger or on its way there (`enter`), or the session gets none: one whose adapter rejected its start, and one that ended while it waited for the machine, so that nothing ran. A session gets one entry at most. */
   entered: boolean;
   /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
   scratch: string | null;
@@ -180,7 +187,7 @@ export interface HeadlessSession {
   resumed: ResumedConversation | null;
   /** The prompt the session has where it starts on a new conversation, as `info.prompt` and as `prompt`. */
   anew: { shown: string; given: string };
-  /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of `calls`. */
+  /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of what the agent's log says and of `calls` (`enter`). */
   resulted: boolean;
   /** The limit values the session handed over, in the order they arrived, from which its entry of the ledger takes its windows (`stage-windows.ts#stageWindows`). */
   limits: LimitValue[];
@@ -259,7 +266,7 @@ export class RoleSessionsSubject {
     if (session.info.state === "working" || session.info.state === "queued") void this.stopHeadless(session, "the session was stopped at a request before it finished", "request");
   }
 
-  /** Sends a client the ledger's entries of a work item, at its `readLedger`. */
+  /** Sends a client the ledger's entries of a work item, at its `readLedger`, once each entry of the work item on its way there stands (`ledger.ts#Ledger.readSettled`). */
   readLedger(socket: WebSocket, message: Extract<ClientMessage, { type: "readLedger" }>): void {
     const held = this.store.workItem(message.workItemId);
     if (!held) {
@@ -267,8 +274,8 @@ export class RoleSessionsSubject {
       return;
     }
     // From the work item's creation on, so the entries of an earlier work item that had its id, before `repositories.json` was lost or was refused stating no counts, are not read as its own.
-    const { entries, unread } = this.ledger.read(held.item.id, held.item.createdAt);
-    this.send(socket, { type: "ledger", requestId: message.requestId, workItemId: held.item.id, entries, unread });
+    const { id, createdAt } = held.item;
+    void this.ledger.readSettled(id, createdAt).then(({ entries, unread }) => this.send(socket, { type: "ledger", requestId: message.requestId, workItemId: id, entries, unread }));
   }
 
   /** Starts a headless session of a role outside any chain (`daemon.ts#Daemon.startRoleSession`). */
@@ -288,6 +295,8 @@ export class RoleSessionsSubject {
     const head = await worktreeHead(found.item.worktree).catch(() => null);
     const routed = head === null ? null : ((await routedModels(found.item.worktree, directory, head)).get(role.stage) ?? null);
     const workflow = head === null ? null : await this.workflowOf(found.item.worktree, directory, head);
+    // The launch reads the work item's spend, so the entry of a session stopped just now is waited for.
+    await this.ledger.settled(workItemId);
     // The reads of the routing and the workflow waited on git, and the work item can have gone meanwhile.
     const again = this.whyNoRun(workItemId);
     if (again !== null) throw new Error(again);
@@ -337,20 +346,21 @@ export class RoleSessionsSubject {
 
   /**
    * Stops a headless session that works or waits for the machine: it stops its run, and the session is
-   * `failed` with the error `why` and says what stopped it. It gives the
-   * promise of the run's end, and nothing where the adapter is still
+   * `failed` with the error `why` and says what stopped it, which every
+   * client is told at once. It gives the promise of the run's end, and
+   * nothing where the adapter is still
    * starting, whose run is stopped once it has started. A session that
    * waits for the machine leaves the queue with no run to stop, and gets no
    * entry in the ledger, since nothing ran.
    */
   stopHeadless(session: HeadlessSession, why: string, stopped: "limit" | "request"): Promise<void> | undefined {
     if (session.info.state === "queued") session.entered = true;
-    const stopping = session.run?.stop();
     session.info.state = "failed";
     session.info.error = why;
     session.info.stopped = stopped;
+    // The session's end is written before its run is stopped, so an exit the stop brings at once changes nothing of it.
     this.headlessChanged(session);
-    return stopping;
+    return session.run?.stop();
   }
 
   /**
@@ -377,7 +387,7 @@ export class RoleSessionsSubject {
    */
   private holdOf(item: StoredWorkItem | null, role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
     const unit = accountUnit(this.accounts.listed(), accountId);
-    if (item === null) return launchHold({ ...this.budgets.get(), workItem: noBudget() }, role.stage, unit, () => ({ tokens: 0, usd: 0 }));
+    if (item === null) return launchHold({ ...this.budgets.get(), workItem: noBudget() }, role.stage, unit, () => ({ tokens: 0, usd: 0, costed: [] }));
     return launchHold(this.budgets.get(), role.stage, unit, () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
   }
 
@@ -477,6 +487,7 @@ export class RoleSessionsSubject {
       if (info.state !== "working") return;
       if (event.type === "session") {
         session.named = { id: event.id, model: event.model };
+        session.name(event.id);
         return;
       }
       if (event.type === "permission") {
@@ -496,7 +507,7 @@ export class RoleSessionsSubject {
         session.calls = withCall(session.calls, event.usage);
         session.cache = withCache(session.cache, event, (this.options.now ?? Date.now)());
         const used = usageTokens(session.calls);
-        if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, used), "limit");
+        if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, session.calls), "limit");
         return;
       }
       if (event.type === "text") {
@@ -509,7 +520,7 @@ export class RoleSessionsSubject {
       // A turn the agent ended at the cap in dollars it was given stopped at its limit, and says which budget gave the cap.
       if (event.isError && event.budget === true && session.hold?.unit === "usd") {
         info.stopped = "limit";
-        failed(reachedSays(session.hold, event.usage?.costUsd ?? null));
+        failed(reachedSays(session.hold, event.usage));
         return;
       }
       if (event.isError) {
@@ -612,6 +623,10 @@ export class RoleSessionsSubject {
     const ended = new Promise<void>((resolve) => {
       end = resolve;
     });
+    let name = (_id: string): void => {};
+    const naming = new Promise<string>((resolve) => {
+      name = resolve;
+    });
     // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
     const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item ?? { accountId: null }, repository, this.accounts.defaultId()) : null;
     // The budgets are read before anything of the session is made, so a work item with nothing left of its budget begins none.
@@ -636,6 +651,8 @@ export class RoleSessionsSubject {
       end,
       refusals: [],
       named: null,
+      naming,
+      name,
       head: null,
       stage,
       given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
@@ -689,7 +706,7 @@ export class RoleSessionsSubject {
   /**
    * Sends every client one headless session whole, after it changed. A
    * session that has just ended no longer waits for its limit and gets its
-   * entry in the ledger, and where more sessions have ended than the daemon
+   * entry in the ledger (`enter`), after which its `ended` settles, and where more sessions have ended than the daemon
    * keeps, the one that ended first leaves the list and every client is
    * told. A session that waits for the machine has not ended. Every chain's
    * wait is asked again (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), so the end of a session that alone
@@ -704,8 +721,9 @@ export class RoleSessionsSubject {
     if (ended && !this.endedHeadless.has(session.info.id)) {
       this.queued.delete(session.info.id);
       clearTimeout(session.limit);
-      this.enter(session, state, session.info.stopped);
-      session.end();
+      const entering = this.enter(session, state, session.info.stopped);
+      if (entering === undefined) session.end();
+      else void entering.then(session.end);
       this.endedHeadless.add(session.info.id);
       const kept = this.options.keptHeadless ?? HEADLESS_KEPT;
       for (const id of this.endedHeadless) {
@@ -724,22 +742,33 @@ export class RoleSessionsSubject {
 
   /**
    * Adds a session's entry to the ledger, once: how it ended, what stopped it,
-   * the daemon's clock now, the usage its result reported, or for a session
-   * that ended with no result what its model calls used, added up with no
-   * cost, and null where none reported any, the model it was launched
+   * the daemon's clock now, the usage its result reported, the model it was launched
    * on, which is null for the CLI's own default, the head its run started
    * on, its own id as its agent named it, what its stage of the workflow
    * gave its launch, the windows of its account judged from the limit
    * values it handed over before it ended (`stage-windows.ts#stageWindows`),
    * and how its context and its cache stood after its last model call, with
    * the rules it was launched under (`stage-kept.ts#keptOf`), and the
-   * conversation it was asked to go on with, or null for a new one.
+   * conversation it was asked to go on with, or null for a new one. A session
+   * that ended with no result has its run stopped and its entry added once
+   * the run's process has ended, with what the agent's own log then says it
+   * used, or once `endWaitMs` has passed where the process has not ended
+   * (`stopped-usage.ts`): it gives the promise of that, and the entry
+   * says how the session stood now. A session whose adapter is still starting
+   * made no call, and is entered at once with no usage.
    */
-  enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
-    if (session.entered) return;
+  enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): Promise<void> | undefined {
+    if (session.entered) return undefined;
     session.entered = true;
-    const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given, windows: stageWindows(session.limits), kept: keptOf(session.cache, session.run?.rules), resumed: session.resumed?.conversation ?? null });
+    const { info, run, named } = session;
+    const entry: LedgerEntry = { workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: named?.id ?? null, given: session.given, windows: stageWindows(session.limits), kept: keptOf(session.cache, run?.rules), resumed: session.resumed?.conversation ?? null };
+    if (session.resulted || run === undefined) {
+      this.ledger.add(entry);
+      return undefined;
+    }
+    // The session's calls say how it is billed, and where none was reported, the account's latest turn does.
+    const logged = (): Promise<LoggedUsage | null> => (named === null ? Promise.resolve(null) : this.accountsSubject.loggedUsage(info.accountId ?? null, named.id, session.calls?.converted));
+    return this.ledger.addLater(info.workItemId, usageOnceEnded(() => run.stop(), this.options.endWaitMs ?? END_WAIT_MS, logged, session).then((usage) => ({ ...entry, usage })));
   }
 
   /**

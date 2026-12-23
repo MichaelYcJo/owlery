@@ -50,6 +50,7 @@ export function wireLoad(root: Wiring): void {
     wordCommits: root.wordCommits,
     isClosed: root.isClosed,
     workItems: { whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId), works: (workItemId) => parts.workItems.works(workItemId), workItemOf: (held) => parts.workItems.workItemOf(held), paneStageOf: (item) => parts.workItems.paneStageOf(item) },
+    accountsSubject: parts.accountsSubject,
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     queueChange: root.queueChange,

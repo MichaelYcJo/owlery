@@ -8,7 +8,8 @@
 // other streamed request to the messages endpoint, and each one after the
 // last call, is answered with one line of text, each streamed answer with
 // the headers it was given. A check whose sessions answer in turns of their
-// own gives the answer to each request in place of these. It answers only what a run
+// own gives the answer to each request in place of these, one that opens and
+// never ends among them. It answers only what a run
 // showed the CLI asks, streamed messages
 // requests: any other request, a messages request that is not streamed among
 // it, is refused with 404 and its method and path, and the check prints every
@@ -29,6 +30,11 @@ export interface StandInCall {
   input: Record<string, unknown>;
 }
 
+/** An answer the stand-in opens with this text and never ends, as a model's answer is that a stop of its session cuts. */
+export interface StandInHeld {
+  held: string;
+}
+
 /** A block of content the stand-in answers with: a call, or a line of text. */
 type Block = { type: "tool_use"; id: string; name: string; input: Record<string, unknown> } | { type: "text"; text: string };
 
@@ -44,15 +50,15 @@ export function toolResults(body: Record<string, unknown> | null): Record<string
 /** What a call used as its answer opens, where a check gives the stand-in no other. */
 const STAND_IN_USAGE: Record<string, unknown> = { input_tokens: 1, output_tokens: 1 };
 
-/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened. */
-function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
-  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
+/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened, and an id of its own for each request, as the API gives one, by which the CLI and Owlery count a call once. */
+function message(id: string, model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
+  return { id, type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
 }
 
-/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own and `usage` as what the call used as it opened. */
-function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>): void {
+/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own and `usage` as what the call used as it opened. Where `open`, the answer stays open after its text. */
+function streamed(response: ServerResponse, id: string, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>, open: boolean): void {
   const events = [
-    { type: "message_start", message: message(model, [], null, usage) },
+    { type: "message_start", message: message(id, model, [], null, usage) },
     { type: "content_block_start", index: 0, content_block: block.type === "tool_use" ? { ...block, input: {} } : { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: block.type === "tool_use" ? { type: "input_json_delta", partial_json: JSON.stringify(block.input) } : { type: "text_delta", text: block.text } },
     { type: "content_block_stop", index: 0 },
@@ -60,8 +66,8 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
     { type: "message_stop" },
   ];
   response.writeHead(200, { ...headers, "content-type": "text/event-stream", "cache-control": "no-cache" });
-  for (const event of events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-  response.end();
+  for (const event of open ? events.slice(0, 3) : events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  if (!open) response.end();
 }
 
 /**
@@ -81,9 +87,10 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
  * opened, by how many tool results the request holds and by the request's
  * body, such as the cache counts a check reads in the ledger. `answers`
  * gives the answer to a streamed request from its body, a line of text or a
- * call, or null for the answer the stand-in gives without it.
+ * call, a text the answer opens with and never ends, or null for the answer
+ * the stand-in gives without it.
  */
-export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number, body: Record<string, unknown>) => Record<string, unknown> = () => STAND_IN_USAGE, answers: (body: Record<string, unknown>) => string | StandInCall | null = () => null): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
+export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number, body: Record<string, unknown>) => Record<string, unknown> = () => STAND_IN_USAGE, answers: (body: Record<string, unknown>) => string | StandInCall | StandInHeld | null = () => null): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
   const received: Received[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -107,7 +114,7 @@ export async function startModelStandIn(command: () => string, after: () => read
         const results = toolResults(body).length;
         const later = tools.includes("Bash") && results > 0 ? after()[results - 1] : undefined;
         const said = answers(body);
-        const given: Block | null = said === null ? null : typeof said === "string" ? { type: "text", text: said } : { type: "tool_use", id: `toolu_stand_in_said_${String(received.length)}`, name: said.name, input: said.input };
+        const given: Block | null = said === null ? null : typeof said === "string" ? { type: "text", text: said } : "held" in said ? { type: "text", text: said.held } : { type: "tool_use", id: `toolu_stand_in_said_${String(received.length)}`, name: said.name, input: said.input };
         const block: Block =
           given ??
           (!tools.includes("Bash")
@@ -117,7 +124,7 @@ export async function startModelStandIn(command: () => string, after: () => read
               : later === undefined
                 ? { type: "text", text: STAND_IN_TEXT }
                 : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input });
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body));
+        streamed(response, `msg_stand_in_${String(received.length)}`, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body), said !== null && typeof said === "object" && "held" in said);
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.

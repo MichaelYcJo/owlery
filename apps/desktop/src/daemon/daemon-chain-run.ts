@@ -72,7 +72,7 @@ export interface ChainRunUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, whose entries of a repository the judgment of a route reads, and those of the work item the settlement reads. */
-  ledger: Pick<Ledger, "ofRepository">;
+  ledger: Pick<Ledger, "ofRepository" | "settled">;
   /** The work items whose chain is running, by their ids, each with the promise of its run's end. */
   chains: Map<number, Promise<void>>;
   /** The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as. */
@@ -339,6 +339,8 @@ export class ChainRunSubject {
     let released = false;
     try {
       for (;;) {
+        // The entry of a session of the work item that was stopped is waited for, so what this turn reads of the ledger, a launch's budgets among it, holds what that session used.
+        await this.ledger.settled(workItemId);
         // The top of the turn decides from the daemon's close, `whyNoRun`, the sessions, the setup and the store whether the run ends, the chain stops or waits, or the turn reads on (`chain-turn.ts#turnOpens`).
         const opened = turnOpens(workItemId, { closed: () => this.closed, whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), workItem: (id) => this.store.workItem(id) });
         if (opened.is === "ends") return;

@@ -18,17 +18,18 @@ function modelOf(value: unknown): ModelUsage | undefined {
   return { model: value.model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd };
 }
 
-/** What a turn used, null, or nothing where a value is neither. */
+/** What a turn used, null, or nothing where a value is neither, as one whose mark of a guess is any value but true. A line written before entries named the mark holds none. */
 function usageOf(value: unknown): Usage | null | undefined {
   if (value === null) return null;
   if (!isRecord(value) || !isCount(value.costUsd) || typeof value.converted !== "boolean" || !Array.isArray(value.models)) return undefined;
+  if (value.guessed !== undefined && value.guessed !== true) return undefined;
   const models: ModelUsage[] = [];
   for (const model of value.models as unknown[]) {
     const read = modelOf(model);
     if (read === undefined) return undefined;
     models.push(read);
   }
-  return { costUsd: value.costUsd, converted: value.converted, models };
+  return { costUsd: value.costUsd, converted: value.converted, ...(value.guessed === true ? { guessed: true as const } : {}), models };
 }
 
 /** The stage a value names: a pair of `ROLE_STAGES`, one an earlier build named otherwise among them (`chain/store.ts#storedRoleStage`), the gate, null, or nothing where it names none. */
@@ -150,6 +151,8 @@ export class Ledger {
   private readonly file: string | undefined;
   // The entries no line of the file holds, in the order they were added: every entry where there is no file, and otherwise the ones whose append failed.
   private held: LedgerEntry[] = [];
+  // The entries on their way (`addLater`), each as the promise of its write, with its work item.
+  private readonly coming = new Map<Promise<void>, number>();
 
   constructor(runDir: string | undefined) {
     this.file = runDir === undefined ? undefined : join(runDir, LEDGER_FILE);
@@ -176,6 +179,33 @@ export class Ledger {
   }
 
   /**
+   * Adds an entry of the work item once it is known, as a stopped session's
+   * is once its process has ended, and gives the promise of its write.
+   * `entry` never rejects. An entry of a chain's stage is dropped where the
+   * ledger, read again right before the append, holds one of the same stage,
+   * start and session: a daemon that starts while the one before it still
+   * closes reads that one's working stage as cut, and each of the two comes
+   * here with an entry of it. What is left between two processes is the time
+   * of that read.
+   */
+  addLater(workItemId: number, entry: Promise<LedgerEntry>): Promise<void> {
+    const written = entry.then((known) => {
+      const { chain, startedAt, session = null } = known;
+      const entered = chain && this.read(workItemId, startedAt).entries.some((each) => each.chain?.kind === chain.kind && each.chain.round === chain.round && each.startedAt === startedAt && (each.session ?? null) === session);
+      if (!entered) this.add(known);
+      this.coming.delete(written);
+    });
+    this.coming.set(written, workItemId);
+    return written;
+  }
+
+  /** The write of each entry of the work item that is on its way now, or of every work item's where none is named, which a reader waits for so that it finds them, and nothing where none is. */
+  settled(workItemId?: number): Promise<void> | undefined {
+    const waits = [...this.coming].flatMap(([written, of]) => (workItemId === undefined || of === workItemId ? [written] : []));
+    return waits.length === 0 ? undefined : Promise.all(waits).then(() => undefined);
+  }
+
+  /**
    * The entries of one work item whose stage started at `since` or later, in
    * the order they were added, and how many lines of the file, of any work
    * item, are no entry. A line that is no entry stays in the file. A file
@@ -183,6 +213,12 @@ export class Ledger {
    */
   read(workItemId: number, since: number): { entries: LedgerEntry[]; unread: number } {
     return this.kept((entry) => entry.workItemId === workItemId && entry.startedAt >= since);
+  }
+
+  /** The entries of the work item as `read` gives them, once each of its entries on its way now stands (`settled`), for a reader that can wait. */
+  async readSettled(workItemId: number, since: number): Promise<{ entries: LedgerEntry[]; unread: number }> {
+    await this.settled(workItemId);
+    return this.read(workItemId, since);
   }
 
   /** The entries of the repository whose main checkout is the folder given, of every work item, in the order they were added, and how many lines of the file are no entry, as `read` reads them. */

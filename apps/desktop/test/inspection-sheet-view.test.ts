@@ -378,7 +378,7 @@ describe("the inspection sheet in the built app", () => {
     await app.evaluate(`delete window.heldRecords`);
   });
 
-  it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a time under a minute, a converted cost, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408)", async () => {
+  it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a time under a minute, a converted cost, one that is a guess, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408), with the words of the guess in the muted ink after the word of the converted cost, how much of the sum is one and the sentence that says what a guess is (S4 of #141)", async () => {
     // Four more stages of the cleared work item's chain, written to the ledger as its other stages are: the widest cells the sheet draws, and a time of under a minute.
     const at = Date.now();
     const wide = (kind: "fix-pass" | "round", round: number, fields: Partial<LedgerEntry>, minutes: number, costUsd: number | null): LedgerEntry => {
@@ -386,8 +386,9 @@ describe("the inspection sheet in the built app", () => {
       return { ...entry, endedAt: entry.startedAt + minutes * 60_000, usage: { costUsd, converted: true, models: [{ model: "stand-in", inputTokens: 31_412_330, outputTokens: 1_312_004, cacheReadTokens: 48_000_000, cacheWriteTokens: 9_200_000, costUsd }] }, ...fields };
     };
     const windows = [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }, { window: "five_hour", from: 0.1, to: 0.34, resetsAt: 1_797_775_200_000 }];
+    const guess: LedgerEntry["usage"] = { costUsd: 12.34, converted: true, guessed: true, models: [{ model: "stand-in", inputTokens: 31_412_330, outputTokens: 1_312_004, cacheReadTokens: 48_000_000, cacheWriteTokens: 9_200_000, costUsd: 12.34 }] };
     const entries = [
-      wide("fix-pass", 2, { model: "claude-sonnet-4-5-20250929", stopped: "daemon", account: { id: 1, name: "Work" }, session: "s-wide-1", windows }, 72, 12.34),
+      wide("fix-pass", 2, { usage: guess, model: "claude-sonnet-4-5-20250929", stopped: "daemon", account: { id: 1, name: "Work" }, session: "s-wide-1", windows }, 72, 12.34),
       wide("round", 3, { model: "claude-opus-4-1-20250805", stopped: "limit", account: { id: 1, name: "Work" }, session: "s-wide-2", windows }, 130, null),
       wide("round", 4, {}, 4, 0.28),
       wide("round", 5, {}, 0.5, 0.28),
@@ -398,6 +399,27 @@ describe("the inspection sheet in the built app", () => {
     await openView(cleared);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`[...document.querySelectorAll("#back .stage .model")].some((model) => model.textContent === "claude-opus-4-1-20250805")`, "the wide stages on the sheet");
+    expect(
+      await app.evaluate(`(() => {
+        const marked = [...document.querySelectorAll("#back .stage .cost .guessed")];
+        const cell = marked[0]?.parentElement;
+        const ink = (element) => element && getComputedStyle(element).color;
+        return {
+          cells: marked.map((words) => words.parentElement.textContent),
+          muted: ink(marked[0]) === ink(cell?.querySelector(".converted")) && ink(marked[0]) !== ink(cell),
+          sum: document.querySelector("#back .back-foot .sum")?.textContent ?? null,
+          says: [...document.querySelectorAll("#back .back-foot :is(.guessed-says, .stopped-says)")].map((each) => [each.textContent, ink(each) === ink(marked[0])]),
+        };
+      })()`),
+    ).toEqual({
+      cells: ["$12.34 converted (a guess)"],
+      muted: true,
+      sum: "The chain's stages cost $13.74 converted ($12.34 of it a guess).",
+      says: [
+        ["A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.", true],
+        ["A stopped stage's cost holds the model calls that ended before the stop, and not one the stop cut off.", true],
+      ],
+    });
     await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(LEAST_WIDTH)}, ${String(WINDOW_SIZE.height)})`);
     await app.until(`innerWidth === ${String(LEAST_WIDTH)}`, `the window ${String(LEAST_WIDTH)} points wide`);
     // The two characters a cell's text breaks its line after, read from where each character stands.

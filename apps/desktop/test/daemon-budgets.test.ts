@@ -161,7 +161,7 @@ describe("what the budgets hold a role session to", () => {
     expect((await entriesOf(c, workItem.id)).map(({ state, stopped }) => [state, stopped])).toEqual([["finished", null], ["finished", null]]);
   });
 
-  it("stops a session under a login billed as no charge once the tokens of its model calls reach its stage's budget: it fails stopped at its limit, says the budget and what it spent, and its entry holds the calls added up with no cost (S5, S10, H7)", async () => {
+  it("stops a session under a login billed as no charge once the tokens of its model calls reach its stage's budget: it fails stopped at its limit, says the budget and what it spent, and its entry holds the calls added up with no cost, since the adapter reads no log (S5, S10, H7)", async () => {
     const fake = fakeAdapter({ calls: () => [call(true), call(true), call(true), call(true), call(true)], usage: () => used(true, [1, 1, 1, 1], 1), pieces: () => ["An owl."] });
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fake });
     // A dollar budget beside it holds nothing under this login, and the cap reaches the agent as no option.
@@ -259,5 +259,24 @@ describe("what the budgets hold a chain's stage to", () => {
     const chain = await c.chain(a.id, "stopped");
     expect(chain).toMatchObject({ says: stoppedSays("inspection", 1, "the work item reached its budget of 30 tokens, having spent 30 tokens, so no session began"), stages: [{ kind: "gate", state: "finished" }] });
     expect(started).toHaveLength(0);
+  });
+
+  it("says in the chain's own sentence how much of the dollars a work item spent is a guess, where its budget refuses the inspector's session, and so does the session its cap ended (S8 of #141)", async () => {
+    // The first session's cost is no guess and makes the login known as billed for each token; the second's only call costs a guess that reaches the cap.
+    const guess: FakeCall = { ...call(false, 0.3), guessed: true };
+    const { adapter, started } = noted(fakeAdapter({ calls: (prompt) => (prompt === "First?" ? [] : [guess, call(false)]), usage: () => used(false, [1, 1, 1, 1], 0.2) }));
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const session = async (prompt: string): Promise<HeadlessInfo> => {
+      const { id } = await d.startRoleSession(a.id, prompt, PROOFER);
+      return c.until(() => c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === id && m.headless.state !== "working" ? [m.headless] : [])).at(0));
+    };
+    expect(await session("First?")).toMatchObject({ state: "finished" });
+    await setBudgets(c, only("inspection", {}, { usd: 0.5 }));
+    expect(await session("Second?")).toMatchObject({ state: "failed", stopped: "limit", error: "the session reached its work item's budget of $0.50, the work item having spent $0.50 ($0.30 of it a guess)" });
+
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(await c.chain(a.id, "stopped")).toMatchObject({ says: stoppedSays("inspection", 1, "the work item reached its budget of $0.50, having spent $0.50 ($0.30 of it a guess), so no session began"), stages: [{ kind: "gate", state: "finished" }] });
+    expect(started).toHaveLength(2);
   });
 });

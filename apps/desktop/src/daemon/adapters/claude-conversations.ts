@@ -82,6 +82,26 @@ export function claudeRunning(options: { locate: () => Promise<{ cli: string; pa
   };
 }
 
+/** The transcripts of the conversation `conversation` in the project folders of the config folder's `projects`, each with when it was last written, and none for an id that is no conversation's and where `projects` cannot be read. It reads names and times alone. */
+export function transcriptsOf(folder: string, conversation: string): { path: string; writtenAt: number }[] {
+  if (!CONVERSATION_ID.test(conversation)) return [];
+  const projects = join(folder, "projects");
+  let names: string[];
+  try {
+    names = readdirSync(projects);
+  } catch {
+    return [];
+  }
+  return names.flatMap((name) => {
+    const path = join(projects, name, `${conversation}.jsonl`);
+    try {
+      return [{ path, writtenAt: statSync(path).mtimeMs }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /**
  * Whether the config folder `folder` keeps the conversation `conversation`:
  * whether its transcript, `<id>.jsonl`, stands in a project folder of the
@@ -93,22 +113,8 @@ export function claudeRunning(options: { locate: () => Promise<{ cli: string; pa
  * read.
  */
 export function keepsIn(folder: string, conversation: string, writtenBy = Infinity): boolean {
-  if (!CONVERSATION_ID.test(conversation)) return false;
-  const projects = join(folder, "projects");
-  let names: string[];
-  try {
-    names = readdirSync(projects);
-  } catch {
-    return false;
-  }
-  const written = names.flatMap((name) => {
-    try {
-      return [statSync(join(projects, name, `${conversation}.jsonl`)).mtimeMs];
-    } catch {
-      return [];
-    }
-  });
-  return written.length > 0 && written.every((at) => at <= writtenBy);
+  const written = transcriptsOf(folder, conversation);
+  return written.length > 0 && written.every(({ writtenAt }) => writtenAt <= writtenBy);
 }
 
 /** The bytes read at a transcript's start and at its end, where it holds more than both (`keptIn`). A person's transcripts held 611 MB, the largest 57 MB (2026-12-05), and a line of a request's text that Claude Code 2.1.335 writes held up to 39 KB, so the end's bound holds several of them and a folder line among them. */

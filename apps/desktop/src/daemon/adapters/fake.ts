@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join } from "node:path";
 import type { Usage } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
-import type { AccountLogins, KeptConversation, PermissionAction, RoleAdapter, RoleEvent, RoleFeature, RoleStart, RunningConversation } from "./adapter";
+import type { AccountLogins, KeptConversation, LoggedUsage, PermissionAction, RoleAdapter, RoleEvent, RoleFeature, RoleStart, RunningConversation } from "./adapter";
 
 /** One request a fake session raises. With `withdraw` the session withdraws it, and waits for no answer to it. */
 export interface FakeAsk {
@@ -50,15 +50,20 @@ export interface FakeAdapterOptions {
   limitEnd?: (prompt: string, role?: RoleStage) => Omit<Extract<RoleEvent, { type: "limit" }>, "type"> | null;
   /** The id and the model a session reports as its own, for the prompt and the role it was started with, if any. A session that goes on with a conversation reports that conversation's id in place of it, as an agent keeps it. Without it each session reports the id `fake-<n>`, counted from 1 in each adapter, and the model `fake`. */
   session?: (prompt: string, role?: RoleStage) => { id: string; model: string | null };
+  /** What a conversation's log says it used, for the config folder, the conversation's id and the mark the daemon asks with, asked at each call of `loggedUsage`. Without it the adapter reads no log, as one that has none. */
+  logged?: (folder: string, conversation: string, converted: boolean) => LoggedUsage | null | Promise<LoggedUsage | null>;
+  /** What the process of a stopped session does before it has ended: a stop settles once it settles, as a stop waits for a process that ends a moment after its signal. A stopped process has ended at once when absent. */
+  ending?: () => Promise<void>;
   /** The stand-in live listing: the conversations that run under a config folder, asked at each call of `runningConversations`, which rejects with what it throws or rejects with. Without it none runs under any folder; null gives the adapter no live listing, as one that cannot tell. */
   running?: ((folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]>) | null;
 }
 
-/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, how long the provider keeps what it wrote to its cache where a case names it, and what the call costs in US dollars, which the session adds up against its start's `budgetUsd`. */
+/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, how long the provider keeps what it wrote to its cache where a case names it, what the call costs in US dollars, which the session adds up against its start's `budgetUsd`, and whether that cost is a guess, which the usage of a turn ended at the cap then says. */
 export interface FakeCall {
   usage: Usage;
   cacheMs?: number;
   costUsd: number;
+  guessed?: true;
 }
 
 /** The digest of its rules every role's session of the fake adapter names, which launches nothing and so reads no rules. */
@@ -98,6 +103,7 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
     ...(options.running === null ? {} : { runningConversations: async (folder: string) => [...((await options.running?.(folder)) ?? [])] }),
     // The conversations are the stand-in transcripts `<id>.jsonl` of the folder's `projects`, each read whole, a stand-in being short: its last line that names a `cwd` gives the folder and the `gitBranch`, and its last line that names a `title` the title. A transcript with no such line is one the fake could not read, and a subagent's, which stands in a folder of its parent's, is none.
     listConversations: (folder) => Promise.resolve(fakeKept(folder)),
+    ...(options.logged === undefined ? {} : { loggedUsage: async (folder: string, conversation: string, converted: boolean) => (await options.logged?.(folder, conversation, converted)) ?? null }),
     start(given, listener) {
       starts.push({ ...given });
       const { prompt, cwd, role, accountDir, refresh } = given;
@@ -172,14 +178,14 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
         return report({ type: "exit", exitCode: 0, errorOutput });
       };
       void session();
-      // No process runs, so the stop has nothing to wait for.
-      const ended = Promise.resolve();
+      // No process runs, so a stop waits only for what the case gives as the process's end, once however often it is asked.
+      let ended: Promise<void> | undefined;
       return Promise.resolve({
         ...(role === undefined ? {} : { rules: FAKE_RULES }),
         stop: () => {
           stopped = true;
           clearTimeout(timer);
-          return ended;
+          return (ended ??= options.ending?.() ?? Promise.resolve());
         },
         answer: (id, answer) => {
           const asked = asks[Number(id.slice("ask-".length)) - 1];
@@ -204,7 +210,7 @@ function spentBy(calls: FakeCall[], costUsd: number): Usage {
       else Object.assign(held, { inputTokens: add(held.inputTokens, used.inputTokens), outputTokens: add(held.outputTokens, used.outputTokens), cacheReadTokens: add(held.cacheReadTokens, used.cacheReadTokens), cacheWriteTokens: add(held.cacheWriteTokens, used.cacheWriteTokens), costUsd: add(held.costUsd, cost) });
     }
   }
-  return { costUsd, converted: calls[0]?.usage.converted ?? true, models };
+  return { costUsd, converted: calls[0]?.usage.converted ?? true, ...(calls.some(({ guessed }) => guessed === true) ? { guessed: true as const } : {}), models };
 }
 
 /** The conversations of a config folder's stand-in transcripts, as the fake adapter's `listConversations` gives them. */
