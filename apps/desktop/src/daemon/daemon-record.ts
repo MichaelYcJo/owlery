@@ -41,7 +41,7 @@ export interface RecordRead {
   recorded: Recorded;
 }
 
-/** What a work item holds of its records where its worktree holds none. */
+/** What the daemon holds of a work item's records before it read any of them. */
 export const NO_RECORD: RecordRead = { decisions: [], questions: [], steps: [], unread: [], issue: null, recorded: NOTHING_RECORDED };
 
 /** The options of the daemon the record reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -133,7 +133,8 @@ export class RecordSubject {
    * ends, 2000 characters of each at most, and every client sent the lists.
    * It commits nothing. It returns the step as read back from the record, or
    * nothing where the work item is not kept or holds no directory of its
-   * own, where what the step does, how or why is empty, and where the
+   * own, where a store of an archive that removed its folder stands, whatever
+   * stands at the path, where what the step does, how or why is empty, and where the
    * record's writer throws, which the log then says.
    */
   leftStep(workItemId: number, step: { does: string; how: string; grounds: string; by: string }): LeftStep | undefined {
@@ -201,8 +202,9 @@ export class RecordSubject {
 
   /**
    * Reads a work item's record of decisions, questions and steps from its worktree,
-   * committed or not, and answers whether it reads otherwise than at the last
-   * read. A work item whose worktree holds no directory of its own, or whose
+   * committed or not, or from the copy an archive's store holds, as stated below,
+   * and answers whether it reads otherwise than at the last
+   * read. A work item with no directory of its own there, or whose
    * directory holds no record, has no decision, no question and no step. A block the
    * reader refuses and a fence it names as not read are no decision, no
    * question and no step: each is kept as an unread line with the reader's reason, and

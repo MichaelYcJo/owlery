@@ -169,7 +169,8 @@ export interface WorktreeSetup {
 
 /**
  * The decisions of a merged work item that stand `reversed` in its
- * worktree's record, committed or not, and not in the record at the merged
+ * worktree's record, committed or not, or in the copy of it the store of an
+ * archive that removed the folder holds, and not in the record at the merged
  * commit, the head GitHub held of its pull request when it merged
  * (`daemon/late-reversals.ts`, issue #1842). `directory` is the work item's
  * directory from the repository's top, joined with `/`, and `decisions` the
@@ -255,7 +256,7 @@ export interface WorkItem {
   request?: number | null;
   /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
   noBatch?: string | null;
-  /** What the work item's records say of its chain, as the daemon last read them in its worktree. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
+  /** What the work item's records say of its chain, as the daemon last read them in its worktree, or in the copy the store of an archive that removed its folder holds. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
   recorded?: Recorded;
   /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
   inspection?: Inspection | null;

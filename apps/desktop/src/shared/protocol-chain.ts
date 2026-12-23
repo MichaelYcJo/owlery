@@ -97,7 +97,7 @@ export interface Chain {
   resumesAt?: number;
 }
 
-/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not. */
+/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, or in the copy the store of an archive that removed its folder holds. */
 export interface Recorded {
   /** Whether `frame/design.md` stands in the work item's directory, as a plain file. */
   framed: boolean;

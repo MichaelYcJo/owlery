@@ -1,6 +1,7 @@
 // Which reversals of a person's the merged commit of their work item does not
-// hold (issue #1842): the decisions that stand `reversed` in the record of the work
-// item's worktree, committed or not, and that the record at the merged commit
+// hold (issue #1842): the decisions that stand `reversed` in the work item's
+// record, in its worktree, committed or not, or in the store of an archive that
+// removed the folder, and that the record at the merged commit
 // does not hold `reversed`. The merged commit is the head GitHub held of the
 // pull request when it merged, as the daemon stored it, and it is what a
 // settle comes to read whatever the merge's method. The comparison reads
