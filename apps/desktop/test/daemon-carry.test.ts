@@ -3,8 +3,8 @@
 // (`src/daemon/daemon-carry.ts`, issue #139): the draft a client asks with
 // `draftCarry`, the carry it presses with `carryDecision` to a new issue and
 // to one that exists, what is refused before `gh` is called, an issue that
-// was opened and whose commit failed, two carries of one decision, and the
-// daemon's close during a carry. Each state that blocks a carry is called in
+// was opened and whose commit failed, two carries of one decision, the environment
+// `gh` runs with, and the daemon's close during a carry. Each state that blocks a carry is called in
 // `decision-carry-checkout.test.ts`, and each end of `gh issue create` in
 // `issue-opening.test.ts`. Every daemon runs on the fake adapter, on a copy
 // of one repository, with a stand-in for `gh`, and no case reaches GitHub.
@@ -223,6 +223,13 @@ describe("the carry of a reversed decision", () => {
     const unanswered = await refused(c, 5);
     expect(unanswered).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
     expect([await refused(c, 6), opened().length]).toEqual([`${first}${unanswered}`, 3]);
+  });
+
+  it("runs gh with the environment of the person's login shell (A3)", async () => {
+    const mine = `if [ "$OWLERY_CASE" = person ]; then echo ${URL}; else echo "another environment" >&2; exit 1; fi`;
+    const { c, press } = await kept({ gh: ["/bin/sh", "-c", mine], gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "person" } });
+    c.send(press(2));
+    expect(await carried(c, 2)).toMatchObject({ issue: 12, unwritten: null });
   });
 
   it("ends the gh under way where the daemon closes, and leaves the record as it stood and a carry that waits unstarted (A7)", async () => {
