@@ -388,6 +388,8 @@ export async function planBranchRename(repo: string, branch: string, title: stri
  * is untouched. Git moves the branch's section of the repository's `config`
  * with it, so the rename takes that file's turn (`config-turns.ts#inConfigTurn`).
  * Git refuses a name another branch bears, and its sentence is the error.
+ * Where another process holds the lock of `config`, git's sentence is the
+ * error too, and git has renamed the branch by then.
  */
 export async function renameBranch(repo: string, from: string, to: string): Promise<void> {
   await inConfigTurn(repo, () => git(repo, ["branch", "-m", from, to]));
