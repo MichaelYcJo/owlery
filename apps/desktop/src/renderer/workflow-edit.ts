@@ -7,8 +7,8 @@
 // where the file is drawn, after each pause in the typing (./file-edit tells
 // it of each change) and after each read of the file, which follows a save, a
 // move of the branch's head and "Refresh", and where an ask was refused and what
-// holds the work item is no longer what it was at that ask, as where the
-// worktree's folder came back, with one ask on its way at a time.
+// holds the work item has changed since that ask, as where the worktree's
+// folder came back, with one ask on its way at a time.
 // An answer for a text the drawing no longer holds changes nothing. The text
 // is the one thing the tab keeps: the reading goes with the page and is asked
 // again from the text. A file drawn again as it stood, as when its tab comes
@@ -30,7 +30,7 @@ import { codeNodes, handHeldNow, held, part, request, send, withCode } from "./s
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
 
-/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the place of what a save changes with what it last drew and whether a save of the file commits, whether its next answer brings the marked line in sight, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way with what held the work item then, the same of the last ask where it was refused, whether another is to follow it, and the timer of the pause in the typing. */
+/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the place of what a save changes with what it last drew and whether a save of the file commits, whether its next answer brings the marked line in sight, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way with what held the work item then and whether that has changed since, the same two of the last ask where it was refused, whether another is to follow it, and the timer of the pause in the typing. */
 interface Reading {
   workItemId: number;
   path: string;
@@ -46,8 +46,8 @@ interface Reading {
   reveal: boolean;
   drawing: TextDrawing | null;
   read: DraftRead | null;
-  asked: { requestId: number; text: string; handHeld: string | null | undefined } | null;
-  refused: { handHeld: string | null | undefined } | null;
+  asked: { requestId: number; text: string; handHeld: string | null | undefined; moved: boolean } | null;
+  refused: { handHeld: string | null | undefined; moved: boolean } | null;
   again: boolean;
   pause: ReturnType<typeof setTimeout> | null;
 }
@@ -210,15 +210,18 @@ function ask(current: Reading): void {
   current.again = current.asked !== null;
   if (current.again) return;
   const text = current.drawing.text();
-  current.asked = { requestId: request(), text, handHeld: handHeldNow(current.workItemId) };
+  current.asked = { requestId: request(), text, handHeld: handHeldNow(current.workItemId), moved: false };
   current.refused = null;
   asks.set(current.asked.requestId, current);
   send({ type: "readWorkflowDraft", requestId: current.asked.requestId, workItemId: current.workItemId, path: current.path, text });
 }
 
-/** Asks again where the last ask was refused and what holds the work item is no longer what it was then. */
+/** Asks again where the last ask was refused and what holds the work item has changed since it, a change seen while the ask was on its way among them. */
 function askRefusedAgain(current: Reading): void {
-  if (current.refused !== null && current.asked === null && current.refused.handHeld !== handHeldNow(current.workItemId)) ask(current);
+  const last = current.asked ?? current.refused;
+  if (last === null) return;
+  if (last.handHeld !== handHeldNow(current.workItemId)) last.moved = true;
+  if (current.asked === null && last.moved) ask(current);
 }
 
 /** Hosts the reading of the file `drawing` draws at the end of its head, with its menus and what a save changes under it, and asks for it: the reading of the same file goes on, and another file's is let go. `commits` is whether a save of the file commits, as its read says, and `reveal` whether the first answer brings the marked line in sight, left as it stands where it is not given. */
@@ -300,7 +303,7 @@ function takeAnswer(requestId: number, answer: DraftAnswer, refused: boolean): b
     });
   }
   current.asked = null;
-  if (refused && asked !== null) current.refused = { handHeld: asked.handHeld };
+  if (refused && asked !== null) current.refused = { handHeld: asked.handHeld, moved: asked.moved };
   if (current.again) ask(current);
   else askRefusedAgain(current);
   return true;

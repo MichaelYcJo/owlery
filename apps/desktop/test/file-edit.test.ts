@@ -26,6 +26,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { RECEIVER } from "./korean-pane";
+import { KeptReads } from "./late-refusals";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -548,6 +549,39 @@ describe("the edit of a file in the Files tab in the built app", () => {
       expect((await lines()).slice(0, 2)).toEqual(["one", "ktwo"]);
       await undoAll();
     }
+  });
+
+  it("asks again for each folder and the file whose refusal comes once the worktree's folder is back, where the read went out before the lists told that it was gone, and asks once for each change of what holds the work item while the refusals keep coming (#1910, T2)", async () => {
+    await open("held.txt");
+    await caretAtEnd("two");
+    const gone = `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`;
+    const reads = new KeptReads(app);
+    await reads.keep();
+    await app.click("#files .files-bar button");
+    const asks = await reads.asks();
+    expect(asks).toEqual(expect.arrayContaining(["readFolder ", "readWorktreeFile held.txt"]));
+    // The reads are on their way since before the folder went, and the lists tell of its going and of its return.
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await app.until(`document.querySelector("#files .file-held")?.textContent.includes("is gone")`, "the head saying that the folder is gone");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
+    expect(await reads.asks()).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    // The reason goes on changing while each read is on its way: one ask follows each refusal, however often it changed, and none a refusal it did not change under.
+    for (const [first, second] of [["one reason", "another"], ["one reason", null]] as const) {
+      expect(await reads.told(first)).toEqual(asks);
+      expect(await reads.told(second)).toEqual(asks);
+      expect(await reads.refuse(gone)).toEqual(asks);
+    }
+    expect(await reads.refuse(gone)).toEqual([]);
+    expect(await reads.told(null)).toEqual([]);
+    expect(await reads.told("one reason")).toEqual(asks);
+    await reads.letGo();
+    await app.until(`document.querySelector('#files .tree-row[data-path="held.txt"]') && document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "the tree listed and the file taking typing again");
+    expect((await lines()).slice(0, 2)).toEqual(["one", "two"]);
   });
 
   it("keeps the text of a file with nothing unsaved where it stands through a folder that goes and comes back with nothing else moving, with its scroll, its selection, its undo and the keyboard, and the tree with it (#1910)", async () => {

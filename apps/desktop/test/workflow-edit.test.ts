@@ -33,6 +33,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { RECEIVER } from "./korean-pane";
+import { KeptReads } from "./late-refusals";
 import { git, temporaryRepository } from "./repositories";
 import { pause, until } from "./waits";
 
@@ -429,6 +430,38 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await undoAll();
     // The tab reads its folders again once the lists no longer say that the folder is gone, so a tree refused meanwhile is listed again.
     await app.until(`document.querySelector('#files .tree-row[data-path="${TEAM}"]')`, "the tree listed again");
+    await says(READS, false);
+  });
+
+  it("asks again for a reading whose refusal comes once the worktree's folder is back, where the ask went out before the lists told that it was gone, and asks once for each change of what holds the work item while the refusals keep coming (#1910, T2)", async () => {
+    await open(TEAM);
+    await caretInModel();
+    const gone = `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`;
+    const reads = new KeptReads(app);
+    await reads.keep();
+    await app.type(CONTENT, "x");
+    await reads.wait(1);
+    const asks = [`readWorkflowDraft ${TEAM}`];
+    // The ask is on its way since before the folder went, and the lists tell of its going and of its return.
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file held read-only, its folder gone");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
+    expect(await reads.asks()).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    // The reason goes on changing while the ask is on its way: one ask follows each refusal, however often it changed, and none a refusal it did not change under.
+    expect(await reads.told("one reason")).toEqual(asks);
+    expect(await reads.told(null)).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual([]);
+    expect(await reads.told(null)).toEqual([]);
+    expect(await reads.told("one reason")).toEqual(asks);
+    await reads.letGo();
+    await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
+    await undoAll();
     await says(READS, false);
   });
 
