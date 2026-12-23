@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { decisionLines, decisionMark, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import type { Look } from "../src/shared/protocol";
@@ -95,15 +95,27 @@ describe("the decisions made without asking", () => {
     ];
     const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "" };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
-      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", age: "less than a minute", reversed: null },
-      { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" } },
-      { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" } },
-      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", age: "less than a minute", reversed: null },
-      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", age: "5 min", reversed: null },
-      { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" } },
-      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", age: "3 h", reversed: null },
+      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", age: "less than a minute", reversed: null, late: null },
+      { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
+      { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
+      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", age: "less than a minute", reversed: null, late: null },
+      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", age: "5 min", reversed: null, late: null },
+      { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
+      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", age: "3 h", reversed: null, late: null },
     ]);
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
+  });
+
+  it("says on the row of a reversal the merged commit does not hold that nobody reads it, or that Owlery cannot tell where the clone lacks that commit, with the directory its carry names, and nothing on any other decision or from a daemon of an earlier build (S1, S3, S21 of #1842)", () => {
+    const directory = "agentory/threads/1-login";
+    const decisions = [decision(1), decision(2, REVERSAL), decision(3, REVERSAL), decision(4, { ...REVERSAL, state: "carried", landed: "#53" })];
+    const late = (lateReversals?: WorkItem["lateReversals"]) => decisionLines({ ...LOGIN, decisions, lateReversals }, NOW).map((line) => [line.id, line.late]);
+    expect(LATE_SAYS).toBe("The commit that merged does not hold this reversal, so no stage takes it in and no settle reads it.");
+    expect(LATE_UNKNOWN_SAYS).toBe("This clone does not hold the commit that merged, so Owlery cannot tell whether a settle reads this reversal. Where one does, the dialog of the settle offers to carry it too.");
+    // The list can name a decision whose newer state the record already gave.
+    expect(late({ directory, decisions: [2, 4], known: true })).toEqual([[4, null], [3, null], [2, { says: LATE_SAYS, directory }], [1, null]]);
+    expect(late({ directory, decisions: [2, 3], known: false })).toEqual([[4, null], [3, { says: LATE_UNKNOWN_SAYS, directory }], [2, { says: LATE_UNKNOWN_SAYS, directory }], [1, null]]);
+    expect(late()).toEqual([[4, null], [3, null], [2, null], [1, null]]);
   });
 
   it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words (#55, Scope item 10, scenario 9)", () => {

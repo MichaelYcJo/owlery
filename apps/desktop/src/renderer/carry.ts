@@ -1,11 +1,15 @@
 // The dialog that carries a reversed decision to an issue (#139,
 // `frame/design.md` A1 to A4 and A8), opened by "Carry to an issue…" of a row
 // of the dialog of a repository's settle (./settle), which it takes the place
-// of, and which stands again once this one closes. At its opening it asks the
+// of, and which stands again once this one closes, or of a decision's row in a
+// work item's view (./work-item-view, #1842), over which it stands. Opened from
+// the view, it names the work item to the daemon, which makes the carry in the
+// work item's worktree. At its opening it asks the
 // daemon for the draft (`draftCarry`), which writes nothing, and a press of
 // its main button sends the carry (`carryDecision`) with the commit the draft
 // was read at and the repository it named. A `carried` whose commit was made
-// closes it, and the dialog of the settle says which issue holds the decision.
+// closes it, and the dialog of the settle, or the status line over the view,
+// says which issue holds the decision.
 // A refusal, and an issue that stands with no commit, leave it open with the
 // person's texts as they were.
 //
@@ -27,12 +31,12 @@
 import type { Carried } from "../shared/protocol-carry";
 import { type Asking, opened, repositoryOf } from "./dialog";
 import type { DrawHold } from "./press";
-import { byId, request, send } from "./shared";
+import { byId, held, request, send } from "./shared";
 import { type CarryDrafted, type CarryState, type CarryTarget, type CarryWords, carriedSays, carryDialog, carryTo, fieldsOf, ISSUE_ASKS, ISSUE_SAYS, type KeptCarry, NEXT_PRESS_SAYS, notCarriedSays, unwrittenSays } from "./view/carry";
 
-/** What the dialog hands to the dialog of the settle. */
+/** What the dialog hands to the place it was opened from, the dialog of the settle or a work item's view, which the target's `workItemId` tells apart. */
 export interface CarryEnds {
-  /** Opens the dialog of the settle again on the decision's repository, once this one closed: with the sentence of the carry that was made, or null where none was. */
+  /** Takes the person back to that place once this dialog closed: with the sentence of the carry that was made, or null where none was. */
   back(target: CarryTarget, carried: string | null): void;
   /** Says how a carry ended whose dialog closed before its answer: its sentence, and whether the carry was made. */
   tell(target: CarryTarget, says: string, made: boolean): void;
@@ -57,7 +61,11 @@ let onButton = false;
 let hold: DrawHold;
 let ends: CarryEnds;
 
-const keyOf = ({ repositoryId, directory, decision }: CarryTarget): string => JSON.stringify([repositoryId, directory, decision]);
+const keyOf = ({ repositoryId, workItemId, directory, decision }: CarryTarget): string => JSON.stringify([repositoryId, workItemId ?? null, directory, decision]);
+/** What both of the dialog's messages name the decision by. A carry in the main checkout names no work item. */
+const named = ({ repositoryId, workItemId, directory, decision }: CarryTarget) => ({ id: repositoryId, ...(workItemId === undefined ? {} : { workItemId }), directory, decision });
+/** Whether the window's lists still hold the repository and, where the carry is made in its worktree, the work item. */
+const listed = ({ repositoryId, workItemId }: CarryTarget): boolean => repositoryOf(repositoryId) !== undefined && (workItemId === undefined || held.workItems.some((item) => item.id === workItemId));
 const isSent = (target: CarryTarget): boolean => [...sent.values()].some((carry) => keyOf(carry.target) === keyOf(target));
 
 /** Says a sentence in a place of the dialog, and hides the place where it is empty. */
@@ -80,11 +88,11 @@ function showSubmit(words: CarryWords): void {
  * fields take their texts once, as the draft comes, so a draw keeps what the
  * person typed and a syllable an input method still composes. It closes the
  * dialog once its carry was made, and where the window's lists no longer hold
- * the repository.
+ * the repository or the work item whose worktree the carry is made in.
  */
 export function showCarry(): void {
   if (state === null || !carryDialogElement.open) return;
-  if (state.made !== null || repositoryOf(state.target.repositoryId) === undefined) {
+  if (state.made !== null || !listed(state.target)) {
     carryDialogElement.close();
     return;
   }
@@ -123,7 +131,7 @@ export function openCarry(target: CarryTarget): void {
   onButton = false;
   if (!waits) {
     draftRequest = request();
-    send({ type: "draftCarry", requestId: draftRequest, id: target.repositoryId, directory: target.directory, decision: target.decision });
+    send({ type: "draftCarry", requestId: draftRequest, ...named(target) });
   }
   showCarry();
   byId("carry-cancel").focus();
@@ -207,7 +215,7 @@ function carry(): void {
   sent.set(requestId, { target, opens: "title" in to });
   onButton = document.activeElement === CARRY.button;
   Object.assign(state, { carrying: true, refused: "" });
-  send({ type: "carryDecision", requestId, id: target.repositoryId, directory: target.directory, decision: target.decision, commit: drafted.commit, repository: drafted.repository, to });
+  send({ type: "carryDecision", requestId, ...named(target), commit: drafted.commit, repository: drafted.repository, to });
   showCarry();
 }
 
@@ -220,7 +228,7 @@ function typed(): void {
   showSubmit(carryDialog(state));
 }
 
-/** Wires the dialog's fields and buttons, with the window's hold and what the dialog hands to the dialog of the settle. A close, by "Cancel", by Escape or at the carry's answer, opens that dialog again. */
+/** Wires the dialog's fields and buttons, with the window's hold and what the dialog hands to the place it was opened from. A close, by "Cancel", by Escape or at the carry's answer, takes the person back there. */
 export function initCarry(draws: DrawHold, given: CarryEnds): void {
   hold = draws;
   ends = given;

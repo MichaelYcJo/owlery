@@ -194,7 +194,7 @@
       .detail .says .choice .label { display: block; color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .detail .says .choice .implies { display: block; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .detail .says .choice .implies:empty { display: none; }
-      /* A decision made in place of asking, a row of a list of records: its kind, who decided and its age on a row, with "Reverse" in a view, then what was decided, its grounds, and under one that no longer stands as made what became of it and the person's message. Each text is plain, with its line breaks kept. */
+      /* A decision made in place of asking, a row of a list of records: its kind, who decided and its age on a row, with "Reverse" in a view, then what was decided, its grounds, and under one that no longer stands as made what became of it and the person's message, with, under a reversal the merged commit does not hold, who reads it and in a view the press that carries it to an issue. Each text is plain, with its line breaks kept. */
       .decision { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }
       .decision .row { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); }
       .decision .kind { font-weight: 500; color: var(--ink-strong); }
@@ -210,7 +210,9 @@
       .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* A heavy decision's "Heavy:" and why it is costly to undo stands under what was decided, in the ink of what was decided. */
       .decision .what, .decision .heavy, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      .decision .grounds, .decision .reversal { color: var(--ink-muted); }
+      .decision .grounds, .decision .reversal, .decision .late { color: var(--ink-muted); }
+      .decision .late { margin-top: var(--space-2); overflow-wrap: anywhere; user-select: text; }
+      .decision > button { align-self: flex-start; }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
       /* A step left for the person, a row of a list of records in the form of a decision: what it asks on a row, with "Mark taken" in a view while it is left and "Taken" once it is taken, then how and its grounds. Each text is plain, with its line breaks kept. */
