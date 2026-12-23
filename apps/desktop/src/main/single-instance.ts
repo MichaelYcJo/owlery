@@ -116,11 +116,12 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
  * shows nothing for it.
  *
  * An app that has just started may not listen yet, so the start asks again
- * until `waitMs` has passed, and gives a connection that neither opens nor
- * fails as long again. Where no app answered, a person who opened Owlery is
- * told in a dialog. A start in the background shows none. The text says what to
- * check and names no cause, since a folder that takes no file and an app that
- * ended just then can leave the same.
+ * until `waitMs` has passed. A connection takes no limit of its own, since
+ * macOS opens or refuses one to such a socket at once, also where the listener
+ * stands still with its queue full (probed 2026-12-24). Where no app answered,
+ * a person who opened Owlery is told in a dialog. A start in the background
+ * shows none. The text says what to check and names no cause, since a folder
+ * that takes no file and an app that ended just then can leave the same.
  */
 export async function refusedSays(userData: string, pid: number, background: boolean, waitMs = 1000): Promise<{ line: string; dialog: string | null }> {
   const until = Date.now() + waitMs;
@@ -130,11 +131,9 @@ export async function refusedSays(userData: string, pid: number, background: boo
         // The socket's own path, since the link's can be longer than a socket's may be.
         const socket = createConnection(readlinkSync(join(userData, "SingletonSocket")));
         const done = (answered: boolean): void => {
-          clearTimeout(limit);
           socket.destroy();
           resolve(answered);
         };
-        const limit = setTimeout(() => done(false), waitMs);
         socket.on("connect", () => done(true));
         socket.on("error", () => done(false));
       } catch {
