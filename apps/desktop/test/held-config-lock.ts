@@ -22,7 +22,7 @@ export interface HeldConfigLock {
  * Puts a `git` before the real one on `PATH` for the case's own process and
  * for what it starts. A write of `config` is `git config branch.<key> <value>`,
  * `git branch -m`, `git branch -D` and `git branch --quiet`, the forms the
- * daemon writes it in. The first write that `when` holds for, a test of the
+ * writers `src/daemon/config-turns.ts` names run. The first write that `when` holds for, a test of the
  * shell over git's arguments, makes `config.lock` beside the `config` of the
  * repository `repo`, whose `.git` is a folder, and waits until `release`; then
  * it removes the lock and runs. Every other git runs at once, so a write that
