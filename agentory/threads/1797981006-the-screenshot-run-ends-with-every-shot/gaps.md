@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run: the orchestrator, once the rounds end |
-| Phase 2's shot costs about a third less time than before it, on a calm machine | before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*, with the run of `frame/questions.md` Q1. The run of phase 2 shared the machine, and the figures in `trail/phases/phase-2.md` are inferred from it |
+| closed Phase 2's shot costs about a third less time than before it, on a calm machine | ran `env OWLERY_TEST_ALONE=1 OWLERY_SCREENSHOT_THEMES=all pnpm --filter @owlery/desktop run screenshots` at `e436d3f13`: 0.80 s a shot, 154.1 s for Night watch, against 0.97 s and 188 s in the framer's run beside other work: 18 % less, and not a third. `frame/plan.md` *Judgments of the run* says what that changes |
 
 ## Not done
 
