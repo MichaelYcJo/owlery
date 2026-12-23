@@ -277,7 +277,7 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "removeAccount", requestId: 6, id: other });
     expect(await answer(c, 6)).toEqual({ type: "done", requestId: 6 });
     gate.release();
-    expect(await answer(c, 5)).toEqual({ type: "error", requestId: 5, message: `No account ${String(other)} is kept, so the pane's conversation is not resumed.` });
+    expect(await answer(c, 5)).toEqual({ type: "error", requestId: 5, message: `Owlery keeps no such account, so the pane's conversation is not resumed.` });
     expect(await staying.launches(pane.id, 2)).toEqual([expect.stringMatching(/claude --settings /u), "end"]);
   });
 

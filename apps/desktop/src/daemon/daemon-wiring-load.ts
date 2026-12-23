@@ -24,7 +24,7 @@ import { BaseFetches } from "./worktree-bases";
 export function wireLoad(root: Wiring): void {
   const { options, parts } = root;
   parts.store = new RepositoryStore(options.runDir, options.now);
-  parts.accounts = new AccountStore(options.runDir);
+  parts.accounts = new AccountStore(options.runDir, options.now);
   parts.accountsSubject = new AccountsSubject<Session>(options, {
     store: parts.store,
     accounts: parts.accounts,
@@ -58,11 +58,11 @@ export function wireLoad(root: Wiring): void {
     forgetsStart: (workItemId) => parts.bringUp.forgetsStart(workItemId),
     chainBase: (item, directory, head, reads) => parts.chainRun.chainBase(item, directory, head, reads),
   });
-  parts.lastLook = new LastLook(options.runDir);
+  parts.lastLook = new LastLook(options.runDir, options.now);
   parts.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void parts.ready.refresh(repo) });
-  parts.stageModels = new StageModelsStore(options.runDir);
-  parts.stageRanges = new StageRangesStore(options.runDir);
+  parts.stageModels = new StageModelsStore(options.runDir, options.now);
+  parts.stageRanges = new StageRangesStore(options.runDir, options.now);
   parts.budgets = new BudgetsSubject(options, { send: (socket, message) => parts.clientsSubject.send(socket, message), broadcast: (message) => parts.clientsSubject.broadcast(message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
-  parts.expectedSpend = new ExpectedSpendSubject(options, { ledger: parts.ledger, outcomes: parts.outcomes, accounts: parts.accounts, budgets: () => parts.budgets.store.get() });
+  parts.expectedSpend = new ExpectedSpendSubject(options, { ledger: parts.ledger, outcomes: parts.outcomes, accounts: parts.accounts, accountsSubject: parts.accountsSubject, budgets: () => parts.budgets.store.get() });
   parts.comments = new LineCommentStore(options.runDir, options.now);
 }

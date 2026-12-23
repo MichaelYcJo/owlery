@@ -10,7 +10,6 @@
 import type { WebSocket } from "ws";
 import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { accountFor } from "../shared/protocol-accounts";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { AgentEvent, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
@@ -115,7 +114,7 @@ export interface PanesUses {
   /** What the daemon last read of each work item's record, by the work item's id: the issue it was picked from among it. */
   recordsRead: ReadonlyMap<number, { issue: WorkItemIssue | null }>;
   /** The acts of the accounts the panes call. */
-  accountsSubject: Pick<AccountsSubject<Session>, "accountSetting" | "accountNamed" | "furnish" | "conversationsOf" | "foldersOf" | "readLogin" | "broadcastAccounts" | "endAdd">;
+  accountsSubject: Pick<AccountsSubject<Session>, "accountFor" | "accountSetting" | "accountNamed" | "furnish" | "conversationsOf" | "foldersOf" | "readLogin" | "broadcastAccounts" | "endAdd">;
   /** The acts of the machine the panes call. */
   machine: Pick<MachineSubject, "outputLimit" | "measureWorktree">;
   /** Whether the daemon closed. */
@@ -608,7 +607,7 @@ export class PanesSubject {
   startSession(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number | null, continueLatest = false, own: number | null = null, commandOf?: (id: number) => PaneCommand, signsIn: number | null = null, resume: string | null = null): SessionInfo {
     const id = this.nextId++;
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
-    const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
+    const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : this.accountsSubject.accountFor(own, held.item, held.repository));
     this.accountsSubject.furnish(accountId);
     const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { ...this.paneStart(workItemId, cwd, continueLatest, accountId), ...(resume === null ? {} : { resume }) });
     // Only a pane that runs a command of its own opens in no work item.

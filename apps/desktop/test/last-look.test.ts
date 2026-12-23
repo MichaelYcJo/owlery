@@ -442,9 +442,9 @@ describe("LastLook", () => {
 
   it("throws where the rename fails, removes the partial file it wrote, and holds the look", () => {
     const dir = runDir();
-    // A folder stands where the file goes, so the partial file is written and its rename refused.
-    mkdirSync(join(dir, "last-look.json"));
     const look = new LastLook(dir);
+    // A folder stands where the file goes once the store has started, so the partial file is written and its rename refused.
+    mkdirSync(join(dir, "last-look.json"));
     expect(() => look.record(1234, [SESSION], [WORK_ITEM])).toThrow(/rename/);
     expect(readdirSync(dir)).toEqual(["last-look.json"]);
     expect(statSync(join(dir, "last-look.json")).isDirectory()).toBe(true);
