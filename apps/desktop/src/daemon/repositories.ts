@@ -372,8 +372,8 @@ function storeRead(value: unknown): Taken<Read> {
  * account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.
  *
- * A field of the file that this build does not know is in none of the
- * store's objects, and each write puts it back
+ * A field that this build does not know, of a file the store reads, is in
+ * none of the store's objects, and each write puts it back
  * (`unknown-fields.ts#UnknownFields`): beside the counts, and in a
  * repository, a group and a work item, for as long as the store holds that
  * entry; and in a value the store replaces whole, as a chain or a pull
@@ -397,7 +397,7 @@ function storeRead(value: unknown): Taken<Read> {
 export class RepositoryStore {
   private readonly held: StoredRepository[] = [];
   private readonly file: StateFile;
-  // What the file held that this build does not know, which each write puts back.
+  // The fields of the file read at the start that this build does not know, for each write to put back.
   private readonly unknown = new UnknownFields();
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.

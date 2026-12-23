@@ -144,8 +144,8 @@ function realOf(folder: string): string {
  * account's. An added account whose name another account holds takes a number
  * in brackets. The store reads no file inside a folder and writes none there:
  * it makes an empty folder for an account added with none, and removes that
- * folder with its account. A field of the file that this build does not know,
- * beside the file's own or in an account, is in none of the store's objects,
+ * folder with its account. A field that this build does not know, of a file the
+ * store reads, beside the file's own or in an account, is in none of the store's objects,
  * and each write puts it back, an account's for as long as the store keeps the
  * account (`unknown-fields.ts#UnknownFields`); one inside a limit value or a
  * value of a history is dropped. Given no run directory, the store is kept in
@@ -153,7 +153,7 @@ function realOf(folder: string): string {
  */
 export class AccountStore {
   private readonly file: StateFile;
-  // What the file held that this build does not know, which each write puts back.
+  // The fields of the file read at the start that this build does not know, for each write to put back.
   private readonly unknown = new UnknownFields();
   private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null };
   // What is told of each change the store writes (`onWrite`), in the order given.
