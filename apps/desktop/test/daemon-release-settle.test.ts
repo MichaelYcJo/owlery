@@ -32,7 +32,7 @@ import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The close's sentence of a release that waits for the settle of `1-a`. */
-const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and the settle removes them.";
+const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. With the main checkout on `release/next` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
 
 /** Pushes a tip of the release's branch at which `1-a` declares that branch, so the removal keeps it as that branch's own work while the close still counts it unsettled. */
 function ownWork(repo: string): void {
@@ -162,6 +162,22 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(run.latest()?.close?.says).toBe(WAITS_FOR_SETTLE);
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+  });
+
+  it("names the release branch's own work apart with the reason both settles keep it, and names no way to settle it, with the repository's setting off (#139's A12)", async () => {
+    const w = await settling({ settles: false });
+    ownWork(w.repo);
+    const run = await w.start();
+    const waits = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(waits.close?.says).toBe(`Waits for the records of the release: ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work) stands on \`${BRANCH}\`, and no settle removes it: mend or remove it by hand on that branch and push the change.`);
+  });
+
+  it("asks nobody to turn the repository's setting on where it is on and the close's own sentence shows, as at a read that finds the settle's pull request merged before the tip that merge made (#139's A13)", async () => {
+    const w = await settling();
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    const run = await w.start();
+    const waits = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(waits.close?.says).toBe(`Waits for the settle of the release: ${T}/1-a stands on \`${BRANCH}\`, and Owlery's settle removes it.`);
   });
 
   it("says that the settle did not start with the words of a call that failed and tries again, takes the branch it pushed before a gh that failed and opens the pull request, and with the setting turned off leaves that pull request open and says what the close says (A10, A14, A16)", async () => {

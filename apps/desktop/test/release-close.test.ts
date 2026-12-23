@@ -10,7 +10,7 @@ import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeO
 import { type VersionOwed, stopsSays } from "../src/daemon/version-files";
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
-const SETTLED: CloseFacts = { branch: "release/v0.9.0", number: "0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [], version: { is: "holds" } };
+const SETTLED: CloseFacts = { branch: "release/v0.9.0", number: "0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [], settles: false, version: { is: "holds" } };
 /** What the version files owe where `VERSION` and `app/package.json` name the marker `0.8.1-next`, older than the number `0.9.0`. */
 const MOVES: VersionOwed = { is: "moves", moves: ["VERSION", "app/package.json"].map((path) => ({ path, version: "0.8.1-next", mode: "100644", text: "0.9.0\n" })) };
 /** What the version files owe where `VERSION` names a version that is not older than the number. */
@@ -45,11 +45,27 @@ describe("whether a release's close is owed", () => {
     expect(closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }] })).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release)." });
   });
 
-  it("waits for the settle where a directory stands that it removes, names each with the reader's reason where it has one, and says each stands (A3)", () => {
-    const one = closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
-    expect(one).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.9.0`, and the settle removes them." });
-    const two = closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }, { directory: "agentory/threads/2-b", why: "agentory/threads/2-b is a link" }] });
-    expect(two).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a and agentory/threads/2-b (agentory/threads/2-b is a link) stand on `release/v0.9.0`, and the settle removes them." });
+  /** The ways to settle the sentence names while the repository's setting is off. */
+  const WAYS = "With the main checkout on `release/v0.9.0` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
+  const A = { directory: "agentory/threads/1-a", why: null };
+  const B = { directory: "agentory/threads/2-b", why: null };
+  const LINK = { directory: "agentory/threads/3-c", why: "agentory/threads/3-c is a link" };
+  const UNREAD = { directory: "agentory/threads/4-d", why: "git cannot read its object" };
+
+  it("waits for the settle where a directory stands that it removes, names each, and with the repository's setting off says both ways to settle it: the dialog on the release's branch with its commit pushed, and the setting (A3, #139's A12)", () => {
+    expect(closeOwed({ ...SETTLED, unsettled: [A] })).toEqual({ owed: false, says: `Waits for the settle of the release: agentory/threads/1-a stands on \`release/v0.9.0\`, and a settle removes it. ${WAYS}` });
+    expect(closeOwed({ ...SETTLED, unsettled: [A, B] })).toEqual({ owed: false, says: `Waits for the settle of the release: agentory/threads/1-a and agentory/threads/2-b stand on \`release/v0.9.0\`, and a settle removes them. ${WAYS}` });
+  });
+
+  it("names a directory no settle removes apart, with why, for the person to mend or remove by hand, and names no way to settle where only such directories stand (#139's A12)", () => {
+    expect(closeOwed({ ...SETTLED, unsettled: [A, LINK] })).toEqual({ owed: false, says: `Waits for the settle of the release: agentory/threads/1-a stands on \`release/v0.9.0\`, and a settle removes it. ${WAYS} agentory/threads/3-c (agentory/threads/3-c is a link) also stands there, and no settle removes it: mend or remove it by hand on that branch and push the change.` });
+    for (const settles of [false, true]) {
+      expect(closeOwed({ ...SETTLED, settles, unsettled: [LINK, UNREAD] })).toEqual({ owed: false, says: "Waits for the records of the release: agentory/threads/3-c (agentory/threads/3-c is a link) and agentory/threads/4-d (git cannot read its object) stand on `release/v0.9.0`, and no settle removes them: mend or remove them by hand on that branch and push the change." });
+    }
+  });
+
+  it("asks nobody to turn the repository's setting on, or to settle by hand, where the setting is on (#139's A13)", () => {
+    expect(closeOwed({ ...SETTLED, settles: true, unsettled: [A] })).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.9.0`, and Owlery's settle removes it." });
   });
 
   it("waits, after the settle, while a version file at the tip does not hold the release's number, naming each with the version it names and the number, or the refusal of the key or of a file, and owes the close where no file is named or each holds the number (#1698's C1, C3)", () => {

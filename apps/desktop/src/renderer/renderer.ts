@@ -12,7 +12,8 @@
 // the dialog of its new group and the list of the hidden ones are
 // ./repository-dialogs; the dialog of its records place is ./records,
 // that of its shared workflows and inspector modules ./adoptions, and that
-// of its settle, which removes the settled work records, ./settle; its
+// of its settle, which removes the settled work records, ./settle, with the
+// dialog that carries a reversed decision to an issue, ./carry; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -86,7 +87,8 @@ import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecor
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
-import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
+import { backToSettle, initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled, tellCarry } from "./settle";
+import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
@@ -380,6 +382,7 @@ function drawLists(): void {
   if (adoptionsDialogElement.open) showAdoptions();
   if (releaseDialogElement.open) showRelease();
   if (settleDialogElement.open) showSettle();
+  showCarry();
   if (publishDraftDialog.open) showPublishDraft();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
@@ -595,6 +598,11 @@ const HANDLERS: Handlers = {
   settlePlan(message) {
     takeSettlePlan(message.requestId, message.plan);
   },
+  // The answers of the dialog that carries a reversed decision to an issue (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
+  carryDraft(message) {
+    takeCarryDraft(message.requestId, message.draft);
+  },
+  carried: takeCarried,
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },
@@ -758,6 +766,8 @@ const HANDLERS: Handlers = {
     if (takeReleaseRefusal(message)) return;
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused draft of a carry, in place of its fields, and a refused carry, above the foot of its dialog.
+    if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said, message.mayStand === true)) return;
     // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
     if (takePublishDraftRefusal(message.requestId, message)) return;
     // A refused request of the Accounts dialog is said in it.
@@ -937,7 +947,8 @@ initRecords();
 initConversations();
 initAdoptions();
 initRelease();
-initSettle();
+initSettle(draws);
+initCarry(draws, { back: backToSettle, tell: tellCarry });
 initPublishDraft();
 refusalsInSight();
 
