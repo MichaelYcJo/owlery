@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit, among them the test files that read a path of phase 1, of phase 2, of phase 3 or of phase 4 and that the phase did not run | the broad run |
+| closed The desktop suite, the repository-wide lint and the typecheck at the work item's last commit, among them the test files that read a path of phase 1, of phase 2, of phase 3 or of phase 4 and that the phase did not run | recorded in `trail/gate.md`: the broad gate passed at 2384d7ea4 with the typecheck and every test file, and at 4aa39837a with 359 test files |
 
 ## Not done
 

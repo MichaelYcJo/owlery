@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite and the repository-wide lint and typecheck after the build and the rounds, the test files that import `apps/desktop/test/daemon-run.ts` and were not changed among them | the broad run |
+| closed The whole suite and the repository-wide lint and typecheck after the build and the rounds, the test files that import `apps/desktop/test/daemon-run.ts` and were not changed among them | recorded in `trail/gate.md`: the broad gate passed at b5acce2fb, and at 4473fef02 with 104 test files |
 
 ## Not done
 
