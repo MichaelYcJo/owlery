@@ -491,6 +491,26 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     expect([keptTexts(run, 8), keptTexts(run, 9), keptTexts(undefined, 7), keptTexts(join(run, "none"), 7)]).toEqual([[], [], [], []]);
   });
 
+  it.each([
+    { state: "a copy's folder", closed: "7/2/staged", named: ["taken-back/7/1/files/a.txt", "taken-back/7/2/staged/"] },
+    { state: "the work item's folder", closed: "7", named: ["taken-back/7/"] },
+  ])("names $state where nobody can read it, and removes no copy then, so none goes whose texts no dialog named", ({ closed, named }) => {
+    const { run, kept, lines } = keeping();
+    const folder = join(kept, closed);
+    chmodSync(folder, 0o300);
+    const listed = keptTexts(run, 7);
+    try {
+      dropCopies(run, 7);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+    expect(listed).toEqual(named);
+    expect(held(join(kept, "7"))).toEqual({ "1/files/a.txt": "7/1/files/a.txt\n", "2/staged/b.txt": "7/2/staged/b.txt\n", "part-cut/files/a.txt": "7/part-cut/files/a.txt\n" });
+    expect(lines()).toEqual([`the copies of what was written in the merges of work item 7 were not removed: the daemon cannot read \`taken-back/${closed}/\``]);
+    dropCopies(run, 7);
+    expect(readdirSync(kept)).toEqual(["77"]);
+  });
+
   it("does nothing where none was kept and for a daemon with no run folder", () => {
     const { run, kept, lines } = keeping();
     for (const act of [dropCopies, setCopiesAside]) {

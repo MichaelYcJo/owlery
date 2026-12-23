@@ -104,9 +104,11 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * so the lists stay empty and `archive` names the store that stays.
  *
  * `copies` are the texts the daemon keeps of what was written in the work
- * item's merges that it took back, each by its path from the run folder
- * (`taken-back-copies.ts#keptTexts`). A delete removes them with the worktree,
- * so they join the untracked files, which a delete loses only by force.
+ * item's merges that it took back, each by its path from the run folder, and
+ * each folder of them the daemon cannot read, by its path and a slash
+ * (`taken-back-copies.ts#keptTexts`). They join the untracked files, which a
+ * delete loses only by force: it removes the texts with the worktree, and
+ * leaves every copy where it cannot read one of their folders.
  */
 export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = []): Promise<WorkItemLoss> {
   const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };

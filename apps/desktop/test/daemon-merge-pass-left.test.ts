@@ -154,9 +154,12 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     // The chain goes on. The read of the pull request the daemon makes as it starts stores nothing where it ends while the chain runs, and the next is minutes away, so one is asked for once the chain rests.
     await c.until(() => (c.workItem(w.a.id)?.chain?.atEnd === true || w.crafted.length === 2 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
-    // It stops after the merge on the draft, which the crafter left.
-    await c.until(() => (w.crafted.length === 2 && c.workItem(w.a.id)?.chain?.state === "stopped" ? true : undefined));
-    const cut = c.workItem(w.a.id)?.chain?.stages[0];
+    // It stops after the merge on the draft, which the crafter left. The chain the end cut reads as stopped too, with one stage, until the start takes it up.
+    const stages = await c.until(() => {
+      const chain = c.workItem(w.a.id)?.chain;
+      return w.crafted.length === 2 && chain?.state === "stopped" && chain.stages.length > 1 ? chain.stages : undefined;
+    });
+    const cut = stages[0];
     expect(cut).toMatchObject({ kind: "fix-pass", state: "failed", failure: `${DAEMON_ENDED}${named(w.runDir, w.a.id)}`, endedAt: null });
     expect([copied(w.runDir, w.a.id, "files"), copied(w.runDir, w.a.id, "staged")]).toEqual([{ "feature.txt": "The person's own\n" }, { "feature.txt": "Half a resolution\n" }]);
     expect([w.crafted[1]?.includes(`The chain's last pass stopped: ${DAEMON_ENDED}. Read why`), w.crafted[1]?.includes("- `draft.txt`"), w.crafted[1]?.includes("taken-back")]).toEqual([true, true, false]);
@@ -168,7 +171,11 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     await mergeBase(w.a.worktree, w.a.branch, { name: STORED_BASE, commit: w.moved }, [w.trailer], {}, "leaves");
     writeFileSync(join(w.a.worktree, "feature.txt"), "The person's own\n");
     const c = await w.start();
-    const stopped = await c.chain(w.a.id, "stopped");
+    // The daemon reads the chain stored running as stopped until its start takes the chain up, so the wait is for what that start says.
+    const stopped = await c.until(() => {
+      const chain = c.workItem(w.a.id)?.chain;
+      return chain?.state === "stopped" && chain.says !== "The daemon ended while the chain ran." ? chain : undefined;
+    });
     expect([stopped.says, stopped.stages, mergeUnderWay(w.a.worktree)]).toEqual([`The chain did not start again after the daemon's end. Owlery took back its merge of \`${STORED_BASE}\` left under way in the worktree and keeps for the person a copy of what was written in it, at \`feature.txt\`, in \`${join(w.runDir, "taken-back", String(w.a.id), "1")}\`, and the chain can start again.`, [], false]);
     expect(await c.startChain(w.a.id)).toBe("done");
   });
@@ -209,7 +216,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
       // The text stands staged alone, so the copy of it needs no file of the worktree the delete removes.
       rmSync(join(cwd, "feature.txt"));
       return undefined;
-    }, { fake: { delayMs: 3000 } });
+    }, { fake: { delayMs: 20_000 } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => logged.mockRestore());
     const c = await w.start();
@@ -224,7 +231,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     cleanups.push(() => (writeFileSync(goes, ""), void (process.env.PATH = path)));
     c.send({ type: "readLoss", requestId: 4, id: w.a.id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === 4);
-    const headless = [c.workItem(w.a.id)?.chain?.stages[0]?.headlessId ?? 0];
+    const headless = [await c.until(() => c.workItem(w.a.id)?.chain?.stages[0]?.headlessId ?? undefined)];
     expect(await c.asked({ type: "deleteWorkItem", requestId: 5, id: w.a.id, stamp: loss.stamp, force: true, running: { panes: [], headless } })).toMatchObject({ type: "done" });
     const kept = join(w.runDir, "taken-back", String(w.a.id));
     expect([existsSync(w.a.worktree), existsSync(kept)]).toEqual([false, false]);

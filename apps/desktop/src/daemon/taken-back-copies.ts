@@ -6,11 +6,11 @@
 // move of those an id's earlier work item left (`setCopiesAside`), and the
 // clause a sentence names them with (`copySays`, H2), which `withoutCopies`
 // takes out of a sentence an agent is handed. `keptTexts` lists what a delete
-// of the work item removes of them. What a copy holds is decided in
+// of the work item loses of them. What a copy holds is decided in
 // `merge-take-back.ts`. The module runs no git, and it makes and
 // removes nothing through a link in the place of one of its own folders, so
 // it writes nothing outside the run folder.
-import { constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { type Dirent, constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, posix } from "node:path";
 import { listedWords } from "./chain/says";
@@ -63,9 +63,18 @@ function folderStands(path: string): boolean {
   return true;
 }
 
-/** Each file and link under a folder, by its path from the run folder, with no link followed. */
+/** What the path of a folder `textsUnder` could not read ends with, and no file's path does. */
+const UNREAD = "/";
+
+/** Each file and link under a folder, by its path from the run folder, with no link followed, and each folder there that cannot be read, itself among them, by its path and `UNREAD`. */
 function textsUnder(runDir: string, folder: string): string[] {
-  return readdirSync(join(runDir, folder), { withFileTypes: true }).flatMap((entry) => {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(join(runDir, folder), { withFileTypes: true });
+  } catch {
+    return [`${folder}${UNREAD}`];
+  }
+  return entries.flatMap((entry) => {
     const path = posix.join(folder, entry.name);
     return entry.isDirectory() ? textsUnder(runDir, path) : [path];
   });
@@ -74,11 +83,13 @@ function textsUnder(runDir: string, folder: string): string[] {
 /**
  * Each text the whole copies of a work item hold, as a delete's loss names it:
  * by its path from the run folder, such as `taken-back/7/1/files/c.txt`, in
- * the order of their names. A copy that is not whole is left out: what it
+ * the order of their names, and each folder that cannot be read by its path
+ * and a slash, such as `taken-back/7/2/files/`, so a delete asks for the force
+ * over texts nobody could list. A copy that is not whole is left out: what it
  * holds still stood in the worktree or the index when it was made, or when its
- * removal began. None for a daemon with no run folder, and none
- * where something else stands in the place of the work item's folder or it
- * cannot be read, which `dropCopies` then leaves too.
+ * removal began. None for a daemon with no run folder, and none where
+ * something else stands in the place of the work item's folder, such as a
+ * link, which `dropCopies` then leaves too.
  */
 export function keptTexts(runDir: string | undefined, workItemId: number): string[] {
   const kept = takenBackFolder(runDir, workItemId);
@@ -86,18 +97,27 @@ export function keptTexts(runDir: string | undefined, workItemId: number): strin
   try {
     if (!folderStands(dirname(kept)) || !folderStands(kept)) return [];
     const under = posix.join(TAKEN_BACK_FOLDER, String(workItemId));
-    return readdirSync(kept).filter((name) => /^\d+$/u.test(name)).flatMap((name) => textsUnder(runDir, posix.join(under, name))).sort();
+    // The folder itself, where it cannot be read, and what stands in a whole copy, which a number names.
+    return textsUnder(runDir, under).filter((path) => /^(?:\d+\/|$)/u.test(path.slice(under.length + 1))).sort();
   } catch {
     return [];
   }
 }
 
-/** Removes every copy kept of a work item, for one that is deleted, and what was left of one that was not whole; another work item's stay. What keeps it from that is logged, and the copies then stay. */
+/**
+ * Removes every copy kept of a work item, for one that is deleted, and what
+ * was left of one that was not whole; another work item's stay. Where a folder
+ * of a whole copy cannot be read, it removes none of them, since nobody was
+ * told of the texts in it. What keeps it from the removal is logged.
+ */
 export function dropCopies(runDir: string | undefined, workItemId: number): void {
   const kept = takenBackFolder(runDir, workItemId);
   if (kept === null) return;
   try {
-    if (folderStands(dirname(kept)) && folderStands(kept)) rmSync(kept, { recursive: true, force: true });
+    if (!folderStands(dirname(kept)) || !folderStands(kept)) return;
+    const unread = keptTexts(runDir, workItemId).filter((path) => path.endsWith(UNREAD));
+    if (unread.length > 0) throw new Error(`the daemon cannot read ${listedWords(unread.map(pathSaid))}`);
+    rmSync(kept, { recursive: true, force: true });
   } catch (error) {
     console.error(`the copies of what was written in the merges of work item ${String(workItemId)} were not removed: ${error instanceof Error ? error.message : String(error)}`);
   }
