@@ -60,7 +60,7 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
   file: docs/architecture.md
   section: Records are committed to the repository
   from: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it.
-  to: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it. Where the folder is gone with no archive that removed it, as after a person removed it by hand, the daemon reads the file at the head of the work item's branch: at its start, and, for a work item that is not archived, once at each head its pass finds the branch at. What nobody committed is not in that record. A person's word on such a work item is refused, since there is no worktree to write it in.
+  to: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it. Where the folder is gone and the daemon reads no store of an archive that removed it, as after a person removed it by hand, it reads the file at the head of the work item's branch: at its start, and, for a work item that is not archived, in its pass where it finds the branch at a head it has not read the file at. Where the branch does not say or was not read, or another work item of the repository holds the same branch name, what the daemon last read stands. What nobody committed is not in the record a branch gives. A person's word on such a work item is refused, since there is no worktree to write it in.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
@@ -75,7 +75,7 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 데몬은 이 파일을 작업의 워크트리에서 커밋 여부와 상관없이 읽거나, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본에서 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다.
-  to: 데몬은 이 파일을 작업의 워크트리에서 커밋 여부와 상관없이 읽거나, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본에서 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다. 사람이 폴더를 직접 지운 때처럼 폴더를 지운 보관이 없는데 폴더가 없으면, 데몬은 이 파일을 작업 브랜치의 head에서 읽습니다. 시작할 때 읽고, 보관하지 않은 작업은 데몬이 작업을 훑다가 새로 만난 head마다 한 번 읽습니다. 아무도 커밋하지 않은 내용은 그 기록에 없습니다. 그런 작업에 사람이 남기는 말은 적을 워크트리가 없으므로 데몬이 거절합니다.
+  to: 데몬은 이 파일을 작업의 워크트리에서 커밋 여부와 상관없이 읽거나, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본에서 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다. 사람이 폴더를 직접 지운 때처럼 폴더가 없고 데몬이 읽을 보관 장소도 없으면, 데몬은 이 파일을 작업 브랜치의 head에서 읽습니다. 시작할 때 읽고, 보관하지 않은 작업은 작업을 훑다가 아직 이 파일을 읽지 않은 head를 만나면 읽습니다. 브랜치에서 답을 얻지 못했거나 저장소의 다른 작업이 같은 브랜치 이름을 쓰면, 데몬이 마지막으로 읽은 기록이 그대로 남습니다. 아무도 커밋하지 않은 내용은 브랜치에서 읽은 기록에 없습니다. 그런 작업에 사람이 남기는 말은 적을 워크트리가 없으므로 데몬이 거절합니다.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
@@ -103,3 +103,12 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
 - **Put the worktree of a folder gone by hand back at its path, from its branch, at one press.** The daemon knows the branch and the path. No open issue holds it, and #898 is about the restore's own listing. It is a new act, so it is not taken here.
 
 Framed 2026-12-24 by framer, before the build.
+
+## Amendment of 2026-12-24, by the orchestrator
+
+It folds in what phase 1 found.
+
+- **The first item of `## Rule changes` and its Korean twin are narrower than they were framed.** They no longer say that the daemon reads the file once at each head, since a read git failed is tried again and a branch name another work item holds is not read. They speak of a store the daemon reads, where they spoke of an archive that removed the folder.
+- **An archived work item whose store this build cannot read is one whose folder is gone by hand,** by the definition above. It shows its committed record after a start, where it showed none before.
+- **`apps/desktop/src/daemon/record-files.ts` is a module of the change.** It holds the one reading of a work item's files, for a directory on disk and for a commit.
+- **`apps/desktop/test/daemon-record-cases.ts` is the helper of the daemon's cases of a folder that is gone.** `apps/desktop/test/daemon-archived-record.test.ts` and `apps/desktop/test/daemon-branch-record.test.ts` start from it.
