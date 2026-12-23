@@ -5,6 +5,8 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite over phase 1's change, with the test files that reach a changed file only through other modules or through the built app | the broad run: the broad run, and the built-app run of phase 3 |
+| The whole suite over phase 2's change, with the test files that reach a changed file only through other modules or through the built app | the broad run: the broad run, and the built-app run of phase 3 |
+| A carry opens an issue on GitHub through the real `gh`, and reads its number from what `gh` prints | before the preflight: the orchestrator, in the run on the real path that phase 3's *Verified by* cell gives it, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states |
 
 ## Not done
 
