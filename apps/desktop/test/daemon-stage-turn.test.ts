@@ -25,6 +25,7 @@ import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -324,21 +325,24 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
   });
 
-  it("is said lost no more once a read gives it back to the holder it passed over, while the holder's chain merges the base (#1903 S11)", async () => {
+  it("is said lost no more once a read gives it back to the holder it passed over, before the holder's chain has merged the base (#1903 S11)", async () => {
     const s = await started({ checksLimitMs: 1 });
     await staged(s);
     await s.readOnce();
+    const [held] = holds(s);
     await s.readOnce();
-    expect(holds(s)[0]?.endsWith(passedOverSays(BASE, "running"))).toBe(true);
+    expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "running")}`);
+    // The hook holds the chain in its merge of the base, so what the client reads there came of the take and not of the chain's next stage.
+    const go = join(s.folder, "go");
+    cleanups.push(() => writeFileSync(go, ""));
+    standIn(join(s.made.repo, ".git", "hooks", "pre-merge-commit"), `while [ ! -e "${go}" ]; do sleep 0.05; done`);
     s.passes(s.a);
-    s.gh.set(`none-${String(s.w.id)}`);
     s.readAll();
-    const running = await s.c.until(() => {
-      const item = s.c.workItem(s.a.id);
-      return item?.chain?.state === "running" && s.merged(s.a) !== undefined ? item : undefined;
-    });
-    expect(running.pullRequest?.held).toMatch(/^A check on the pull request's head still runs.*lets the merge go\.$/u);
+    await s.c.until(() => (s.c.workItem(s.a.id)?.chain?.state === "running" && holds(s)[0] === held ? true : undefined));
+    expect(head(s.a.worktree)).toBe(s.at.a);
+    writeFileSync(go, "");
     await s.c.chain(s.a.id, "rested");
+    expect(s.merged(s.a)).toEqual([s.at.a, s.moved]);
   });
 
   it("stays the holder's at a read with no check that hands it the merge of the base, though the read before gave nothing either, and its reads count from none again after the merged head is pushed (#1903 S1, H1)", async () => {
