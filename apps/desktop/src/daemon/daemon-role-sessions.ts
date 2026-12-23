@@ -27,6 +27,7 @@ import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
+import { END_WAIT_MS } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -82,6 +83,7 @@ export interface RoleSessionsOptions {
   runDir?: string;
   now?: () => number;
   headlessLimitMs?: number;
+  endWaitMs?: number;
   keptHeadless?: number;
   bundleDir?: string;
 }
@@ -739,7 +741,8 @@ export class RoleSessionsSubject {
    * conversation it was asked to go on with, or null for a new one. A session
    * that ended with no result has its run stopped and its entry added once
    * the run's process has ended, with what the agent's own log then says it
-   * used (`stopped-usage.ts`): it gives the promise of that, and the entry
+   * used, or once `endWaitMs` has passed where the process has not ended
+   * (`stopped-usage.ts`): it gives the promise of that, and the entry
    * says how the session stood now. A session whose adapter is still starting
    * made no call, and is entered at once with no usage.
    */
@@ -758,7 +761,7 @@ export class RoleSessionsSubject {
       const converted = session.calls?.converted ?? accountUnit(this.accounts.listed(), info.accountId ?? null) !== "usd";
       return named === null || configDir === null ? null : ((await this.options.roleAdapter.loggedUsage?.(configDir, named.id, converted)) ?? null);
     };
-    return this.ledger.addLater(info.workItemId, usageOnceEnded(() => run.stop(), logged, session).then((usage) => ({ ...entry, usage })));
+    return this.ledger.addLater(info.workItemId, usageOnceEnded(() => run.stop(), this.options.endWaitMs ?? END_WAIT_MS, logged, session).then((usage) => ({ ...entry, usage })));
   }
 
   /**

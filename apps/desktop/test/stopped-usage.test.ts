@@ -34,9 +34,19 @@ describe("what a session that ended with no result used", () => {
       return Promise.resolve({ of: "conversation" as const, usage: usage(3, 0.3) });
     };
     const session = { resumed: null, calls: STREAMED };
-    expect(await usageOnceEnded(stop, read, session)).toEqual(usage(3, 0.3));
+    expect(await usageOnceEnded(stop, 60_000, read, session)).toEqual(usage(3, 0.3));
     expect(order).toEqual(["ended", "read"]);
-    expect(await usageOnceEnded(stop, () => Promise.reject(new Error("no log")), session)).toBe(STREAMED);
-    expect(await usageOnceEnded(() => Promise.reject(new Error("no stop")), read, session)).toBe(STREAMED);
+    expect(await usageOnceEnded(stop, 60_000, () => Promise.reject(new Error("no log")), session)).toBe(STREAMED);
+    expect(await usageOnceEnded(() => Promise.reject(new Error("no stop")), 60_000, read, session)).toBe(STREAMED);
+  });
+
+  it("is what the stream reported, with no read of the log, where the process has not ended within the wait", async () => {
+    const reads: string[] = [];
+    const read = () => {
+      reads.push("read");
+      return Promise.resolve({ of: "conversation" as const, usage: usage(3, 0.3) });
+    };
+    expect(await usageOnceEnded(() => new Promise(() => {}), 1, read, { resumed: null, calls: STREAMED })).toBe(STREAMED);
+    expect(reads).toEqual([]);
   });
 });

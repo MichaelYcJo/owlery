@@ -95,7 +95,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   silentStartMs?: number;
   /** How long the watch of a working pane's session log waits for a log that does not stand yet; `SESSION_LOG_WAIT_MS` of `session-log.ts` when absent. */
   sessionLogWaitMs?: number;
-  /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not; 3 seconds when absent. */
+  /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not, and before it enters a stopped run in the ledger with what its stream reported; 3 seconds when absent. */
   endWaitMs?: number;
   /** How long a headless session may work, from its start, before the daemon stops it; `HEADLESS_LIMIT_MS` of `daemon-role-sessions.ts` when absent. A session that waits for the machine runs no limit until it starts. */
   headlessLimitMs?: number;

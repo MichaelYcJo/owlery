@@ -3,17 +3,18 @@
 // (`src/daemon/daemon-role-sessions.ts`, `src/daemon/stopped-usage.ts`):
 // what it says the session used, from the agent's own log once the session's
 // process has ended, and what waits for that entry, the answer to a
-// `readLedger`, the export, a further session, the chain and the daemon's
-// close. Which usage the entry takes is decided in `stopped-usage.test.ts`,
+// `readLedger`, the export, a further session, the chain, the body of a pull
+// request and the daemon's close. Which usage the entry takes is decided in `stopped-usage.test.ts`,
 // and a stage that went on with a conversation is a case of
 // `chain-resume.test.ts`. Every daemon runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LoggedUsage, RoleAdapter, RoleEvent } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
+import { Ledger } from "../src/daemon/ledger";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { stageWorld, standing } from "./chain-run";
@@ -159,7 +160,7 @@ describe("the entry of a session that ended with no result", () => {
     const ending = held();
     let clock = 1000;
     const { adapter, seen } = working({ ending: () => ending.until });
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, now: () => clock });
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, now: () => clock, endWaitMs: 60_000 });
     const { id } = await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.until(() => (seen.taken === 1 ? true : undefined));
     clock = 2000;
@@ -248,6 +249,27 @@ describe("the entry of a session that ended with no result", () => {
 
 describe("a chain and the entry of a session that ended with no result", () => {
   const settledWork = world(() => stageWorld("settled"));
+  const clearedWork = world(() => stageWorld("cleared"));
+
+  it("opens no pull request at a person's press while the entry of a session asked outside the chain is on its way, and then writes that session's cost in the body (S13 of #141)", async () => {
+    const logged = held();
+    const { adapter, seen } = working({ logged: () => logged.until.then(() => ({ of: "conversation", usage: TOTAL })) });
+    const { c, d, gh, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: adapter });
+    const { id } = workItems[0]!;
+    const asked = await d.startRoleSession(id, "Q", PROOFER);
+    await c.until(() => (seen.taken === 1 ? true : undefined));
+    await c.asked({ type: "stopHeadless", requestId: 1, id: asked.id });
+    const reads = vi.spyOn(Ledger.prototype, "readSettled");
+    cleanups.push(() => reads.mockRestore());
+    const pressed = c.asked({ type: "openPullRequest", requestId: 2, workItemId: id });
+    // The press composes the body before its push and its first call of gh.
+    await c.until(() => (reads.mock.calls.length > 0 ? true : undefined));
+    await c.asked({ type: "readLedger", requestId: 3, workItemId: 4242 });
+    expect(gh.calls()).toEqual([]);
+    logged.release();
+    expect(await pressed).toMatchObject({ type: "pullRequestOpened" });
+    expect(gh.bodies()[1]).toContain("cost $0.25 converted.");
+  });
 
   it("starts no stage while the entry of a session asked outside it is on its way, and stops on a stage a request stopped only once that stage's entry stands (S9 of #141)", async () => {
     let logged = held();

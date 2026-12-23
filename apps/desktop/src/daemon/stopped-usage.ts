@@ -24,12 +24,20 @@ export function stoppedUsage(logged: LoggedUsage | null, resumed: Pick<ResumedCo
   return own.models.length === 0 ? streamed : own;
 }
 
-/** The usage of a session whose process `stop` ends (`stoppedUsage`), read once the process has ended. A stop, or a read of the log, that fails leaves what the stream reported. */
-export async function usageOnceEnded(stop: () => Promise<void>, logged: () => Promise<LoggedUsage | null>, session: { resumed: Pick<ResumedConversation, "used"> | null; calls: Usage | null }): Promise<Usage | null> {
+/**
+ * The usage of a session whose process `stop` ends (`stoppedUsage`), read
+ * once the process has ended. A stop, or a read of the log, that fails leaves
+ * what the stream reported, and so does a process that has not ended within
+ * `waitMs`, so nothing that waits for the entry waits for such a process.
+ */
+export async function usageOnceEnded(stop: () => Promise<void>, waitMs: number, logged: () => Promise<LoggedUsage | null>, session: { resumed: Pick<ResumedConversation, "used"> | null; calls: Usage | null }): Promise<Usage | null> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await stop();
-    return stoppedUsage(await logged(), session.resumed, session.calls);
+    const ended = await Promise.race([stop().then(() => true), new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), waitMs)))]);
+    return ended ? stoppedUsage(await logged(), session.resumed, session.calls) : session.calls;
   } catch {
     return session.calls;
+  } finally {
+    clearTimeout(timer);
   }
 }
