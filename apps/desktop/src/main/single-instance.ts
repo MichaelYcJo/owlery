@@ -65,12 +65,12 @@ function inBackground(open: unknown): boolean {
  * background, nor in an app started there.
  *
  * The lock is let go as the quit begins and not at the process's end, so an
- * app opened while this one ends is not refused by it. An open heard once the quit has begun makes no window in an app that is going. A
- * restart into an update that failed leaves the app running, so it asks for the
- * lock again, unless the app has begun to quit since. "Quit
- * Owlery Completely…" stops the daemon first and begins the quit after it
- * (./daemon-control), so until the daemon has stopped the app has the lock and
- * refuses each start it answers.
+ * app opened while this one ends is not refused by it. An open heard once the
+ * quit has begun makes no window in an app that is going. A restart into an
+ * update that failed leaves the app running, so it asks for the lock again,
+ * unless the app has begun to quit since. "Quit Owlery Completely…" stops the
+ * daemon first and begins the quit after it (./daemon-control), so until the
+ * daemon has stopped the app has the lock and refuses each start it answers.
  */
 export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInstance {
   let quit = false;
