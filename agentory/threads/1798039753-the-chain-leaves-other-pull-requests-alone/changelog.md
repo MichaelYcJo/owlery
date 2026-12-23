@@ -17,4 +17,5 @@ Issue #1892: while Owlery's chain ran on a work item, it did not check whether t
 ## What this does not cover
 
 - A merge in the moment between Owlery's last read and the opening of the new pull request is not seen, and the second one opens.
+- Owlery pushes the branch before that last read. Where a pull request that Owlery still holds as closed has merged, a press of "Open pull request" is refused only after the push, so a branch that GitHub deleted at the merge can come back.
 - A pull request that you open and merge by hand while the chain runs, and that Owlery never stored, is not found. Issue #1899 holds it.

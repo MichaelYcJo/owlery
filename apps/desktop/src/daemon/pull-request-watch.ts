@@ -56,7 +56,7 @@ export function owesMerge(item: Pick<WatchedItem, "id" | "route">, reads: Pick<W
  * Whether the watch follows a work item, and reads its pull request on its
  * timer from the daemon's start, whether or not a client is connected: it is
  * not archived, its chain does not run, since its pull request stage stores a
- * newer pull request and its turns read the stored one for a merge
+ * newer pull request and its turns and stages read the stored one for a merge
  * (`merged-meanwhile.ts`), and its stored pull request is open. A work item that
  * stores none, or a closed one, is looked for instead
  * (`pull-request-find.ts#lookedFor`).

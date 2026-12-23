@@ -3,7 +3,9 @@
 // request of a work item whose chain runs, so a merge a person makes on GitHub
 // meanwhile reaches the daemon through these reads: the one the chain's run
 // makes at the top of each turn (`daemon-chain-run.ts#ChainRunSubject.runChain`),
-// and the one the sending of the pull request stage and of a person's press
+// the one a stage makes before it starts where an earlier stage of its turn
+// ran, as a session (`daemon-chain-stage.ts#ChainStageSubject.runStage`) or as
+// a run of a check (`daemon-gate.ts#GateSubject.gateRun`), and the one the sending of the pull request stage and of a person's press
 // makes right before it opens a pull request (`pull-request-send.ts#sendHead`).
 // Which stored pull requests are read, the read, what a read that fails gives
 // and the sentences stand here. A merge a read finds is stored through the
@@ -32,15 +34,22 @@ export interface MergedMeanwhileUses {
 }
 
 export class MergedMeanwhile {
+  /** The work items whose chain's newest turn read at its top and started no stage since, so its first stage asks GitHub nothing more. */
+  private readonly unstaged = new Set<number>();
+
   constructor(private readonly uses: MergedMeanwhileUses) {}
 
   /**
-   * The read at the top of a turn of the work item's chain (`read`). It throws
-   * nothing: where the read fails, the log says why, nothing is stored and the
-   * chain goes on, since its next turn reads again. A read the daemon's close
-   * ended is not logged.
+   * The read of the work item's chain (`read`) at the top of a turn, and
+   * before a stage of the turn starts. The turn's read serves the first of its
+   * stages, which asks nothing, and each later one, as the ruling on a stage's
+   * questions, reads again. It throws nothing: where the read fails, the log
+   * says why, nothing is stored and the chain goes on. A read the daemon's
+   * close ended is not logged.
    */
-  async atTurn(workItemId: number): Promise<void> {
+  async atTurn(workItemId: number, before: "turn" | "stage" = "turn"): Promise<void> {
+    if (before === "turn") this.unstaged.add(workItemId);
+    else if (this.unstaged.delete(workItemId)) return;
     try {
       await this.read(workItemId);
     } catch (error) {

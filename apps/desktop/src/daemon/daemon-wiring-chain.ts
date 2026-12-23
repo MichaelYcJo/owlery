@@ -23,6 +23,7 @@ export function wireChain(root: Wiring): void {
     roleSessions: parts.roleSessions,
     word: parts.word,
     pullRequest: parts.pullRequest,
+    workItems: parts.workItems,
     chainStart: parts.chainStart,
     commitBounds: root.commitBounds,
     accounts: parts.accounts,

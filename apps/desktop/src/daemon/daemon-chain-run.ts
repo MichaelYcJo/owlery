@@ -210,9 +210,9 @@ export class ChainRunSubject {
    * (`chain-turn.ts#stepAct`), and the rest after the judgment
    * (`chain-turn.ts#judgedAct`). The run
    * takes each read and each act, keeps its own state and orders them as
-   * follows. At the top of each turn it reads the pull request the work item stores from GitHub
-   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain
-   * before any later step. It then commits the person's change of the route in
+   * follows. At the top of each turn it reads the pull request the work item stores from GitHub, as each
+   * stage does before it starts where an earlier one of its turn ran
+   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
@@ -480,7 +480,7 @@ export class ChainRunSubject {
         this.machine.settleHold();
         this.checkIdle();
         this.reads.readBranchNow(workItemId);
-        // The watch passes over a work item while its chain runs, whose turns read its pull request for a merge alone.
+        // The watch passes over a work item while its chain runs, whose turns and stages read its pull request for a merge alone.
         this.pullRequest.scheduleWatch();
         // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
         if (request !== null) this.chainStart.startRequest(request);

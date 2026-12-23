@@ -1,7 +1,7 @@
 // layer: daemon
 // A pull request that a person merged on GitHub while the daemon was not
 // reading it (#1892): the chain reads the pull request its work item stores
-// before each stage and stops where it merged, and the chain's pull request
+// before each stage, a later stage of one turn among them, and stops where it merged, and the chain's pull request
 // stage and a person's press read it again right before they would open
 // another. Each case of the first group starts a daemon on a copy of one
 // world of real git, with a bare remote the world made and a stand-in for
@@ -10,7 +10,7 @@
 // stand-in. No case starts an agent, and nothing reaches GitHub. The calls of
 // `gh` of a chain whose work item stores no pull request, and of one whose
 // pull request stands open, stand in `chain-pull-request.test.ts`.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +20,8 @@ import { MergedMeanwhile } from "../src/daemon/merged-meanwhile";
 import type { Held } from "../src/daemon/repositories";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { pullRequestRetry } from "../src/shared/pull-request-retry";
-import { clean, noted, roles } from "./chain-roles";
-import { type GhAnswer, HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
+import { askBlock, clean, fixes, noted, roles } from "./chain-roles";
+import { GATE_GIVEN, type GhAnswer, HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
 import { onOwlChain } from "./chain-delegated";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -38,6 +38,11 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 /** The same work item once its chain was cleared, so a chain started on it runs the pull request stage alone. */
 const clearedWork = world(() => stageWorld("cleared"));
+/** The same work item once its rounds settled, so a chain started on it runs the broad gate first, whose command a case gives. */
+const settledWork = world(() => stageWorld("settled", ["Cleared work"], { gate: GATE_GIVEN }));
+
+/** A question a stage's answer asks, which the orchestrator rules on in the same turn of the chain. */
+const ASKS = askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." });
 
 const MERGE = "c".repeat(40);
 const STOPPED = "The chain stopped: the work item's pull request #1 merged, so no step of its route is left to run.";
@@ -103,6 +108,98 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     expect(kindsOf(gh).slice(stood.calls)).toEqual(["view", "view"]);
     expect(branchesOf(stood.remote)).toEqual([]);
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "merged", mergeCommit: MERGE, pushed: at });
+  });
+
+  it("starts no ruling on the questions of a round, or of a fix pass that committed, where the merge comes during that stage: what the stage committed stands, and nothing is committed after it (S1)", async () => {
+    for (const asking of ["round", "fix-pass"] as const) {
+      let merge = (): void => undefined;
+      const { adapter, started } = noted(
+        roles(
+          asking === "round"
+            ? { proofer: (given) => `${ASKS}\n${clean(given)}` }
+            : {
+                crafter: async (cwd, prompt) => {
+                  merge();
+                  return `${ASKS}\n${String(await fixes(cwd, prompt))}`;
+                },
+              },
+          asking === "round" ? { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? merge() : undefined) } : {},
+        ),
+      );
+      const { c, a, gh, at, calls } = await storing("open", { world: builtWork, roleAdapter: adapter });
+      merge = () => gh.answer("view", viewed("MERGED", at));
+      expect(await c.startChain(a.id), asking).toBe("done");
+      const chain = await c.chain(a.id, "stopped");
+      const ran = asking === "round" ? ["round"] : ["round", "fix-pass"];
+      expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])], asking).toEqual([STOPPED, ran.map((kind) => [kind, "finished"])]);
+      expect(started.map(({ role }) => role?.role), asking).toEqual(asking === "round" ? ["proofer"] : ["proofer", "crafter"]);
+      expect(commitsAfterMain(a.worktree).at(-1)?.subject, asking).toBe(asking === "round" ? "chore: record review round 1" : "chore: record the fix pass of round 1");
+      // One read for each turn, and the one before the ruling, which found the merge.
+      expect(kindsOf(gh).slice(calls), asking).toEqual([...ran.map(() => "view"), "view"]);
+    }
+  });
+
+  it("starts neither the second run of a check that failed over the load, nor the crafter's pass on a failure whose output was lost, where the merge comes during the run before it (S1)", async () => {
+    for (const next of ["second run", "pass"] as const) {
+      const out = mkdtempSync(join(tmpdir(), "owlery-merged-gate-"));
+      cleanups.push(() => rmSync(out, { recursive: true, force: true }));
+      // Each run notes itself and fails. The run the merge comes during, the first or the one that stands in for the lost output, waits for the case.
+      const held = next === "second run" ? 1 : 2;
+      const gateCommand = `echo run >> "$OUT/runs"; if [ "$(wc -l < "$OUT/runs")" -eq ${String(held)} ]; then touch "$OUT/held"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; fi; echo " FAIL  greets"; exit 3`;
+      const { adapter, started } = noted(roles({ proofer: clean }));
+      const { c, a, gh, at, calls, runDir } = await storing("open", { world: settledWork, gateCommand, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OUT: out }, roleAdapter: adapter, load: () => (next === "second run" ? 9 : 0), cores: 4 });
+      // A folder where the daemon keeps what a failed run left refuses the write, so the next turn runs the check in place of the lost output.
+      if (next === "pass") mkdirSync(join(runDir, "gate-output", `${String(a.id)}-failure.json`), { recursive: true });
+      expect(await c.startChain(a.id), next).toBe("done");
+      await until(() => (existsSync(join(out, "held")) ? true : undefined), "the check's run that waits for the case");
+      gh.answer("view", viewed("MERGED", at));
+      writeFileSync(join(out, "go"), "");
+      const chain = await c.chain(a.id, "stopped");
+      expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])], next).toEqual([STOPPED, Array(held).fill(["gate", "failed"])]);
+      expect([started.length, readFileSync(join(out, "runs"), "utf8")], next).toEqual([0, "run\n".repeat(held)]);
+      // One read for each turn, and the one that found the merge.
+      expect(kindsOf(gh).slice(calls), next).toEqual(Array(held + 1).fill("view"));
+    }
+  });
+
+  it("starts no later stage of a turn where the work item was archived, or the daemon closed, while GitHub was asked before it", async () => {
+    for (const change of ["archived", "closed"] as const) {
+      let ask = (): void => undefined;
+      const { adapter, started } = noted(roles({ proofer: (given) => `${ASKS}\n${clean(given)}` }, { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? ask() : undefined) }));
+      const { c, d, a, gh, at, calls } = await storing("closed", { world: builtWork, roleAdapter: adapter });
+      ask = () => gh.answer("view", { ...viewed("CLOSED", at), ...(change === "archived" ? { held: true } : { hangs: true }) });
+      expect(await c.startChain(a.id), change).toBe("done");
+      await c.until(() => (kindsOf(gh).length === calls + 2 ? true : undefined));
+      if (change === "archived") {
+        expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
+        gh.release("view");
+        expect((await c.chain(a.id, "stopped")).says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
+      } else await d.close();
+      expect(started.map(({ role }) => role?.role), change).toEqual(["proofer"]);
+      expect(commitsAfterMain(a.worktree).at(-1)?.subject, change).toBe("chore: record review round 1");
+    }
+  });
+
+  it("stops on the merge while a session of the work item still works, and does not wait for it", async () => {
+    let ends = (): void => undefined;
+    const stays = new Promise<void>((resolve) => {
+      ends = resolve;
+    });
+    cleanups.push(() => ends());
+    let during = (): Promise<void> => Promise.resolve();
+    const { c, d, a, gh, at } = await storing("open", {
+      world: builtWork,
+      roleAdapter: roles({ proofer: clean }, { work: (_cwd, prompt) => (prompt.includes("Still there?") ? stays : during()) }),
+    });
+    let other = 0;
+    during = async () => {
+      other = (await d.startRoleSession(a.id, "Still there?", { role: "proofer", stage: "round" })).id;
+      gh.answer("view", viewed("MERGED", at));
+    };
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "stopped");
+    expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])]).toEqual([STOPPED, [["round", "finished"]]]);
+    expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === other ? [m.headless.state] : [])).at(-1)).toBe("working");
   });
 
   it("runs no stage and makes no commit where a start comes after the merge, of a pull request stored open, and of one stored closed that was reopened and merged since (S2, S4)", async () => {
@@ -246,6 +343,21 @@ describe("the reads of a stored pull request for a merge", () => {
     await none.reads.atTurn(1);
     expect([await thrown(() => none.reads.stopsMerged(1)), await thrown(() => none.reads.beforeCreate(1))]).toEqual([null, null]);
     for (const { gh, on } of [merged, none]) expect([gh.calls(), on.stored, on.sent]).toEqual([[], [], 0]);
+  });
+
+  it("ask nothing before the first stage of a turn, which the turn's read serves, and read again before each later one", async () => {
+    const { gh, on, reads } = reading(storedAs("open", AT));
+    gh.answer("view", viewed("OPEN", AT));
+    const asked: number[] = [];
+    for (const before of ["turn", "stage", "stage", "turn", "turn", "stage"] as const) {
+      await reads.atTurn(1, before);
+      asked.push(gh.calls().length);
+    }
+    expect(asked).toEqual([1, 1, 2, 3, 4, 4]);
+    gh.answer("view", viewed("MERGED", AT));
+    await reads.atTurn(1, "stage");
+    expect(on.stored.map(({ state }) => state)).toEqual(["merged"]);
+    expect(await thrown(() => reads.stopsMerged(1))).toBe("the work item's pull request #1 merged, so no step of its route is left to run");
   });
 
   it("store a merge once and nowhere else: not where the work item was archived, deleted, or stores another pull request or the merge itself by the time GitHub answered (S11)", async () => {
