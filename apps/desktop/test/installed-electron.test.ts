@@ -52,7 +52,7 @@ describe("the launcher before it loads Electron", () => {
   it("writes the sentence before it takes the machine's turn, in a run that would take one", () => {
     const pkg = electronPackage();
     const { launcher, top } = launcherTree(pkg.folder);
-    // A word that selects a `pty` file makes the run ask for a slot, and a port that is no port has the slots write their own line to the error output. `--all` keeps the launcher from loading vitest's reader of its words, which this tree does not hold, so a launcher that took its slots before the check would reach them.
+    // A word that selects a `pty` file makes the run ask for a slot, and a port that is no port has the slots write their own line to the error output. With `--all` the launcher goes on where vitest's reader of its words cannot be loaded, as in this tree, which holds no vitest, so a launcher that took its slots before the check would reach them.
     mkdirSync(join(top, "apps", "desktop", "test"));
     writeFileSync(join(top, "apps", "desktop", "test", "held.test.ts"), "// layer: pty\n");
     const { OWLERY_TEST_TURN: _held, ELECTRON_OVERRIDE_DIST_PATH: _override, ...rest } = process.env;
