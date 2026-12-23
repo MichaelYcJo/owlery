@@ -2,11 +2,11 @@
 // What the dialog of a repository's settle says of the plan the daemon
 // answered with (`src/renderer/view/settle.ts`, issue #139): the scope, the
 // commit and its branch, the directories it removes and keeps with the rows
-// that keep each, a blocked plan, a plan with nothing to remove, a refusal,
+// that keep each and the row a person can carry to an issue, a blocked plan, a plan with nothing to remove, a refusal,
 // and when "Settle" is on. The plan itself is the daemon's, held by
 // `settle-removal.test.ts` and `daemon-settle.test.ts`.
 import { describe, expect, it } from "vitest";
-import { NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, settleDialog } from "../src/renderer/view/settle";
+import { CARRY_OPENS, NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, settleDialog } from "../src/renderer/view/settle";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { SettlePlan } from "../src/shared/protocol-settle";
 import { PROJECT } from "./view-fixtures";
@@ -19,13 +19,15 @@ const PLAN: SettlePlan = {
   subject: "chore: settle the released work records",
   removes: ["agentory/threads/1-x", "agentory/threads/2-x"],
   keeps: [
-    { directory: "agentory/threads/3-y", rows: [{ line: 3, why: "question 2 is open; asks: May the run push?" }, { line: 10, why: "decision 1 is reversed; decided: No framer.; reversal: Frame it first." }] },
+    { directory: "agentory/threads/3-y", rows: [{ line: 3, why: "question 2 is open; asks: May the run push?" }, { line: 10, why: "decision 1 is reversed; decided: No framer.; reversal: Frame it first.", decision: 1 }] },
     { directory: "agentory/threads/4-z", rows: [{ line: null, why: "agentory/threads/4-z/decisions.md is a link, so the reader does not follow it" }] },
     { directory: "agentory/threads/7-w", rows: [{ line: null, why: OWN }, { line: 3, why: "question 2 is open; asks: May the run push?" }] },
   ],
   blocked: null,
   stamp: "s",
 };
+/** A row as the dialog shows it: what it says, and the decision its press carries, or none. */
+const row = (says: string, carries: number | null = null) => ({ says, carries });
 
 describe("the dialog of a repository's settle", () => {
   it("shows the commit's subject and branch, each directory it removes, and each it keeps with the rows that keep it, each opening with its line where it has one, in the plan's order, and offers Settle", () => {
@@ -38,14 +40,21 @@ describe("the dialog of a repository's settle", () => {
       {
         caption: "Keeps",
         directories: [
-          { directory: "agentory/threads/3-y", rows: ["Line 3: question 2 is open; asks: May the run push?", "Line 10: decision 1 is reversed; decided: No framer.; reversal: Frame it first."] },
-          { directory: "agentory/threads/4-z", rows: ["agentory/threads/4-z/decisions.md is a link, so the reader does not follow it"] },
-          { directory: "agentory/threads/7-w", rows: [OWN, "Line 3: question 2 is open; asks: May the run push?"] },
+          { directory: "agentory/threads/3-y", rows: [row("Line 3: question 2 is open; asks: May the run push?"), row("Line 10: decision 1 is reversed; decided: No framer.; reversal: Frame it first.", 1)] },
+          { directory: "agentory/threads/4-z", rows: [row("agentory/threads/4-z/decisions.md is a link, so the reader does not follow it")] },
+          { directory: "agentory/threads/7-w", rows: [row(OWN), row("Line 3: question 2 is open; asks: May the run push?")] },
         ],
         none: "",
       },
     ]);
     expect([words.submit, words.close]).toEqual([{ label: "Settle", enabled: true }, "Close"]);
+  });
+
+  it("offers the carry on the row of a reversed decision alone, and on none of a daemon of an earlier build, whose rows name no decision (A1, A11)", () => {
+    const offers = (plan: SettlePlan): (number | null)[] => settleDialog(PROJECT, plan, false).parts?.flatMap((part) => part.directories.flatMap(({ rows }) => rows.map(({ carries }) => carries))) ?? [];
+    expect(CARRY_OPENS).toBe("Carry to an issue…");
+    expect(offers(PLAN)).toEqual([null, 1, null, null, null]);
+    expect(offers({ ...PLAN, keeps: PLAN.keeps.map((kept) => ({ ...kept, rows: kept.rows.map(({ line, why }) => ({ line, why })) })) })).toEqual([null, null, null, null, null]);
   });
 
   it("says Reading the records… in place of the commit and the parts until the plan is read, with Settle off", () => {

@@ -41,10 +41,11 @@ import { ROOT } from "../shared/protocol-repository";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */
+/** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. */
 export interface KeptRow {
   line: number;
   why: string;
+  decision?: number;
 }
 
 /** A directory the settle keeps, relative to the folder, such as `agentory/threads/<id>`, with each row that keeps it. */
@@ -175,7 +176,7 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
 function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   const rows: KeptRow[] = [];
   for (const decision of got.decisions) {
-    if (decision.state.is === "reversed") rows.push({ line: decision.line, why: `decision ${decision.id} is reversed; decided: ${decision.decided}; reversal: ${decision.state.message}` });
+    if (decision.state.is === "reversed") rows.push({ line: decision.line, why: `decision ${decision.id} is reversed; decided: ${decision.decided}; reversal: ${decision.state.message}`, decision: decision.id });
   }
   for (const question of got.questions) {
     if (question.state.is === "open") rows.push({ line: question.line, why: `question ${question.id} is open; asks: ${question.asks}` });

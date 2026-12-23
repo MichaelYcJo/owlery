@@ -10,6 +10,8 @@
 export interface SettleRow {
   line: number | null;
   why: string;
+  /** The id of the `reversed` decision that gives the row, which a person can carry to an issue. Every other row leaves it out, and so does each row of a daemon of an earlier build. */
+  decision?: number;
 }
 
 /** A directory the settle's commit keeps, by its path from the repository's top with no slash at the end, with each row that keeps it. */

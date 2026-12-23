@@ -31,13 +31,14 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that its settle removes (`settle.ts#readSettledAt`), and what the version files owe at that tip against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
+/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that the close waits for (`settle.ts#readSettledAt`), each with why no settle removes it or null where a settle does (`daemon-release-close.ts#withOwnWork`), whether the repository's setting has the daemon start the settle of its releases, and what the version files owe at that tip against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
 export interface CloseFacts {
   branch: string;
   number: string;
   workItems: readonly CloseWorkItem[];
   openPullRequests: readonly OpenPullRequest[];
   unsettled: readonly UnsettledDirectory[];
+  settles: boolean;
   version: VersionOwed;
 }
 
@@ -67,23 +68,20 @@ function holding({ pullRequest }: CloseWorkItem): string {
  * at least one work item of the release is not archived, each that is not
  * archived holds a pull request that reads `merged`, no pull request into the
  * release's branch is open, no directory stands at the branch's tip that
- * its settle removes, and the version files there owe no move and no
+ * the close waits for a settle or the person to remove, and the version files there owe no move and no
  * refusal against the release's number (#1698's `frame/design.md` H5, C1).
  * Where it is not, the sentence says what holds it, and says the first of
  * these that does not hold, in that order: the work, the open pull requests,
- * the settle, the version (`closeSays.versionWaits`). An archived work item
- * holds nothing.
+ * the settle (`closeSays.settleWaits`), the version
+ * (`closeSays.versionWaits`). An archived work item holds nothing.
  */
-export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, version }: CloseFacts): CloseOwed {
+export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, settles, version }: CloseFacts): CloseOwed {
   const live = workItems.filter((item) => !item.archived);
   if (live.length === 0) return { owed: false, says: "No work item of this release is left that is not archived, so there is nothing to close." };
   const waiting = live.filter((item) => item.pullRequest?.state !== "merged");
   if (waiting.length > 0) return { owed: false, says: `Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.` };
   if (openPullRequests.length > 0) return { owed: false, says: `Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.` };
-  if (unsettled.length > 0) {
-    const stands = unsettled.map(({ directory, why }) => (why === null ? directory : `${directory} (${why})`));
-    return { owed: false, says: `Waits for the settle of the release: ${joinedWithAnd(stands)} stand${unsettled.length === 1 ? "s" : ""} on \`${branch}\`, and the settle removes them.` };
-  }
+  if (unsettled.length > 0) return { owed: false, says: closeSays.settleWaits(unsettled, branch, settles) };
   if (versionHolds(version)) return { owed: false, says: closeSays.versionWaits(version, number, branch) };
   return { owed: true };
 }
@@ -262,8 +260,30 @@ export function closeMergeOwed({ defaultBranch, number, pullRequest, unsettled, 
 /** Each file of `moves` with the version it names, as the sentences of a version that does not hold the number name them. */
 const namesOf = (moves: readonly VersionMove[]): string => joinedWithAnd(moves.map(({ path, version }) => `\`${path}\` names \`${version}\``));
 
-/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11, and #1436's A1 and A4), and of one that waits for the version (#1698's `frame/design.md` H5). */
+/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11, and #1436's A1 and A4), of one that waits for the settle (#139's `frame/design.md` A12 and A13), and of one that waits for the version (#1698's `frame/design.md` H5). */
 export const closeSays = {
+  /**
+   * The tip of the release's branch `branch` holds directories the close
+   * waits for (#139's A12, A13). Each a settle removes is named first, with
+   * what settles it: with the repository's setting off (`settles`), the
+   * dialog "Settle the records…" on that branch and the push of its commit,
+   * or the setting, by its label; with it on, Owlery's own settle, and
+   * nobody is asked for anything. Each no settle removes is named apart with
+   * why, for the person to mend or remove by hand, and where only such
+   * directories stand, no way to settle is named.
+   */
+  settleWaits: (unsettled: readonly UnsettledDirectory[], branch: string, settles: boolean): string => {
+    const removed = unsettled.filter(({ why }) => why === null).map(({ directory }) => directory);
+    const kept = unsettled.filter(({ why }) => why !== null).map(({ directory, why }) => `${directory} (${why ?? ""})`);
+    const stands = (directories: readonly string[]): string => `${joinedWithAnd(directories)} stand${directories.length === 1 ? "s" : ""} on \`${branch}\``;
+    const them = (directories: readonly string[]): string => (directories.length === 1 ? "it" : "them");
+    const byHand = `and no settle removes ${them(kept)}: mend or remove ${them(kept)} by hand on that branch and push the change.`;
+    if (removed.length === 0) return `Waits for the records of the release: ${stands(kept)}, ${byHand}`;
+    const waits = settles
+      ? `Waits for the settle of the release: ${stands(removed)}, and Owlery's settle removes ${them(removed)}.`
+      : `Waits for the settle of the release: ${stands(removed)}, and a settle removes ${them(removed)}. With the main checkout on \`${branch}\` and level with the remote, press "Settle the records…" in the repository's menu and push the commit it makes, or turn on "Settle a release once its work has merged" in the repository's settings.`;
+    return kept.length === 0 ? waits : `${waits} ${joinedWithAnd(kept)} also stand${kept.length === 1 ? "s" : ""} there, ${byHand}`;
+  },
   /** The tip of the release's branch `branch` holds a file of the key `Version files` that names an older version than the release's number `number`, each named with its version, or the key or a file there does not read, with the refusal's own sentence (`version-files.ts#versionOwed`), so the close opens no pull request; a change into `branch` that mends it lets the close go on (C1). */
   versionWaits: (version: VersionHolds, number: string, branch: string): string =>
     version.is === "moves"
