@@ -92,13 +92,6 @@ async function openApart(): Promise<void> {
   await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(APART_SAYS)}`, "the check's sentence with its title under the cleared head of the view's foot");
 }
 
-/** Takes the failed check back, so every other view draws the finished work item cleared with its checks passed. */
-async function leaveApart(): Promise<void> {
-  rmSync(APART_FILE());
-  await pressRefresh(app);
-  await app.until(`document.getElementById("view-inspection-why").textContent === "" && !document.querySelector("${ROW}") && document.getElementById("pull-request-checks").textContent === "Checks passed" && !document.getElementById("pull-request-offer").textContent.includes("failed on GitHub") && document.querySelector('${LINE} .says')?.textContent !== ${JSON.stringify(APART_LINE)}`, "the check inspection passed again");
-}
-
 /** Whether a call the stand-in noted is one of the daemon's reads of the failed check `inspection`: the check runs of its name at a commit, and the commit's statuses. */
 export function readsTheInspectionFailure(call: string): boolean {
   return /^api repos\/owner\/project\/commits\/[0-9a-f]{40}\/(?:check-runs\?check_name=inspection&|status\?)/u.test(call);
@@ -152,11 +145,19 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
     },
   },
   leave: {
-    "inspection-apart": leaveApart,
+    "inspection-apart": async () => {
+      // GitHub reads the check passed again, so every other view draws the finished work item cleared with its checks passed.
+      rmSync(APART_FILE());
+      await pressRefresh(app);
+      await app.until(`document.getElementById("view-inspection-why").textContent === "" && !document.querySelector("${ROW}") && document.getElementById("pull-request-checks").textContent === "Checks passed" && !document.getElementById("pull-request-offer").textContent.includes("failed on GitHub")`, "the view with the check inspection passed again");
+    },
     "inspection-apart-line": async () => {
       // The lists are scrolled back to their tops, as every other view draws them.
       await app.evaluate(`(() => { document.getElementById("inbox-lines").scrollTop = 0; for (let at = document.getElementById("inbox-preview-detail"); at !== null; at = at.parentElement) at.scrollTop = 0; })()`);
-      await leaveApart();
+      // The check passes again. The inbox is the screen in front, so its line and its preview are what is read.
+      rmSync(APART_FILE());
+      await pressRefresh(app);
+      await app.until(`(() => { const line = document.querySelector('${LINE}'); return line?.querySelector(".says")?.textContent !== ${JSON.stringify(APART_LINE)} && !line?.querySelector(".mark")?.title.endsWith(${JSON.stringify(APART_PLACE)}) && !document.getElementById("inbox-preview-detail").textContent.includes("failed on GitHub"); })()`, "the line and the preview with the check inspection passed again");
     },
     "merge-check": async () => {
       // The base names no check again, so the view offers the merge at the cleared head, as every other view draws it.
