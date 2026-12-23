@@ -578,7 +578,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     }
   });
 
-  it("asks again for each folder and the file whose refusal comes once the worktree's folder is back, where the read went out before the lists told that it was gone, and asks once for each change of what holds the work item while the refusals keep coming (#1910, T2)", async () => {
+  it("asks again for each folder and the file whose refusal comes once the worktree's folder is back, where the read went out before the lists told that it was gone, and asks once after each refusal, and only where what holds the work item changed since the ask, while the refusals keep coming (#1910, T2)", async () => {
     await open("held.txt");
     await caretAtEnd("two");
     const gone = `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`;
