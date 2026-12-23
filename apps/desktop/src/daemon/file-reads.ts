@@ -1,8 +1,9 @@
 // The reads of a work item's Files tab: the entries of one folder of its
 // worktree with each entry's mark against the commit the branch last shares
 // with its base (`readFolder`), and the file the worktree holds at a path
-// with whether it differs from the file a side holds there and what the read
-// says of editing it (`readWorktreeFile`, `hand-save.ts#editOf`). Each read runs when asked, in the worktree, kept
+// with whether it differs from the file a side holds there, what the read
+// says of editing it and which workflow file or inspector module file it is
+// (`readWorktreeFile`, `hand-save.ts#editOf`, `workflow-draft.ts#draftNamed`). Each read runs when asked, in the worktree, kept
 // nowhere and writing nothing: no file, no ref, and no write or lock of the
 // worktree's index. `git diff` refreshes the index it reads and writes it
 // back, whatever `--no-optional-locks` says, so the diff runs on a copy of the

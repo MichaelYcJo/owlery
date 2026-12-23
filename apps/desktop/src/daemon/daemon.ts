@@ -177,7 +177,7 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
@@ -344,7 +344,9 @@ export class Daemon {
    * `daemon-carry.ts#CarrySubject`), the snapshots of the panes' turns
    * under way (`turn-bounds.ts#TurnBounds`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`), and the reads of the records
-   * of a ledger's export (`daemon-ledger-export.ts#LedgerExportSubject`), and
+   * of a ledger's export (`daemon-ledger-export.ts#LedgerExportSubject`), the
+   * reads of a Changes tab and of a Files tab (`daemon-diffs.ts#DiffsSubject`),
+   * the readings of a draft (`daemon-workflow-drafts.ts#WorkflowDraftsSubject`), and
    * the reads of an ask for a release's proposal, which it ends
    * (`daemon-release-proposal.ts#ReleaseProposalSubject.close`), and the
    * waits of the judgments of a release's number, which keep nothing

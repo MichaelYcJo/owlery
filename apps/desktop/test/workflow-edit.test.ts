@@ -506,9 +506,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.key(CONTENT, UNDO);
     await menuShows(BUILD_MODEL, "opus");
     await menuShows(ROUND_MODEL, "haikux (not offered)");
-    // A menu stands on through the pause in the typing, and a choice in it writes nothing into a text that by then holds no JSON.
+    // A menu stands on through the pause in the typing, and a choice in it writes nothing into a text that by then holds no JSON. The choice is made as soon as the drawing took what was typed, which it reads from the same change of the page.
     const text = `document.querySelector("${CONTENT}").textContent`;
-    const [typed, chosen] = await app.evaluate<[string, string]>(`(async () => { const later = () => new Promise((done) => setTimeout(done, 20)); document.execCommand("insertText", false, '"'); await later(); const typed = ${text}; const menu = document.querySelector(${JSON.stringify(BUILD_MODEL)}); menu.value = "fable"; menu.dispatchEvent(new Event("change")); await later(); return [typed, ${text}]; })()`);
+    // A wait that measures time on purpose: a choice that wrote would show in the text at once, and nothing else says that it wrote nothing.
+    const [typed, chosen] = await app.evaluate<[string, string]>(`(async () => { const taken = new Promise((done) => new MutationObserver((_changes, seen) => { seen.disconnect(); done(); }).observe(document.querySelector("${CONTENT}"), { childList: true, characterData: true, subtree: true })); document.execCommand("insertText", false, '"'); await taken; const typed = ${text}; const menu = document.querySelector(${JSON.stringify(BUILD_MODEL)}); menu.value = "fable"; menu.dispatchEvent(new Event("change")); await new Promise((done) => setTimeout(done, 20)); return [typed, ${text}]; })()`);
     expect(typed).toContain('"haikux""');
     expect(chosen).toBe(typed);
     // The text back as it was before the pause runs out, the menu goes back to it too.
