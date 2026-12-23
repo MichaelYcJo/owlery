@@ -7,7 +7,8 @@
 // it, into the work item's branch in one commit of its own, which a merge in
 // conflict takes back, or leaves under way for the crafter's pass on it
 // (`mergeBase`, #920), and the take-back of a merge so left that still
-// stands at a later start of the chain (`takeBackHanded`). The hold's subject
+// stands at a later start of the chain (`takeBackHanded`). How a merge is
+// taken back, and what is kept of it, is `merge-take-back.ts`'s. The hold's subject
 // (`daemon-prerequisites.ts#PrerequisitesSubject`) asks for the fetch, and the
 // chain's run (`daemon-chain-run.ts#ChainRunSubject.runChain`) for the merge,
 // in the worktree's turn. Nothing here pushes.
@@ -16,6 +17,8 @@ import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
 import { holdsCommit, worktreeHead } from "./commit-reads";
 import { unmergedPaths } from "./merge-sides";
+import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
+import { copySays } from "./taken-back-copies";
 import type { BaseFetches } from "./worktree-bases";
 import { gitIn } from "./worktree-git";
 import { type CommitBounds, commitRunner, underWay, whyNoCommit } from "./worktree-stands";
@@ -76,9 +79,11 @@ function takenSubject(base: string, branch: string): string {
   return `Merge branch '${base}' into ${branch}`;
 }
 
-/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back. */
-function conflictSays(base: string, paths: readonly string[]): string {
-  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${paths.map((path) => `\`${path}\``).join(", ")}, so the branch stands as it did before; a start of the chain tries the merge again`;
+/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. */
+function conflictSays(base: string, paths: readonly string[], back: TakenBack | null): string {
+  const at = paths.map((path) => `\`${path}\``).join(", ");
+  if (back !== null && (back.failed !== null || back.copy !== null)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}`;
+  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again`;
 }
 
 /**
@@ -89,19 +94,21 @@ function conflictSays(base: string, paths: readonly string[]): string {
  * repository's hooks, under `bounds`, as `worktree-stands.ts#commitRunner`
  * states, and nothing is pushed. Before the merge it throws the reason
  * `worktree-stands.ts#whyNoCommit` gives, with nothing merged. Where git stops
- * in conflict and `conflict` is `takes back`, the merge is taken back with
- * `git merge --abort`, and it throws a `ChainStop` with `conflictSays`, naming
+ * in conflict and `conflict` is `takes back`, the merge is taken back, with a
+ * copy of what was written in it kept in `kept`, the work item's folder of
+ * copies (`merge-take-back.ts#takeMergeBack`), and it throws a `ChainStop` with `conflictSays`, naming
  * the paths git left unmerged (`merge-sides.ts#unmergedPaths`); where
  * `conflict` is `leaves`, the merge stays under way with each path as git
  * marked it, for the crafter's pass on it (`merge-pass-stages.ts#mergeStage`),
  * and it gives the head before the merge, whole. Where git fails otherwise, a
- * merge under way is taken back the same way, and it throws one with git's
- * words. A merge commit that stands once git ended, as one whose hook after
+ * merge under way is taken back the same way, as one a hook refused, and it
+ * throws one with git's words. Either sentence names the copy where one
+ * stands, and says why where the merge could not be taken back. A merge commit that stands once git ended, as one whose hook after
  * the commit the bounds ended, is given as made, and the merge git still noted
  * as under way beside it is forgotten with `git merge --quit`, since
  * `--abort` would take the commit back. It gives null for a merge made.
  */
-export async function mergeBase(worktree: string, branch: string, base: TakenBase, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}, conflict: "takes back" | "leaves" = "takes back"): Promise<string | null> {
+export async function mergeBase(worktree: string, branch: string, base: TakenBase, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}, conflict: "takes back" | "leaves" = "takes back", kept: string | null = null): Promise<string | null> {
   const why = await whyNoCommit(worktree, branch);
   if (why !== null) throw new Error(why);
   const before = await worktreeHead(worktree);
@@ -115,9 +122,10 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   }
   const unmerged = await unmergedPaths(worktree).catch((): string[] => []);
   if (unmerged.length > 0 && conflict === "leaves" && merged.ended === null && (await underWay(worktree)) === "a merge") return before;
-  if ((await underWay(worktree)) === "a merge") await gitIn(worktree, ["merge", "--abort"]);
-  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged));
-  throw new ChainStop(`Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`);
+  const back = (await underWay(worktree)) === "a merge" ? await takeMergeBack(worktree, kept) : null;
+  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back));
+  const failed = `Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`;
+  throw new ChainStop(back === null || (back.failed === null && back.copy === null) ? failed : `${failed}; Owlery ${takenBackSays(back)}`);
 }
 
 /**
@@ -148,18 +156,18 @@ export async function handedUnderWay(worktree: string, branch: string, base: str
 }
 
 /**
- * Takes back, with `git merge --abort`, a merge `mergeBase` left under way in
+ * Takes back a merge `mergeBase` left under way in
  * the worktree for the crafter's pass on it, as `handedUnderWay` reads one,
  * which a daemon that ended during the pass leaves, and a take-back that
- * failed at the pass's end. The index is refreshed first, so a file whose
- * content did not change is not read as edited. A merge a person started
- * is never taken back. It gives whether it took one back, and throws git's
- * words where git refuses the take-back.
+ * failed at the pass's end. A copy of what was written in it is kept first,
+ * in `kept`, the work item's folder of copies
+ * (`merge-take-back.ts#takeMergeBack`). A merge a person started
+ * is never taken back. It gives how the take-back ended, or null where no such
+ * merge stood, and throws why, and the copy that stands, where it failed.
  */
-export async function takeBackHanded(worktree: string, branch: string, base: string, trailers: readonly string[]): Promise<boolean> {
-  if (!(await handedUnderWay(worktree, branch, base, trailers))) return false;
-  await gitIn(worktree, ["update-index", "-q", "--refresh"]);
-  const back = await gitIn(worktree, ["merge", "--abort"]);
-  if (back.failed) throw new Error(`Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${back.said.split("\n")[0] ?? ""}`);
-  return true;
+export async function takeBackHanded(worktree: string, branch: string, base: string, trailers: readonly string[], kept: string | null): Promise<TakenBack | null> {
+  if (!(await handedUnderWay(worktree, branch, base, trailers))) return null;
+  const back = await takeMergeBack(worktree, kept);
+  if (back.failed !== null) throw new Error(`Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${back.failed}${copySays(back.copy)}`);
+  return back;
 }

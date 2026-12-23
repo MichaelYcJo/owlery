@@ -55,6 +55,7 @@ import { roundMayResume } from "./session-resume";
 import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
+import { takenBackFolder } from "./taken-back-copies";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
@@ -63,6 +64,7 @@ import { UsageHeld, pastHoldAfter } from "./usage-hold";
 export interface ChainRunOptions {
   now?: () => number;
   version?: string;
+  runDir?: string;
   roundsCeiling?: number;
   undecidedCeiling?: number;
 }
@@ -280,7 +282,7 @@ export class ChainRunSubject {
    * stays under way and the crafter's pass on it runs
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
-   * it where a usage limit that names its reset time held or ended the pass, but for the two ends `runMergePass` stops it on. Before each step, while a session of the
+   * it where a usage limit that names its reset time held or ended the pass, but for a branch `runMergePass` finds rewritten. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -400,13 +402,14 @@ export class ChainRunSubject {
         // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made. A conflict in the merge the start named goes to the crafter's pass where the chain hands a merge over, as it hands a failed check over (`daemon-merge-pass.ts`).
         if (act.is === "takes base") {
           const hands = act.hands && handsOver({ settles: true, skeleton }, standing);
+          const kept = takenBackFolder(this.options.runDir, held.item.id);
           let drafts: string[] = [];
           const onto = await this.turnOf(held.item)(async () => {
             // What the worktree holds uncommitted before the merge, as a pass the usage limit ended leaves, the crafter's prompt names (`merge-pass-stages.ts#mergeStage`).
             if (hands) drafts = await uncommittedPaths(worktree);
-            return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back");
+            return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back", kept);
           });
-          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
+          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, kept, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
           first = false;
           continue;
         }

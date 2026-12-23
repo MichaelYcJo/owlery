@@ -40,6 +40,7 @@ import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
 import { type TakenBase, handedUnderWay, takeBackHanded } from "./take-base";
+import { takenBackFolder } from "./taken-back-copies";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { restsOnLimit } from "./usage-hold";
@@ -66,6 +67,7 @@ export function withoutLive(stage: ChainStage): ChainStage {
 export interface ChainStartOptions {
   roleAdapter: RoleAdapter;
   now?: () => number;
+  runDir?: string;
   cutWaitMs?: number;
 }
 
@@ -266,7 +268,7 @@ export class ChainStartSubject {
    * is read before `whyNoChain` reads the worktree (`takeBackHanded`): with
    * `takesBack`, which a start after a rest (`startResting`) and
    * the start of a chain the daemon's end cut (`resumeCut`) give, it is taken
-   * back, and a take-back that fails refuses the start with git's words; at
+   * back, and a take-back that fails refuses the start with why; at
    * every other start, a person's press and a read of the watch among them,
    * it is left and refuses the start, since the person may have resolved it
    * (#1738). A merge a person started under way is left at each, which
@@ -304,7 +306,7 @@ export class ChainStartSubject {
     const directory = workItemDirectory(item.worktree, item.branch);
     if (directory === null) return;
     const trailers = [`${ROUTING_TRAILER}: ${basename(directory)}`];
-    if (takesBack) await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers);
+    if (takesBack) await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers, takenBackFolder(this.options.runDir, workItemId));
     // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
     else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))
       throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);

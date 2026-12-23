@@ -24,11 +24,11 @@ import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
 import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
+import { takeMergeBack, takenBackSays } from "./merge-take-back";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import type { TakenBase } from "./take-base";
 import { UsageHeld } from "./usage-hold";
-import { gitIn } from "./worktree-git";
 import { underWay } from "./worktree-stands";
 
 /**
@@ -61,12 +61,14 @@ export interface MergePassUses {
   turnOf: ChainStageSubject["turnOf"];
   /** Whether the daemon closed, which leaves a merge under way for the next daemon to take back (`daemon-chain-start.ts#ChainStartSubject.beginChain`). */
   isClosed: () => boolean;
+  /** The work item's folder of the copies kept before a merge is taken back (`taken-back-copies.ts#takenBackFolder`), or null for a daemon with no run folder. */
+  kept: string | null;
   /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-chain-run.ts#ChainRunSubject.runRuling`). */
   ruling: (round: number, asks: Ask[]) => Promise<void>;
 }
 
 /** A stop's sentence with the judgment of the branch after it, where one was made: the stop's own words, a semicolon, and the judgment's sentence. */
-function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "made" }> | null): string {
+function withJudgment(said: string, judgment: Pick<MergeJudgment & { says: string }, "says"> | null): string {
   return judgment === null ? said : `${said.replace(/\.+$/u, "")}; ${judgment.says}.`;
 }
 
@@ -89,14 +91,15 @@ function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "ma
  * carries the judgment's sentence after its own; a stage a usage limit that
  * names its reset time holds, or ended, rests the chain on that hold as any
  * stage does, after the same judgment, and a stage ended by a limit that
- * names none stops it. Where git refused to take that merge back over what
- * the worktree holds, or the branch was rewritten, the chain stops at once
- * with the judgment's sentence in place of the rest, since no reset of the
- * limit changes either (#1738). Where the take-back failed for another
- * reason, such as a lock another git held, or git could not say where the
- * branch stands, the chain rests, and its start after the rest asks for the
- * take-back again (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the
- * prompt could not be written, a merge still under way is taken back too. Where the daemon closed, nothing is judged
+ * names none stops it. Where the branch was rewritten, the chain stops at
+ * once with the judgment's sentence in place of the rest, since no reset of
+ * the limit changes that (#1738). Where the take-back failed, as on a lock
+ * another git held, or git could not say where the branch stands, the chain
+ * rests, and its start after the rest asks for the take-back again
+ * (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the prompt
+ * could not be written, a merge still under way is taken back too, and the
+ * stop says so where a copy of what was written in it stands or the take-back
+ * failed. Every copy goes into `uses.kept`. Where the daemon closed, nothing is judged
  * and nothing taken back: the next daemon takes back the merge its
  * hand-over left under way before it starts the chain.
  */
@@ -119,7 +122,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       staged.prompt,
       async (answer, refused, named, left) => {
         judged = true;
-        const judgment = await afterMergePass(place, handed, answer);
+        const judgment = await afterMergePass(place, handed, answer, uses.kept);
         if (judgment.case !== "made") throw new ChainStop(judgment.says);
         return recordMerge({ ...place, left }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
       },
@@ -128,20 +131,21 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
     if (asks.length > 0) await uses.ruling(round, asks);
   } catch (error) {
     if (judged || uses.isClosed()) throw error;
-    let judgment: Exclude<MergeJudgment, { case: "made" }> | null = null;
+    let judgment: Pick<Exclude<MergeJudgment, { case: "made" }>, "case" | "says"> | null = null;
     if (merge === null) {
       // The prompt was not written, so no session ran: a merge still under way is the chain's, and is taken back.
-      if ((await underWay(item.worktree).catch(() => null)) === "a merge") await gitIn(item.worktree, ["merge", "--abort"]);
+      const back = (await underWay(item.worktree).catch(() => null)) === "a merge" ? await takeMergeBack(item.worktree, uses.kept) : null;
+      if (back !== null && (back.failed !== null || back.copy !== null)) judgment = { case: "under way", says: `the merge was still under way, and Owlery ${takenBackSays(back)}` };
     } else {
-      const after = await afterMergePass(place, merge, "").catch((unread: unknown) => {
+      const after = await afterMergePass(place, merge, "", uses.kept).catch((unread: unknown) => {
         throw error instanceof UsageHeld ? error : unread;
       });
       // A session that ended with no answer gives no account, so a merge it made is judged `no account`, and no record is written for it.
       judgment = after.case === "made" ? null : after;
     }
     if (error instanceof UsageHeld) {
-      // A merge git refused to take back over what the worktree holds, and a branch whose commit was rewritten, are the person's to put right, and no reset of the limit changes either, so the chain stops on them. A take-back that failed otherwise, as on a lock, is asked again at the chain's start after the rest.
-      if (judgment?.case === "rewritten" || (judgment?.case === "under way" && judgment.refused)) throw new ChainStop(judgment.says);
+      // A branch whose commit was rewritten is the person's to put right, and no reset of the limit changes that, so the chain stops on it. A take-back that failed, as on a lock, is asked again at the chain's start after the rest.
+      if (judgment?.case === "rewritten") throw new ChainStop(judgment.says);
       throw error;
     }
     const said = error instanceof Error ? error.message : String(error);

@@ -3,11 +3,12 @@
 // merged (`src/daemon/take-base.ts`, #917 Scope item 7): the fetch that brings
 // a remote's base up before the hold reads it, and the merge of the base into
 // the branch in one commit of its own, which a conflict takes back (scenarios
-// P4, P14, P15 and P16), or leaves under way for the crafter's pass on it,
+// P4, P14, P15 and P16), as does a hook that refuses it, with a copy of what
+// was written in it named (#1875's A9), or leaves under way for the crafter's pass on it,
 // which a later start reads as Owlery's and takes back (#920's A1, A8). Each case runs git in a temporary clone whose remote
 // is a folder of the machine, with the clone's own folder on a branch of the
 // work in place of a work item's worktree.
-import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
@@ -117,7 +118,7 @@ describe("the merge of the base into the work item's branch", () => {
     const before = commitOf(made.repo, "HEAD");
     landed(made, "first.txt");
     const read = landed(made, "README.md", "the base's own\n");
-    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(false);
+    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).toBeNull();
     expect(await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], {}, "leaves")).toBe(before);
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "diff", "--name-only", "--diff-filter=U").trim(), commitOf(made.repo, "MERGE_HEAD")]).toEqual([before, "README.md", read]);
     // A merge of another base, or with other trailers, is no merge Owlery left.
@@ -125,11 +126,11 @@ describe("the merge of the base into the work item's branch", () => {
     const message = readFileSync(join(made.repo, ".git", "MERGE_MSG"), "utf8");
     // A file git merged by itself, written again with its own content, holds no edit that keeps git from taking the merge back.
     utimesSync(join(made.repo, "first.txt"), new Date(0), new Date(0));
-    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(true);
+    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).toEqual({ failed: null, copy: null });
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD")), await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([before, "", false, false]);
     // A message left with no merge under way is no merge to take back.
     writeFileSync(join(made.repo, ".git", "MERGE_MSG"), message);
-    expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([false, false]);
+    expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)]).toEqual([false, null]);
   });
 
   it("gives a merge as made where its commit stands once the bounds ended git, as in a hook that runs after the merge, and leaves no merge noted as under way beside it", async () => {
@@ -140,6 +141,41 @@ describe("the merge of the base into the work item's branch", () => {
     await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], { limitMs: 2000 });
     expect(existsSync(hooked)).toBe(true);
     expect([git(made.repo, "log", "-1", "--format=%P").trim().split(" ")[1], existsSync(join(made.repo, ".git", "MERGE_HEAD")), git(made.repo, "status", "--porcelain")]).toEqual([read, false, ""]);
+  });
+
+  it("takes back a merge a hook refused, with a copy of what the hook wrote in it that the stop names after the hook's words, and says why where it cannot (#1875's A9)", async () => {
+    const made = working();
+    const before = commitOf(made.repo, "HEAD");
+    const base = { name: "origin/main", commit: landed(made, "first.txt") };
+    const kept = join(made.base, "taken-back");
+    const hook = join(made.repo, ".git", "hooks", "pre-merge-commit");
+    const merging = (folder: string | null) => mergeBase(made.repo, "feat/second", base, [TRAILER], {}, "takes back", folder).then(String, (error: unknown) => (error instanceof ChainStop ? error.message : String(error)));
+    const state = () => [commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD"))];
+    const failed = "Owlery's merge of `origin/main` into the branch failed: the hook refuses\nNot committing merge; use 'git commit' to complete the merge.";
+    standIn(hook, "echo 'the hook refuses' >&2; exit 1");
+    expect([await merging(kept), existsSync(kept), state()]).toEqual([failed, false, [before, "", false]]);
+    rmSync(hook);
+    standIn(hook, "echo 'the hook wrote' >> first.txt; echo 'the hook refuses' >&2; exit 1");
+    expect([await merging(kept), state()]).toEqual([`${failed}; Owlery took it back and keeps for the person a copy of what was written in it, at \`first.txt\`, in \`${join(kept, "1")}\``, [before, "", false]]);
+    expect(readFileSync(join(kept, "1", "files", "first.txt"), "utf8")).toBe("first.txt\nthe hook wrote\n");
+    expect([await merging(null), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([`${failed}; Owlery could not take it back: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder`, true]);
+    await expect(takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).rejects.toThrow("Owlery could not take back its merge of `origin/main` left under way in the worktree: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder");
+  });
+
+  it("names the copy where something was written in a merge in conflict, and never says that the merge was taken back where it was not (#1875's A9)", async () => {
+    const made = working();
+    writeFileSync(join(made.repo, "README.md"), "the branch's own\n");
+    git(made.repo, "commit", "--quiet", "-am", "feat: change the readme");
+    landed(made, "first.txt");
+    const read = landed(made, "README.md", "the base's own\n");
+    // A filter that runs as git writes first.txt, after the path in conflict, and writes in that one, as a tool of the repository can.
+    git(made.repo, "config", "filter.writes.smudge", "echo written >> README.md; cat");
+    writeFileSync(join(made.repo, ".git", "info", "attributes"), "first.txt filter=writes\n");
+    const kept = join(made.base, "taken-back");
+    const merging = (folder: string | null) => mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], {}, "takes back", folder).then(String, (error: unknown) => (error instanceof ChainStop ? error.message : String(error)));
+    const stopped = "Owlery's merge of `origin/main` into the branch stopped in conflict at `README.md`, and Owlery ";
+    expect([await merging(kept), git(made.repo, "status", "--porcelain")]).toEqual([`${stopped}took it back and keeps for the person a copy of what was written in it, at \`README.md\`, in \`${join(kept, "1")}\`; a start of the chain tries the merge again`, ""]);
+    expect([await merging(null), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([`${stopped}could not take it back: no copy of what was written in it could be kept, so nothing was changed: the daemon keeps no run folder`, true]);
   });
 
   it("merges nothing where the worktree is not on the work item's branch, and says why", async () => {
