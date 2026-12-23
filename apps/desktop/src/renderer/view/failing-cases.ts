@@ -22,10 +22,11 @@ export const OUTSIDE_A_CASE = "Outside a case";
 export const COPY_ISSUE = "Copy issue";
 export const COPY_ISSUE_SAYS = "Puts an issue for this case on the clipboard";
 
-/** One case's row: what it names, its file, its repository's name, how long ago its newest failure started, the sentence before its branches, each branch the newest first, the first line of its newest message or null, and the case and repository the row's issue is made from. */
+/** One case's row: what it names, its file, its repository's id and its name, how long ago its newest failure started, the sentence before its branches, each branch the newest first, the first line of its newest message or null, and the case and repository the row's issue is made from. */
 export interface FailingRow {
   name: string;
   file: string;
+  repositoryId: number;
   repository: string;
   age: string;
   branchesSay: string;
@@ -60,7 +61,7 @@ export function branchesSay(count: number): string {
  */
 export function failingGroup(repositories: readonly Repository[], query: string, filter: StateFilter, now: number): FailingGroup | null {
   if (query !== "" || filter !== "all") return null;
-  const entries = repositories.flatMap((repository) => (repository.failingCases ?? []).map((failing) => ({ failing, repository: repository.name, at: failing.branches[0]?.startedAt ?? 0 })));
+  const entries = repositories.flatMap((repository) => (repository.failingCases ?? []).map((failing) => ({ failing, repositoryId: repository.id, repository: repository.name, at: failing.branches[0]?.startedAt ?? 0 })));
   if (entries.length === 0) return null;
   entries.sort((a, b) => {
     if (a.at !== b.at) return b.at - a.at;
@@ -72,9 +73,10 @@ export function failingGroup(repositories: readonly Repository[], query: string,
     for (const [x, y] of keys) if (x !== y) return x < y ? -1 : 1;
     return 0;
   });
-  const rows = entries.map(({ failing, repository, at }) => ({
+  const rows = entries.map(({ failing, repositoryId, repository, at }) => ({
     name: failing.name ?? OUTSIDE_A_CASE,
     file: failing.file,
+    repositoryId,
     repository,
     age: ageOf(at, now),
     branchesSay: branchesSay(failing.branches.length),

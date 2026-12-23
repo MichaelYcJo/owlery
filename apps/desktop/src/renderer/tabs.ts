@@ -227,6 +227,8 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
   // The button shows a mark alone: a screen reader is told its name, and a pointer that rests on it what a press does.
   close.setAttribute("aria-label", `Close ${label.textContent}`);
   close.title = `End ${label.textContent} and close its tab.`;
+  label.dataset.keyboard = `pane ${String(session.id)}`;
+  close.dataset.keyboard = `close-pane ${String(session.id)}`;
   label.addEventListener("click", () => {
     if (held.viewing === undefined) return;
     putInFront(null);
@@ -246,13 +248,14 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
 /** The words of each place's tab. */
 const PLACE_TABS: Record<Place, string> = { back: BACK_TAB, changes: CHANGES_TAB, files: FILES_TAB };
 
-/** The tab of a place in the stage's place, in the places' strip before the panes' tabs and with no close mark: the back's first where the work item has one, then the Changes tab, then the Files tab. It is marked where its place is in front, `active`, it carries the unsaved mark after its label where its place holds an unsaved edit, `unsaved`, and a press puts its place in front. */
-export function placeTab(place: Place, active: boolean, unsaved = false): HTMLElement {
+/** The tab of a place in the stage's place, in the view of the work item `workItemId`, in the places' strip before the panes' tabs and with no close mark: the back's first where the work item has one, then the Changes tab, then the Files tab. It is marked where its place is in front, `active`, it carries the unsaved mark after its label where its place holds an unsaved edit, `unsaved`, and a press puts its place in front. */
+export function placeTab(workItemId: number, place: Place, active: boolean, unsaved = false): HTMLElement {
   const tab = document.createElement("span");
   tab.className = `tab ${place}${active ? " active" : ""}`;
   const label = document.createElement("button");
   label.className = "label";
   label.textContent = PLACE_TABS[place];
+  label.dataset.keyboard = `place ${String(workItemId)} ${place}`;
   label.addEventListener("click", () => {
     if (held.viewing === undefined) return;
     putInFront(place);

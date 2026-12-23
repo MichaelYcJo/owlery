@@ -73,7 +73,7 @@ export interface WorkItemLoss {
   /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree and of the store `archive`, each by its own path. */
+  /** The untracked files of the worktree and of the store `archive`, each by its own path, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
   untracked: string[];
   untrackedCount: number;
   /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
@@ -87,7 +87,7 @@ export interface WorkItemLoss {
   stamp: string;
 }
 
-/** Whether a delete would lose work: the loss names a commit, a tracked file with a change or an untracked file. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
+/** Whether a delete would lose work: the loss names a commit, a tracked file with a change, an untracked file, or a text of a copy kept of a merge that was taken back or a folder of one that cannot be read, which are among the untracked files. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
 export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }
@@ -169,7 +169,8 @@ export interface WorktreeSetup {
 
 /**
  * The decisions of a merged work item that stand `reversed` in its
- * worktree's record, committed or not, and not in the record at the merged
+ * worktree's record, committed or not, or in the copy of it the store of an
+ * archive that removed the folder holds, and not in the record at the merged
  * commit, the head GitHub held of its pull request when it merged
  * (`daemon/late-reversals.ts`, issue #1842). `directory` is the work item's
  * directory from the repository's top, joined with `/`, and `decisions` the
@@ -249,13 +250,13 @@ export interface WorkItem {
   steps?: LeftStep[];
   /** What the reader did not read of the work item's record, and then of the `route` blocks of its routing. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
   unread: Unread[];
-  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. For a work item whose folder an archive removed it is the issue the archive's store gives, or null where that store gives none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. For a work item whose folder an archive removed it is the issue the archive's store gives, or null where that store gives none. For one whose folder is gone and no such store gives anything, as after a person removed it by hand, it is the issue it last named while the daemon ran, or, after a start of the daemon, the one its branch held at that start, or null where neither names one. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   issue?: WorkItemIssue | null;
   /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`). The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item made without an issue and from a daemon of an earlier build. */
   request?: number | null;
   /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
   noBatch?: string | null;
-  /** What the work item's records say of its chain, as the daemon last read them in its worktree. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
+  /** What the work item's records say of its chain, as the daemon last read them in its worktree, or in the copy the store of an archive that removed its folder holds. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
   recorded?: Recorded;
   /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
   inspection?: Inspection | null;

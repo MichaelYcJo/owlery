@@ -110,6 +110,7 @@ import type { Failure, FailureClose } from "../gate-failure-record";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
 import { closingRecordName } from "./record-names";
+import { failureForAgent } from "./taken-back";
 
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
@@ -561,10 +562,10 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
   return sinceRound(stages, round).some((stage) => stage.kind === "fix-pass" && stage.state === "finished");
 }
 
-/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
+/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. It is the sentence without the clause that names a copy of what was written in a merge (`chain/taken-back.ts#failureForAgent`), since the copy stands where no agent's command reads. The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
 export function failedPass(stages: readonly ChainStage[], round: number): string | null {
   const pass = sinceRound(stages, round).findLast((stage) => stage.kind === "fix-pass");
-  return pass?.state === "failed" ? pass.failure : null;
+  return pass?.state === "failed" ? failureForAgent(pass.failure) : null;
 }
 
 /**

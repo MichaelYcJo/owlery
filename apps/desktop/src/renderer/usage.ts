@@ -8,6 +8,7 @@
 // change of the screen, the pane or the place in front. What the meter and
 // the panel say is ./view/usage's.
 import { openAccounts } from "./accounts";
+import { keepKeyboard } from "./keyboard";
 import type { DrawHold } from "./press";
 import { byId, held, request, send } from "./shared";
 import { front, viewed, whenFrontMoves } from "./screens";
@@ -80,12 +81,12 @@ function windowRow(window: UsageWindow): HTMLElement {
   return row;
 }
 
-/** A button of the panel, with the key its keyboard is kept on across a drawing. */
-function panelButton(text: string, key: string, act: () => void): HTMLButtonElement {
+/** A button of the panel, with the address by which the keyboard stays on it across a drawing (./keyboard). */
+function panelButton(text: string, address: string, act: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = text;
-  button.dataset.usageKey = key;
+  button.dataset.keyboard = address;
   button.addEventListener("click", act);
   return button;
 }
@@ -95,7 +96,7 @@ function blockElement(block: UsageBlock): HTMLElement {
   const element = document.createElement("div");
   element.className = "usage-block";
   element.dataset.account = String(block.id);
-  const head = panelButton("", `head-${String(block.id)}`, () => pressAccount(block.id));
+  const head = panelButton("", `account ${String(block.id)}`, () => pressAccount(block.id));
   head.className = "usage-head";
   const name = document.createElement("span");
   name.className = "usage-name";
@@ -120,12 +121,12 @@ function blockElement(block: UsageBlock): HTMLElement {
     runs.className = "usage-runs";
     const counted = document.createElement("span");
     counted.textContent = block.runs;
-    runs.append(counted, ...block.workItems.map(({ id, title }) => panelButton(title, `work-item-${String(block.id)}-${String(id)}`, () => openWorkItem(id))));
+    runs.append(counted, ...block.workItems.map(({ id, title }) => panelButton(title, `open ${String(block.id)} ${String(id)}`, () => openWorkItem(id))));
     element.append(runs);
   }
   if (block.refreshed !== null) element.append(said(block.refreshed));
   if (block.offersRefresh) {
-    const refresh = panelButton("Refresh usage", `refresh-${String(block.id)}`, () => askRefresh(block.id));
+    const refresh = panelButton("Refresh usage", `refresh ${String(block.id)}`, () => askRefresh(block.id));
     refresh.className = "quiet usage-refresh";
     element.append(said(REFRESH_SAYS), refresh);
   }
@@ -134,9 +135,8 @@ function blockElement(block: UsageBlock): HTMLElement {
 
 /** Draws the panel's blocks for the account in front `id`, and keeps the keyboard on the button it was on, or on the panel itself where that button is not drawn again, so Escape still closes it. */
 function drawPanel(id: number): void {
-  const focused = document.activeElement instanceof HTMLElement && blocksPlace.contains(document.activeElement) ? document.activeElement.dataset.usageKey : undefined;
-  blocksPlace.replaceChildren(...usageBlocks(held.accounts, id, Date.now(), held.sessions, held.headless, held.workItems).map(blockElement));
-  if (focused !== undefined) (blocksPlace.querySelector<HTMLElement>(`[data-usage-key="${focused}"]`) ?? panel).focus();
+  const blocks = usageBlocks(held.accounts, id, Date.now(), held.sessions, held.headless, held.workItems).map(blockElement);
+  keepKeyboard(blocksPlace, () => blocksPlace.replaceChildren(...blocks), () => panel);
 }
 
 /** Draws the usage meter for the account in front, and the panel where it is open and `withPanel` holds; hides both against a daemon that keeps no accounts. */

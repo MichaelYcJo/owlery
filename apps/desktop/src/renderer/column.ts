@@ -9,6 +9,7 @@
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { keepKeyboard } from "./keyboard";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
@@ -77,6 +78,8 @@ function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
     stop.textContent = "Stop";
     stop.title = `Stop the command of ${line.named}`;
     stop.dataset.answer = "gate:stop";
+    // The run is named by its start, so "Stop" of the next check's run is another control.
+    stop.dataset.keyboard = `stop-check ${String(workItemId)} ${String(line.startedAt)}`;
     stop.addEventListener("click", () => send({ type: "stopGate", requestId: request(), workItemId }));
     head.append(stop);
   }
@@ -86,6 +89,7 @@ function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
     show.textContent = GATE_OUTPUT_SHOWS;
     show.title = `Show what the command of ${line.named} printed`;
     show.dataset.answer = "gate:output";
+    show.dataset.keyboard = `check-printed ${String(workItemId)} ${String(line.startedAt)}`;
     show.addEventListener("click", () => {
       gateRequest = { requestId: request(), workItemId, startedAt: line.startedAt };
       send({ type: "readGateOutput", requestId: gateRequest.requestId, workItemId });
@@ -124,8 +128,8 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
  * The lines are drawn again only where the list's key is another (./view/facts,
  * `headlessKey`), so every `inbox` that changes nothing they show leaves
  * them, and the keyboard, as they are. Where they are drawn again while the
- * keyboard is on a button of the gate's line, the same button takes it
- * back, where it is still drawn.
+ * keyboard is on a button of a line, the same button takes it back, where it
+ * is still drawn (./keyboard).
  */
 export function showChainList(): void {
   const workItem = viewed();
@@ -135,9 +139,7 @@ export function showChainList(): void {
   if (key === chainDrawn) return;
   chainDrawn = key;
   chainListElement.hidden = !drawn;
-  const focused = document.activeElement;
-  const kept = focused instanceof HTMLElement && chainListElement.contains(focused) ? focused.dataset.answer : undefined;
-  chainListElement.replaceChildren(
+  const items = [
     ...(gate ? [gateItem(workItem.id, gate)] : []),
     ...lines.map((line) => {
       const item = document.createElement("li");
@@ -147,6 +149,7 @@ export function showChainList(): void {
         stop.className = "quiet";
         stop.textContent = "Stop";
         stop.title = "Stop this session";
+        stop.dataset.keyboard = `stop-session ${String(line.id)}`;
         stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
         head.append(stop);
       }
@@ -156,8 +159,8 @@ export function showChainList(): void {
       if (line.errorOutput) item.append(part("error-output", line.errorOutput));
       return item;
     }),
-  );
-  if (kept !== undefined) chainListElement.querySelector<HTMLElement>(`button[data-answer="${kept}"]`)?.focus();
+  ];
+  keepKeyboard(chainListElement, () => chainListElement.replaceChildren(...items));
 }
 
 /**
@@ -331,10 +334,12 @@ export function showInspection(workItem: WorkItem): void {
  * failed at the head opens its row with the box that picks it for the hand
  * to the crafter (./pull-request-comments, `checkPickBox`), and a check
  * handed already ends it with the batch it was handed in, in place of the
- * box (`pick`).
+ * box (`pick`). The row's controls name the check by its name and its address
+ * on GitHub, since two workflows can each hold a check of one name.
  */
 function checkItem(workItemId: number, { name, mark, words, link, output }: PullRequestFacts["rows"][number], pick: CheckPick | undefined): HTMLLIElement {
   const item = document.createElement("li");
+  const named = JSON.stringify([workItemId, name, link]);
   const check = document.createElement(link === null ? "div" : "button");
   check.className = "row check";
   // A check's name is plain text, never markup.
@@ -342,12 +347,17 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
   if (link !== null) {
     (check as HTMLButtonElement).type = "button";
     check.title = `Open the check ${name} on GitHub`;
+    check.dataset.keyboard = `open-check ${named}`;
     check.addEventListener("click", () => void window.owlery.openLink(link));
   }
   item.append(check);
   if (pick !== undefined) {
     item.classList.add("failed-check");
-    if (pick.pickable) item.prepend(checkPickBox(workItemId, pick));
+    if (pick.pickable) {
+      const box = checkPickBox(workItemId, pick);
+      box.dataset.keyboard = `pick-check ${named}`;
+      item.prepend(box);
+    }
     else item.append(part("check-state", pick.state));
   }
   if (output === undefined) return item;
@@ -358,6 +368,7 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
     show.className = "quiet";
     show.textContent = CHECK_OUTPUT_SHOWS;
     show.title = `Show what GitHub gave of the failure of ${name}`;
+    show.dataset.keyboard = `check-output ${named}`;
     show.addEventListener("click", () => askCheckOutput(workItemId, name, output.head, output.since));
     item.append(show);
   }
@@ -409,10 +420,10 @@ export function showPullRequest(workItem: WorkItem): void {
   byId("pull-request-checks").textContent = facts.checks;
   const picks = commentsFacts(workItem, null, 0)?.checks ?? [];
   const key = JSON.stringify([workItem.id, facts.rows, picks]);
-  // The rows are drawn again only where they differ, so a selection in a failed check's output and the keyboard on its button and its box stay through every `inbox` that changes none of them.
+  // The rows are drawn again only where they differ, so a selection in a failed check's output stays through every `inbox` that changes none of them.
   if (key !== checksDrawn) {
     checksDrawn = key;
-    pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row, row.mark === "failed" ? picks.find((pick) => pick.name === row.name) : undefined)));
+    keepKeyboard(pullRequestList, () => pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row, row.mark === "failed" ? picks.find((pick) => pick.name === row.name) : undefined))));
   }
   showPullRequestComments(workItem);
   byId("pull-request-more").textContent = facts.foot;

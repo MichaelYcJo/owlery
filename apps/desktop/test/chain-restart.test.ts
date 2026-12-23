@@ -78,6 +78,9 @@ describe("what a stage the daemon's end cut is owed", () => {
     expect(cutStage(chain("stopped", [{ ...CUT, failure: "the session failed" }]))).toBeUndefined();
     expect(cutStage(chain("stopped", [{ ...CUT, state: "working" }]))).toBeUndefined();
     expect(cutStage(chain("stopped", [{ ...CUT, endedAt: NOW }]))).toBeUndefined();
+    // The clause that names a copy of what was written in a merge leaves the stage cut (#1875's H2).
+    const named = { ...CUT, failure: `${DAEMON_ENDED}; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at \`f\`, in \`/run/taken-back/7/1\`` };
+    expect(cutStage(chain("stopped", [named]))).toBe(named);
     expect([cutStage(chain("stopped", [])), cutStage(null), cutStage(undefined)]).toEqual([undefined, undefined, undefined]);
   });
 

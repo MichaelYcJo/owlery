@@ -33,8 +33,8 @@ describe("failingGroup", () => {
     expect(group).toEqual({
       heading: FAILING_HEAD,
       rows: [
-        { name: "a group > fails", file: "test/a.test.ts", repository: "project", age: "10 min", branchesSay: "Failed in the broad gates of 2 branches:", branches: ["two", "one"], message: "expected 1 to be 2", failing: named },
-        { name: OUTSIDE_A_CASE, file: "test/b.test.ts", repository: "project", age: "2 h", branchesSay: "Failed in the broad gates of 2 branches:", branches: ["two", "one"], message: null, failing: outside },
+        { name: "a group > fails", file: "test/a.test.ts", repositoryId: PROJECT.id, repository: "project", age: "10 min", branchesSay: "Failed in the broad gates of 2 branches:", branches: ["two", "one"], message: "expected 1 to be 2", failing: named },
+        { name: OUTSIDE_A_CASE, file: "test/b.test.ts", repositoryId: PROJECT.id, repository: "project", age: "2 h", branchesSay: "Failed in the broad gates of 2 branches:", branches: ["two", "one"], message: null, failing: outside },
       ],
     });
   });

@@ -16,10 +16,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
+import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
+import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
 import { TODAY, commitAll, write } from "./chain-work-item";
+import { pressRefresh } from "./refresh-press";
 import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -107,12 +110,40 @@ describe("the gate's line in the built app, under a module whose checks are the 
     made?.remove();
   }, STOP_MS);
 
-  it("names the check that runs, with its command and Stop, says Broad gate for the broad gate, and names the check that failed, with the failure's sentence and Show output, which shows what its command printed (acceptance row 13 of #768)", async () => {
+  it("names the check that runs, with its command and Stop, says Broad gate for the broad gate, and names the check that failed, with the failure's sentence and Show output, which shows what its command printed (acceptance row 13 of #768), and leaves the keyboard on Stop, the check's and a session's, over a draw of the same run, and on nothing where one draw puts the next check's Stop in its place (#1855's K6)", async () => {
     await app.until(says("Broad gate", "working"), "the broad gate's line at work");
     expect(await drawn()).toEqual({ head: "Broad gate", command: broad, state: "working", buttons: [["Stop", "Stop the command of the broad gate"]], answer: "", printed: null });
 
+    // A draw while the same command runs leaves the keyboard on its "Stop", and one while a session works on that session's. The list is drawn again only where a line of it changed, so the window hears of a session as from its daemon: the message comes to the socket the refresh's request went out on.
+    const stop = `#view-chain li.gate button[data-answer="gate:stop"]`;
+    const onStop = `document.activeElement === document.querySelector('${stop}')`;
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { window.__socket = this; WebSocket.prototype.send = send; send.call(this, said); }; })()`);
+    await pressRefresh(app, "page");
+    const session: HeadlessInfo = { id: 1_000, workItemId: 1, prompt: "Read the greeting", state: "working", answer: "", error: null, usage: null, startedAt: Date.now(), errorOutput: "", stopped: null, role: null, accountId: 0 };
+    const told = (message: ServerMessage): Promise<unknown> => app.evaluate(`window.__socket.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(message))} }))`);
+    const hold = (selector: string): Promise<unknown> => app.evaluate(`(() => { window.__held = document.querySelector('${selector}'); window.__held.focus(); })()`);
+    await hold(stop);
+    await told({ type: "headless", headless: session });
+    expect(await app.evaluate(`[window.__held.isConnected, ${onStop}]`)).toEqual([false, true]);
+    const stopSession = "#view-chain li:not(.gate) button";
+    await hold(stopSession);
+    await told({ type: "headless", headless: { ...session, answer: "It greets." } });
+    expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === document.querySelector('${stopSession}')]`)).toEqual([false, true]);
+    await told({ type: "headlessDropped", id: session.id });
+
+    // The person presses "Stop", thinks better of it and lets go beside it. The broad gate passes and lint starts meanwhile, so the one draw at the release puts lint's "Stop" in the place of the broad gate's, and an Enter pressed then stops no command the person has not seen.
+    await app.evaluate(`(() => { const parse = JSON.parse; window.__lintRuns = false; JSON.parse = (...from) => { const read = parse(...from); if (read?.workItems?.some((item) => item.chain?.stages.some((stage) => stage.gate?.check === "lint" && stage.state === "working"))) window.__lintRuns = true; return read; }; window.__restore = () => { JSON.parse = parse; }; })()`);
+    await app.press(stop);
+    expect(await app.evaluate(onStop)).toBe(true);
     writeFileSync(broadPasses, "");
+    await app.until(`window.__lintRuns`, "the daemon's lists with lint at work, while the button is down");
+    expect((await drawn())?.head).toBe("Broad gate");
+    const beside = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.getElementById("view-title").getBoundingClientRect(); return { x: box.left + 2, y: box.top + box.height / 2 }; })()`);
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...beside, button: "left", buttons: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...beside, button: "left", clickCount: 1 });
+    await app.evaluate(`window.__restore()`);
     await app.until(says("lint", "working"), "lint's line at work");
+    expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
     expect(await drawn()).toEqual({ head: "lint", command: lint, state: "working", buttons: [["Stop", "Stop the command of the check lint"]], answer: "", printed: null });
 
     writeFileSync(lintEnds, "");
@@ -124,5 +155,7 @@ describe("the gate's line in the built app, under a module whose checks are the 
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
     await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === "lint ran\\n"`, "what lint printed under its line");
     expect((await drawn())?.printed).toBe("lint ran\n");
+    // The press put the keyboard on the button, and the drawing that brought the text left it on the button drawn anew (#1855).
+    expect(await app.evaluate(`document.activeElement === document.querySelector('#view-chain li.gate button[data-answer="gate:output"]')`)).toBe(true);
   });
 });

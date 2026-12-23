@@ -21,6 +21,7 @@ import type { CommentEvent, FailedCheckRef } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { pullRequestOf } from "../shared/work-item-reads";
 import { openCommentPlace } from "./diff-view";
+import { keepKeyboard } from "./keyboard";
 import { byId, held, part, request, send } from "./shared";
 import { sentSays } from "./view/line-comments";
 import { actsOf, type CheckPick, type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, HAND, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
@@ -37,7 +38,7 @@ let settingAside: { requestId: number; workItemId: number } | undefined;
 let handing: { requestId: number; workItemId: number } | undefined;
 let handed = "";
 let refused = "";
-// The key of the rows as they are drawn: they are drawn again only where it differs, so a selection in a text and the keyboard on a box stay through every `inbox` that changes none of them.
+// The key of the rows as they are drawn: they are drawn again only where it differs, so a selection in a text stays through every `inbox` that changes none of them.
 let drawn: string | undefined;
 // Draws the view's pull request section again, which ./column passes in.
 let redraw: () => void = () => {};
@@ -95,7 +96,9 @@ function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "comment";
   item.dataset.event = row.key;
+  const named = `${String(workItemId)} ${row.key}`;
   const box = pickBox(workItemId, row.key, `Pick the writing of ${row.author}`, row.pickable);
+  box.dataset.keyboard = `pick ${named}`;
   const head = document.createElement("div");
   head.className = "comment-head";
   // A login, a path and a text are plain text, never markup.
@@ -106,6 +109,7 @@ function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
     place.className = "comment-place";
     place.textContent = row.place.label;
     place.title = row.place.title;
+    place.dataset.keyboard = `place ${named}`;
     const opens = row.place.opens;
     place.addEventListener("click", () => openCommentPlace(workItemId, opens));
     head.append(place);
@@ -121,6 +125,7 @@ function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
   link.className = "comment-link";
   link.textContent = "Open on GitHub";
   link.title = `Open this on GitHub: ${row.url}`;
+  link.dataset.keyboard = `open-link ${named}`;
   link.addEventListener("click", () => void window.owlery.openLink(row.url));
   foot.append(link);
   item.append(foot);
@@ -171,13 +176,14 @@ function hand(workItemId: number): void {
   send({ type: "handPullRequestComments", requestId: handing.requestId, workItemId, events });
 }
 
-/** A button under the rows that acts on the picked events. */
-function actButton(className: string, words: string, title: string, act: () => void): HTMLButtonElement {
+/** A button under the rows that acts on the picked events of the work item. */
+function actButton(workItemId: number, className: string, words: string, title: string, act: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = `quiet ${className}`;
   button.textContent = words;
   button.title = title;
+  button.dataset.keyboard = `${className} ${String(workItemId)}`;
   button.addEventListener("click", act);
   return button;
 }
@@ -192,7 +198,9 @@ function actButton(className: string, words: string, title: string, act: () => v
  * checks stand alone, the part holds that button alone with those two
  * sentences, and the checks' boxes stand on their rows (`checkPickBox`). It
  * asks the daemon for the texts where an event stands, the window holds no
- * read of the events as the lists carry them, and no read of them waits.
+ * read of the events as the lists carry them, and no read of them waits. A
+ * control of the part that has the keyboard has it again in the new drawing,
+ * where it still stands and can be pressed (./keyboard).
  */
 export function showPullRequestComments(workItem: WorkItem): void {
   const events = pullRequestOf(workItem)?.comments ?? [];
@@ -211,6 +219,11 @@ export function showPullRequestComments(workItem: WorkItem): void {
     return;
   }
   element.hidden = false;
+  keepKeyboard(element, () => drawPart(workItem, facts));
+}
+
+/** Draws the rows and the buttons of `facts` where they changed, and sets the buttons as the picks and the press under way have them. */
+function drawPart(workItem: WorkItem, facts: NonNullable<ReturnType<typeof commentsFacts>>): void {
   const shown = JSON.stringify(facts);
   if (shown !== drawn) {
     drawn = shown;
@@ -222,7 +235,7 @@ export function showPullRequestComments(workItem: WorkItem): void {
     };
     const acts = document.createElement("div");
     acts.className = "comments-acts";
-    acts.append(...actsOf(facts).map((act) => (act === "hand" ? actButton("hand", HAND, "Hand the picked writing and failed checks to the crafter as one batch, which the crafter's pass answers", () => hand(workItem.id)) : actButton("set-aside", SET_ASIDE, "Set the picked writing aside, so it holds the line no more", () => setAside(workItem.id)))));
+    acts.append(...actsOf(facts).map((act) => (act === "hand" ? actButton(workItem.id, "hand", HAND, "Hand the picked writing and failed checks to the crafter as one batch, which the crafter's pass answers", () => hand(workItem.id)) : actButton(workItem.id, "set-aside", SET_ASIDE, "Set the picked writing aside, so it holds the line no more", () => setAside(workItem.id)))));
     element.replaceChildren(
       ...(facts.people.length > 0 ? [list(facts.people, "comments-people")] : []),
       ...(facts.bots.length > 0 ? [part("comments-bots-head", FROM_BOTS), list(facts.bots, "comments-bots")] : []),
