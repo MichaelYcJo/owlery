@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The hosted `unit` and `app` jobs pass at the branch's head on the draft pull request into `main`, the last item of the issue's *Done when* | before the preflight: the orchestrator, from the draft's jobs, before the inspection |
+| closed The hosted `unit` and `app` jobs pass at the branch's head on the draft pull request into `main`, the last item of the issue's *Done when* | ran `gh pr checks 1849` at `e9762ec8d`: the four hosted jobs and `check` passed on the draft pull request #1849, which is closed unmerged. The commits after it change the work item's records alone. |
 | The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run: the orchestrator, once the rounds end |
 
 ## Not done
