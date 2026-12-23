@@ -409,7 +409,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await caretInModel();
     await app.type(CONTENT, "x");
     await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
-    // The folder goes once the text is typed and its ask is held, since the daemon's next list holds the file read-only while the folder is gone, and a drawing held so takes no keyboard.
+    // The folder goes once the text is typed and its ask is held, since the daemon's next list holds the file read-only while the folder is gone, and a drawing held so takes no letter.
     await holdAsks();
     await app.type(CONTENT, "y");
     await app.until("window.heldAsks.length > 0", "the reading asked");
@@ -422,12 +422,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     } finally {
       renameSync(`${item.worktree}.away`, item.worktree);
     }
-    // The daemon tells no one of the folder's return before its next read, and the drawing gets the keyboard back by a press.
+    // The daemon tells no one of the folder's return before its next read. The drawing held the keyboard meanwhile, so the keys go on in it with no press (#1910).
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
-    await app.click(CONTENT);
     await undoAll();
-    // A list that moved the branch's head while the folder was gone left the tree refused, and nothing reads it again but "Refresh".
-    await app.click("#files .files-bar button");
+    // The tab reads its folders again once the lists no longer say that the folder is gone, so a tree refused meanwhile is listed again.
     await app.until(`document.querySelector('#files .tree-row[data-path="${TEAM}"]')`, "the tree listed again");
     await says(READS, false);
   });

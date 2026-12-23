@@ -4,11 +4,13 @@
 // folders it holds, where a key and a press take a row, the words of a file
 // it does not draw, the sentence of a file that differs from the side its
 // line was read at, and what it says where the daemon refused or does not
-// know its reads, and the line "Open file" on a file of the Changes tab opens at.
+// know its reads, the line "Open file" on a file of the Changes tab opens at,
+// and the key whose change reads the tab again.
 import { describe, expect, it } from "vitest";
 import type { DiffHunk, DiffLine } from "../src/shared/protocol-diff";
 import type { FolderEntry } from "../src/shared/protocol-files";
-import { changeMark, differsSays, FILES_UNKNOWN_SAYS, fileNotDrawnSays, filesRefusalSays, type FolderShown, lineOpenedAt, marksSays, type TreeRow, treeKey, treePress, treeRows } from "../src/renderer/view/files";
+import { changeMark, differsSays, FILES_UNKNOWN_SAYS, fileNotDrawnSays, filesKey, filesRefusalSays, type FolderShown, lineOpenedAt, marksSays, type TreeRow, treeKey, treePress, treeRows } from "../src/renderer/view/files";
+import { LOGIN, session } from "./view-fixtures";
 
 const BASE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHARED = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -120,6 +122,22 @@ describe("the Files tab's file", () => {
     expect(filesRefusalSays({ message: "The worktree is gone." })).toBe("The worktree is gone.");
     expect(filesRefusalSays({ message: "Unknown message type readFolder.", unknown: true })).toBe(FILES_UNKNOWN_SAYS);
     expect(FILES_UNKNOWN_SAYS).toContain('"Restart Daemon…"');
+  });
+});
+
+describe("the key of the Files tab", () => {
+  it("moves where the reason that holds the work item changes alone and where the Changes tab's key moves, and only with that key where a daemon of an earlier build sends no reason (#1910, T4)", () => {
+    const { handHeld: _handHeld, ...earlier } = LOGIN;
+    const working = [session(1, { state: "working", stateSince: 1 })];
+    const finished = [session(1, { state: "finished", stateSince: 2 })];
+    const free = filesKey({ ...earlier, handHeld: null }, working);
+    const gone = filesKey({ ...earlier, handHeld: "The work item's folder is gone." }, working);
+    expect(gone).not.toBe(free);
+    expect(filesKey({ ...earlier, handHeld: "A session of the work item is working." }, working)).not.toBe(gone);
+    expect(filesKey({ ...earlier, handHeld: null }, working)).toBe(free);
+    expect(filesKey({ ...earlier, handHeld: null }, finished)).not.toBe(free);
+    expect(filesKey({ ...earlier, title: "Another title" }, working)).toBe(filesKey(earlier, working));
+    expect(filesKey(earlier, finished)).not.toBe(filesKey(earlier, working));
   });
 });
 
