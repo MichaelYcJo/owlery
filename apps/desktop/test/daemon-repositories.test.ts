@@ -179,7 +179,7 @@ describe("repositories", () => {
       sentence("the model ranges you set for the stages", 10),
       sentence("your choice of when to keep the Mac awake", 11, '"While an agent works"'),
       sentence("its list of the repositories that keep a worktree ready", 12),
-      sentence("its note of when you last looked", 13, "none, so nothing is marked as changed since then"),
+      sentence("its note of when you last looked", 13),
       sentence("the times it first read each decision and question at", 14, "none, so the age of each starts again"),
       sentence("its measurements of the agents' memory", 15),
     ].join(" "));

@@ -256,7 +256,8 @@ function measuresRead(json: unknown): Taken<number[]> {
  * the daemon. A value of the file that is no whole number above 0 is left
  * out. A file that holds no list is kept aside at the store's start or, where
  * it cannot be moved, never written over (`state-file.ts#StateFile`), and
- * `setAside()` answers what became of it. Given no run directory, they are kept in memory alone. The agents
+ * `setAside()` answers what became of it. Given no run directory, they are
+ * kept in memory alone. The agents
  * that live are known by a name the daemon gives them. At each reading the
  * daemon tells the store which agents live, and the store forgets the
  * others: one it forgot is a new agent where its name comes again.

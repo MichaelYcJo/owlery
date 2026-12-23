@@ -172,7 +172,7 @@ const ROWS: Row[] = [
     },
     refuses: [[], { at: 1, sessions: [] }, { at: 1, sessions: [], workItems: [{ id: 1 }] }],
     reads: [{ at: 1, sessions: [], workItems: [] }, { at: 1, sessions: [], workItems: [], later: 1 }],
-    words: { what: "its note of when you last looked", did: "started with none, so nothing is marked as changed since then", lost: "no later look" },
+    words: { what: "its note of when you last looked", did: "started with none", lost: "no later look" },
   },
   {
     file: "record-times.json",

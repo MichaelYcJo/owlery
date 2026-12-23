@@ -33,9 +33,10 @@ const WORDS: AsideWords = { what: "the times it first read each decision and que
  * of another shape, every age starts again at the next read, and nothing else
  * changes. A file that stands and does not read is kept aside at the store's
  * start or, where it cannot be moved, never written over
- * (`state-file.ts#StateFile`), and `setAside()` answers what became of it. A change is held in memory by `since` and `drop`, and `flush`
- * writes the file whole where something changed since the last write. Given
- * no run directory, the times are kept in memory alone.
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became
+ * of it. A change is held in memory by `since` and `drop`, and `flush` writes
+ * the file whole where something changed since the last write. Given no run
+ * directory, the times are kept in memory alone.
  */
 export class RecordTimes {
   private readonly workItems = new Map<number, Map<number, Held>>();

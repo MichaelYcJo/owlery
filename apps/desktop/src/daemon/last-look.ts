@@ -217,7 +217,7 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
 }
 
 /** What the store says of a `last-look.json` it could not read (`state-file.ts#asideSays`). */
-const WORDS: AsideWords = { what: "its note of when you last looked", did: "started with none, so nothing is marked as changed since then", lost: "no later look" };
+const WORDS: AsideWords = { what: "its note of when you last looked", did: "started with none", lost: "no later look" };
 
 /**
  * The daemon's record of when a person last looked: the time, and the
