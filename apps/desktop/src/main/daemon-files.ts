@@ -212,7 +212,7 @@ export interface DaemonStartActs<Found extends { script?: string }> {
   packaged: boolean;
   /** The daemon that answers on the run folder, or nothing. */
   answering: () => Promise<Found | undefined>;
-  /** Finds the daemon that answers, or starts one from `script`. Rejects with a `DaemonEnded` where the process it started ended before it answered. */
+  /** Finds the daemon that answers, or starts one from `script`. Rejects with a `DaemonEnded` where the process it started ended before it answered, and not where another daemon's hold on the run folder ended it (./daemon-client, `ensureDaemon`). */
   start: (script: string) => Promise<Found>;
 }
 
@@ -225,9 +225,10 @@ export interface DaemonStartActs<Found extends { script?: string }> {
  *
  * Rejects with `copyRefusal`'s sentence where the copy cannot be made, and
  * starts no daemon then, not from inside the app's folder either. Rejects
- * with the start's error where the start fails, and where the process it
- * started from a copy ended before it answered, removes that copy, so the
- * next start makes it again.
+ * with the start's error where the start fails, and where that is a
+ * `DaemonEnded` of a process started from a copy, removes that copy, so the
+ * next start makes it again. Another daemon's hold on the run folder
+ * makes no such error, and that daemon may run from the copy.
  */
 export async function findOrStart<Found extends { script?: string }>(acts: DaemonStartActs<Found>): Promise<Found> {
   const found = (await acts.answering()) ?? (await startFromFiles(acts));
