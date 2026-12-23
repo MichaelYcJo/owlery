@@ -23,7 +23,7 @@ import { type RunState, runState, runningMakers } from "./run-makers";
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time, the share of a core used and the start, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,lstart=,command="];
 
-/** The arguments `/bin/ps` reads the environments with: on each line the id, the start, and the whole command line followed by the environment, where the system shows one. macOS shows none for its own programs, such as `/bin/sh`. */
+/** The arguments `/bin/ps` reads the environments with: on each line the id, the start, and the whole command line followed by the environment, where the system shows one. macOS shows none for its own programs, such as `/bin/sh`, where System Integrity Protection is on, and shows theirs where it is off, as on GitHub's runner. */
 export const ENVIRONMENTS_ARGS: readonly string[] = ["-axwwE", "-o", "pid=,lstart=,command="];
 
 /** How long the reading may run before it is ended. */

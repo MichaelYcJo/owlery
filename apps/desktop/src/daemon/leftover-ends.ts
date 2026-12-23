@@ -106,7 +106,9 @@ function withAncestors(processes: readonly MachineProcess[], from: Iterable<numb
  * - `it belongs to a run that still runs`: a process that names a path inside
  *   such a run's folder (`foldersOf`), and what descends from it or from one
  *   of the makers. A maker's descendant counts whatever it names, since the
- *   system hides the environment of the shell that leads a run's command.
+ *   system hides the environment of the shell that leads a run's command
+ *   where System Integrity Protection is on
+ *   (`gate-leftovers.ts#ENVIRONMENTS_ARGS`).
  * - `a run that still runs stands on it`: one of the makers, and each other
  *   process that a maker or a process of the kind above descends from.
  *
