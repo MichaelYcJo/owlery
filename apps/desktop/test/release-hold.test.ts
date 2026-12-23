@@ -1,12 +1,13 @@
 // layer: logic
 // The hold a release's close puts on the merges a person gave Owlery into the
 // release's branch (`src/daemon/release-hold.ts`, #1739's `frame/design.md`
-// H1 to H3, A4 to A8, A6b, A11, A12, A13 and A15), each decided from releases given
+// H1 to H3, A4 to A8, A6b, A11, A12, A13 and A15, and #1837's H2), each decided from releases given
 // as values: whether a release holds, which release holds the merges into a
 // branch, what the close leaves out meanwhile, what the held work item is
 // told, and what a read of the settle moves the hold to. What the store keeps of it stands in
 // `releases.test.ts`, the reads that begin and lift it in
-// `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, and the
+// `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, the
+// daemon's reads that leave work out in `daemon-release-left-out.test.ts`, and the
 // merges it keeps back in `watch-merge.test.ts` and
 // `daemon-release-hold.test.ts`.
 import { describe, expect, it } from "vitest";
@@ -94,7 +95,8 @@ describe("what a held work item is told (H3, A7, A8)", () => {
 });
 
 describe("what a read of the release's settle moves the hold to (H1, A6)", () => {
-  const NONE: VersionOwed = { is: "held" } as unknown as VersionOwed;
+  const NONE: VersionOwed = { is: "holds" };
+  const MOVES: VersionOwed = { is: "moves", moves: [] };
   const REFUSED: VersionOwed = { is: "refused", says: "VERSION does not read" };
   const say: SettleStep = { does: "say", says: "waits" };
   const open = { number: 91, url: "u", state: "open" as const };
@@ -112,8 +114,13 @@ describe("what a read of the release's settle moves the hold to (H1, A6)", () =>
     expect([settleHold(null, NONE, { does: "nothing" }), settleHold(open, NONE, { does: "nothing" }), settleHold(null, NONE, say), settleHold(open, REFUSED, say), settleHold({ state: "merged" }, NONE, { does: "nothing" })]).toEqual([null, null, null, null, null]);
   });
 
-  it("lets the settle's closed pull request lift the hold only where the close does not go on past it: not where the close is owed, nor at a closing release's settled tip, which owes that settle nothing (A6, A6b)", () => {
-    const lifts = (state: string) => [liftsHold({ state, owed: false, settled: false }), liftsHold({ state, owed: false, settled: true }), liftsHold({ state, owed: true, settled: true })];
-    expect({ open: lifts("open"), closing: lifts("closing") }).toEqual({ open: [true, true, false], closing: [true, false, false] });
+  it("lets the settle's closed pull request lift the hold where the tip holds a directory with no reason beside it or owes a move of the version, which that settle would bring (A6, #1837's A13)", () => {
+    const [removed, kept] = [{ why: null }, { why: "its decisions.md cannot be read" }];
+    expect([liftsHold({ unsettled: [removed], version: NONE }), liftsHold({ unsettled: [kept, removed], version: REFUSED }), liftsHold({ unsettled: [], version: MOVES }), liftsHold({ unsettled: [kept], version: MOVES })]).toEqual([true, true, true, true]);
+  });
+
+  it("lets it lift nothing where the tip holds no directory, or only ones with a reason, as a record git cannot read has, and the version holds, is named nowhere or cannot be read (A6b, #1837's A10, A11, A13)", () => {
+    const kept = { why: "its decisions.md cannot be read" };
+    for (const version of [NONE, { is: "none" }, REFUSED] as VersionOwed[]) expect([liftsHold({ unsettled: [], version }), liftsHold({ unsettled: [kept], version })], version.is).toEqual([false, false]);
   });
 });

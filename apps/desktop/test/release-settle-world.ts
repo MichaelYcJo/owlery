@@ -1,14 +1,17 @@
 // The world the cases of the settle the daemon starts share
 // (`daemon-release-settle.test.ts`, #239 and #1107, and
-// `daemon-release-settle-judgment.test.ts`, #1633): a repository whose
-// release's branch is pushed to a bare remote beside it, a run folder whose
-// store holds the release's work item with its pull request merged, and a
-// stand-in for the person's `gh` that answers a close's and a settle's calls
-// as GitHub would, so no case reaches GitHub. The run on the real path of a
-// settler's judgment (`role-session-settle.test.ts`) writes its store and its
-// stand-in with the same helpers.
+// `daemon-release-settle-judgment.test.ts`, #1633), and the cases of what a
+// closing release leaves out share too (`daemon-release-left-out.test.ts`): a
+// repository whose release's branch is pushed to a bare remote beside it, a run
+// folder whose store holds the release's work item with its pull request
+// merged, and a stand-in for the person's `gh` that answers a close's and a
+// settle's calls as GitHub would, so no case reaches GitHub. The run on the
+// real path of a settler's judgment (`role-session-settle.test.ts`) writes its
+// store and its stand-in with the same helpers.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { vi } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { settleBranch } from "../src/daemon/release-settle";
@@ -315,3 +318,44 @@ export async function settling({ settles = true, open = false, release = RELEASE
     settle: settleBranch("0.8.0", w.tip),
   };
 }
+
+/** Puts a `git` before the person's own on the `PATH` of a daemon started after it, which exits 128 with the words `fatal: refused` at each call whose arguments the pattern last given to `fail` matches, and runs the person's own at any other, as at each call once `answers` was called; `refused` counts the calls it refused. The case's file ends the `PATH` with `vi.unstubAllEnvs`. */
+export function refusingGit(w: { base: string }): { fail: (pattern: string) => void; answers: () => void; refused: () => number } {
+  const bin = join(w.base, "bin");
+  mkdirSync(bin);
+  const failing = join(w.base, "failing");
+  const path = process.env.PATH ?? "";
+  const own = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  standIn(join(bin, "git"), `if [ -e '${failing}' ] && printf '%s\\n' "$*" | grep -q -E -f '${failing}'; then echo refused >> '${failing}-calls'; echo "fatal: refused" >&2; exit 128; fi\nPATH='${path}' exec '${own}' "$@"`);
+  vi.stubEnv("PATH", `${bin}:${path}`);
+  return { fail: (pattern) => writeFileSync(failing, `${pattern}\n`), answers: () => rmSync(failing, { force: true }), refused: () => (existsSync(`${failing}-calls`) ? readFileSync(`${failing}-calls`, "utf8").split("\n").length - 1 : 0) };
+}
+
+/** The release `RELEASE` with Owlery to merge it into `main` and tag it. */
+export const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } };
+
+/** The release `RELEASE` read `closing` with its pull request #92 into `main` open. */
+export const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+
+/** Adds a work item to the run folder's store beside the world's own, with its worktree on `feat/work-<id>`, the destination its route answers, and its pull request #1000 + `id` open into the release's branch, and where `merge` is given, commits a routing on its branch whose row `Merge` holds that answer. The case lists the pull request among those into the branch (`openInto`). */
+export function addWork(w: Awaited<ReturnType<typeof settling>>, { id, destination, createdAt = NOW, merge }: { id: number; destination: "merge" | "pull-request"; createdAt?: number; merge?: "Owlery" | "the person" }): void {
+  const stored = join(w.base, "run", "repositories.json");
+  const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  const [work] = store.repositories[0]!.workItems;
+  const branch = `feat/work-${String(id)}`;
+  const worktree = join(w.root, `work-${String(id)}`);
+  git(w.repo, "worktree", "add", "--quiet", "-b", branch, worktree, "main");
+  if (merge !== undefined) {
+    write(worktree, "agentory/README.md", `${MARKER}\n`);
+    write(worktree, `${T}/${String(id)}-more/routing.md`, `${routing(branch)}| Merge | ${merge} |\n`);
+    git(worktree, "add", "--all");
+    git(worktree, "commit", "--quiet", "-m", "docs: the routing");
+  }
+  w.set(`branch-${String(1000 + id)}`, BRANCH);
+  w.set(`base-${String(1000 + id)}`, BRANCH);
+  store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
+  writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+}
+
+/** Has the stand-in list the pull requests of those numbers open into the release's branch, beside the world's merged one. */
+export const openInto = (w: Awaited<ReturnType<typeof settling>>, ...numbers: number[]): void => w.set(`pulls-${named(BRANCH)}`, `${[WORK, ...numbers.map((number) => pullLine(number, `feat: work ${String(number)}`, "open"))].join("\n")}\n`);
