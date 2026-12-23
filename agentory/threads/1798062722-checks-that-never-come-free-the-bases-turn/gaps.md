@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The full suite, the repository-wide lint and the typecheck over phase 1's tree | the broad run: the test files that read a path phase 1 changed, beyond those its record names, are among them |
+| The full suite, the repository-wide lint and the typecheck over the branch's head | the broad run: the test files that read a path the two phases changed, beyond those run in them, are among them |
 
 ## Not done
 
