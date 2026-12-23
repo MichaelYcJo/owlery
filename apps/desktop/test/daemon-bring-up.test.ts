@@ -22,7 +22,8 @@
 // branch of the clone, and another work item holds the base's turn; and
 // which work item takes the base's turn at the end of its pull request stage
 // (#1081's H2), whose cases through a daemon stand in
-// `daemon-stage-turn.test.ts`.
+// `daemon-stage-turn.test.ts`; and what it owes while the work item's chain
+// rests on its account's usage limit (#1738).
 // Every daemon runs on the fake adapter with the suite's stand-in for `gh`
 // (`chain-run.ts#ghStandIn`), so no case reaches GitHub and none starts an
 // agent or a pane. What each answer of the test owes, and its sentence,
@@ -31,7 +32,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { behindSays, conflictSays, localBaseSays } from "../src/daemon/base-bring-up";
+import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
@@ -171,7 +172,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect((await onTip(w, STORED_BASE, w.at, 2)).merges).toBe(true);
     // Work item 2 holds the turn; at the same head and commit it starts nothing again, and frees the turn, which the first then takes once a person started its chain.
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: false, held: TIP });
-    bringUp.personStarted(w.a.id);
+    bringUp.forgetsStart(w.a.id);
     expect((await onTip(w)).merges).toBe(true);
     expect(started.map(([id]) => id)).toEqual([w.a.id, 2, w.a.id]);
     // The first holds the turn, the base moves, and its start is refused: the turn is free for the second.
@@ -228,7 +229,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
     expect(await onTip(w)).toEqual({ merges: false, held: TIP });
     expect(started).toHaveLength(1);
-    bringUp.personStarted(w.a.id);
+    bringUp.forgetsStart(w.a.id);
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
     // A base that moved again is tried again with no person's start.
     const again = baseMoved(w.made, w.remote, { "later.txt": "Later work\n" });
@@ -269,6 +270,39 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
     expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
     expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
+  });
+
+  it("hands no merge git cannot make over while the work item's chain rests on its usage limit: names the paths of the newest conflict before any other work item's turn, holds no turn, still starts the chain for a base git can merge alone, and once its start is forgotten hands the merge over at the same head and commit (#1738's A1, A4)", async () => {
+    const w = await opened();
+    const { bringUp, started, stored, onTip } = subject(() => null, (id) => id === w.a.id);
+    const rests = () => stored.set(w.a.id, { ...holding(w.a.id), chain: { state: "rested", waits: "usage", says: "", stages: [], since: NOW } });
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    const first = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    expect(await onTip(w)).toEqual({ merges: true, held: TIP });
+    rests();
+    expect(await onTip(w)).toEqual({ merges: false, held: limitHoldsSays(BASE, ["feature.txt"]) });
+    // The turn is free: another work item of the base takes it, and the resting one says its own sentence, and not that it waits behind.
+    expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: true, held: TIP });
+    expect(await onTip(w)).toEqual({ merges: false, held: limitHoldsSays(BASE, ["feature.txt"]) });
+    // The base gains a second conflict during the rest.
+    writeFileSync(join(w.a.worktree, "more.txt"), "More work\n");
+    git(w.a.worktree, "add", "more.txt");
+    git(w.a.worktree, "commit", "--quiet", "-m", "feat: more work");
+    const moreAt = head(w.a.worktree);
+    const second = baseMoved(w.made, w.remote, { "more.txt": "Other work\n" });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: limitHoldsSays(BASE, ["feature.txt", "more.txt"]) });
+    expect(started.map(([id, { commit }]) => [id, commit])).toEqual([[w.a.id, first], [2, first]]);
+    // At a head git can merge the base into, no session is needed, so the chain starts during the rest.
+    stored.set(2, { ...holding(2), archivedAt: NOW });
+    expect(await onTip(w, STORED_BASE, main)).toEqual({ merges: true, held: TIP });
+    // The merge pass at `moreAt` is held in its turn, and the start after the rest forgets the attempt.
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: true, held: TIP });
+    rests();
+    expect((await onTip(w, STORED_BASE, moreAt)).merges).toBe(false);
+    bringUp.forgetsStart(w.a.id);
+    stored.set(w.a.id, { ...holding(w.a.id), chain: { state: "rested", says: "", stages: [], since: NOW } });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: true, held: TIP });
+    expect(started.slice(2).map(([id, { commit }]) => [id, commit])).toEqual([[w.a.id, second], [w.a.id, second], [w.a.id, second]]);
   });
 
   it("says, after the tip's sentence, that the fetch of the base failed with git's reason, and that a base of the clone is not moved, and tests nothing (A6)", async () => {

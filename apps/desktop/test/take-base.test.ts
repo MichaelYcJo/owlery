@@ -7,7 +7,7 @@
 // which a later start reads as Owlery's and takes back (#920's A1, A8). Each case runs git in a temporary clone whose remote
 // is a folder of the machine, with the clone's own folder on a branch of the
 // work in place of a work item's worktree.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
@@ -115,6 +115,7 @@ describe("the merge of the base into the work item's branch", () => {
     writeFileSync(join(made.repo, "README.md"), "the branch's own\n");
     git(made.repo, "commit", "--quiet", "-am", "feat: change the readme");
     const before = commitOf(made.repo, "HEAD");
+    landed(made, "first.txt");
     const read = landed(made, "README.md", "the base's own\n");
     expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(false);
     expect(await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], {}, "leaves")).toBe(before);
@@ -122,6 +123,8 @@ describe("the merge of the base into the work item's branch", () => {
     // A merge of another base, or with other trailers, is no merge Owlery left.
     expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/other", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/main", ["IADD-Routing: 1795388700-other-work"])]).toEqual([true, false, false]);
     const message = readFileSync(join(made.repo, ".git", "MERGE_MSG"), "utf8");
+    // A file git merged by itself, written again with its own content, holds no edit that keeps git from taking the merge back.
+    utimesSync(join(made.repo, "first.txt"), new Date(0), new Date(0));
     expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(true);
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD")), await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([before, "", false, false]);
     // A message left with no merge under way is no merge to take back.

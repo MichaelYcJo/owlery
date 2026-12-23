@@ -10,13 +10,18 @@
 // merge given to Owlery, whose base, a branch of a bare remote, moved by a
 // commit that conflicts with the branch in `feature.txt`, with real git and
 // the suite's stand-in for `gh` alone. A daemon launched from the built
-// bundle reads the pull request, starts the work item's chain on the
-// conflict, and hands the merge to a real crafter as a fix pass of round 1;
+// bundle reads the pull request and starts the work item's chain on the
+// conflict, which first rests on the usage limit, on a value of System
+// default's 5-hour window the case wrote (#1738's A1); the case raises the
+// share at which runs are held above that value, the chain starts again and
+// ends with nothing owed, and the watch's next read hands the merge to a real
+// crafter as a fix pass of round 1 (#1738's A2, A3);
 // once Owlery has committed the merge record, a real proofer reads the merge
 // in the verifying round. Every other session the chain owes after the round
 // is refused, which stops the chain, and the adapter hands the daemon no
-// limit values, so no usage hold rests it between the two sessions; a chain
-// that rests fails the case with its sentence. The case holds that the crafter
+// limit value of a session's, so the value the case wrote is the only one and
+// no usage hold rests the chain between the two sessions; a chain that rests
+// there fails the case with its sentence. The case holds that the crafter
 // concluded the merge in a commit whose first parent is the head before it
 // and whose second is the base's commit, that Owlery committed the merge
 // record naming the crafter's session, that the round's prompt holds the text
@@ -31,14 +36,17 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
+import { limitHoldsSays } from "../src/daemon/base-bring-up";
 import { MERGES_LINE } from "../src/daemon/chain/prompts";
 import { BUILT_BY_TRAILER, mergePassSubject, roundFile } from "../src/daemon/chain/record-names";
+import type { MachineReader } from "../src/daemon/machine";
 import { readMergeRecord } from "../src/daemon/merge-record";
 import { isSessionId } from "../src/daemon/record-blocks";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { RoleStage } from "../src/shared/protocol-roles";
+import { BASE } from "./bring-up-world";
 import type { Cleanups } from "./chain-work-item";
-import { directoryOf, handedCleared, mergesPrompt, mergeUnderWay, movedIntoConflict } from "./merge-pass-world";
+import { directoryOf, handedCleared, mergesPrompt, mergeUnderWay, movedIntoConflict, nearLimit } from "./merge-pass-world";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { runAppDist } from "./run-app";
@@ -50,6 +58,9 @@ const MERGE_RUN = process.env.OWLERY_ROLE_RUN === "merge";
 /** The longest the run waits for the chain to stop or rest: the bound `frame/plan.md` of #920 gives the run, twice the 300 seconds `role-session.test.ts` allows one real session, for each of the run's two sessions. Only the person's or the orchestrator's runs of this file time it. */
 const MERGE_RUN_MS = 2 * 2 * 300_000;
 
+/** A reader of a machine of twelve cores, so the daemon keeps the share of the usage limit the case sets. */
+const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
+
 describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolved by a real crafter and read by a real proofer", () => {
   const cleanups: Cleanups = [];
   afterEach(async () => {
@@ -59,7 +70,7 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
   const handedWork = world(handedCleared);
 
   it(
-    "starts the chain on the conflict, a crafter's session on the person's login concludes the merge in a commit whose first parent is the head before it, Owlery commits the merge record naming that session, and a proofer's session on the person's login reads the merge in the verifying round and hands back its record, whose target is the head after the record's commit (A11)",
+    "starts the chain on the conflict, which rests on the usage limit with nothing merged, and hands the merge over at a read after a raised share let the chain go on (#1738's A1, A2, A3); a crafter's session on the person's login concludes the merge in a commit whose first parent is the head before it, Owlery commits the merge record naming that session, and a proofer's session on the person's login reads the merge in the verifying round and hands back its record, whose target is the head after the record's commit (A11)",
     async () => {
       const top = join(__dirname, "..", "..", "..");
       const commit = git(top, "rev-parse", "HEAD").trim();
@@ -72,11 +83,11 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
       const crafted: string[] = [];
       const proofed: string[] = [];
       const refusedAfter: (RoleStage | null)[] = [];
-      // The run spends the person's usage on purpose, so its adapter hands the daemon no limit values: a window near its limit then rests no stage on the hold, which would end the run between the two sessions (`usage-hold.ts#usageHold`).
+      // The run spends the person's usage on purpose, so its adapter hands the daemon no limit value a session reports: a window near its limit then rests no stage on the hold, which would end the run between the two sessions (`usage-hold.ts#usageHold`). It still declares the feature, so the value the case writes holds the chain.
       const adapter: RoleAdapter = {
         ...real,
-        features: real.features.filter((feature) => feature !== "limits"),
-        start: (given, listener) => {
+        start: (given, heard) => {
+          const listener: typeof heard = (event) => (event.type === "limit" ? undefined : heard(event));
           if (given.role?.role === "crafter" && given.role.stage === "fix-pass" && mergesPrompt(given.prompt)) {
             crafted.push(given.prompt);
             return real.start(given, listener);
@@ -90,9 +101,22 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
         },
       };
       // The daemon reads each stage's model from the bundle the adapter launches from, as the app's daemon does, and the ledger's times from the clock.
-      const w = await movedIntoConflict(cleanups, handedWork, adapter, { daemon: { bundleDir, now: Date.now } });
+      const w = await movedIntoConflict(cleanups, handedWork, adapter, { daemon: { bundleDir, now: Date.now, machine } });
       const started = Date.now();
+      nearLimit(w.runDir, started);
       const c = await w.start();
+      // The value the case wrote holds the merge pass, so the chain rests with no session started, and the pull request says that the merge goes to the crafter.
+      const rested = await c.until(() => {
+        const found = c.workItem(w.a.id)?.chain;
+        return found?.state === "rested" || found?.state === "stopped" ? found : undefined;
+      });
+      expect([rested.waits, rested.stages, crafted, mergeUnderWay(w.a.worktree)], rested.says).toEqual(["usage", [], [], false]);
+      c.send({ type: "readLists", requestId: 3 });
+      await c.until(() => (c.workItem(w.a.id)?.pullRequest?.held === limitHoldsSays(BASE, ["feature.txt"]) ? true : undefined));
+      // The raised share lets the chain go on, whose run finds nothing owed, and the read after it hands the merge over.
+      expect(await c.asked({ type: "setCaps", requestId: 4, usageHold: 96 })).toMatchObject({ type: "done" });
+      await c.until(() => (c.workItem(w.a.id)?.chain?.atEnd === true ? true : undefined));
+      c.send({ type: "readLists", requestId: 5 });
       const chain = await c.until(() => {
         const found = c.workItem(w.a.id)?.chain;
         return found !== undefined && found !== null && found.stages.length > 0 && (found.state === "stopped" || found.state === "rested") ? found : undefined;

@@ -36,6 +36,7 @@
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { WorkItemIssue } from "../shared/protocol-github";
 import { INTEGRATION_BRANCH, type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
@@ -46,7 +47,7 @@ import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones,
 import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/release-members";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
-import { ReleaseStore, releasesSetAsideNotice } from "./releases";
+import { ReleaseStore } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { repositoryOf } from "./worktree-repository";
@@ -116,6 +117,8 @@ export interface ReleasesUses {
   handOverFrom: (socket: WebSocket, given: HandOverGiven) => Promise<number>;
   /** What the daemon holds of a release's milestone, as the lists carry it (`daemon-release-milestones.ts#ReleaseMilestonesSubject.shown`). */
   milestoneShown: (release: Release) => Pick<ListedRelease, "milestoneIssues" | "milestoneFailure">;
+  /** The issue the store of an archive that removed the work item's folder gives, null where that store gives none, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
+  storedIssue: (workItemId: number) => WorkItemIssue | null | undefined;
   /** Has the follow read a release's milestone at once, at the end of an opening and of a take-on (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
   readMilestoneNow: (id: number) => void;
 }
@@ -166,10 +169,10 @@ export class ReleasesSubject {
     return release === null || release.state === "closed" ? null : release;
   }
 
-  /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#releasesSetAsideNotice`), and nothing where it read its file or found none. */
+  /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#ReleaseStore.setAside`), and nothing where it read its file or found none. */
   notice(): { releasesNotice?: string } {
     const aside = this.releases.setAside();
-    return aside === null ? {} : { releasesNotice: releasesSetAsideNotice(aside) };
+    return aside === null ? {} : { releasesNotice: aside.says };
   }
 
   /** Answers a client's `listMilestones` with the open milestones of the repository. */
@@ -321,7 +324,7 @@ export class ReleasesSubject {
    * open release it names (#1238, `frame/design.md` T1 to T9), after the
    * presses before it. Before anything is written it refuses what
    * `release-take-on.ts#takeOnRefusal` refuses, the release's work items read
-   * from the worktrees as the opening's hand-over reads them (`workItemsOf`),
+   * as the opening's hand-over reads them (`workItemsOf`),
    * and then, with each issue's milestone read from GitHub in the press's
    * order, what `release-take-on.ts#outsideRefusal` refuses. It reads the
    * milestone's description and changes it where it lacks an issue's line
@@ -471,17 +474,20 @@ export class ReleasesSubject {
 
   /**
    * The issues that have a work item of the release
-   * (`../shared/release-members.ts#membersOf`, #1672's H3), by the issue its `issue.md`
-   * names, with the request it was handed over in. A work item an earlier
+   * (`../shared/release-members.ts#membersOf`, #1672's H3), by the issue the
+   * `issue.md` in its worktree names, or, while a store of an archive that
+   * removed its folder stands, the issue that store gives, with the request
+   * it was handed over in. A work item an earlier
    * release on the same branch holds is not this release's, so its issue is
    * handed over again.
    */
   private workItemsOf(release: Release): Map<number, number | null> {
     const made = new Map<number, number | null>();
     for (const { item } of membersOf(release, this.releases.releases(), this.uses.store.workItems())) {
-      const directory = workItemDirectory(item.worktree, item.branch);
+      const stored = this.uses.storedIssue(item.id);
+      const directory = stored === undefined ? workItemDirectory(item.worktree, item.branch) : null;
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
-      const issue = text === null ? null : readIssueRecord(text);
+      const issue = stored ?? (text === null ? null : readIssueRecord(text));
       if (issue !== null) made.set(issue.number, item.request);
     }
     return made;

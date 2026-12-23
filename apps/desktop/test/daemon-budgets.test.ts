@@ -87,7 +87,7 @@ describe("the budgets of the daemon", () => {
     expect((await (await client(url)).message("ready")).budgets).toEqual(noBudgets());
   });
 
-  it("holds the budgets after the daemon is started again on the run folder, sends them in its `ready`, and holds none where the file does not read, naming the file in its log", async () => {
+  it("holds the budgets after the daemon is started again on the run folder, sends them in its `ready`, and holds none where the file does not read, naming in its log where it kept the file", async () => {
     const runDir = runFolder();
     const first = await daemon({ runDir });
     const c = await client(first.url);
@@ -105,7 +105,7 @@ describe("the budgets of the daemon", () => {
     writeFileSync(join(runDir, "budgets.json"), "{not json");
     const third = await daemon({ runDir });
     expect((await (await client(third.url)).message("ready")).budgets).toEqual(noBudgets());
-    expect(log.mock.calls.map(([line]) => String(line)).some((line) => line.includes(join(runDir, "budgets.json")))).toBe(true);
+    expect(log.mock.calls.map(([line]) => String(line)).some((line) => line.includes(join(runDir, "budgets-unread-")))).toBe(true);
   });
 });
 

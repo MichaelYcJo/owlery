@@ -50,7 +50,7 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it does not go on past that settle (`release-hold.ts#liftsHold`). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
 export interface SettleMergeReach extends SettleReach {
   turns: Pick<MergeTurns, "take">;
   hold: (move: HoldMove) => void;
@@ -266,8 +266,8 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * since the list read it open (A10), fetches nothing, since GitHub may have
  * deleted the merged branch, and asks no merge, and one that reads it closed
  * is told to the close, which lifts the release's hold on the merges into its
- * branch (#1739's H1). It gives the sentence of what
- * holds the merge, GitHub's words where GitHub refused it, as it refuses a
+ * branch where it waits for something that settle would bring (#1837's H2). It
+ * gives the sentence of what holds the merge, GitHub's words where GitHub refused it, as it refuses a
  * pull request merged or closed after the view (A8), the sentence that
  * Owlery merged it (A9), or null where the daemon's close ended the wait for
  * the turn. A call that throws, the view, the fetch or a read of the turn

@@ -53,6 +53,8 @@ export interface RecordUses {
   broadcastInbox: () => void;
   /** Whether an archive is removing the work item's folder: from the moment its store stands, before git is asked to remove the folder, until the archive marks the work item archived or ends with nothing removed. */
   removingFolder: (workItemId: number) => boolean;
+  /** The issue the store of an archive that removed the work item's folder gives, null where that store gives none, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
+  storedIssue: (workItemId: number) => WorkItemIssue | null | undefined;
 }
 
 export class RecordSubject {
@@ -61,6 +63,7 @@ export class RecordSubject {
   private readonly times: RecordTimes;
   private readonly broadcastInbox: () => void;
   private readonly removingFolder: RecordUses["removingFolder"];
+  private readonly storedIssue: RecordUses["storedIssue"];
 
   constructor(private readonly options: RecordOptions, uses: RecordUses) {
     this.store = uses.store;
@@ -68,7 +71,8 @@ export class RecordSubject {
     this.times = uses.times;
     this.broadcastInbox = uses.broadcastInbox;
     this.removingFolder = uses.removingFolder;
-    // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive.
+    this.storedIssue = uses.storedIssue;
+    // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive. The archives' stores are read after this, and give each work item whose folder an archive removed its issue (`takeStoredIssue`).
     for (const held of this.store.workItems()) if (held.item.archivedAt !== null) this.readRecord(held);
     this.flushTimes();
   }
@@ -173,7 +177,9 @@ export class RecordSubject {
    * nothing of it. Beside them it reads the issue the work item was picked
    * from, from `issue.md` of the directory (`issue-record.ts#readIssueRecord`):
    * a record the reader refuses, or that cannot be read, is no issue, and the
-   * log says why where the read changed. After the record's unread lines it
+   * log says why where the read changed. While a store of an archive that
+   * removed the work item's folder stands, the issue is the one that store
+   * gives, whatever stands at the folder's path. After the record's unread lines it
    * names each `route` block of the work item's routing that the reader does
    * not read, as the worktree holds the routing (`routeUnreadOf`). What it
    * read is handed to `records-sent.ts#recordSent`, which gives what a client
@@ -195,17 +201,8 @@ export class RecordSubject {
         record = { cannotRead: error instanceof Error ? error.message : String(error) };
       }
     }
-    let issue: WorkItemIssue | null = null;
-    let issueUnread: string | null = null;
-    if (directory !== null) {
-      try {
-        const text = repositoryFileText(join(directory, ISSUE_FILE));
-        issue = text === null ? null : readIssueRecord(text);
-        if (text !== null && issue === null) issueUnread = "its reader refuses it";
-      } catch (error) {
-        issueUnread = error instanceof Error ? error.message : String(error);
-      }
-    }
+    const stored = this.storedIssue(item.id);
+    const { issue, unread: issueUnread } = stored === undefined ? this.issueIn(directory) : { issue: stored, unread: null };
     const since = this.times.since(item.id, timedBlocks(record), (this.options.now ?? Date.now)());
     const read = recordSent({ record, issue, routeUnread: this.routeUnreadOf(directory), recorded: readChainRecords(directory), since });
     const before = this.recordsRead.get(item.id);
@@ -213,6 +210,29 @@ export class RecordSubject {
     const changed = JSON.stringify(read) !== JSON.stringify(before ?? NO_RECORD);
     if (changed && issueUnread !== null) console.error(`the issue's record of work item ${String(item.id)} names no issue: ${issueUnread}`);
     return changed;
+  }
+
+  /** The issue the `issue.md` of the work item's directory names in its worktree, committed or not, or null where no directory is the work item's, or its `issue.md` is missing or does not read: what an archive that removes the folder writes into its store. */
+  worktreeIssue({ item }: Held): WorkItemIssue | null {
+    return this.issueIn(workItemDirectory(item.worktree, item.branch)).issue;
+  }
+
+  /** Puts the issue the store of the archive that removed the work item's folder gives into what the lists carry of its record, and leaves the rest as it was last read. It does nothing where no store of the work item stands. */
+  takeStoredIssue({ item }: Held): void {
+    const issue = this.storedIssue(item.id);
+    if (issue !== undefined) this.recordsRead.set(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue });
+  }
+
+  /** The issue the `issue.md` of a work item's directory names, with why it names none where the file stands and its reader refuses it or it cannot be read. */
+  private issueIn(directory: string | null): { issue: WorkItemIssue | null; unread: string | null } {
+    if (directory === null) return { issue: null, unread: null };
+    try {
+      const text = repositoryFileText(join(directory, ISSUE_FILE));
+      const issue = text === null ? null : readIssueRecord(text);
+      return { issue, unread: text !== null && issue === null ? "its reader refuses it" : null };
+    } catch (error) {
+      return { issue: null, unread: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   /** Writes the times of the records where a read or a drop changed them. The store holds a change in memory before it writes it, so where the write throws the log says so, and the daemon goes on with what it holds. */

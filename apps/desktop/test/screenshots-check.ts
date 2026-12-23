@@ -1,4 +1,4 @@
-// Two views of the screenshot run on a check of the finished work item's pull
+// Views of the screenshot run on a check of the finished work item's pull
 // request. `merge-check` (#1795) shows "Merge" standing disabled while the
 // check the base names in `Test runner` did not pass: it commits on `main` a
 // `config.json` that names a check the stand-in for `gh` does not list, and
@@ -18,19 +18,29 @@
 // refusal stands under the row, then takes the file back and presses the
 // refresh again, so every other view draws the pull request whose checks
 // passed, as the scene stores it.
+// `inspection-apart` and `inspection-apart-line` (#1542) show what a cleared
+// work item says once GitHub's check `inspection` failed at its pull request's
+// head, in its view and on its line of the inbox. While the file
+// `sample-gh.inspection-failed` stands in the daemon's run folder, the
+// stand-in reads that commit status failed there, with a description that is
+// the run's title. Each view puts the file there and presses the refresh, and
+// waits for the title, which the daemon reads after the line's words. Its
+// leave takes the file back and presses the refresh, so the check reads passed
+// again.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHECK_OUTPUT_FOLDER } from "../src/daemon/check-output";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
+import { APART_LINE, APART_NOTE, APART_PLACE, checkFailedSays } from "../src/renderer/view/inspection-apart";
 import { testRunnerHeldSays, testRunnerRow } from "../src/shared/test-runner-says";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { app, made } from "./screenshots-app";
-import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
+import { FINISHED, PULL_REQUEST_NUMBER, WORK_ITEMS } from "./screenshots-scene";
 
 /** The views this file draws. */
-type CheckView = "merge-check" | "check-failed";
+type CheckView = "merge-check" | "check-failed" | "inspection-apart" | "inspection-apart-line";
 
 /** The check the view `merge-check` has the base name, which the stand-in for gh lists on no pull request. */
 const NAMED = "suite";
@@ -60,6 +70,31 @@ export const CHECK_FAILED_TEXT = [
 /** Whether a call the stand-in noted is one of the daemon's reads of what GitHub gives of the failure: the check runs of its name at a commit, the check run's annotations, and the log of its failed steps. */
 export function readsTheFailure(call: string): boolean {
   return /^api repos\/owner\/project\/commits\/[0-9a-f]{40}\/check-runs\?check_name=records&/u.test(call) || call.startsWith("api repos/owner/project/check-runs/21/annotations?") || call.startsWith("run view --job 21 --log-failed ");
+}
+
+/** The file whose presence has the stand-in for gh read the commit status `inspection` failed at the finished work item's pull request's head. */
+const APART_FILE = (): string => join(app.userData, "run", "sample-gh.inspection-failed");
+/** The description the stand-in gives of that status, which is the failed run's title. */
+const APART_TITLE = "1 refusal: gaps.md names no one who must answer its first row";
+/** The sentence of the failed check with its title, under the head of the view's foot and under the places of the approval line. */
+const APART_SAYS = checkFailedSays(APART_TITLE);
+/** The merge button's sentence while the two answers stand apart, up to what GitHub and the reviews add. */
+const APART_MERGE = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared. ${APART_SAYS}.`;
+/** The finished work item's line of the inbox. */
+const LINE = `#inbox-lines button[data-work-item="${String(FINISHED_ID)}"]`;
+
+/** Opens the finished work item's view and has the daemon read its check `inspection` failed, until the view says the sentence with the run's title under its cleared head. */
+async function openApart(): Promise<void> {
+  writeFileSync(APART_FILE(), "");
+  await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+  await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
+  await pressRefresh(app);
+  await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(APART_SAYS)}`, "the check's sentence with its title under the cleared head of the view's foot");
+}
+
+/** Whether a call the stand-in noted is one of the daemon's reads of the failed check `inspection`: the check runs of its name at a commit, and the commit's statuses. */
+export function readsTheInspectionFailure(call: string): boolean {
+  return /^api repos\/owner\/project\/commits\/[0-9a-f]{40}\/(?:check-runs\?check_name=inspection&|status\?)/u.test(call);
 }
 
 /** The ways to the front and back of the views. */
@@ -92,8 +127,38 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
       await app.until(`document.querySelector("${ROW} .check-output")?.textContent === ${JSON.stringify(CHECK_FAILED_TEXT)}`, "the failure's text under the failed check's row");
       await app.evaluate(`document.querySelector("${ROW}").scrollIntoView({ block: "start" })`);
     },
+    "inspection-apart": async () => {
+      // The view's right column with its foot's sentence, the row of the failed check and "Merge" pressable under the sentence that names the check and its title.
+      await openApart();
+      await app.until(`document.querySelector("${ROW} .name")?.textContent === "inspection" && !${OFFER}[0] && ${OFFER}[1].startsWith(${JSON.stringify(APART_MERGE)})`, "the failed row of the check inspection and the pressable merge button with the check's sentence");
+      await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+    },
+    "inspection-apart-line": async () => {
+      // The inbox with that work item's line picked, which waits for the person, and the preview beside it with the inspector's place of the approval line waiting.
+      await openApart();
+      await app.click("#nav-inbox");
+      const words = `document.querySelector('${LINE} .mark')?.title`;
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('${LINE}')?.classList.contains("selected") && document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(APART_LINE)} && document.querySelector('${LINE} .mark')?.dataset.inspection === "cleared" && ${words}.endsWith(${JSON.stringify(APART_PLACE)}) && document.querySelector("#inbox-screen .mark-slot").textContent === ${words}`, "the line that says the check failed, its lit mark and the preview's words");
+      await app.until(`document.querySelector('#inbox-preview-detail section.approval .place[data-role="inspector"] .note')?.textContent === ${JSON.stringify(APART_NOTE)} && document.querySelector("#inbox-preview-detail section.approval > .under")?.textContent === ${JSON.stringify(`Inspector: ${APART_SAYS}`)}`, "the inspector's place that waits and the check's sentence under the places");
+      await app.evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: "nearest" })`);
+      await app.evaluate(`document.querySelector("#inbox-preview-detail section.approval > .under").scrollIntoView({ block: "nearest" })`);
+    },
   },
   leave: {
+    "inspection-apart": async () => {
+      // GitHub reads the check passed again, so every other view draws the finished work item cleared with its checks passed.
+      rmSync(APART_FILE());
+      await pressRefresh(app);
+      await app.until(`document.getElementById("view-inspection-why").textContent === "" && !document.querySelector("${ROW}") && document.getElementById("pull-request-checks").textContent === "Checks passed" && !document.getElementById("pull-request-offer").textContent.includes("failed on GitHub")`, "the view with the check inspection passed again");
+    },
+    "inspection-apart-line": async () => {
+      // The lists are scrolled back to their tops, as every other view draws them.
+      await app.evaluate(`(() => { document.getElementById("inbox-lines").scrollTop = 0; for (let at = document.getElementById("inbox-preview-detail"); at !== null; at = at.parentElement) at.scrollTop = 0; })()`);
+      // The check passes again. The inbox is the screen in front, so its line and its preview are what is read.
+      rmSync(APART_FILE());
+      await pressRefresh(app);
+      await app.until(`(() => { const line = document.querySelector('${LINE}'); return line?.querySelector(".says")?.textContent !== ${JSON.stringify(APART_LINE)} && !line?.querySelector(".mark")?.title.endsWith(${JSON.stringify(APART_PLACE)}) && !document.getElementById("inbox-preview-detail").textContent.includes("failed on GitHub"); })()`, "the line and the preview with the check inspection passed again");
+    },
     "merge-check": async () => {
       // The base names no check again, so the view offers the merge at the cleared head, as every other view draws it.
       git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");

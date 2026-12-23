@@ -58,7 +58,7 @@ describe("the daemon's accounts", () => {
       { kind: "claude", accountDir: work },
     ]);
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 900, workItemId, accountId: 9 });
-    expect(await c.message("error", (m) => m.requestId === 900)).toMatchObject({ message: "No account 9 is kept." });
+    expect(await c.message("error", (m) => m.requestId === 900)).toMatchObject({ message: "Owlery keeps no such account." });
     expect(asked).toHaveLength(5);
   });
 
@@ -144,7 +144,7 @@ describe("a refresh of an account's usage", () => {
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: 'The usage of "Work" is being refreshed already.' });
     // A refresh runs under its account, so the account is not removed meanwhile.
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: '"Work" is not removed while something runs under it: a refresh of its usage.' });
-    expect(await c.request({ type: "refreshUsage", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
+    expect(await c.request({ type: "refreshUsage", id: 9 })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
     expect(started.filter((options) => "refresh" in options)).toHaveLength(1);
     const plain = await daemon({ roleAdapter: fakeAdapter({ features: ["role-tools", "permission-requests", "accounts"] }) });
     expect(plain.ready).toMatchObject({ refreshesUsage: false });

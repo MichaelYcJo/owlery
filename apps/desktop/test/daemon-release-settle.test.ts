@@ -15,9 +15,10 @@
 // one repository whose remote is a bare repository beside it, with a
 // stand-in for the person's `gh` of `release-settle-world.ts`, so no case
 // reaches GitHub. What the settle decides stands in `release-settle.test.ts`,
-// and its reach to git and `gh` in `release-settle-github.test.ts`.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// and its reach to git and `gh` in `release-settle-github.test.ts`. The cases
+// on what a closing release leaves out while it holds stand in
+// `daemon-release-left-out.test.ts`.
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
@@ -25,14 +26,15 @@ import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
-import { MARKER } from "../src/shared/protocol-repository";
-import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
+import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The close's sentence of a release that waits for the settle of `1-a`. */
 const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. With the main checkout on `release/next` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
+
+type World = Awaited<ReturnType<typeof settling>>;
 
 /** Pushes a tip of the release's branch at which `1-a` declares that branch, so the removal keeps it as that branch's own work while the close still counts it unsettled. */
 function ownWork(repo: string): void {
@@ -46,42 +48,6 @@ function ownWork(repo: string): void {
 /** The settle's sentence of `1-a` once it declares the release's branch, where the close waits for it. */
 const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
 
-/** The release `RELEASE` with Owlery to merge it into `main` and tag it. */
-const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } };
-
-/** The release `RELEASE` read `closing` with its pull request #92 into `main` open. */
-const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
-
-/** What the close says while it waits for the work item 2 of `addWork`. */
-const WAITS_2 = "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open.";
-
-/** Adds a work item to the run folder's store beside the world's own, with its worktree on `feat/work-<id>`, the destination its route answers, and its pull request #1000 + `id` open into the release's branch, and where `merge` is given, commits a routing on its branch whose row `Merge` holds that answer. The case lists the pull request among those into the branch (`openInto`). */
-function addWork(w: Awaited<ReturnType<typeof settling>>, { id, destination, createdAt = NOW, merge }: { id: number; destination: "merge" | "pull-request"; createdAt?: number; merge?: "Owlery" | "the person" }): void {
-  const stored = join(w.base, "run", "repositories.json");
-  const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-  const [work] = store.repositories[0]!.workItems;
-  const branch = `feat/work-${String(id)}`;
-  const worktree = join(w.root, `work-${String(id)}`);
-  git(w.repo, "worktree", "add", "--quiet", "-b", branch, worktree, "main");
-  if (merge !== undefined) {
-    write(worktree, "agentory/README.md", `${MARKER}\n`);
-    write(worktree, `${T}/${String(id)}-more/routing.md`, `${routing(branch)}| Merge | ${merge} |\n`);
-    git(worktree, "add", "--all");
-    git(worktree, "commit", "--quiet", "-m", "docs: the routing");
-  }
-  w.set(`branch-${String(1000 + id)}`, BRANCH);
-  w.set(`base-${String(1000 + id)}`, BRANCH);
-  store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
-  writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
-}
-
-/** Commits a routing of the branch given, whose row `Merge` holds the answer, in one more directory of the records on the branch the worktree stands on. */
-function addRouting(worktree: string, directory: string, branch: string, merge: "Owlery" | "the person"): void {
-  write(worktree, `${T}/${directory}/routing.md`, `${routing(branch)}| Merge | ${merge} |\n`);
-  git(worktree, "add", "--all");
-  git(worktree, "commit", "--quiet", "-m", "docs: one more routing");
-}
-
 /** Marks the world's own work item archived in the run folder's store. */
 function archiveWork(w: Awaited<ReturnType<typeof settling>>): void {
   const stored = join(w.base, "run", "repositories.json");
@@ -89,9 +55,6 @@ function archiveWork(w: Awaited<ReturnType<typeof settling>>): void {
   store.repositories[0]!.workItems[0]!.archivedAt = NOW;
   writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
 }
-
-/** Has the stand-in list the pull requests of those numbers open into the release's branch, beside the world's merged one. */
-const openInto = (w: Awaited<ReturnType<typeof settling>>, ...numbers: number[]): void => w.set(`pulls-${named(BRANCH)}`, `${[WORK, ...numbers.map((number) => pullLine(number, `feat: work ${String(number)}`, "open"))].join("\n")}\n`);
 
 /** Pushes one more commit to the release's branch, as the merge of other work makes it. */
 function tipMoved(repo: string): void {
@@ -441,136 +404,94 @@ describe("the settle the daemon starts in a release's close", () => {
     expect([...new Set(run.holds())].filter((since) => since !== undefined)).toEqual([NOW]);
   });
 
-  it("leaves out, while the release holds, the delegated work and its pull request, of the release and of none, and waits for the work whose merge the person kept, in the window or in the routing its branch commits, which it names (#1739's A4, A5, H2)", async () => {
-    const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
-    addWork(w, { id: 2, destination: "merge", merge: "Owlery" });
-    // Its branch also holds the records of other work, whose routing says nothing of this one.
-    addRouting(join(w.root, "work-2"), "9-other", "feat/other", "the person");
-    addWork(w, { id: 3, destination: "merge", createdAt: NOW - 60_000 });
-    addWork(w, { id: 4, destination: "pull-request" });
-    addWork(w, { id: 5, destination: "merge", merge: "the person" });
-    openInto(w, 1002, 1003, 1004, 1005);
-    const run = await w.start();
-    await run.release((release) => release.close?.says?.startsWith("Waits for") === true);
-    expect(run.said()).toEqual(["Waits for the work to merge: a work item with no issue (feat/work-4) has its pull request #1004 open and a work item with no issue (feat/work-5) has its pull request #1005 open."]);
-    expect(w.opened(w.settle)).toEqual([]);
-    // The person merges #1004 and #1005, and the other two stay open while the release settles, merges and is tagged.
-    for (const number of [1004, 1005]) {
-      w.set(`merged-${String(number)}`, w.tip);
-      w.closePull(number, true);
-    }
-    await run.release((release) => release.state === "closed");
-    expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91", "merged 92"]);
-  });
+  describe("on an open release that holds, whose settle's pull request for the tip a person closed, where the close waits for nothing that settle would bring (#1837's H2)", () => {
+    afterEach(() => vi.unstubAllEnvs());
 
-  it.each<[string, (worktree: string, routing: string) => void]>([
-    ["whose worktree lacks the routing, deleted and not committed", (worktree, file) => rmSync(join(worktree, file))],
-    ["whose worktree's folder is gone", (worktree) => rmSync(worktree, { recursive: true })],
-    ["whose worktree stands on another commit", (worktree) => git(worktree, "switch", "--quiet", "--detach", "main")],
-    ["whose branch commits a second routing for its name that gives Owlery the merge", (worktree) => addRouting(worktree, "3-again", "feat/work-2", "Owlery")],
-  ])("merges nothing of a release beside delegated work whose branch commits a routing that keeps its merge with the person, %s (#1739's H2)", async (_, change) => {
-    const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
-    addWork(w, { id: 2, destination: "merge", merge: "the person" });
-    openInto(w, 1002);
-    change(join(w.root, "work-2"), `${T}/2-more/routing.md`);
-    const run = await w.start();
-    // The first sentence the close keeps is the one of its wait, or the case would read a release that went on.
-    const first = await run.release((release) => typeof release.close?.says === "string");
-    expect(first.close?.says).toBe(WAITS_2);
-    const reads = w.reads();
-    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-    expect(run.said()).toEqual([WAITS_2]);
-    expect(w.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("pr create"))).toEqual([]);
-  });
-
-  describe("on a closing release whose own pull request is open and whose tip is settled, which Owlery merges at the next read that owes it (#1739's H2)", () => {
-    /** That release beside the delegated work item 2, whose branch commits a routing with the answer given, or which has no branch and no pull request yet where that is null, on a daemon that has a `git` before the person's own, which fails each call the file `failing` holds a pattern of. */
-    async function besideWork(merge: "Owlery" | "the person" | null) {
-      const w = await settling({ release: { ...OWLERY, state: "closing", close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
-      git(w.repo, "switch", "--quiet", BRANCH);
-      git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
-      git(w.repo, "commit", "--quiet", "-m", "chore: settle");
-      git(w.repo, "push", "--quiet", "origin", BRANCH);
-      git(w.repo, "switch", "--quiet", "main");
-      w.set("branch-92", BRANCH);
-      addWork(w, { id: 2, destination: "merge", ...(merge === null ? {} : { merge }) });
-      if (merge === null) {
-        git(join(w.root, "work-2"), "switch", "--quiet", "--detach");
-        git(w.repo, "branch", "--quiet", "-D", "feat/work-2");
-        const stored = join(w.base, "run", "repositories.json");
-        const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-        Object.assign(store.repositories[0]!.workItems[1]!, { branch: null, pullRequest: null });
-        writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
-      } else openInto(w, 1002);
-      const bin = join(w.base, "bin");
-      mkdirSync(bin);
-      const failing = join(w.base, "failing");
-      const path = process.env.PATH ?? "";
-      const own = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-      standIn(join(bin, "git"), `if [ -e '${failing}' ] && printf '%s\\n' "$*" | grep -q -E -f '${failing}'; then echo "fatal: refused" >&2; exit 128; fi\nPATH='${path}' exec '${own}' "$@"`);
-      vi.stubEnv("PATH", `${bin}:${path}`);
+    /** That release at the tip `tip` pushes, beside the work item 2 a person gave Owlery to merge, on a daemon whose `git` refuses each call `pattern` matches. */
+    async function refusing(tip: (w: World) => void, pattern: string, more: { createdAt?: number; others?: string } = {}) {
+      const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
+      tip(w);
+      w.set(`listed-${named(settleBranch("0.8.0", w.remoteAt(BRANCH)))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+      addWork(w, { id: 2, destination: "merge", merge: "Owlery", ...more });
+      openInto(w, 1002);
+      if (more.others !== undefined) w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(1002, "feat: work 1002", "open")}\n${more.others}\n`);
+      const { fail, answers, refused } = refusingGit(w);
+      fail(pattern);
       const run = await w.start();
-      const shipped = () => w.calls().filter((call) => call.startsWith("merged ") || call.startsWith("pr create"));
-      /** Waits for three more reads of the close. */
       const readsMore = async (): Promise<void> => {
         const reads = w.reads();
         await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
       };
-      return { w, run, shipped, readsMore, fail: (pattern: string) => writeFileSync(failing, `${pattern}\n`) };
+      return { w, run, answers, refused, readsMore };
     }
-    type Beside = Awaited<ReturnType<typeof besideWork>>;
-    /** Removes the work item's worktree and then its branch, as a person clears both by hand. */
-    const branchGone = ({ w }: Pick<Beside, "w">): void => {
-      git(w.repo, "worktree", "remove", "--force", join(w.root, "work-2"));
-      git(w.repo, "branch", "--quiet", "-D", "feat/work-2");
-    };
-    afterEach(() => vi.unstubAllEnvs());
 
-    it.each<[string, (beside: Beside) => void]>([
-      ["git cannot list what the branch's head commits", ({ w, fail }) => fail(`ls-tree .*${git(w.repo, "rev-parse", "feat/work-2").trim()}`)],
-      ["git cannot read the objects of the routings at that head", ({ fail }) => fail("cat-file --batch$")],
-      ["git cannot read the routing found at that head", ({ fail }) => fail(`:${T}/2-more/routing\\.md$`)],
-      ["git cannot read the branch's head", ({ fail }) => fail("rev-parse .*refs/heads/feat/work-2")],
-      ["the branch and its worktree are gone", branchGone],
-    ])("waits for the delegated work whose committed routing keeps its merge with the person, names it and merges nothing, where %s", async (_, change) => {
-      const beside = await besideWork("the person");
-      await beside.run.release((release) => release.close?.says === WAITS_2);
-      change(beside);
-      await beside.readsMore();
-      expect([beside.run.said(), beside.shipped()]).toEqual([[WAITS_2], []]);
-    });
+    /** Pushes a tip of the release's branch that lacks `1-a` and holds what `change` writes. */
+    function tipOf({ repo }: World, change: () => void): void {
+      git(repo, "switch", "--quiet", BRANCH);
+      git(repo, "rm", "--quiet", "-r", `${T}/1-a`);
+      change();
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "-m", "chore: a settled tip");
+      git(repo, "push", "--quiet", "origin", BRANCH);
+      git(repo, "switch", "--quiet", "main");
+    }
 
-    it("ships beside the delegated work whose committed routing gives Owlery the merge, and leaves its pull request open", async () => {
-      const { run, shipped } = await besideWork("Owlery");
+    it("keeps the hold while git refuses the read of the branch of delegated work of no release, and goes on beside that work once git answers (A9)", async () => {
+      const { w, run, answers, readsMore } = await refusing(
+        (w) => tipOf(w, () => write(w.repo, `${T}/2-b/gaps.md`, "# Closing memo\n")),
+        "rev-parse .*refs/heads/feat/work-2",
+        { createdAt: NOW - 60_000 },
+      );
+      await run.release((release) => release.close?.says?.includes("#1002") === true);
+      await readsMore();
+      expect([[...new Set(run.holds())], run.latest()?.state]).toEqual([[NOW - 1], "open"]);
+      answers();
       await run.release((release) => release.state === "closed");
-      expect(shipped()).toEqual(["merged 92"]);
+      expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91"]);
     });
 
-    it("ships beside the delegated work that has no branch yet", async () => {
-      const { run, shipped } = await besideWork(null);
-      await run.release((release) => release.state === "closed");
-      expect([run.said().filter((says) => says.startsWith("Waits for the work")), shipped()]).toEqual([[], ["merged 92"]]);
+    it("keeps the hold at a tip whose one unsettled directory is the release branch's own work, which no settle removes (H2)", async () => {
+      const { run, readsMore } = await refusing(({ repo }) => ownWork(repo), "^no call of git$");
+      await run.release((release) => release.close?.says === KEEPS_OWN);
+      await readsMore();
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
     });
 
-    it.each<[string, (beside: Beside) => Promise<void> | void]>([
-      ["GitHub lists its pull request merged", ({ w }) => w.closePull(1002, true)],
-      [
-        "its pull request is closed without a merge and the person archives it",
-        async ({ w, run, shipped, readsMore }) => {
-          w.closePull(1002, false);
-          await readsMore();
-          expect(shipped()).toEqual([]);
-          run.c.send({ type: "archiveWorkItem", requestId: 1, id: 2, running: { panes: [], headless: [] } });
+    it.each([
+      ["the key that names the version files", "^cat-file --batch$"],
+      ["a version file", "^ls-tree -z --full-tree .*VERSION$"],
+    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern) => {
+      const { run, answers, refused, readsMore } = await refusing(
+        (w) => void versionTip(w, "0.8.0", true),
+        pattern,
+        { others: pullLine(85, "feat: more work", "open") },
+      );
+      await run.release((release) => release.close?.says?.includes("#85") === true);
+      await readsMore();
+      // The close names the open pull request before the version, so the refusals are counted where git gave them.
+      expect(refused()).toBeGreaterThanOrEqual(3);
+      answers();
+      await readsMore();
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+      expect(run.said().filter((says) => says.includes("#1002"))).toEqual([]);
+    });
+
+    it("says git's words, keeps the hold and starts no settle while git refuses the read of the newest release tag, which holds a directory the tip still holds (A12)", async () => {
+      const { w, run, answers, readsMore } = await refusing(
+        (w) => {
+          tipOf(w, () => write(w.repo, `${T}/0-old/routing.md`, routing("feat/old")));
+          git(w.repo, "tag", "v0.7.0", BRANCH);
         },
-      ],
-    ])("ends its wait for work whose branch and worktree are gone once %s", async (_, change) => {
-      const beside = await besideWork("the person");
-      await beside.run.release((release) => release.close?.says === WAITS_2);
-      branchGone(beside);
-      await beside.readsMore();
-      await change(beside);
-      await beside.run.release((release) => release.state === "closed");
-      expect(beside.shipped()).toEqual(["merged 92"]);
+        "describe --tags ",
+        { others: pullLine(85, "feat: more work", "open") },
+      );
+      await run.release((release) => release.close?.says?.includes("fatal: refused") === true);
+      await readsMore();
+      answers();
+      await run.release((release) => release.close?.says?.includes("#85") === true);
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+      expect(run.said().filter((says) => says.includes("0-old"))).toEqual([]);
+      expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     });
   });
 
@@ -597,12 +518,13 @@ describe("the settle the daemon starts in a release's close", () => {
   it("holds the settle while the release's work has not merged and while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
     const w = await settling({ open: true });
     const earlier = settleBranch("0.8.0", "0".repeat(40));
-    w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, SETTLE_TITLE, "open")}\n`);
+    w.set(`pulls-${named(BRANCH)}`, `${pullLine(1001, "feat: the work of 0.8.0", "open")}\n${pullLine(85, SETTLE_TITLE, "open")}\n`);
     w.set(`listed-${named(earlier)}`, JSON.stringify([{ number: 85, url: urlOf(85), state: "OPEN" }]));
     const run = await w.start();
     await run.release((release) => release.close?.says === "Waits for the work to merge: a work item with no issue (feat/work) has its pull request #1001 open.");
     expect(w.calls().filter((call) => call.startsWith("pr list") || call.startsWith("pr create"))).toEqual([]);
-    // The watch reads #1001 merged, and the close is read again.
+    // GitHub lists #1001 merged, the watch reads it so, and the close is read again.
+    w.closePull(1001, true);
     w.set("merged-1001", w.tip);
     await run.release((release) => release.close?.says === `Waits for the pull requests open into \`release/next\` to merge or close: #85 (${SETTLE_TITLE}).`);
     const reads = w.reads();

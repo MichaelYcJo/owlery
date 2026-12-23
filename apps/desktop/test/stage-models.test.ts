@@ -88,9 +88,9 @@ describe("the person's default model of each stage", () => {
 
   it("holds a value before it writes it, so a write that throws leaves the store with it, and keeps it in memory alone given no run folder", () => {
     const runDir = runFolder();
-    // A folder where the file would stand: the store reads it as no default, and its write cannot rename the file onto it.
-    mkdirSync(join(runDir, STAGE_MODELS_FILE, "inside"), { recursive: true });
     const store = new StageModelsStore(runDir);
+    // A folder where the file would stand once the store has started, so its write cannot rename the file onto it.
+    mkdirSync(join(runDir, STAGE_MODELS_FILE, "inside"), { recursive: true });
     expect(() => store.set("round", "haiku")).toThrow();
     expect(store.get("round")).toBe("haiku");
     const memory = new StageModelsStore(undefined);

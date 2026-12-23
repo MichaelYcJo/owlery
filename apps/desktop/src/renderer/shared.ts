@@ -8,7 +8,6 @@ import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
 import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
-import type { Inspection } from "../shared/protocol-chain";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
 import type { Budgets } from "../shared/budgets";
 import type { StageModels } from "../shared/stage-models";
@@ -16,9 +15,10 @@ import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { CARRY_OPENS } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
-import { codeParts, litBy, untakenSays } from "./view/inspection";
-import { inspectionShown } from "./view/inspection-words";
+import { codeParts, litBy, placeShown } from "./view/inspection";
+import { type InspectionShown, inspectionShown } from "./view/inspection-words";
 import { tookUnmerged } from "../shared/line-state";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
@@ -44,7 +44,7 @@ export const held = {
   update: { kind: "none" } as UpdateState,
   /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of the files it could not read at its start and where it kept each, and of the unsaved edits that wait for a list of repositories it could not read, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
   /** The releases the daemon keeps, as the last `ready` or `inbox` listed them, and none against a daemon of an earlier build, which lists none (#919). The dialog "Open a release" lists a repository's. */
   releases: [] as ListedRelease[],
@@ -197,28 +197,26 @@ export function titleClass(workItemId: number): string {
 }
 
 /**
- * The inspection's place for a work item's inspection (./view/inspection-words, `inspectionShown`): on a line
+ * The inspection's place as `shown` gives it, a work item's (./view/inspection, `placeShown`) or an inspection's alone (./view/inspection-words, `inspectionShown`): on a line
  * the small mark, which a commit's row also carries before the mark of the
  * verdict the inspection names (`commitTail`), and in the preview and at the
  * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
  * where it holds at the branch's head, the inspection parted in two where a
  * later commit lapsed it, and nothing where the work item holds no
- * inspection and `untaken` gives the words of its route, which takes none
- * (./view/inspection, `untakenSays`). The place says its words to a pointer and to a
+ * inspection and its route takes none (`untaken`). The place says its words to a pointer and to a
  * screen reader.
  */
-export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
+export function markPlace(where: "line" | "preview" | "view", shown: InspectionShown): HTMLElement {
   const place = document.createElement("span");
   place.className = where === "line" ? "mark" : where === "preview" ? "mark drawn" : "mark drawn large";
   place.setAttribute("role", "img");
-  drawMark(place, inspection, untaken);
+  drawMark(place, shown);
   return place;
 }
 
-/** Draws an inspection's place again for another inspection, as the preview and the view's foot do for each work item they show. */
-export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined, untaken: string | null): void {
-  const shown = inspectionShown(inspection, untaken);
+/** Draws an inspection's place again as `shown` gives it, as the preview and the view's foot do for each work item they show. */
+export function drawMark(place: HTMLElement, shown: InspectionShown): void {
   place.dataset.inspection = shown.state;
   place.setAttribute("aria-label", shown.words);
   place.title = shown.words;
@@ -353,7 +351,7 @@ function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): 
   const tail = part("tail", "");
   for (const mark of line.marks) {
     const element = part(`commit-mark ${mark.by}${litBy(mark.by, picked) ? " lit" : ""}`, "");
-    if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
+    if (mark.inspection) element.append(markPlace("line", inspectionShown(workItem.inspection)));
     element.append(mark.words);
     element.setAttribute("role", "img");
     element.setAttribute("aria-label", mark.says);
@@ -439,7 +437,7 @@ function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined,
   line.className = "places";
   line.append(
     ...places.map((place, index) => {
-      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
+      const after = place.role === "inspector" ? [markPlace("line", placeShown(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
       const words = placeWords(place, now);
       const head = row(iconOf(place.state, words), part("name", place.name), ...after);
       const note = part("note", place.note);
@@ -508,7 +506,10 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * the dot of a commit the branch gained since the person last looked. A
  * view gives every one of `acts`, and a preview none. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
- * `reverse` the decision's id. Where `take` is given, each step left offers
+ * `reverse` the decision's id. Where `carry` is given, each reversal the
+ * daemon lists as late offers "Carry to an issue…" under the sentence of who
+ * reads it, whose press hands `carry` the decision's id and the work item's
+ * directory. Where `take` is given, each step left offers
  * "Mark taken", whose press hands `take` the step's id, and a step taken
  * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
@@ -522,7 +523,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * Where `openInFiles` is given, each changed file's row holds "Open file"
  * after that button, whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, carry, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
@@ -575,6 +576,16 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup, 
       // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
       const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds));
       if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
+      const late = line.late;
+      if (late) element.append(part("late", late.says));
+      if (late && carry) {
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: CARRY_OPENS });
+        button.dataset.decision = String(line.id);
+        // Each row's press reads the same, so a screen reader hears which decision it carries.
+        button.setAttribute("aria-label", `${CARRY_OPENS} decision ${String(line.id)}`);
+        button.addEventListener("click", () => carry(line.id, late.directory));
+        element.append(button);
+      }
       return element;
     });
     // The reader's reason is plain text, never markup.

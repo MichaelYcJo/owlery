@@ -97,7 +97,7 @@ function filesOf(folder: string, skip: readonly string[] = []): Record<string, s
 /** What git says of a worktree: its status, its staged diff, its head and the branch it has checked out. */
 const gitSays = (worktree: string) => [git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all"), git(worktree, "diff", "--cached", "--binary"), git(worktree, "rev-parse", "HEAD"), git(worktree, "branch", "--show-current")];
 
-const ABOUT = { id: 7, at: 1234 };
+const ABOUT = { id: 7, at: 1234, issue: null };
 
 /** What a start finds in the stores (`recoverStores`), once each removal it leaves to the daemon has run, as the daemon runs them after it listens. */
 async function started(archives: string): Promise<{ stores: Manifest[]; unread: string[] }> {
@@ -264,7 +264,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     const head = git(detached.worktree, "rev-parse", "HEAD").trim();
     const second = join(made.archives, "8");
     const readDetached = await readArchive(made.repo, detached.worktree, { store: second, sizes: false });
-    const kept = await keepInStore(second, readDetached, [], { id: 8, at: 1, repo: made.repo });
+    const kept = await keepInStore(second, readDetached, [], { id: 8, at: 1, issue: null, repo: made.repo });
     expect([kept.head, existsSync(join(second, "commits.bundle"))]).toEqual([{ branch: null, commit: head }, true]);
     await removeArchived(second, kept, readDetached.held);
     git(made.repo, "reflog", "expire", "--expire=now", "--all");
@@ -488,6 +488,26 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect((await planRestore(store, manifest)).blocked).toBe(`${place.worktree} holds a file or folder now, so the worktree cannot come back there.`);
     expect(await started(made.archives)).toEqual({ stores: [manifest], unread: [] });
     expect([readFileSync(join(place.worktree, "mine.txt"), "utf8"), git(place.worktree, "branch", "--show-current").trim()]).toEqual(["the person's own work\n", "mine"]);
+  });
+
+  it("names in the manifest the issue the archive read, or null, and reads a manifest with no such field, or whose field is neither null nor an issue, as one that names none, with everything else it holds (H1)", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const issue = { number: 7, title: "Start from an issue", url: "https://github.com/owner/project/issues/7" };
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo, issue });
+    const written = JSON.parse(readFileSync(join(store, "manifest.json"), "utf8")) as Record<string, unknown>;
+    expect([written.version, written.issue]).toEqual([1, issue]);
+    /** The manifest as it reads with its field `issue` as given, or with no such field. */
+    const readWith = (field?: unknown): Manifest | null => {
+      const { issue: _named, ...rest } = written;
+      writeFileSync(join(store, "manifest.json"), JSON.stringify(field === undefined ? rest : { ...rest, issue: field }));
+      return readManifest(store);
+    };
+    expect([readWith(issue)?.issue, readWith(null)?.issue]).toEqual([issue, null]);
+    const { issue: _named, ...others } = manifest;
+    for (const field of [undefined, "#7", 7, { number: "7", title: "", url: "" }, { number: 7, url: "" }, { number: 7, title: "" }]) expect(readWith(field), JSON.stringify(field)).toStrictEqual({ ...others, issue: undefined });
   });
 
   it("gives back a file added with `git add --intent-to-add` as one, so `git status` prints at the restore what it printed at the archive", async () => {

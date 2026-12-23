@@ -35,6 +35,7 @@ import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
+import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
@@ -127,12 +128,13 @@ export interface WorkItemsUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the work items call, by the name the root holds each subject under. */
-  accountsSubject: Pick<AccountsSubject, "accountSetting">;
+  accountsSubject: Pick<AccountsSubject, "accountSetting" | "settingHeld">;
   machine: Pick<MachineSubject, "turns">;
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless" | "endedHeadless">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   word: Pick<WordSubject, "wordOwedOf">;
   route: Pick<RouteSubject, "routeOwedOf">;
+  lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -189,6 +191,7 @@ export class WorkItemsSubject {
   private readonly record: WorkItemsUses["record"];
   private readonly word: WorkItemsUses["word"];
   private readonly route: WorkItemsUses["route"];
+  private readonly lateReversals: WorkItemsUses["lateReversals"];
   private readonly send: WorkItemsUses["send"];
   private readonly broadcastInbox: WorkItemsUses["broadcastInbox"];
   private readonly checkIdle: WorkItemsUses["checkIdle"];
@@ -226,6 +229,7 @@ export class WorkItemsSubject {
     this.record = uses.record;
     this.word = uses.word;
     this.route = uses.route;
+    this.lateReversals = uses.lateReversals;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -409,6 +413,7 @@ export class WorkItemsSubject {
       this.aheadCounts.delete(id);
       this.branches.delete(id);
       this.recordsRead.delete(id);
+      this.lateReversals.drop(id);
       this.dropKept(id);
     }
     this.times.drop(ids);
@@ -521,7 +526,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -529,8 +534,10 @@ export class WorkItemsSubject {
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change. Who plans and who builds is the routing's at the head whichever route is shown, since a change of the route rewrites neither row.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
+    const late = this.lateReversals.of(item);
     return {
       ...shown,
+      accountId: this.accountsSubject.settingHeld(item.accountId),
       repoId: repository.id,
       repo: repository.folder,
       repoName: repository.name ?? basename(repository.folder),
@@ -545,6 +552,7 @@ export class WorkItemsSubject {
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
+      ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),

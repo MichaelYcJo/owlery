@@ -6,7 +6,7 @@
 // The cases that read a pane stand in `daemon-accounts-panes.test.ts`, and
 // those of an account Owlery makes, which signs in in a pane, in
 // `daemon-made-accounts.test.ts`.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -15,7 +15,7 @@ import { AccountStore } from "../src/daemon/accounts";
 import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { Usage } from "../src/shared/protocol-ledger";
-import { accountsAfter, authStandIn, cleanups, client, contents, daemon, ended, firstListing, folder, handedFolder, loginsOf, noted, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
+import { type Client, accountsAfter, authStandIn, cleanups, client, contents, daemon, ended, firstListing, folder, handedFolder, loginsOf, noted, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -23,6 +23,23 @@ afterEach(async () => {
 
 /** The fake's answer to a proofer, with the paragraph the daemon appends to its prompt to name the scratch folder taken off the quoted prompt: what a case of accounts reads is the config folder after it. */
 const withoutScratch = (answer: string): string => answer.replace(/\n\nYour scratch folder is [^"]*"/u, '"');
+
+/** What `repositories.json` holds as each repository's account and its work items'. */
+const settings = (runDir: string): [number | null, (number | null)[]][] =>
+  (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { accountId: number | null; workItems: { accountId: number | null }[] }[] }).repositories.map(({ accountId, workItems }) => [accountId, workItems.map((item) => item.accountId)]);
+
+/** The run folder of a daemon that closed, whose accounts are `Work` under the id 1, which is the default and is set on a repository and on its one work item, and `Client` under the id 2, which no setting names. */
+async function setToAccount(): Promise<{ runDir: string; repositoryId: number; workItemId: number }> {
+  const { d, c, runDir } = await daemon();
+  await c.request({ type: "addAccount", folder: handedFolder("Work") });
+  await c.request({ type: "addAccount", folder: handedFolder("Client") });
+  const { repositoryId, workItemId } = await workItemIn(c);
+  await c.request({ type: "setRepository", id: repositoryId, accountId: 1 });
+  await c.request({ type: "setWorkItem", id: workItemId, accountId: 1 });
+  await c.request({ type: "setDefaultAccount", id: 1 });
+  await d.close();
+  return { runDir, repositoryId, workItemId };
+}
 
 describe("the daemon's accounts", () => {
   it("launches each work item's session with the folder of its repository's account, and the session and its entry of the ledger name that account (scenario 1)", async () => {
@@ -112,11 +129,11 @@ describe("the daemon's accounts", () => {
     // The add's refusals of its message's shape are calls (`account-requests.test.ts`); one stays, with nothing made after it.
     for (const shape of [{}]) expect(await c.request({ type: "addAccount", ...shape })).toMatchObject({ type: "error", message: "An account is added with the absolute path of its folder where the person hands one over, and otherwise with the size of its sign-in pane." });
     expect(existsSync(join(runDir, "accounts"))).toBe(false);
-    expect(await c.request({ type: "setDefaultAccount", id: 9 })).toMatchObject({ type: "error", message: "No account 9 is kept." });
-    expect(await c.request({ type: "setRepository", id: repositoryId, accountId: 9, name: "Renamed" })).toMatchObject({ type: "error", message: "No account 9 is kept." });
-    expect(await c.request({ type: "setWorkItem", id: workItemId, accountId: 9, pinned: true })).toMatchObject({ type: "error", message: "No account 9 is kept." });
+    expect(await c.request({ type: "setDefaultAccount", id: 9 })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
+    expect(await c.request({ type: "setRepository", id: repositoryId, accountId: 9, name: "Renamed" })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
+    expect(await c.request({ type: "setWorkItem", id: workItemId, accountId: 9, pinned: true })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
     expect(await c.request({ type: "setWorkItem", id: workItemId, accountId: "1" })).toMatchObject({ type: "error", message: "An account is named by its id, or null for none." });
-    await expect(d.startRoleSession(workItemId, "Q", PROOFER, 9)).rejects.toThrow("No account 9 is kept.");
+    await expect(d.startRoleSession(workItemId, "Q", PROOFER, 9)).rejects.toThrow("Owlery keeps no such account.");
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")).accounts).toHaveLength(1);
     const stored = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0];
     expect(stored).toMatchObject({ name: null, accountId: null });
@@ -187,33 +204,144 @@ describe("the daemon's accounts", () => {
     expect(c.messages.slice(before).flatMap((m) => (m.type === "done" || m.type === "accounts" ? [m.type] : []))).toEqual(["done", "accounts"]);
     expect(await c.request({ type: "renameAccount", id: 1, name: "" })).toMatchObject({ type: "error", message: "An account needs a name." });
     expect(await c.request({ type: "renameAccount", id: SYSTEM_DEFAULT_ID, name: "Mine" })).toMatchObject({ type: "error", message: "System default keeps its name." });
-    expect(await c.request({ type: "renameAccount", id: 9, name: "Other" })).toMatchObject({ type: "error", message: "No account 9 is kept." });
+    expect(await c.request({ type: "renameAccount", id: 9, name: "Other" })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
     expect(await c.request({ type: "renameAccount", id: 1 })).toMatchObject({ type: "error", message: "An account is renamed by its id and a name." });
     c.send({ type: "readLedger", requestId: 77, workItemId });
     expect((await c.message("ledger", (m) => m.workItemId === workItemId)).entries.map((entry) => entry.account)).toEqual([{ id: 1, name: "Work" }]);
   });
 
-  it("clears at its start a repository's and a work item's setting that names an account it keeps none of, so an account added later under a freed id takes no setting, and keeps a setting that names one it keeps", async () => {
+  it("writes back the fields of `accounts.json` it does not know at a rename, in this daemon and in one started again on the file, sends no client one, keeps no file aside for one, and says nothing of one in `ready` (B7, B8)", async () => {
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    const later = { laterField: { a: [1, null] } };
+    writeFileSync(file, JSON.stringify({ nextId: 2, defaultId: 1, accounts: [{ id: 1, name: "Work", adapter: "fake", folder: handedFolder("Work"), made: false, ...later }], ...later }));
+    for (const name of ["Office", "Home"]) {
+      const { d, c, ready } = await daemon({ runDir });
+      expect([ready.storeNotice, ready.accounts?.map(({ id }) => id)]).toEqual([undefined, [SYSTEM_DEFAULT_ID, 1]]);
+      expect(await c.request({ type: "renameAccount", id: 1, name })).toMatchObject({ type: "done" });
+      await c.message("accounts", (m) => m.accounts[1]?.name === name);
+      expect(JSON.stringify(c.messages)).not.toContain("laterField");
+      expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ ...later, accounts: [{ id: 1, name, ...later }] });
+      await d.close();
+      expect(readdirSync(runDir).filter((entry) => entry.includes("-unread-"))).toEqual([]);
+    }
+  });
+
+  it("keeps a repository's and a work item's setting that names an account gone from a file that reads, sends each as none, gives its id to no account added later, says nothing, and gives a setting that names an account it keeps (A21)", async () => {
     const first = await daemon();
     await first.c.request({ type: "addAccount", folder: handedFolder("Work") });
     await first.c.request({ type: "addAccount", folder: handedFolder("Home") });
     const one = await workItemIn(first.c);
     const two = await workItemIn(first.c);
-    await first.c.request({ type: "setRepository", id: one.repositoryId, accountId: 1 });
-    await first.c.request({ type: "setWorkItem", id: one.workItemId, accountId: 1 });
-    await first.c.request({ type: "setRepository", id: two.repositoryId, accountId: 2 });
+    await first.c.request({ type: "setRepository", id: one.repositoryId, accountId: 2 });
+    await first.c.request({ type: "setWorkItem", id: one.workItemId, accountId: 2 });
+    await first.c.request({ type: "setRepository", id: two.repositoryId, accountId: 1 });
     await first.d.close();
-    // The account 1 is gone from the file, as a person's edit or an older build's would leave it.
+    // The account 2 is gone from the file, as a person's edit would leave it, and the next id with it.
     const file = join(first.runDir, "accounts.json");
     const kept = JSON.parse(readFileSync(file, "utf8")) as { accounts: { id: number }[] };
-    writeFileSync(file, JSON.stringify({ ...kept, nextId: 1, accounts: kept.accounts.filter((account) => account.id !== 1) }));
-    const second = await daemon({ runDir: first.runDir });
-    const [repositoryOne, repositoryTwo] = second.ready.repositories;
-    expect([repositoryOne?.accountId, repositoryTwo?.accountId]).toEqual([null, 2]);
-    expect(second.ready.workItems.find((item) => item.id === one.workItemId)?.accountId).toBeNull();
-    const stored = JSON.parse(readFileSync(join(first.runDir, "repositories.json"), "utf8")).repositories;
-    expect(stored.map((repository: { accountId: unknown }) => repository.accountId)).toEqual([null, 2]);
-    expect(stored[0].workItems[0].accountId).toBeNull();
+    writeFileSync(file, JSON.stringify({ ...kept, nextId: 1, accounts: kept.accounts.filter((account) => account.id !== 2) }));
+    const { ready, c } = await daemon({ runDir: first.runDir });
+    expect([ready.repositories.map(({ accountId }) => accountId), ready.workItems.find(({ id }) => id === one.workItemId)?.accountId, ready.storeNotice]).toEqual([[null, 1], null, undefined]);
+    expect(settings(first.runDir)).toEqual([[2, [2]], [1, [null]]]);
+    await c.request({ type: "addAccount", folder: handedFolder("Later") });
+    expect((await c.message("accounts")).accounts.map(({ id }) => id)).toEqual([SYSTEM_DEFAULT_ID, 1, 3]);
+  });
+
+  it("starts a repository and a work item set to an account under System default where it cannot read `accounts.json`, as the text in `ready` says, and keeps the file (A1)", async () => {
+    const { runDir, workItemId } = await setToAccount();
+    writeFileSync(join(runDir, "accounts.json"), "{ not json");
+    const { ready, d, c } = await daemon({ runDir });
+    const kept = readdirSync(runDir).filter((name) => name.startsWith("accounts-unread-"));
+    expect(kept.map((name) => readFileSync(join(runDir, name), "utf8"))).toEqual(["{ not json"]);
+    expect(ready.storeNotice).toBe(`Owlery could not read its list of accounts, so it kept the file as ${join(runDir, kept[0]!)} and started with System default alone. Nothing in that file was changed. A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`);
+    expect([ready.accounts?.map(({ id }) => id), ready.defaultAccountId, ready.repositories[0]?.accountId, ready.workItems[0]?.accountId]).toEqual([[SYSTEM_DEFAULT_ID], SYSTEM_DEFAULT_ID, null, null]);
+    expect((await ended(d, c, workItemId)).accountId).toBe(SYSTEM_DEFAULT_ID);
+  });
+
+  it("keeps the settings that name an account while it cannot read `accounts.json`, and at the start after on a new file that holds an account added meanwhile, sends each as none, and holds them again once the kept file is put back (A16, A17, A18)", async () => {
+    const { runDir, repositoryId, workItemId } = await setToAccount();
+    const file = join(runDir, "accounts.json");
+    const text = readFileSync(file, "utf8");
+    chmodSync(file, 0o000);
+    const second = await daemon({ runDir });
+    const sent = (from: Client): unknown => from.until(() => {
+      const inbox = from.messages.findLast((m) => m.type === "inbox");
+      const item = inbox?.workItems.find(({ id }) => id === workItemId);
+      return item?.pinned === true ? [inbox?.repositories.find(({ id }) => id === repositoryId)?.accountId, item.accountId] : undefined;
+    });
+    // A change of another setting of the work item, which sends the lists and writes the file.
+    await second.c.request({ type: "setWorkItem", id: workItemId, pinned: true });
+    expect(await sent(second.c)).toEqual([null, null]);
+    expect((await ended(second.d, second.c, workItemId)).accountId).toBe(SYSTEM_DEFAULT_ID);
+    await second.c.request({ type: "addAccount", folder: handedFolder("Home") });
+    const home = (await second.c.message("accounts")).accounts[1]!.id;
+    expect(settings(runDir)).toEqual([[1, [1]]]);
+    await second.d.close();
+
+    const third = await daemon({ runDir });
+    expect([third.ready.storeNotice, third.ready.accounts?.map(({ id }) => id), third.ready.repositories[0]?.accountId, third.ready.workItems[0]?.accountId]).toEqual([undefined, [SYSTEM_DEFAULT_ID, home], null, null]);
+    expect((await ended(third.d, third.c, workItemId)).accountId).toBe(SYSTEM_DEFAULT_ID);
+    const later = await workItemIn(third.c);
+    await third.c.request({ type: "setWorkItem", id: later.workItemId, accountId: home });
+    expect((await ended(third.d, third.c, later.workItemId)).accountId).toBe(home);
+    await third.d.close();
+
+    const kept = join(runDir, readdirSync(runDir).find((name) => name.startsWith("accounts-unread-"))!);
+    chmodSync(kept, 0o600);
+    expect(readFileSync(kept, "utf8")).toBe(text);
+    renameSync(kept, file);
+    const fourth = await daemon({ runDir });
+    expect([fourth.ready.accounts?.map(({ id, name }) => [id, name]), fourth.ready.defaultAccountId]).toEqual([[[SYSTEM_DEFAULT_ID, "System default"], [1, "Work"], [2, "Client"]], 1]);
+    expect([fourth.ready.repositories[0]?.accountId, fourth.ready.workItems.map(({ id, accountId }) => [id, accountId])]).toEqual([1, [[workItemId, 1], [later.workItemId, null]]]);
+    expect((await ended(fourth.d, fourth.c, workItemId)).accountId).toBe(1);
+    // The work item set to "Home" runs under the default, and under no account of the file put back that took its id.
+    expect((await ended(fourth.d, fourth.c, later.workItemId)).accountId).toBe(1);
+    // The setting made to the account of the replaced file names its id still, so an account added now takes another, and not the id next above it, which the replaced file may have given.
+    await fourth.c.request({ type: "addAccount", folder: handedFolder("Third") });
+    const ids = (await fourth.c.message("accounts", (m) => m.accounts.length === 4)).accounts.map(({ id }) => id);
+    expect([ids.slice(0, 3), ids[3]! >= home + 2 ** 40]).toEqual([[SYSTEM_DEFAULT_ID, 1, 2], true]);
+  });
+
+  it("replaces a kept setting with the account a person sets meanwhile, and leaves it at a change of another setting (A19)", async () => {
+    const { runDir, repositoryId, workItemId } = await setToAccount();
+    writeFileSync(join(runDir, "accounts.json"), "{ not json");
+    const { d, c } = await daemon({ runDir });
+    await c.request({ type: "addAccount", folder: handedFolder("Home") });
+    const home = (await c.message("accounts")).accounts[1]!.id;
+    await c.request({ type: "setRepository", id: repositoryId, name: "Renamed" });
+    expect(settings(runDir)).toEqual([[1, [1]]]);
+    // The work item's own setting reads as none, so its session takes the repository's.
+    await c.request({ type: "setRepository", id: repositoryId, accountId: home });
+    expect(settings(runDir)).toEqual([[home, [1]]]);
+    expect((await ended(d, c, workItemId)).accountId).toBe(home);
+    await c.request({ type: "setWorkItem", id: workItemId, accountId: SYSTEM_DEFAULT_ID });
+    expect(settings(runDir)).toEqual([[home, [SYSTEM_DEFAULT_ID]]]);
+  });
+
+  it("gives an account added where no `accounts.json` stands, nor one kept aside, an id above each that a repository, a work item, a pane's record, one it cannot read among them, and a folder of accounts/ still name (A10)", async () => {
+    const { runDir } = await setToAccount();
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { accountId: number; workItems: { accountId: number }[] }[] };
+    const record = { id: 1, workItemId: 99, kind: "claude", conversation: "a99099b6-accd-47d0-853b-547820b31e6d", accountId: 3, name: null, colour: null, working: false, endedAt: 1 };
+    const names: Record<string, () => void> = {
+      repository: () => void (stored.repositories[0]!.accountId = 9),
+      "work item": () => void (stored.repositories[0]!.workItems[0]!.accountId = 19),
+      "pane's record": () => writeFileSync(join(runDir, "panes.json"), JSON.stringify({ records: [{ ...record, accountId: 29 }] })),
+      "pane's record it cannot read": () => writeFileSync(join(runDir, "panes.json"), JSON.stringify({ records: [record, { ...record, id: 2, kind: "another agent", accountId: 39 }] })),
+      folder: () => void mkdirSync(join(runDir, "accounts", "49"), { recursive: true }),
+    };
+    let above = 0;
+    for (const [what, name] of Object.entries(names)) {
+      above += 10;
+      name();
+      writeFileSync(file, JSON.stringify(stored));
+      rmSync(join(runDir, "accounts.json"));
+      const { d, c } = await daemon({ runDir });
+      await c.request({ type: "addAccount", folder: handedFolder("Home") });
+      expect((await c.message("accounts")).accounts.map(({ id }) => id), what).toEqual([SYSTEM_DEFAULT_ID, above]);
+      await d.close();
+    }
   });
 
   it("removes an account handed over by its folder without signing it out, and leaves the folder and every file in it (the removing half of scenario 7)", async () => {

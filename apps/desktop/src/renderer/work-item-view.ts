@@ -41,6 +41,9 @@ import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { unsavedIn } from "./file-edit";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
+import { openCarry } from "./carry";
+import { tell } from "./sidebar";
+import type { CarryTarget } from "./view/carry";
 
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
@@ -199,8 +202,11 @@ export function showView(): void {
   if (placeInFront !== "back") setPicked(null);
   // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
   const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) }));
+  // It keeps it on a decision's "Carry to an issue…" too, where the press still stands.
+  const carrying = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.dataset.decision : undefined;
+  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) }));
   if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
+  if (carrying !== undefined) carryPress(carrying)?.focus({ preventScroll: true });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
@@ -238,6 +244,17 @@ export function showView(): void {
   showSize();
   showPaneButtonTitles(workItem);
   showChainList();
+}
+
+/** The press "Carry to an issue…" of a decision's row in the view on screen, or null where the row offers none. */
+function carryPress(decision: string): HTMLElement | null {
+  return viewDetail.querySelector<HTMLElement>(`.decision button[data-decision="${decision}"]`);
+}
+
+/** Takes the person back to the view once the dialog of a carry it opened closed: the keyboard goes to the row's press where the view is still on screen and offers it, and the status line says the carry that was made. */
+export function backToView({ workItemId, decision }: CarryTarget, made: string | null): void {
+  if (made !== null) tell(made);
+  if (held.viewing === workItemId) carryPress(String(decision))?.focus();
 }
 
 /** Makes a work item the one whose view is drawn, before the view is put in front. Where `pane` is given, that pane is the one in front when the view is drawn, as after a press of its tab. */

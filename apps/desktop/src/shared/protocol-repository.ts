@@ -112,7 +112,7 @@ export interface Repository {
   personMerges?: string[] | null;
   /** Whether the daemon starts the settle of the repository's releases once their work has merged, which the person turns on with "Settle a release once its work has merged" in the repository's settings (H1 of #239). A daemon of this build sends it true or false. A daemon of an earlier build sends no such field, and a client reads its absence as a daemon that starts no settle, and offers no such setting. */
   settlesReleases?: boolean;
-  /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The id of the account set on the repository, or null where none is set there and where the daemon does not keep the one that is. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** How many pull requests a person's press opened or tied under the hotfix exception in the repository, as the daemon's store keeps them (H6 of #64). The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
   hotfixPullRequests?: number;

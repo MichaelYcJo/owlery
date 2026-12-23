@@ -7,6 +7,7 @@ import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, filterOptions, held, icon, lineMarkIcons, marked, markPlace, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
 import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view/form";
+import { inspectionShown } from "./view/inspection-words";
 import { BELL_CHOICE, emptySidebar, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
 import { questionsCount } from "./view/questions";
 import { checkButton, earlierButton } from "./view/records";
@@ -112,8 +113,8 @@ export function untell(text: string): void {
 
 /**
  * Draws the status line: the window's own notice first, then what there is
- * to say of the daemon, then what the daemon said of a `repositories.json` it
- * kept aside, then what the daemon said of its agent, then the daemon's
+ * to say of the daemon, then what the daemon said of the files it could not
+ * read at its start, then what the daemon said of its agent, then the daemon's
  * state, once the daemon said it. Where the main process holds a newer
  * release, the line ends in the notice that names it, which the update's
  * part of the window draws (./update) and the actions hand over.
@@ -168,7 +169,7 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
   // The sidebar marks the work item whose view is on screen.
   if (workItemId === held.viewing) button.setAttribute("aria-current", "page");
   // The letters of the title that match what is typed in the search field are marked, as a line of the list marks them. A pin and a mute each put a mark after the title. A cleared and a lapsed line end in the inspection's place, drawn as on a line, which tells them from a finished and a waiting one that share their mark.
-  const place = state === "cleared" || state === "lapsed" ? [markPlace("line", workItem.inspection, null)] : [];
+  const place = state === "cleared" || state === "lapsed" ? [markPlace("line", inspectionShown(workItem.inspection))] : [];
   button.append(stateIcon(state, changedSince(workItemId)), marked(titleClass(workItemId), title, marks), ...lineMarkIcons(workItem), part("age", ageOf(since, Date.now())), ...place);
   button.addEventListener("click", () => {
     if (workItemId !== held.viewing) actions.openView(workItemId);
