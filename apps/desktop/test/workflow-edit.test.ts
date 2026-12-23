@@ -14,19 +14,20 @@
 // item with no unsaved edit. What the head says of an answer is
 // `view-workflow-edit.test.ts`'s, and the answers `workflow-draft.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { codeParts } from "../src/renderer/view/inspection";
+import { DRAFT_PAUSE_MS } from "../src/renderer/view/workflow-edit";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { RECEIVER } from "./korean-pane";
 import { git, temporaryRepository } from "./repositories";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 const TEAM = "agentory/workflows/team.json";
 const NEEDS = "agentory/workflows/needs.json";
@@ -232,20 +233,27 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     const older = await refusal(workflow("team").replace('"sonnet"', '"sonnetx"'));
     await says(older, true);
     await holdAsks();
+    await app.type(CONTENT, "y");
+    const between = await refusal(workflow("team").replace('"sonnet"', '"sonnetxy"'));
+    await app.until("window.heldAsks.length === 1", "the ask for the text between on its way");
     // A line typed above the marked line moves it, and its mark goes with it.
     await app.key(CONTENT, HOME);
     await app.key(CONTENT, KEYS.Enter);
-    await app.until(`document.querySelector("${READING}").getAttribute("aria-busy") === "true"`, "the head waiting for the reading");
-    expect(await shown()).toEqual({ says: older, refused: false, waits: true, marked: ['      "model": "sonnetx"'] });
-    // The ask for this refused text stands held, and the text is put right before its answer comes.
-    await app.until("window.heldAsks.length === 1", "the ask for the refused text on its way");
+    expect(await shown()).toEqual({ says: older, refused: false, waits: true, marked: ['      "model": "sonnetxy"'] });
+    // The text is put right before the answer to the text between comes.
     await app.key(CONTENT, END);
     await app.key(CONTENT, LEFT);
     await app.key(CONTENT, BACKSPACE);
+    await app.key(CONTENT, BACKSPACE);
+    // A wait that measures time on purpose: the pause after which the text put right would be asked passes, and that ask waits for the one on its way.
+    await pause(4 * DRAFT_PAUSE_MS, "the pause in the typing");
+    expect(await app.evaluate("window.heldAsks.length")).toBe(1);
     await releaseAsks();
     await says(READS, false);
     expect((await shown()).marked).toEqual([]);
-    expect(await app.evaluate(`window.states.filter(([, refused]) => refused)`)).toEqual([]);
+    // The older sentence, on its way out, and what the loaders read are all the head said.
+    expect(await app.evaluate(`[...new Set(window.states.map(([words, refused]) => words + (refused ? " refused" : "")))]`)).toEqual([older, READS]);
+    expect(between).not.toBe(older);
     await undoAll();
   });
 
@@ -306,6 +314,12 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(await shown()).toEqual(refusedShown);
     await releaseAsks();
     await says(sentence, true);
+    // A commit of the branch asks again with the text unsaved (S12).
+    await holdAsks();
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
+    await app.until("window.heldAsks.length > 0", "the reading asked again at the commit");
+    await releaseAsks();
+    await says(sentence, true);
     // The daemon keeps the text before the page goes, as its lists name it.
     await until(async () => {
       requests += 1;
@@ -342,6 +356,12 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.until(`document.querySelector("${READING}.refused")?.textContent.includes("the commit holds no agentory/inspectors/fresh.json")`, "the module refused");
     expect((await shown()).marked).toEqual(['  "inspector": "fresh"']);
     expect(await app.evaluate(`document.querySelector("${CONTENT}").getAttribute("contenteditable")`)).toBe("false");
+    // A read again draws such a file anew, and its mark stands with it before the new reading comes.
+    await holdAsks();
+    await app.click("#files .files-bar button");
+    await app.until("window.heldAsks.length > 0", "the reading asked again");
+    expect((await shown()).marked).toEqual(['  "inspector": "fresh"']);
+    await releaseAsks();
     mkdirSync(join(item.worktree, "agentory", "inspectors"), { recursive: true });
     const module = JSON.parse(readFileSync(join(BUNDLE, "inspectors", "owl-chain.json"), "utf8")) as { stage: object };
     writeFileSync(join(item.worktree, "agentory", "inspectors", "fresh.json"), `${JSON.stringify({ ...module, inspector: "fresh", stage: { ...module.stage, documents: [], model: "sonnet" } }, null, 2)}\n`);
@@ -349,6 +369,23 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     git(item.worktree, "commit", "--quiet", "-m", "feat: add the module fresh");
     await says(READS.replace("owl-chain", "fresh"), false);
     expect((await shown()).marked).toEqual([]);
+  });
+
+  it("says why no reading was made where the daemon refuses the ask, as no refusal of the text and with no line marked (S16)", async () => {
+    await open(TEAM);
+    await caretInModel();
+    await app.type(CONTENT, "x");
+    await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await app.type(CONTENT, "y");
+      await says(`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`, false);
+      expect((await shown()).marked).toEqual([]);
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await undoAll();
+    await says(READS, false);
   });
 
   it("saves and commits a refused text as any file's, and goes on saying the refusal of the saved text (S17)", async () => {

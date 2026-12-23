@@ -36,7 +36,7 @@ describe("the line of a key of a JSON text", () => {
 
   it("is the line of the nearest key above where the text does not hold the key, a position past a list's end and a name under a value that holds none among them, and none where no key above is held or the key is the top (S3)", () => {
     expect(["stages.build", "stages.round.provider", "stages.round.documents.3", "stages.round.documents.x", "stages.round.documents.01", "stages.round.model.name"].map((key) => lineOfKey(TEAM, key))).toEqual([3, 5, 7, 7, 7, 6]);
-    expect(["skeleton", "", "stage"].map((key) => lineOfKey(TEAM, key))).toEqual([null, null, null]);
+    expect(["skeleton", "", "stage", "workflows"].map((key) => lineOfKey(TEAM, key))).toEqual([null, null, null, null]);
     expect(["[]", '"stages"', "3", ""].map((text) => lineOfKey(text, "stages.round"))).toEqual([null, null, null, null]);
   });
 
