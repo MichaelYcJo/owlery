@@ -18,7 +18,6 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, FIRST_BLOCK, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
-import { pause } from "./waits";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -444,9 +443,12 @@ describe("repositories", () => {
   it("stops the run of a headless session a removal ended while its adapter was still starting, once it has started", async () => {
     const { repo, root } = repository();
     let stopped = 0;
+    let letStart = (): void => {};
+    const mayStart = new Promise<void>((resolve) => (letStart = resolve));
+    cleanups.push(letStart);
     const inner = fakeAdapter({ delayMs: 60_000 });
-    // A wait that measures time on purpose: the adapter takes a moment to start a run, as one that launches a process does.
-    const roleAdapter: RoleAdapter = { name: inner.name, features: inner.features, notice: inner.notice, start: async (options, listener) => { await pause(300, "an adapter's start of a run"); const run = await inner.start(options, listener); return { ...run, stop: () => { stopped++; return run.stop(); } }; } };
+    // The adapter starts the run once the case lets it, after the removal.
+    const roleAdapter: RoleAdapter = { name: inner.name, features: inner.features, notice: inner.notice, start: async (options, listener) => { await mayStart; const run = await inner.start(options, listener); return { ...run, stop: () => { stopped++; return run.stop(); } }; } };
     const { daemon: d, url } = await daemon({ worktreesRoot: root, roleAdapter });
     const c = await client(url);
     await c.message("ready");
@@ -459,6 +461,7 @@ describe("repositories", () => {
     // Every client was told that the session failed, and why, before it left the lists.
     expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.state === "failed" ? [[m.headless.error, m.headless.stopped]] : []))).toEqual([["ended when a removal of its repository began", "request"]]);
     expect(stopped).toBe(0);
+    letStart();
     await c.until(() => (stopped === 1 ? true : undefined));
   });
 

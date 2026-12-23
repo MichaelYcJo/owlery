@@ -264,10 +264,10 @@ export async function noBranchWorld(title = "No branch yet") {
 export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
   const made = { base, repo, root, remove: () => removeFolder(base) };
-  const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");
-  return { made, runDir, c, worktree, lone, branches: () => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
+  return { d, made, runDir, c, worktree, lone, branches: () => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
 }
 
 /**

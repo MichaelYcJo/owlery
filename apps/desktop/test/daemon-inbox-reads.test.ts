@@ -11,7 +11,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
-import { ASLEEP, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename } from "./daemon-run";
+import { ASLEEP, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, settled } from "./daemon-run";
 import { type Inbox, START, repository, commit, inboxes, looked, lookNow } from "./daemon-inbox-cases";
 import { pause } from "./waits";
 
@@ -111,8 +111,8 @@ describe("the inbox", () => {
     await c.until(() => (held.waiting() ? true : undefined));
     commit(workItem.worktree, "two.txt");
     c.send({ type: "readLists", requestId: 1 });
-    // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
-    await pause(100, "the readLists's arrival while the read is held");
+    // The daemon has the `readLists` once it answered what the same client sent after it, and the read is still held.
+    await settled(c);
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     const answer = c.messages.at(-2) as Inbox;

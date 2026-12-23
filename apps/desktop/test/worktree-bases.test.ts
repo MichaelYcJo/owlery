@@ -18,6 +18,24 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
+/**
+ * Puts a `git` before the real one on the path until the case ends, which
+ * writes its process id before it becomes the real `git fetch`. `exited`
+ * says whether the fetch has begun and its process id names no process.
+ */
+function notedFetch(base: string): { exited: () => boolean } {
+  const bin = join(base, "noted-bin");
+  const noted = join(base, "fetch-pid.txt");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  standIn(join(bin, "git"), `if [ "$1" = fetch ]; then echo $$ > '${noted}.part'; mv '${noted}.part' '${noted}'; fi\nPATH='${path}' exec git "$@"`);
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => {
+    process.env.PATH = path;
+  });
+  return { exited: () => existsSync(noted) && !runs(Number(readFileSync(noted, "utf8"))) };
+}
+
 describe("the fetch of a base", () => {
   /** The repository's refs under a pattern, each with its commit, by the ref's name. */
   function refs(repo: string, ...patterns: string[]): Record<string, string> {
@@ -212,14 +230,13 @@ describe("the fetch of a base", () => {
     const moved = commitFile(made.origin, "moved.txt");
     const standIn = lingeringOrigin(made, made.origin);
     cleanups.push(standIn.stop);
+    const fetching = notedFetch(made.base);
     const signalled = vi.spyOn(process, "kill");
     cleanups.push(() => signalled.mockRestore());
     const ending = new AbortController();
     const fetched = fetchBase(made.repo, "origin/main", { waitMs: 5000, ended: ending.signal });
-    // Git writes the ref as the last thing before it exits, and the process left behind holds the pipe, so the fetch has not ended when the ref has moved.
-    await until(() => (commitOf(made.repo, "refs/remotes/origin/main") === moved ? true : undefined), "the fetched ref at the moved commit", { poll: 10 });
-    // A wait that measures time on purpose: git exits within it once it has written the ref, so the signal comes after git's exit.
-    await pause(50, "git's exit after it wrote the ref");
+    // The process left behind holds the pipe, so the fetch has not ended when its git has exited, and the signal comes between the two.
+    await until(() => (fetching.exited() ? true : undefined), "the exit of the fetch's git", { poll: 5 });
     ending.abort();
     expect(await fetched).toEqual({ base: "origin/main", commit: moved, fetch: "fetched", failure: null, since: null });
     expect(signalled.mock.calls.filter(([pid, signal]) => pid < 0 && signal === "SIGTERM")).toEqual([]);

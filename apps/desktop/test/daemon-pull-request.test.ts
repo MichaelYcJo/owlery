@@ -19,7 +19,7 @@ import { outputFileName } from "../src/daemon/check-output";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
-import { cleanups, daemon, client } from "./daemon-run";
+import { cleanups, daemon, client, settled } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
 import { CASE_MS, pause, until } from "./waits";
 
@@ -798,8 +798,9 @@ describe("the watch of an open pull request", () => {
       const c = await client(w.url);
       await c.message("ready");
       await until(() => (w.inStore()?.failedChecks?.every(({ output }) => output === "none") === true ? true : undefined), "the output read");
-      // A wait that measures time on purpose: the hello's read ends within it, and a read that set no next read would be followed at once by another.
-      await pause(3000, "the hello's read and any read after it");
+      await until(() => ((fails ? w.inStore()?.failure : w.inStore()?.draft) ? true : undefined), "the hello's read in the store", { read: () => w.inStore() });
+      // A wait that measures time on purpose: a read that set no next read would be followed at once by another.
+      await pause(500, "no further read of the pull request");
       expect(w.gh.calls().filter(([group]) => group === "pr"), String(fails)).toHaveLength(2);
       expect(w.inStore()?.failedChecks?.map(({ output }) => output), String(fails)).toEqual(["none"]);
       expect(w.inStore(), String(fails)).toMatchObject(fails ? { draft: false, failure: "gh pr view exited with code 1: HTTP 502" } : { draft: true, failure: null });
@@ -897,8 +898,8 @@ describe("the watch of an open pull request", () => {
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
-    // A wait that measures time on purpose: the `readLists` arrives within it, while gh is still asked.
-    await pause(50, "the readLists's arrival while gh is asked");
+    // The daemon has the `readLists` once it answered what the same client sent after it, and gh is still asked.
+    await settled(c);
     w.gh.answer("view", { held: true });
     w.gh.release("view");
     await c.until(() => (w.gh.calls().length === 2 ? true : undefined));

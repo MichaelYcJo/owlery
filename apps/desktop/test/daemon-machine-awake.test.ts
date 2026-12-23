@@ -16,7 +16,7 @@ import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, PROOFER } from "./daemon-run";
 import { holder, told } from "./keep-awake-cases";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 describe("keeping the Mac awake", () => {
   const START = { type: "start", cols: 80, rows: 24 };
@@ -82,8 +82,9 @@ describe("keeping the Mac awake", () => {
     for (const each of both) expect(told(each)).toEqual([{ choice: "always", held: true }]);
     c.socket.close();
     bystander.socket.close();
-    // A wait that measures time on purpose: the idle limit passes within it once both clients left, and a second call of `onIdle` would have come in it too.
-    await pause(400, "the idle limit and a second onIdle");
+    await until(() => (idle > 0 ? true : undefined), "the ask to exit once both clients left");
+    // A wait that measures time on purpose: a second call of `onIdle` would have come within it, an idle limit of 100 ms after the first.
+    await pause(300, "no second onIdle");
     expect(idle).toBe(1);
     expect(seen).toMatchObject({ held: 1, released: 0 });
     await d.close();
