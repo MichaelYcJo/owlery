@@ -35,8 +35,6 @@ function alone(env: Record<string, string>): Record<string, string> {
 
 /** What `gh repo view` prints for an address SSH reads, run in a temporary repository whose one remote, `origin`, holds it. */
 async function viewedAlone(cli: GitHubCli, address: string): Promise<string> {
-  // No folder is made after the close: the process can exit before it would be removed.
-  if (cli.ended?.aborted) throw new Error("it was ended before it started");
   const folder = mkdtempSync(join(tmpdir(), "owlery-origin-"));
   const remove = (): void => rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
   cli.ended?.addEventListener("abort", remove, { once: true });
