@@ -69,55 +69,25 @@ The work changes no flow a user follows: no press is added, moved or taken away.
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: State lives in three places
-  from: For a store of an earlier build, whose manifest says neither, the daemon reads the issue at its start, from the files the store keeps and from the archived commit while git holds it. After five seconds the daemon ends a git it still waits for there, and a store whose issue it has not read by then has none until a later start reads it.
-  to: The store also keeps a copy of the work item's directory of records as the worktree held it at the archive, committed or not, without its `screenshots/`. While the store stands the daemon reads the work item's decisions, questions and steps and what its records say of its chain there, since git drops the archived commit once no branch and no tag holds it. A store an earlier build wrote holds no such copy, so the daemon makes it once, at its start, from the files the store keeps and from the archived commit while git holds it, and takes the issue from the copy where the manifest names neither an issue nor that there was none. After five seconds the daemon ends a git it still waits for there, and a store it has not read by then has no record, and no issue its manifest does not name, until a later start reads it.
-- change
-  file: docs/architecture.md
-  section: State lives in three places
-  from: apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
-  to: apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: and an issue the daemon holds no work item for on that base.
-  to: and an issue the daemon holds no work item for on that base. While a chain rests so, the daemon reads the open pull request of each archived work item the chain waits for, and looks for one where the work item stores none or a closed one, so a merge a person makes on GitHub after the archive starts the build. It does not merge that pull request and writes nothing to GitHub for it. It reads the pull request of no other archived work item.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts
-  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: Once a person deletes it, the row offers "Hand over" for its issue again, unless another work item of the release was made from that issue.
-  to: Once a person deletes it, the row offers "Hand over" for its issue again, unless another work item of the release was made from that issue. A work item whose folder a person removed by hand counts by the issue the daemon last read in that folder, and after the daemon's next start by the `issue.md` its branch holds.
-- change
   file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
   from: 이전 빌드가 남긴 보관 장소의 manifest에는 그런 기록이 없으므로, 데몬은 시작할 때 보관 장소가 간직한 파일과, git이 아직 가지고 있는 동안에는 보관한 커밋에서 이슈를 읽습니다. 5초가 지나면 데몬은 이 읽기에서 아직 기다리는 git을 끝내고, 그때까지 이슈를 읽지 못한 보관 장소는 이후의 시작에서 읽을 때까지 이슈가 없습니다.
-  to: 보관 장소는 보관할 때 worktree에 있던 그 작업의 기록 디렉터리도, 커밋했든 하지 않았든, `screenshots/`만 빼고 복사해 둡니다. 어떤 브랜치와 태그에도 없는 커밋은 git이 언젠가 지우므로, 보관 장소가 있는 동안 데몬은 그 작업의 결정과 질문과 단계, 그리고 기록이 체인에 대해 말하는 것을 이 복사본에서 읽습니다. 이전 빌드가 남긴 보관 장소에는 복사본이 없으므로, 데몬은 시작할 때 보관 장소가 간직한 파일과, git이 아직 가지고 있는 동안에는 보관한 커밋에서 복사본을 한 번 만듭니다. manifest에 이슈도, 이슈가 없었다는 사실도 없으면 이슈도 그 복사본에서 읽습니다. 5초가 지나면 데몬은 이 읽기에서 아직 기다리는 git을 끝내고, 그때까지 읽지 못한 보관 장소는 이후의 시작에서 읽을 때까지 기록이 없고, manifest가 적지 않은 이슈도 없습니다.
+  to: 보관 장소는 보관할 때 worktree에 있던 그 작업의 기록 디렉터리도, 커밋했든 하지 않았든, `screenshots/`만 빼고 복사해 둡니다. 어떤 브랜치와 태그에도 없는 커밋은 git이 언젠가 지우므로, 보관 장소가 있는 동안 데몬은 그 작업의 결정과 질문과 단계, 그리고 기록이 체인에 대해 말하는 것을 이 복사본에서 읽습니다. 디스크가 가득 찬 때처럼 복사본을 만들 수 없으면 보관은 복사본 없이 끝까지 진행됩니다. 이전 빌드가 남긴 것처럼 복사본이 없는 보관 장소에는 데몬이 시작할 때, 보관 장소가 간직한 파일과, git이 아직 가지고 있는 동안에는 보관한 커밋에서 복사본을 만듭니다. manifest에 이슈도, 이슈가 없었다는 사실도 없으면 이슈도 거기서 읽습니다. 5초가 지나면 데몬은 이 읽기에서 아직 기다리는 git을 끝내고, 그때까지 읽지 못한 보관 장소는 이후의 시작에서 읽을 때까지 기록이 없고, manifest가 적지 않은 이슈도 없습니다.
 - change
   file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
-  from: apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
-  to: apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+  from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+  to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 - change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: 그 base에서 데몬이 작업을 갖고 있지 않은 이슈도 적습니다.
-  to: 그 base에서 데몬이 작업을 갖고 있지 않은 이슈도 적습니다. 체인이 이렇게 쉬는 동안 데몬은 그 체인이 기다리는 보관된 작업마다 열린 PR을 읽고, 저장된 PR이 없거나 닫혀 있으면 열린 PR을 찾습니다. 그래서 보관한 뒤에 사람이 GitHub에서 머지해도 구현이 시작됩니다. 데몬은 그 PR을 머지하지 않고, 그 PR 때문에 GitHub에 아무것도 쓰지 않습니다. 그 밖의 보관된 작업의 PR은 읽지 않습니다.
+  file: docs/architecture.md
+  section: State lives in three places
+  from: For a store of an earlier build, whose manifest says neither, the daemon reads the issue at its start, from the files the store keeps and from the archived commit while git holds it. After five seconds the daemon ends a git it still waits for there, and a store whose issue it has not read by then has none until a later start reads it.
+  to: The store also keeps a copy of the work item's directory of records as the worktree held it at the archive, committed or not, without its `screenshots/`. While the store stands the daemon reads the work item's decisions, questions and steps and what its records say of its chain there, since git drops the archived commit once no branch and no tag holds it. An archive that cannot make the copy, as on a full disk, goes on without it. A store that holds no copy, as each one an earlier build wrote, is given it at a start of the daemon, from the files the store keeps and from the archived commit while git holds it, and the daemon takes the issue from there where the manifest names neither an issue nor that there was none. After five seconds the daemon ends a git it still waits for there, and a store it has not read by then has no record, and no issue its manifest does not name, until a later start reads it.
 - change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts
-  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: 사람이 그 작업을 삭제하면, 같은 이슈로 만든 릴리스의 다른 작업이 없는 한 그 줄은 그 이슈에 "Hand over"를 다시 둡니다.
-  to: 사람이 그 작업을 삭제하면, 같은 이슈로 만든 릴리스의 다른 작업이 없는 한 그 줄은 그 이슈에 "Hand over"를 다시 둡니다. 사람이 폴더를 직접 지운 작업은 데몬이 그 폴더에서 마지막으로 읽은 이슈로 세고, 데몬이 다시 시작한 뒤에는 그 브랜치가 담은 `issue.md`로 셉니다.
+  file: docs/architecture.md
+  section: State lives in three places
+  from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+  to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 
 ## Removes
 
