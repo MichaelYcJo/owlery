@@ -327,10 +327,13 @@ describe("a person's word on a work item while an archive removes its folder, an
     expect(bytesIn(besides)).toEqual(before);
   });
 
-  it.each([
+  /** The two moments an archive that removes the folder is held in, each with the test `heldGit` is given for it. */
+  const MOMENTS = [
     ["still copies the folder", COPYING],
     ["removes the folder, its store whole", '[ "$1" = worktree ] && [ "$2" = remove ]'],
-  ])("is refused while the archive %s, for a reversal, an answer and a step marked taken, with the record as it stood, and is taken once the folder is restored, whose record then holds it (R8)", async (_moment, when) => {
+  ] as const;
+
+  it.each(MOMENTS)("is refused while the archive %s, for a reversal, an answer and a step marked taken, with the record as it stood, and is taken once the folder is restored, whose record then holds it (R8)", async (_moment, when) => {
     const s = await working(threeWords);
     const { id, worktree } = s;
     const file = join(worktree, DIRECTORY, RECORD_FILE);
@@ -418,12 +421,12 @@ describe("a person's word on a work item while an archive removes its folder, an
     expect(await answerTo(third.c, step!)).toMatchObject({ type: "error", message: FOLDER_REMOVED_SAYS });
   });
 
-  it("is refused for a batch that answers a question of a work item the archive still copies, with no answer of the request's other work item written, whose own batch is then answered without it (R8)", async () => {
+  it.each(MOMENTS)("is refused for a batch that names the work item while the archive %s, with nothing of the request written, and the other work item is answered alone once the archive has ended (R8)", async (_moment, when) => {
     const { c, away, beside, answer, besides, base } = await handed();
     const before = bytesIn(besides);
-    const held = heldGit(base, COPYING);
+    const held = heldGit(base, when);
     const archived = archiveRemoving(c, away.id);
-    await until(() => (held.waiting() ? true : undefined), "the archive to copy the folder");
+    await until(() => (held.waiting() ? true : undefined), "the archive to reach the held command");
     expect(await answerTo(c, { type: "answerBatch", request: 1, answers: [answer(beside), answer(away)] })).toMatchObject({ type: "error", message: ARCHIVE_UNDER_WAY_SAYS });
     expect(bytesIn(besides)).toEqual(before);
     held.release();

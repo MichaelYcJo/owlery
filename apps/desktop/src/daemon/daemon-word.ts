@@ -377,8 +377,7 @@ export class WordSubject {
    * answer that names a work item whose folder an archive removed
    * (`FOLDER_REMOVED_SAYS`) or that an archive is under way for
    * (`WordUses.archivingSays`), before the request is read or while git
-   * answered, and
-   * each refusal of `personWrote` before it writes. Its checks and its writes
+   * answered, and each refusal of `personWrote` before it writes. Its checks and its writes
    * do not hold the worktrees between them, so a word another client writes
    * into one of them in that time is checked again at the write
    * (`word-taken.ts#batchAnswered`), as an archive that began in it is
