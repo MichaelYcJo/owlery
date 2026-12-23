@@ -39,6 +39,12 @@ The snippet keeps what the fallback handles: a list of failed checks alone that 
       item({ list: [BUILD, { ...BUILD, name: "unit", state: "pending" }], listCount: 51 }, {}, [BUILD_EVENT]),
 ```
 
+```aicd
+verdict: fixed 103a03203
+answer: `inspectionApart` reads the last check the list holds where the list lacks the run, by the record's line, and the record's case is planted. Each path into the reading of the run has a case of `inspection-apart.test.ts`. A listed run that failed, and one that reads pending with no other failure or with one, stand in the cases of S1 and S2 and of S9, S16 and S17. Two listed runs of the name, and a list of failed checks alone that lacks the run, stand in "reads the newest run by its address among the listed ones". A list that lacks the run and ends in a pending check, with nothing failed and with one other failure, stands in the case of S9, S16 and S17. What the replaced reading of the checks together handled is the last two paths, and the fix drops only its answer for a cut list that ends in a pending check. Three breaks of the line are red, the old reading among them, which the new item of that case turns red. One state stays, a list of 50 failed checks that lacks the waiting run, and the docstring, H1 and S16 of `frame/design.md`, the row of `frame/plan.md` and both editions of `docs/architecture.md` say it.
+location: `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. Both editions say that no sentence on a refused press names the check, and GitHub's refusal of "Merge" does
 
 ```aicd
@@ -57,6 +63,11 @@ A sentence that says why a press is refused, or what "Retry pull request" runs, 
 
 docs/architecture.ko.md, in place of "누름을 왜 거절하는지 말하는 문장과 "Retry pull request"가 무엇을 돌리는지 말하는 문장도 합격한 커밋을 말할 수 있지만 검사는 말하지 않습니다.":
 누름을 왜 거절하는지 말하는 문장과 "Retry pull request"가 무엇을 돌리는지 말하는 문장은 검사를 말하지 않고 합격한 커밋만 말할 수도 있습니다.
+```
+
+```aicd
+verdict: fixed 103a03203
+answer: Both editions take the record's words. A sentence on a refused press may name the cleared commit without the check, and GitHub's own refusal, which names the check, no longer contradicts it.
 ```
 
 ### 3. Sentences on the line and the summary leave out that the pull request is open, and a merged one is finished and counted as cleared
@@ -90,6 +101,12 @@ failed at an open pull request's head that Owlery reads cleared,
 
 apps/desktop/src/renderer/view/summary.ts, Change.inspectionSince and inspectionSaid, in place of "failed at that head":
 failed at that head of an open pull request
+```
+
+```aicd
+verdict: fixed 103a03203
+answer: The sentences the record names take the open pull request, and every line the work item adds to the documents and to the comments was read once more for it. That read found the same gap in the changelog, two sentences of the approval line's row in `docs/design.md`, the sentence on the line in `docs/architecture.md` line 478, two rows of `## Rule changes`, the row of phase 1 and five more docstrings, which take it too. The sentences left name the condition by the row "The inspection's place", by `inspectionApart`, or by the "Merge" that stands on an open pull request alone. The same read, with a waiting run in hand, had `docs/product.md` tell of each failure that Owlery reads, and commit 407570674 has the changelog say what the window says while the check waits for a rerun.
+location: `docs/design.md`, `docs/design.ko.md`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798017254-a-cleared-inspection-whose-check-failed-says-so/changelog.md`, `agentory/threads/1798017254-a-cleared-inspection-whose-check-failed-says-so/frame/design.md`, `agentory/threads/1798017254-a-cleared-inspection-whose-check-failed-says-so/frame/plan.md`, `apps/desktop/src/renderer/view/inspection-words.ts`, `apps/desktop/src/renderer/view/approval-line.ts`, `apps/desktop/src/renderer/view/notifications.ts`, `apps/desktop/src/shared/line-state.ts`
 ```
 
 ## Confirmations
