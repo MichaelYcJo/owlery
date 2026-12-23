@@ -160,7 +160,7 @@ export function choicesShown(named: DraftNamed, choices: DraftChoices | undefine
   return { rows: [...(stages === null ? [{ names: ["stages"], name: "stages", menus: [], says: "The text holds no object here." }] : rows), inspector], says: null };
 }
 
-/** What the head says of the work items a save changes: whether it changes this one, the other work items that run a file of the same name, null where there is none, and what a commit of the module this one is inspected under stops, null for any other file. */
+/** What the head says of the work items a save changes: whether it changes this one, the other work items whose branch chooses a file of the same name, null where there is none, and what a commit of the module this one is inspected under stops, null for any other file. */
 export interface SavesSaid {
   own: string;
   others: string | null;
@@ -196,10 +196,9 @@ function ownSays(named: DraftNamed, workItem: Runs, commits: boolean): string {
  * Each other work item of the repository whose branch chooses a file of the
  * name, held there or not, is named by its title, in the order of the lists,
  * after what holds of them, so a person reads that first however many there
- * are. Null where the daemon sent
- * nothing of the work item's workflow (S29), and for a file of the name
- * `owl-chain`, which no work item runs and whose reading says that it stops
- * every stage (S7).
+ * are. Null where the daemon sent nothing of the work item's workflow (S29),
+ * and for a file of the name `owl-chain`, which no work item runs and whose
+ * reading says that it stops every stage (S7).
  */
 export function savesSays(named: DraftNamed, workItem: Runs, listed: readonly Runs[], commits: boolean): SavesSaid | null {
   if (workItem.workflow === undefined || named.name === OWL_CHAIN) return null;
