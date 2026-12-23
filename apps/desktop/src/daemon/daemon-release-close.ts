@@ -289,14 +289,16 @@ export class ReleaseCloseSubject {
 
   /**
    * Reads whether a release owes its close (`release-close.ts#closeOwed`)
-   * from its work items as the store holds them, with a pull request read as
-   * merged too where the list of the pull requests into the release's branch
-   * names its number merged, which the store then takes for one it held
-   * closed, from the pull requests into its branch on GitHub, both without what the release's hold keeps back
-   * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
-   * for the number, the settle and the close, and which leaves out a work
-   * item only where `release-left-out.ts#mayLeaveOut` says it may, and its branch's tip as a fetch
-   * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
+   * from its work items as the store holds them, from the pull requests into
+   * its branch on GitHub, both without what the release's hold keeps back
+   * (`release-hold.ts#heldBack`, #1739's H2), and from its branch's tip. What
+   * the hold keeps back is left out here once for the number, the settle and
+   * the close, and a work item only where `release-left-out.ts#mayLeaveOut`
+   * says it may be. A work item's pull request reads merged too where
+   * GitHub's list names its number merged, and the store takes that merge for
+   * one it held closed, left out or not. The tip is as a fetch of its remote
+   * reads it, read settled or not at that commit
+   * (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
    * that word holds (`version-files-git.ts#versionAt`, #1698's
