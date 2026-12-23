@@ -1,12 +1,13 @@
 // layer: logic
 // The tries of an owed commit (`src/daemon/word-tries.ts`), of the person's
 // words and of a change of the route: whether what runs holds a try, whether
-// a try is due, the tries after a failure, and what the commit waits for.
+// a try is due, the tries after a failure, what the commit waits for, and
+// the count of the tries that have not ended.
 // Each case gives the functions what runs and what was tried, and reads what
 // they answer; none starts a command.
 import { describe, expect, it } from "vitest";
 import type { PaneStage } from "../src/shared/protocol-work-item";
-import { type TryAt, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "../src/daemon/word-tries";
+import { type TryAt, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld, whileCounted } from "../src/daemon/word-tries";
 
 const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
 const ROUND: PaneStage = { kind: "round", round: 1, since: 0 };
@@ -28,6 +29,34 @@ describe("whether what runs holds a try", () => {
   it("holds a change of the route and not the words where a pane's stage stands or the worktree's broad gate runs", () => {
     expect([tryHeld("words", { ...IDLE, paneStage: ROUND }), tryHeld("route", { ...IDLE, paneStage: ROUND })]).toEqual([false, true]);
     expect([tryHeld("words", { ...IDLE, paneStage: GATE }), tryHeld("route", { ...IDLE, paneStage: GATE })]).toEqual([false, true]);
+  });
+});
+
+describe("the count of the tries that have not ended", () => {
+  it("holds the work item from the first try's start until the last of two has ended, whichever ends first, gives what each try gives, and counts no other work item", async () => {
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const running = new Map<number, number>();
+      const ends: ((made: string) => void)[] = [];
+      const tries = [0, 1].map(() => whileCounted(running, 7, () => new Promise<string>((resolve) => ends.push(resolve))));
+      expect([...running]).toEqual([[7, 2]]);
+      ends[order[0]]?.("the first to end");
+      expect(await tries[order[0]]).toBe("the first to end");
+      expect([...running]).toEqual([[7, 1]]);
+      ends[order[1]]?.("the last to end");
+      expect(await tries[order[1]]).toBe("the last to end");
+      expect([...running]).toEqual([]);
+    }
+  });
+
+  it("gives the count of a try that throws back, one that throws before its first wait among them, and throws what it threw, so the work item is not held for good", async () => {
+    const running = new Map<number, number>();
+    await expect(whileCounted(running, 7, () => Promise.reject(new Error("the store is gone")))).rejects.toThrow("the store is gone");
+    expect([...running]).toEqual([]);
+    const thrown = (): Promise<void> => {
+      throw new Error("no store");
+    };
+    await expect(whileCounted(running, 7, thrown)).rejects.toThrow("no store");
+    expect([...running]).toEqual([]);
   });
 });
 

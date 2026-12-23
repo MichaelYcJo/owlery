@@ -27,6 +27,7 @@ import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { baseNames } from "./test-runner-merge-cases";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -56,8 +57,31 @@ function prefixOnMain(stood: Stood, value: unknown): void {
   commitAll(stood.made.repo, "chore: name the hotfix prefix");
 }
 
+/** `standing` on a copy of a world, with a `git` before the real one that notes the arguments of each git run with the daemon's own `PATH` or the press's, a line each, the case's own git among them. */
+async function notedGit(from: typeof clearedWork, options: Parameters<typeof standing>[2] = {}): Promise<{ stood: Stood; gits: () => string[] }> {
+  const built = await from.copy(cleanups);
+  const notes = join(built.base, "git-calls");
+  writeFileSync(notes, "");
+  heldGit(cleanups, built.base, `{ printf '%s\\n' "$*" >> '${notes}'; false; }`);
+  const stood = await standing(cleanups, ["Cleared work"], { ...options, world: { copy: () => Promise.resolve(built) } });
+  return { stood, gits: () => readFileSync(notes, "utf8").split("\n").filter((line) => line !== "") };
+}
+
+/** Does what asks for a turn of the work item's worktree, and waits until it has queued in that turn. */
+async function queuedIn(stood: Stood, worktree: string, ask: () => void): Promise<void> {
+  const before = stood.d["wordCommits"].get(worktree);
+  ask();
+  await until(() => (stood.d["wordCommits"].get(worktree) === before ? undefined : true), "the ask's place in the worktree's turn");
+}
+
+/** The calls of `gh pr create` the stand-in was given. */
+const creates = (stood: Stood): string[][] => stood.gh.calls().filter((call) => call[1] === "create");
+
 /** Presses for the work item, and gives the daemon's answer to the press. */
 const press = async (stood: Stood, workItemId: number, requestId = 90): Promise<Extract<ServerMessage, { requestId: number }>> => stood.c.asked({ type: "openPullRequest", requestId, workItemId });
+
+/** The first work item's pull request as the run folder's store holds it. */
+const storedPullRequest = (stood: Stood): unknown => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: unknown }[] }[] }).repositories[0]?.workItems[0]?.pullRequest;
 
 /** The repository's count of pull requests opened under the hotfix exception, as the newest lists carry it. */
 const hotfixCount = (stood: Stood): number | undefined => {
@@ -232,7 +256,8 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(await phone.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "The pull request does not open: pull request #1 of work item 1 is open." });
     expect(stood.gh.calls().filter((call) => call[1] === "create")).toHaveLength(1);
 
-    const cut = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    // The close waits 200 ms for the press before it ends it: the case asserts that the press is ended, and no length of the wait.
+    const cut = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitCloseWaitMs: 200 });
     cut.gh.answer("create", { hangs: true });
     // The hanging gh's sleep starts with the press, so the clock that bounds the close starts before it.
     const pressed = Date.now();
@@ -244,8 +269,90 @@ describe("a person's press that opens a work item's pull request", () => {
     const ended = Date.now();
     recordReading("the milliseconds the daemon's close took with a gh that hangs", ended - closing);
     expect(ended - pressed).toBeLessThan(HANG_MS);
-    const store = JSON.parse(readFileSync(join(cut.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: unknown }[] }[] };
-    expect(store.repositories[0]?.workItems[0]?.pullRequest).toBeNull();
+    expect(storedPullRequest(cut)).toBeNull();
+  });
+
+  it("waits at the daemon's close for a press under way as for a commit, so its calls of gh end by themselves within the wait and nothing is stored, and a press whose turn comes after the close calls neither git nor gh and stores nothing (#967 P5)", async () => {
+    // The branches are read at the start and then at a poll past the case's length, so no git but a press's runs once the first press is held.
+    const { stood, gits } = await notedGit(clearedWork, { commitPollMs: 600_000, commitCloseWaitMs: 60_000 });
+    const { worktree } = stood.workItems[0]!;
+    stood.gh.answer("create", { held: true });
+    stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
+    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    await queuedIn(stood, worktree, () => stood.c.send({ type: "openPullRequest", requestId: 2, workItemId: 1 }));
+    const before = gits();
+    const closed = stood.d.close();
+    stood.gh.release("create");
+    await closed;
+    expect(stood.gh.calls().map((call) => call[1])).toEqual(["list", "create", "view"]);
+    // The stand-in's `pr view` asks git for the worktree's head itself, and no other git ran.
+    expect(gits().slice(before.length)).toEqual(["rev-parse HEAD"]);
+    expect(storedPullRequest(stood)).toBeNull();
+  });
+
+  it("has a chain's start asked for during a press wait for the press's end, with no chain stored running before it, and the start then reads the pull request the press opened: one push and one pull request are made (#967 P1, P2)", async () => {
+    const { stood, gits } = await notedGit(clearedWork, { roleAdapter: roles({ proofer: clean }) });
+    const { worktree } = stood.workItems[0]!;
+    stood.gh.answer("create", { held: true });
+    stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
+    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    let starting = Promise.resolve("");
+    await queuedIn(stood, worktree, () => (starting = stood.c.startChain(1)));
+    // A start that did not wait for the press has its chain stored running by now; one that waits has not, and the wait ends without it.
+    const ran = await stood.c.until(() => (stood.c.workItem(1)?.chain?.state === "running" ? true : undefined), 1_500).catch(() => false);
+    stood.gh.release("create");
+    expect(ran).toBe(false);
+    expect(await stood.c.message("pullRequestOpened")).toMatchObject({ requestId: 1, number: 1, opened: true });
+    expect(await starting).toBe("done");
+    expect((await stood.c.chain(1, "rested")).says).toContain("Pull request #1 is open.");
+    expect(creates(stood)).toHaveLength(1);
+    expect(gits().filter((line) => line.startsWith("push "))).toHaveLength(1);
+  });
+
+  it("has a press asked for during a chain's start wait for the start's checks, and refuses it once the chain runs, whose stage opens the one pull request (#967 P3)", async () => {
+    const { stood, gits } = await notedGit(clearedWork, { roleAdapter: roles({ proofer: clean }) });
+    const { worktree } = stood.workItems[0]!;
+    // The start's read of the paths no commit holds, one of its checks.
+    const checks = heldGit(cleanups, stood.made.base, 'case "$*" in *"status --porcelain=v1 -z --untracked-files=all") true;; *) false;; esac');
+    const starting = stood.c.startChain(1);
+    await stood.c.until(() => (checks.waiting() ? true : undefined));
+    await queuedIn(stood, worktree, () => stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 }));
+    const called = stood.gh.calls();
+    checks.release();
+    expect(called).toEqual([]);
+    expect(await stood.c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The pull request does not open: the chain of work item 1 runs, and its pull request stage opens the pull request." });
+    expect(await starting).toBe("done");
+    await stood.c.chain(1, "rested");
+    expect(creates(stood)).toHaveLength(1);
+    expect(gits().filter((line) => line.startsWith("push "))).toHaveLength(1);
+  });
+
+  it("gives the worktree's turn back where gh refuses the press, where a call runs into its time limit and where the press is refused before any call, so a chain's start that waits for it goes on (#967 P4)", async () => {
+    const refusedByGh = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    refusedByGh.gh.answer("create", { held: true });
+    refusedByGh.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
+    await refusedByGh.c.until(() => (refusedByGh.gh.heldBy(2) !== null ? true : undefined));
+    let starting = Promise.resolve("");
+    await queuedIn(refusedByGh, refusedByGh.workItems[0]!.worktree, () => (starting = refusedByGh.c.startChain(1)));
+    refusedByGh.gh.answer("create", { err: "GitHub says no\n", exit: 1 });
+    refusedByGh.gh.release("create");
+    expect((await refusedByGh.c.message("error", (m) => m.requestId === 1)).message).toContain("GitHub says no");
+    expect(await starting).toBe("done");
+
+    // The limit bounds every call of the press, so it is long enough for those that answer at once.
+    const pastLimit = await standing(cleanups, ["Cleared work"], { world: clearedWork, githubLimitMs: 2_000 });
+    pastLimit.gh.answer("create", { hangs: true });
+    pastLimit.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
+    await pastLimit.c.until(() => (creates(pastLimit).length === 1 ? true : undefined));
+    await queuedIn(pastLimit, pastLimit.workItems[0]!.worktree, () => (starting = pastLimit.c.startChain(1)));
+    expect((await pastLimit.c.message("error", (m) => m.requestId === 1)).message).toMatch(/^The pull request does not open: gh pr create .*2 seconds/u);
+    expect(await starting).toBe("done");
+
+    // The built work's head holds no inspection, so the press is refused from what it read.
+    const refusedFirst = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    expect(await press(refusedFirst, 1)).toMatchObject({ type: "error" });
+    expect(refusedFirst.gh.calls()).toEqual([]);
+    expect(await refusedFirst.c.startChain(1)).toBe("done");
   });
 
   it("has the watch read a pull request the press opened again after the shorter wait, so the lists carry its checks as GitHub changes them, with no restart (acceptance row 14)", async () => {
