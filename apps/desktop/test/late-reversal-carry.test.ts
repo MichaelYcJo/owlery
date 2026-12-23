@@ -200,7 +200,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed with its work item archived");
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith("Archived")).click()`);
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith("Show archived work items")).click()`);
     await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector("#archived-screen .preview .decision .late")`, "the archived work item's preview");
     expect(await value(`[...document.querySelectorAll("#archived-screen .preview .decision")].map((row) => [row.querySelector(".reversal").textContent, row.querySelector(".late")?.textContent ?? null, row.querySelectorAll("button").length])`)).toEqual([["Reversed", LATE_SAYS, 0], ["Carried to #13", null, 0], ["Carried to #12", null, 0]]);
   });
