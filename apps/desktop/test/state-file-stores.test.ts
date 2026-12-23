@@ -1,10 +1,10 @@
 // layer: logic
 // What each store of the accounts, of the person's settings and of the
-// daemon's own measures does with a
-// file of its own it does not read (`src/daemon/state-file.ts` holds the acts
-// they share, and `state-file.test.ts` its cases): which files it finds
-// unread, what it starts with, what it says, and the file it writes after. What
-// a store holds of a file that reads stands in the store's own cases.
+// daemon's own notes does with a file of its own it does not read
+// (`src/daemon/state-file.ts` holds the acts they share, and
+// `state-file.test.ts` its cases): which files it finds unread, what it starts
+// with, what it says, and the file it writes after. What a store holds of a
+// file that reads stands in the store's own cases.
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
