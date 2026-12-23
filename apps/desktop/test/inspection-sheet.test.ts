@@ -75,7 +75,7 @@ describe("the inspection sheet, composed", () => {
         findings: [],
         says: "No finding.",
         unread: null,
-        stages: [{ name: "Round 1", model: "opus", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, limitUsed: null, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
+        stages: [{ name: "Round 1", model: "opus", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true, guessed: false }, limitUsed: null, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
       },
     ]);
     expect(back.after).toEqual([]);
@@ -133,14 +133,51 @@ describe("the inspection sheet, composed", () => {
     const two: Usage = { costUsd: 0.41, converted: false, models: [usage(0.1, false, [100, 20, 300, 40]).models[0]!, usage(0.31, false, [12_200, null, 47_700, 9_160]).models[0]!] };
     const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }), entry({ kind: "fix-pass", round: 1 }, { usage: two })], 0);
     expect(back.rounds[0]?.stages.map(({ name, tokens, cost }) => [name, tokens, cost, costText(cost)])).toEqual([
-      ["Round 1", { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, { amount: "$0.28", converted: true }, "$0.28 converted"],
-      ["Fix pass on round 1", { input: "12,300", output: "20", cacheRead: "48,000", cacheWritten: "9,200" }, { amount: "$0.41", converted: false }, "$0.41"],
+      ["Round 1", { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, { amount: "$0.28", converted: true, guessed: false }, "$0.28 converted"],
+      ["Fix pass on round 1", { input: "12,300", output: "20", cacheRead: "48,000", cacheWritten: "9,200" }, { amount: "$0.41", converted: false, guessed: false }, "$0.41"],
     ]);
     expect(back.sums).toEqual(["The chain's stages cost $0.28 converted and $0.41 charged."]);
     // A usage that names no model gives no tokens, and a count no model reported reads `none`.
     const counts = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: { ...usage(0.1), models: [] } }), entry({ kind: "round", round: 1 }, { usage: usage(0.1, true, [null, 5, null, null]) })], 0);
     expect(counts.rounds[0]?.stages.map(({ tokens }) => tokens)).toEqual([null, { input: "none", output: "5", cacheRead: "none", cacheWritten: "none" }]);
     expect(composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: usage(0.2, false) })], 0)).toMatchObject({ sums: ["The chain's stages cost $0.20 charged."], converted: null });
+  });
+
+  describe("where a cost is a guess (#141)", () => {
+    const guess = (cost: number, converted = true): Usage => ({ ...usage(cost, converted), guessed: true });
+    const GUESS = "A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.";
+    const E = "e".repeat(40);
+
+    it("says so on the stage's own line, says how much of a sum is one, the chain's, the sessions' outside it and a way back's, and says once what a guess is (S4)", () => {
+      const entries = [entry({ kind: "round", round: 1 }), entry({ kind: "round", round: 2 }, { usage: guess(0.3), head: E }), entry({ kind: "fix-pass", round: 2 }, { head: E }), entry(null, { usage: guess(0.004) }), entry(null, { usage: usage(0.05) })];
+      const earlier: BackRecords["earlier"] = [{ run: 1, commit: A, lapsedBy: { commit: B, subject: "feat: more", outsideChain: false }, wayBack: [E] }];
+      const back = composeBack(records([round(1), round(2)], { earlier }), entries, 0);
+      expect(back.rounds.flatMap(({ stages }) => stages.map(({ cost }) => costText(cost)))).toEqual(["$0.28 converted", "$0.30 converted (a guess)", "$0.28 converted"]);
+      expect(back.sums).toEqual(["The chain's stages cost $0.86 converted ($0.30 of it a guess)."]);
+      expect(back.outside).toBe("2 sessions asked outside the chain cost $0.05 converted (under $0.01 of it a guess).");
+      expect(back.earlier[0]?.cost).toBe("The stages from `86cb04d` on cost $0.58 converted ($0.30 of it a guess).");
+      expect(back.guessed).toBe(GUESS);
+    });
+
+    it("says of a sum whose every cost is one that it is a guess as a whole, a stage that reported no cost aside (S4)", () => {
+      const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: guess(0.1) }), entry({ kind: "round", round: 1 }, { usage: guess(0.2) }), entry({ kind: "fix-pass", round: 1 }, { usage: usage(null) })], 0);
+      expect(back.sums).toEqual(["The chain's stages cost $0.30 converted (a guess).", "1 stage reported no cost."]);
+    });
+
+    it("says it of the converted cost alone where that one is a guess and the charged one is not, adds neither to the other, and says it of a charged one with no word before it (S5)", () => {
+      const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: guess(0.3) }), entry({ kind: "fix-pass", round: 1 }, { usage: usage(0.41, false) })], 0);
+      expect(back.rounds[0]?.stages.map(({ cost }) => costText(cost))).toEqual(["$0.30 converted (a guess)", "$0.41"]);
+      expect(back.sums).toEqual(["The chain's stages cost $0.30 converted (a guess) and $0.41 charged."]);
+      const charged = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: guess(0.3, false) })], 0);
+      expect(charged.rounds[0]?.stages.map(({ cost }) => costText(cost))).toEqual(["$0.30 (a guess)"]);
+      expect([charged.sums, charged.converted, charged.guessed]).toEqual([["The chain's stages cost $0.30 charged (a guess)."], null, GUESS]);
+    });
+
+    it("says no word of it where no cost is one (S4)", () => {
+      const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }), entry(null)], 0);
+      expect(back.guessed).toBeNull();
+      expect(JSON.stringify({ ...back, guessed: undefined })).not.toContain("a guess");
+    });
   });
 
   it("names the entry's model on each stage's line as the entry holds it, null where the entry names none and on a line the records alone name, and words it in the model column's cell as the window's word of an alias, the model's own text for any other, and nothing for null (#419)", () => {

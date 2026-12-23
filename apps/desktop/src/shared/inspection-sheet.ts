@@ -14,6 +14,7 @@
 // A stage's cost is set beside its round by the entry's `chain`, the kind
 // and the round of the chain's stage it is for, and never by the order or
 // the time of the entries. A converted cost is never added to a charged one.
+// A cost that is a guess, and a sum that holds one, says so (guessed-cost.ts).
 // Beside the cost stands the limit used: how far each usage window of the
 // stage's account rose while the stage ran, as its entry's `windows` keeps
 // it, which every session under the account in that time adds to, so it is
@@ -32,6 +33,7 @@
 // which the body writes as Markdown and the window draws as code.
 import type { BackFinding, BackRound, BackRecords, CameBackFix } from "./protocol-back-records";
 import type { ChainStageKind } from "./protocol-chain";
+import { GUESS_SAYS, GUESS_WORDS, guessWords } from "./guessed-cost";
 import type { LedgerEntry, Usage } from "./protocol-ledger";
 import { shareWords, windowWords } from "./protocol-accounts";
 import { MODEL_WORDS, isModelChoice } from "./stage-models";
@@ -43,8 +45,8 @@ export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / ou
 /** The words over the cells of a stage's line in the window's sheet, whose line leaves the token counts to the second row's sentence (`stageFacts` of the renderer's view). */
 export const SHEET_COLUMNS = ["Stage", "Model", "Ended", "Time", "Cost", "Limit used"] as const;
 
-/** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
-export type StageCost = { amount: string; converted: boolean } | "none" | null;
+/** A stage's cost: its amount with whether it is converted and whether it is a guess, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
+export type StageCost = { amount: string; converted: boolean; guessed: boolean } | "none" | null;
 
 /**
  * One stage's line: its name, the model its entry names, how it ended where
@@ -129,6 +131,8 @@ export interface Back {
   outside: string | null;
   /** The sentence that says what a converted cost is, where a converted cost is shown. */
   converted: string | null;
+  /** The sentence that says what a guess is, where a cost that is a guess is shown or counted in a sum. */
+  guessed: string | null;
   /** The sentence that says what the limit used is, where a stage's line shows one. */
   limitUsed: string | null;
   refused: string[];
@@ -203,11 +207,11 @@ export function spanWords(ms: number): string {
   return `${String(Math.floor(minutes / 60))} h${rest === 0 ? "" : ` ${String(rest)} min`}`;
 }
 
-/** A stage's cost as the body writes it: the amount with `converted` after a converted one, `No cost reported`, or nothing for a stage that is no agent's turn. */
+/** A stage's cost as the body writes it: the amount with `converted` after a converted one and the words of a guess after one that is a guess, `No cost reported`, or nothing for a stage that is no agent's turn. */
 export function costText(cost: StageCost): string {
   if (cost === null) return "";
   if (cost === "none") return "No cost reported";
-  return cost.converted ? `${cost.amount} converted` : cost.amount;
+  return [cost.amount, ...(cost.converted ? ["converted"] : []), ...(cost.guessed ? [GUESS_WORDS] : [])].join(" ");
 }
 
 /** How far each window rose while a stage ran, as the cell under "Limit used" words it: the window's name as the usage panel words it and its rise, or `under 1%` for a rise that rounds to 0%, the windows apart by a comma, as `Weekly limit 2%, 5-hour limit under 1%`. */
@@ -259,7 +263,7 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
             cacheRead: tokensOf(usage, (model) => model.cacheReadTokens),
             cacheWritten: tokensOf(usage, (model) => model.cacheWriteTokens),
           },
-    cost: noTurn ? null : usage === null || usage.costUsd === null ? "none" : { amount: costWords(usage.costUsd), converted: usage.converted },
+    cost: noTurn ? null : usage === null || usage.costUsd === null ? "none" : { amount: costWords(usage.costUsd), converted: usage.converted, guessed: usage.guessed === true },
     limitUsed: noTurn || entry.windows === undefined || entry.windows === null ? null : limitUsedWords(entry.windows),
     kind,
     round,
@@ -288,13 +292,17 @@ function placed(lines: StageLine[], line: StageLine): StageLine[] {
   return at === -1 ? [...lines, line] : [...lines.slice(0, at), line, ...lines.slice(at)];
 }
 
-/** What the entries cost, the converted and the charged apart, each with its word, or null where none reported a cost. */
+/** What the entries cost, the converted and the charged apart, each with its word and with how much of it is a guess, or null where none reported a cost. */
 function costsOf(entries: readonly LedgerEntry[]): string | null {
   const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
   const converted = reported.filter((usage) => usage.converted);
   const charged = reported.filter((usage) => !usage.converted);
-  const sum = (usages: readonly Usage[]): number => usages.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
-  const parts = [...(converted.length > 0 ? [`${costWords(sum(converted))} converted`] : []), ...(charged.length > 0 ? [`${costWords(sum(charged))} charged`] : [])];
+  const says = (usages: readonly Usage[], word: string): string[] => {
+    if (usages.length === 0) return [];
+    const guess = guessWords(usages, costWords);
+    return [`${costWords(usages.reduce((total, usage) => total + (usage.costUsd ?? 0), 0))} ${word}${guess === null ? "" : ` ${guess}`}`];
+  };
+  const parts = [...says(converted, "converted"), ...says(charged, "charged")];
   return parts.length === 0 ? null : joined(parts);
 }
 
@@ -474,6 +482,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
   const outside = outsiders.length === 0 ? null : outsideCost === null ? `${asked} reported no cost.` : `${asked} cost ${outsideCost}.`;
 
   const converted = entries.some(({ usage }) => usage !== null && usage.converted && usage.costUsd !== null) ? CONVERTED_SAYS : null;
+  const guessed = entries.some(({ usage }) => usage?.guessed === true) ? GUESS_SAYS : null;
   // A session outside the chain has no line, so only the lines of the chain's stages can show a limit used.
   const limitUsed = [before, ...rounds.map(({ stages }) => stages), after].some((lines) => lines.some((line) => line.limitUsed !== null)) ? LIMIT_USED_SAYS : null;
   const unread = [
@@ -491,6 +500,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     sums,
     outside,
     converted,
+    guessed,
     limitUsed,
     refused: refusedOf(records.refusals),
     unread,

@@ -351,16 +351,21 @@ function numberOf(value: unknown): number | null {
  * object's keys), with its four counts and its cost. Null where the line
  * holds neither a numeric cost nor a `modelUsage` object. `keyed` is whether
  * the session's login names a key: the cost is marked as converted unless it
- * does.
+ * does. The cost is a guess where a model's `costBasis`, the name of the price
+ * table the CLI priced it by, is `unknown`: the CLI knew no price for that
+ * model and still reported an amount. A model with no `costBasis`, as an older
+ * CLI writes it, marks nothing.
  */
 function usageOf(record: Record<string, unknown>, keyed: boolean): Usage | null {
   const reported = record.modelUsage;
   const models = typeof reported === "object" && reported !== null && !Array.isArray(reported) ? (reported as Record<string, unknown>) : undefined;
   const costUsd = numberOf(record.total_cost_usd);
   if (costUsd === null && models === undefined) return null;
+  const unpriced = Object.values(models ?? {}).some((used) => recordOrNothing(used)?.costBasis === "unknown");
   return {
     costUsd,
     converted: !keyed,
+    ...(costUsd !== null && unpriced ? { guessed: true as const } : {}),
     models: Object.entries(models ?? {}).map(([model, used]) => {
       const counts = typeof used === "object" && used !== null ? (used as Record<string, unknown>) : {};
       return {

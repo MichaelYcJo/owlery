@@ -179,6 +179,15 @@ describe("what several starts of one conversation used", () => {
     expect(usageLess({ ...tenth, costUsd: 0.3 }, usageSum([tenth, tenth, tenth])).costUsd).toBe(0);
   });
 
+  it("is a guess where one of the costs added up is, and the newest start's part is one where the whole is and not where an earlier start's alone is (S3 of #141)", () => {
+    const guess = (times: number): Usage => ({ ...used(times), guessed: true });
+    expect(usageSum([used(1), guess(2)])).toEqual({ ...used(3), guessed: true });
+    expect(usageSum([used(1), used(2)])).not.toHaveProperty("guessed");
+    expect(usageLess(guess(3), used(1))).toEqual({ ...used(2), guessed: true });
+    expect(usageLess(guess(3), null)).toEqual(guess(3));
+    expect(usageLess(used(3), guess(1))).not.toHaveProperty("guessed");
+  });
+
   it("stays as the agent gave it where a figure would fall below zero, and beside it the others are taken away (S3)", () => {
     const whole: Usage = { costUsd: 0.2, converted: true, models: [{ ...used(1).models[0]!, inputTokens: 50, outputTokens: 1 }] };
     expect(usageLess(whole, used(1))).toEqual({ costUsd: 0.2, converted: true, models: [{ model: "owl-1", inputTokens: 40, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: null, costUsd: 0 }] });

@@ -18,17 +18,18 @@ function modelOf(value: unknown): ModelUsage | undefined {
   return { model: value.model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd };
 }
 
-/** What a turn used, null, or nothing where a value is neither. */
+/** What a turn used, null, or nothing where a value is neither, as one whose mark of a guess is any value but true. A line written before entries named the mark holds none. */
 function usageOf(value: unknown): Usage | null | undefined {
   if (value === null) return null;
   if (!isRecord(value) || !isCount(value.costUsd) || typeof value.converted !== "boolean" || !Array.isArray(value.models)) return undefined;
+  if (value.guessed !== undefined && value.guessed !== true) return undefined;
   const models: ModelUsage[] = [];
   for (const model of value.models as unknown[]) {
     const read = modelOf(model);
     if (read === undefined) return undefined;
     models.push(read);
   }
-  return { costUsd: value.costUsd, converted: value.converted, models };
+  return { costUsd: value.costUsd, converted: value.converted, ...(value.guessed === true ? { guessed: true as const } : {}), models };
 }
 
 /** The stage a value names: a pair of `ROLE_STAGES`, one an earlier build named otherwise among them (`chain/store.ts#storedRoleStage`), the gate, null, or nothing where it names none. */

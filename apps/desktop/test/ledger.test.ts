@@ -134,6 +134,19 @@ describe("Ledger", () => {
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { resumed: null })], unread: 0 });
   });
 
+  it("gives an entry whose cost is a guess with the mark, and a line with none, as one written before entries named it, with none (S2 of #141)", () => {
+    const runDir = runFolder();
+    const guess = entry(1000, { usage: { costUsd: 0.25, converted: true, guessed: true, models: [] } });
+    const ledger = new Ledger(runDir);
+    ledger.add(guess);
+    ledger.add(entry(2000));
+    expect(JSON.parse(lines(runDir)[0]!)).toMatchObject({ usage: { guessed: true } });
+    const { entries, unread } = new Ledger(runDir).read(7, 0);
+    expect(entries).toEqual([guess, entry(2000)]);
+    expect(entries.map(({ usage }) => usage !== null && "guessed" in usage)).toEqual([true, false]);
+    expect(unread).toBe(0);
+  });
+
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
     const runDir = runFolder();
     const ledger = new Ledger(runDir);
@@ -241,6 +254,8 @@ describe("Ledger", () => {
       { ...good, usage: { costUsd: 0.25, converted: "yes", models: [] } },
       { ...good, usage: { costUsd: 0.25, models: [] } },
       { ...good, usage: { costUsd: 0.25, converted: true, models: {} } },
+      // The mark of a guess is true where it stands, and nothing else.
+      ...[false, null, "true", 1].map((guessed) => ({ ...good, usage: { ...good.usage, guessed } })),
       { ...good, usage: { costUsd: 0.25, converted: true, models: [null] } },
       { ...good, usage: { costUsd: 0.25, converted: true, models: [{ ...model, model: 1 }] } },
       ...(["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd"] as const).map((count) => ({ ...good, usage: { ...good.usage, models: [{ ...model, [count]: "10" }] } })),

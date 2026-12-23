@@ -21,7 +21,7 @@ function less(whole: number | null, earlier: number | null): number | null {
   return own < 0 ? whole : own;
 }
 
-/** What the usages used together: their costs, and each model's counts and cost, in the order the models first appear, a figure no usage names staying null. Null where none is given. `converted` is the first one's. */
+/** What the usages used together: their costs, and each model's counts and cost, in the order the models first appear, a figure no usage names staying null. Null where none is given. `converted` is the first one's, and the sum is a guess where one of the costs in it is. */
 export function usageSum(usages: readonly Usage[]): Usage | null {
   const [first] = usages;
   if (first === undefined) return null;
@@ -30,7 +30,7 @@ export function usageSum(usages: readonly Usage[]): Usage | null {
     const held = models.get(used.model);
     models.set(used.model, held === undefined ? { ...used } : { ...held, ...Object.fromEntries(FIGURES.map((figure) => [figure, plus(held[figure], used[figure])])) });
   }
-  return { costUsd: usages.reduce<number | null>((sum, usage) => plus(sum, usage.costUsd), null), converted: first.converted, models: [...models.values()] };
+  return { costUsd: usages.reduce<number | null>((sum, usage) => plus(sum, usage.costUsd), null), converted: first.converted, ...(usages.some((usage) => usage.guessed === true) ? { guessed: true as const } : {}), models: [...models.values()] };
 }
 
 /**
@@ -39,7 +39,7 @@ export function usageSum(usages: readonly Usage[]): Usage | null {
  * conversation's earlier starts used: each figure less the earlier one. A
  * figure that would fall below zero stays as the agent gave it. A model the
  * earlier starts ran on and this one did not is left out, since each of its
- * figures comes to nothing.
+ * figures comes to nothing. The part is a guess where the whole is one.
  */
 export function usageLess(whole: Usage, earlier: Usage | null): Usage {
   if (earlier === null) return whole;
@@ -49,5 +49,5 @@ export function usageLess(whole: Usage, earlier: Usage | null): Usage {
     const own: ModelUsage = { ...used, ...Object.fromEntries(FIGURES.map((figure) => [figure, less(used[figure], before[figure])])) };
     return FIGURES.every((figure) => (own[figure] ?? 0) === 0) ? [] : [own];
   });
-  return { costUsd: less(whole.costUsd, earlier.costUsd), converted: whole.converted, models };
+  return { costUsd: less(whole.costUsd, earlier.costUsd), converted: whole.converted, ...(whole.guessed === true ? { guessed: true as const } : {}), models };
 }

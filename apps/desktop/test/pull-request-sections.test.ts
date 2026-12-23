@@ -65,6 +65,15 @@ describe("the inspection sheet in a pull request's body", () => {
     );
   });
 
+  it("writes the words of a guess after a cost that is one, in the table and in the sums, and the sentence that says what a guess is after the one on a converted cost (S4 of #141)", () => {
+    const guessed = entry("round", 2, 3, 0.3);
+    const section = backSection(composeBack(RECORDS, [entry("round", 1, 4, 0.28), { ...guessed, usage: { ...guessed.usage!, guessed: true } }], 0), DIRECTORY);
+    expect(section).toContain("| $0.28 converted |");
+    expect(section).toContain("| $0.30 converted (a guess) |");
+    expect(section).toContain("\n\nThe chain's stages cost $0.58 converted ($0.30 of it a guess). A converted cost is the usage priced at API prices, and it is not a charge. A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.\n");
+    expect(BACK_PART).not.toContain("a guess");
+  });
+
   it("writes the frame's line and each phase's build's first in the table of the stages, before the rounds', as the window's sheet stands them, so the table holds every stage the sums count (#55, scenario 1)", () => {
     const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("build", 2, 4, 0.2), entry("round", 1, 4, 0.28), entry("inspection", 2, 3, 0.22)];
     const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)

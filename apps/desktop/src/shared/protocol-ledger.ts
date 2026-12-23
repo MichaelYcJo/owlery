@@ -22,6 +22,8 @@ export interface Usage {
   costUsd: number | null;
   /** True unless the adapter knows the session's login is billed for each token: the cost is then a value converted at API prices and no charge. */
   converted: boolean;
+  /** Present, and true, where the turn's cost is a guess: an amount the agent reported for a model it held no price for. It stands only beside a `costUsd` that is a number. Absent reads as not known to be a guess, which is also what an entry written before entries named it says. */
+  guessed?: true;
   /** One for each model the agent reported, in the agent's order. */
   models: ModelUsage[];
 }
