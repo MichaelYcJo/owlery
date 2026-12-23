@@ -1,0 +1,9 @@
+Closes #1910. A person edits a file of a work item in the tab "Files", and the worktree's folder goes away and comes back. The file took typing again, but the keyboard had left it, so what the person typed reached no file until they clicked into the text. The file tree could also go on saying that the folder is gone until "Refresh".
+
+The text of a file being edited now keeps the keyboard and its cursor while it is read-only, so typing goes on with no click once the file takes typing again. Where the person moved the keyboard meanwhile, it stays there. The loss came from the drawing itself: a text that takes no typing could not hold the keyboard. So nothing gives the keyboard back afterwards, which could take it from where the person had put it.
+
+The Files tab now also reads its open folders and its file again where the reason that holds the work item changes, which is how the window learns that a folder went or came back. It has a key of its own for that, so the Changes tab reads no more than before. A file with nothing unsaved then says that its folder is gone, where its text could stay in sight before, and has the keyboard again once it is drawn again.
+
+An input source of macOS was not run on this change. The cases compose the Korean syllable through the browser's debugging port.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

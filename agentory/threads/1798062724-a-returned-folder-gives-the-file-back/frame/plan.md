@@ -19,7 +19,7 @@ The narrow runs are `pnpm --filter @owlery/desktop run typecheck`, `node scripts
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | A file being edited keeps the keyboard while its work item is held, and the Files tab reads its tree and file again once the folder is back (#1910). *Scope* items 1 to 5, and the items of `## Rule changes`. | The narrow runs. On the real path, in the built app with its own daemon and a real worktree. First *Done when* item: the case S16 without its click, and the cases of K1 to K6. Second *Done when* item: the case of K6, which moves the branch's head from the repository while the worktree's folder is away, waits for the tree to say the refusal, puts the folder back, and waits for the tree's rows with no press. T3 and T4 by the logic cases. | |
+| 1 | nothing | A file being edited keeps the keyboard while its work item is held, and the Files tab reads its tree and file again once the folder is back (#1910). *Scope* items 1 to 5, and the items of `## Rule changes`. | The narrow runs. On the real path, in the built app with its own daemon and a real worktree. First *Done when* item: the case S16 without its click, and the cases of K1 to K6. Second *Done when* item: the case of K6, which moves the branch's head from the repository while the worktree's folder is away, waits for the tree to say the refusal, puts the folder back, and waits for the tree's rows with no press. T3 and T4 by the logic cases. | `407037b44` |
 
 One crafter's spawn closes the phase: three source files, two editions of one document, and cases in files whose set-ups stand.
 
