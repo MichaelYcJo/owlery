@@ -82,7 +82,7 @@ describe("the store of pending line comments", () => {
     const again = new LineCommentStore(runDir);
     expect(again.list(7)).toEqual([first, second]);
     expect(again.list(8)).toEqual([other]);
-    expect(again.keptAs()).toBeNull();
+    expect(again.setAside()).toBeNull();
   });
 
   it("edits a comment's words with the daemon's clock, removes one, and refuses both for a comment it does not hold, so an id is given once within a work item, before and after a start (acceptance row 4)", () => {
@@ -136,14 +136,14 @@ describe("the store of pending line comments", () => {
     expect(store.add(7, OLD).id).toBe(2);
   });
 
-  it("keeps aside a file that holds no JSON, and one whose shape or one of whose comments this build does not read, as line-comments-unread-<UTC time>.json, starts with no comments, and says where the file went in its log (acceptance row 5)", () => {
+  it("keeps aside a file that holds no JSON, and one whose shape or one of whose comments this build does not read, as line-comments-unread-<UTC time>.json, starts with no comments, and says where the file went in its log and to a person (acceptance row 5)", () => {
     const runDir = runFolder();
     const said = logged();
     const at = (name: string): string => join(runDir, name);
     writeFileSync(at(LINE_COMMENTS_FILE), "{ not json");
     const first = new LineCommentStore(runDir, () => NOON);
     expect(first.list(7)).toEqual([]);
-    expect(first.keptAs()).toBe(at("line-comments-unread-20261205T120000Z.json"));
+    expect(first.setAside()).toMatchObject({ refused: at(LINE_COMMENTS_FILE), keptAs: at("line-comments-unread-20261205T120000Z.json"), partly: false });
     expect(readFileSync(at("line-comments-unread-20261205T120000Z.json"), "utf8")).toBe("{ not json");
     const unreadComment = { workItems: { "7": { next: 2, comments: [{ id: 1, ...SPAN, side: "middle", at: NOON, edited: null }] } } };
     const backwards = { workItems: { "7": { next: 2, comments: [{ id: 1, ...SPAN, first: 3, last: 2, at: NOON, edited: null }] } } };
@@ -153,8 +153,28 @@ describe("the store of pending line comments", () => {
       expect(new LineCommentStore(runDir, () => NOON).list(7), text).toEqual([]);
     }
     expect(readdirSync(runDir).sort()).toEqual(["line-comments-unread-20261205T120000Z-2.json", "line-comments-unread-20261205T120000Z-3.json", "line-comments-unread-20261205T120000Z-4.json", "line-comments-unread-20261205T120000Z-5.json", "line-comments-unread-20261205T120000Z-6.json", "line-comments-unread-20261205T120000Z.json"]);
-    expect(said[0]).toBe(`Owlery could not read its pending line comments, so it kept the file as ${at("line-comments-unread-20261205T120000Z.json")} and started with none.`);
+    expect(said[0]).toBe(`Owlery could not read its list of pending comments, so it kept the file as ${at("line-comments-unread-20261205T120000Z.json")} and started with none. Nothing in that file was changed.`);
+    expect(first.setAside()?.says).toBe(said[0]);
     expect(said).toHaveLength(6);
+  });
+
+  it("keeps its comments in memory alone where a file it could not read cannot be moved, writes nothing over it, and says so", () => {
+    const runDir = runFolder();
+    const said = logged();
+    const file = join(runDir, LINE_COMMENTS_FILE);
+    writeFileSync(file, "{ not json");
+    chmodSync(runDir, 0o500);
+    cleanups.push(() => chmodSync(runDir, 0o700));
+    const store = new LineCommentStore(runDir, () => NOON);
+    const says = `Owlery could not read its list of pending comments at ${file}, nor move it aside. The file stays as it is, and no change to the pending comments is kept once the daemon stops.`;
+    expect(store.setAside()).toEqual({ refused: file, keptAs: null, partly: false, says });
+    expect(said).toEqual([expect.stringMatching(/^.* The move failed: EACCES/u) as unknown]);
+    expect(said[0]?.startsWith(says)).toBe(true);
+    // The folder takes a write again, so a write the store tried would go over the file.
+    chmodSync(runDir, 0o700);
+    expect(store.add(7, SPAN).id).toBe(1);
+    expect(store.count(7)).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe("{ not json");
   });
 
   it("reads a file whose comments it reads, in the order of their ids, a `next` past every id among them, and a comment's `noNewline` kept as written", () => {
@@ -171,6 +191,6 @@ describe("the store of pending line comments", () => {
     const store = new LineCommentStore(undefined, () => NOON);
     expect(store.add(7, SPAN).id).toBe(1);
     expect(store.list(7)).toHaveLength(1);
-    expect(store.keptAs()).toBeNull();
+    expect(store.setAside()).toBeNull();
   });
 });

@@ -26,6 +26,7 @@ export function wireChain(root: Wiring): void {
     chainStart: parts.chainStart,
     commitBounds: root.commitBounds,
     accounts: parts.accounts,
+    accountsSubject: parts.accountsSubject,
     machine: parts.machine,
   });
   parts.gate = new GateSubject(options, {

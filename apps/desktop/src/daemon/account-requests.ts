@@ -50,7 +50,7 @@ export function removalAsked<A>(id: unknown, account: (id: number) => A | undefi
   if (typeof id !== "number") throw new Error("An account is named by its id.");
   if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is never removed.`);
   const held = account(id);
-  if (held === undefined) throw new Error(`No account ${String(id)} is kept.`);
+  if (held === undefined) throw new Error("Owlery keeps no such account.");
   return { id, account: held };
 }
 
