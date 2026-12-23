@@ -127,6 +127,8 @@ const delegatedWork = world(delegatedCleared);
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
  * many as went through `pr merge`, as GitHub's base moves with each merge;
+ * the comparison that gives it holds while `compare-held` stands until
+ * `compare-released` does, and reads that count after the hold;
  * and the reviews read of a pull request (`src/daemon/merge-reviews.ts`)
  * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`).
  * The comments read of a pull request (`src/daemon/pull-request-comments.ts`),
@@ -171,7 +173,7 @@ function mergeGh(base: string) {
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
-      '    */compare/*) if [ -e "$d/behind" ]; then b=$(cat "$d/behind"); else b=$(ls "$d" | grep -c "^merged-"); fi; printf \'{"behind_by":%s}\\n\' "$b" ;;',
+      '    */compare/*) if [ -e "$d/compare-held" ]; then while [ ! -e "$d/compare-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/behind" ]; then b=$(cat "$d/behind"); else b=$(ls "$d" | grep -c "^merged-"); fi; printf \'{"behind_by":%s}\\n\' "$b" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
       "  *) exit 97 ;;",
@@ -505,6 +507,8 @@ describe("the watch's merge of a delegated pull request", () => {
 describe("the hold of a release that closes, on the merges a person gave Owlery into its branch (#1739)", () => {
   /** An open release on `release/x` that holds the merges into it, as the read that began its settle left it. */
   const holding = heldRelease({ state: "open", close: closeOf({ pullRequest: null, holdsSince: NOW }) });
+  /** Each hold the lists the client got gave the pull request of the work item, in their order. */
+  const saidOf = (w: Awaited<ReturnType<typeof watching>>, workItemId: number): string[] => w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === workItemId && pullRequest?.held ? [pullRequest.held] : [])) : []));
 
   it("holds each merge with the release's sentence and version, asks GitHub for no review, rule, run or comparison of it, and keeps the hold though the read of the close fails; a press of Merge goes through, and a merge on GitHub is recorded, each with no hold left (A1, A3, A7)", async () => {
     const w = await watching(undefined, {}, holding);
@@ -552,6 +556,29 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     expect(latestRelease(w.c.messages)?.close?.holdsSince).toBe(NOW);
   });
 
+  it("holds the merge with the release's sentence, and says no hold of the base's tip its head lacks, where the hold is stored while GitHub compares the head with the base, before the read of the base again (A10)", async () => {
+    // The hold begins as the case below begins it, at the closed pull request #80 that reads open again.
+    const w = await watching(
+      (gh) => {
+        gh.set("behind", "2");
+        gh.set("compare-held");
+        gh.set("view-held-80");
+      },
+      {},
+      heldRelease({ close: closeOf({ holdsSince: null, liftedBy: "release" }) }),
+    );
+    await w.c.until(() => (w.callsIn(w.first).includes(comparePath(head(w.first.worktree))) ? true : undefined));
+    expect(latestRelease(w.c.messages)?.close?.holdsSince).toBeNull();
+    w.gh.set("view-released-80");
+    await w.c.until(() => (typeof latestRelease(w.c.messages)?.close?.holdsSince === "number" ? true : undefined));
+    w.gh.set("compare-released");
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === HELD ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBe("0.8.0");
+    // A later read holds the pull request on the release before it compares anything, so what this read said is read in each of the lists the daemon sent.
+    expect([...new Set(saidOf(w, w.first.id))]).toEqual([HELD]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+  });
+
   it("asks no merge where the hold is stored while GitHub answers the read of the base again, the last read before the merge, and gives the next work item of that turn the release's hold and not the base's tip its head lacks (A10)", async () => {
     // The hold of this release was lifted at its closed pull request #80, which reads open again once the case lets that view go, so the hold begins there.
     const w = await watching(
@@ -567,15 +594,13 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     expect(latestRelease(w.c.messages)?.close?.holdsSince).toBeNull();
     w.gh.set("view-released-80");
     await w.c.until(() => (typeof latestRelease(w.c.messages)?.close?.holdsSince === "number" ? true : undefined));
-    // The second work item's turn of the base comes after the first's, so its reads of GitHub find a head that lacks commits, after the hold was stored.
+    // The second work item's turn of the base comes after the first's, so where it waits for that turn, its reads of GitHub find a head that lacks commits, after the hold was stored. Where its pull request is read only after the hold was stored, it is held at once and its head is compared with nothing (#1707).
     w.gh.set("behind", "2");
     w.gh.set("base-again-released");
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD ? true : undefined));
     expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest?.releaseHold)).toEqual(["0.8.0", "0.8.0"]);
-    expect(w.callsIn(w.second)).toContain(comparePath(head(w.second.worktree)));
     // The daemon reads both again at once after this turn, as the client came while GitHub was asked, so the sentence is read in each of the lists it sent.
-    const said = w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === w.second.id && pullRequest?.held ? [pullRequest.held] : [])) : []));
-    expect([...new Set(said)]).toEqual([HELD]);
+    expect([...new Set(saidOf(w, w.second.id))]).toEqual([HELD]);
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 });
