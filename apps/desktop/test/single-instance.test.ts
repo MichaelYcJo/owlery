@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForwardWindow } from "../src/main/forward";
-import { type InstanceLock, type Open, refusedSays, singleInstance } from "../src/main/single-instance";
+import { type InstanceLock, type Open, refusedSays, singleInstance, startsAgain } from "../src/main/single-instance";
 import { removeFolder } from "./remove-folder";
 
 const PERSON: Open = { background: false };
@@ -59,6 +59,29 @@ describe("an app that starts", () => {
       expect(instance.take()).toBe(given);
       expect(calls).toEqual([`take {"background":${background}}`]);
     }
+  });
+});
+
+describe("a start that was given the lock", () => {
+  it.each([true, false])("starts itself again where it waited as long as a frozen app takes, with what it was started with, in the background %s, and does so once (B8)", (background) => {
+    const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh", OWLERY_OPENER: "/opener" };
+    expect(startsAgain(20_008, env, background)).toBe(true);
+    expect(env).toEqual({ SHELL: "/bin/sh", OWLERY_OPENER: "/opener", OWLERY_STARTED_AGAIN: "1", ...(background ? { OWLERY_BACKGROUND: "1" } : {}) });
+    // The start it made takes the background's switch out before it asks for the lock.
+    delete env.OWLERY_BACKGROUND;
+    expect(startsAgain(20_008, env, background)).toBe(false);
+    expect(env).toEqual({ SHELL: "/bin/sh", OWLERY_OPENER: "/opener" });
+  });
+
+  it("goes on where the lock came sooner, on a busy machine too, and hands the daemon no word of an earlier start", () => {
+    for (const waited of [0, 4, 9_999]) {
+      const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh" };
+      expect(startsAgain(waited, env, true)).toBe(false);
+      expect(env).toEqual({ SHELL: "/bin/sh" });
+    }
+    const again: NodeJS.ProcessEnv = { OWLERY_STARTED_AGAIN: "1" };
+    expect(startsAgain(1, again, false)).toBe(false);
+    expect(again).toEqual({});
   });
 });
 

@@ -21,7 +21,7 @@ export interface Open {
 
 /** The part of Electron's `app` that takes the lock, lets it go and says that another app asked for it. */
 export interface InstanceLock {
-  /** Takes the lock, or answers false where it was not given. Where a running app has it, Electron hands `open` to that one, and kills it where its main process answers nothing for 20 s and gives the lock here. */
+  /** Takes the lock, or answers false where it was not given. Where a running app has it, Electron hands `open` to that one, and kills it where its main process answers nothing for 20 s and gives the lock here (`startsAgain`). */
   requestSingleInstanceLock(open: Open): boolean;
   releaseSingleInstanceLock(): void;
   /** Hears each app that was refused the lock this one has. Electron gives what that app handed over as the fourth argument. */
@@ -71,7 +71,10 @@ function inBackground(open: unknown): boolean {
  * app opened while this one ends is not refused and starts whole. An open
  * that arrived just before and is read after makes no window in an app that
  * is going. A restart into an update that failed leaves the app running, so
- * it asks for the lock again, unless the app has begun to quit since.
+ * it asks for the lock again, unless the app has begun to quit since. "Quit
+ * Owlery Completely…" stops the daemon first and begins the quit after it
+ * (./daemon-control), so until the daemon has stopped the app has the lock and
+ * a start is refused.
  */
 export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInstance {
   let quit = false;
@@ -101,6 +104,34 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
     },
     quitting,
   };
+}
+
+/** How long a start waits for the lock before it starts again once it has it, in milliseconds. An ordinary start has the lock within 4 ms, and one that found the running app frozen after 20 s, when Electron has killed that app (probed 2026-12-24). A start on a busy machine is not to be taken for the second, so the bound stands far from the first. */
+const LONG_WAIT_MS = 10_000;
+/** The variable that tells a start that the app started it again itself. */
+const STARTED_AGAIN = "OWLERY_STARTED_AGAIN";
+
+/**
+ * Whether an app that was given the lock starts itself again, from how long
+ * the lock took. A start that waited while the running app was frozen has the
+ * lock once Electron killed that one, and then never becomes ready: it would
+ * make no window and refuse each later start (probed 2026-12-24 on Electron
+ * 45.3.3). The app it starts gets the lock at once and becomes ready.
+ *
+ * It starts itself again once: the start it makes finds `STARTED_AGAIN` in its
+ * environment, and goes on however long its own wait was. The variable leaves
+ * `env` here, so the daemon and the panes' processes start without it. Where
+ * the answer is yes, `env` is what the next start is given, so the switch of a
+ * start in the background, which the app took out of it (./background), is put
+ * back.
+ */
+export function startsAgain(waitedMs: number, env: NodeJS.ProcessEnv, background: boolean): boolean {
+  const startedAgain = env[STARTED_AGAIN] !== undefined;
+  delete env[STARTED_AGAIN];
+  if (startedAgain || waitedMs < LONG_WAIT_MS) return false;
+  env[STARTED_AGAIN] = "1";
+  if (background) env.OWLERY_BACKGROUND = "1";
+  return true;
 }
 
 /**

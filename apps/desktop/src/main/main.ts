@@ -22,7 +22,7 @@ import { staysOnPage } from "./navigation";
 import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Openers } from "./openers";
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
-import { refusedSays, singleInstance } from "./single-instance";
+import { refusedSays, singleInstance, startsAgain } from "./single-instance";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
 import { updateCourse } from "./update";
 import { updateSource, updatesItself } from "./update-source";
@@ -57,7 +57,8 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // notarization, and on the person's second word quits into it, leaving the
 // daemon running. It takes the app's lock on its user data folder before it
 // sets anything else up, exits where the lock is not given, with a dialog
-// where a person opened it and no running app answers, and brings the
+// where a person opened it and no running app answers, starts itself again
+// where it got the lock from an app that was frozen, and brings the
 // window forward where a person opened the app again.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
@@ -73,7 +74,9 @@ const instance = singleInstance(app, {
   activate: () => app.focus({ steal: true }),
 });
 // An app that is not given the lock asks whether a running one has it, says what it found and ends. The app can be ready before that, so `whenReady`'s callback, which writes the run folder, answers the window and makes it, does nothing in such an app.
+const asked = performance.now();
 const refused = !instance.take();
+const waited = performance.now() - asked;
 if (refused) {
   void refusedSays(userData, process.pid, background)
     .then((said) => {
@@ -82,6 +85,10 @@ if (refused) {
       if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
     })
     .finally(() => app.exit(0));
+} else if (startsAgain(waited, process.env, background)) {
+  // The next start has this one's arguments and environment, `OWLERY_OPENER` among them, which is read below. Before the app is ready the exit ends the process here.
+  app.relaunch();
+  app.exit(0);
 }
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
