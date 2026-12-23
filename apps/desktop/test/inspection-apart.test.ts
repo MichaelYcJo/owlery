@@ -76,7 +76,7 @@ describe("the sentence of GitHub's check inspection at a cleared head", () => {
     expect(inspectionApartSays(apart([event("Inspection of the Owl Chain lapsed: a later refusal", later)], { inspectionCheck: { state: "failed", link: later } }))).toBe(`The check "inspection" failed on GitHub at the pull request's head: Inspection of the Owl Chain lapsed: a later refusal`);
   });
 
-  it("reads the newest run by its address among the listed ones, and stands on the checks together where the cut list does not hold it (#1542 S16)", () => {
+  it("reads the newest run by its address among the listed ones, and stands on the last listed check where the cut list does not hold it (#1542 S16)", () => {
     const earlier = { name: "inspection", link: "https://github.com/owner/project/runs/1" };
     expect(inspectionApartSays(apart(undefined, { list: [{ ...earlier, state: "failed" }, { name: "inspection", state: "pending", link: POSTED }], listCount: 2 }))).toBeNull();
     expect(inspectionApartSays(apart(undefined, { list: [{ name: "inspection", state: "failed", link: POSTED }, { ...earlier, state: "pending" }], listCount: 2 }))).not.toBeNull();
@@ -223,6 +223,8 @@ describe("each surface of a work item whose cleared inspection's check failed at
       item({ list: [BUILD, { ...FAILED, state: "pending" }], listCount: 2 }, {}, [BUILD_EVENT]),
       // The same job left out of a list that is cut, while no check reads failed.
       item({ checks: "pending", list: [{ ...BUILD, state: "pending" }], listCount: 51 }),
+      // The same job left out of a list that is cut among the checks that wait, while another check failed.
+      item({ list: [BUILD, { ...BUILD, name: "unit", state: "pending" }], listCount: 51 }, {}, [BUILD_EVENT]),
       item({ state: "merged" }),
       item({ state: "closed" }),
       item({ head: "d".repeat(40) }),

@@ -165,7 +165,7 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * gate that failed. Otherwise the records say how far it came, and for the
  * inspector the inspection the branch's head holds: finished where it holds,
  * but waiting, with "Check failed" and the check's sentence under the line,
- * where GitHub's check `inspection` failed at that head
+ * where GitHub's check `inspection` failed at that head of an open pull request
  * (`inspection-apart.ts#inspectionApart`), and waiting, with "Inspection lapsed" and the inspection's sentence under the line, where
  * a later commit lapsed it. It reads the work item alone, so no pane's agent
  * state, no hook and no session changes it.

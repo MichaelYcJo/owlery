@@ -28,7 +28,7 @@ export interface Change {
   sentence: string;
   /** How many decisions made without asking the work item holds that the look does not hold for it. */
   decided: number;
-  /** The inspection the summary counts and orders the change by: whether it cleared or lapsed since the look (`inspectionSinceLook`), or null where neither, and where it cleared and GitHub's check `inspection` failed at that head (`inspection-apart.ts#inspectionApart`), since the work item's line says what stands open then. */
+  /** The inspection the summary counts and orders the change by: whether it cleared or lapsed since the look (`inspectionSinceLook`), or null where neither, and where it cleared and GitHub's check `inspection` failed at that head of an open pull request (`inspection-apart.ts#inspectionApart`), since the work item's line says what stands open then. */
   inspectionSince: InspectionSince | null;
 }
 
@@ -70,7 +70,7 @@ export function inspectionSinceLook(before: WorkItem | undefined, workItem: Work
  * The words a change's sentence opens with where its inspection cleared or
  * lapsed: the cleared commit in short and how many review rounds the work
  * item's directory holds, the count left out where the daemon sent none or
- * it is 0, followed, where GitHub's check `inspection` failed at that head, by
+ * it is 0, followed, where GitHub's check `inspection` failed at that head of an open pull request, by
  * the sentence that says so (`inspection-apart.ts#APART_CHANGE`), and, where what came back from the pull request names that
  * cleared commit, by what came back (`came-back.ts#cameBackSays`, #72 W8); or
  * "Inspection lapsed." and the inspection's own sentence as the daemon sent
@@ -174,7 +174,7 @@ function ruleOnly({ state: _state, ...workItem }: WorkItem): WorkItem {
  * Changes in the order the summary lists them: the work items whose inspection was
  * given since the look, then the ones whose inspection lapsed, each in the order
  * given, which is the daemon's, then the others, a cleared one whose check
- * failed on GitHub among them (`Change.inspectionSince`), in the order of the
+ * failed on GitHub at an open pull request's head among them (`Change.inspectionSince`), in the order of the
  * inbox's groups.
  */
 function summaryOrder(changes: readonly Change[]): Change[] {

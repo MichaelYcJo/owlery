@@ -117,7 +117,7 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   item's pull request in `before` did not hold (`newFailures`), in the
  *   order of its events, which says "Check failed:" and the check's name
  *   (`frame/design.md` P4 of #70), and for the check `inspection` also that
- *   Owlery reads the inspection cleared, where it does at the same head in
+ *   Owlery reads the inspection cleared, where it does at the same head of an open pull request in
  *   these lists (`inspection-apart.ts#inspectionApart`, W2 of #1542). A check that fails while the line
  *   already waits, one that fails at a new head and one that runs again
  *   and fails again at the same head, are each told, and

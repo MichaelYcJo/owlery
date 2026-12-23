@@ -43,8 +43,8 @@ export interface InspectionShown {
  * `untaken` gives the words of a route that takes no inspection
  * (`untakenSays`): the place is then `untaken` and says those words. A
  * cleared commit is shown in short. Where `apart` says that GitHub's check
- * `inspection` failed at the head where the inspection holds, which may be a
- * commit of closing records after the cleared one (`inspection-apart.ts`), the
+ * `inspection` failed at the head of an open pull request where the inspection holds,
+ * which may be a commit of closing records after the cleared one (`inspection-apart.ts`), the
  * words of a cleared inspection go on to say so, and the state stays
  * `cleared`, since the drawing is the daemon's answer.
  */

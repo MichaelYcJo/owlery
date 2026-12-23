@@ -324,7 +324,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * did (`changesSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`
- * failed at a head Owlery reads cleared, that the check failed though Owlery
+ * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery
  * reads it cleared, whichever other check failed too
  * (`inspection-apart.ts#APART_LINE`); its inspection cleared (`cleared`),
  * "Cleared"; its inspection cleared and the merge the person delegated
