@@ -5,8 +5,9 @@
 // each work item its hold would leave out by its stored route
 // (`release-hold.ts#heldBack`), since a routing can keep the merge with the
 // person whatever the window stored. A release that shipped without such work
-// cannot be taken back, so where an answer cannot be read, the close waits.
-// It writes nothing, and it reads the working tree, git's objects and refs of
+// cannot be taken back, so where a read fails, the close waits. A text that
+// does not read as a routing is no failed read: it is no routing. The module
+// writes nothing, and it reads the working tree, git's objects and refs of
 // the clone alone, and no remote.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -83,12 +84,15 @@ async function answering(named: ReadonlyMap<string, string>, branch: string, sha
  * read that finds that routing under its new name finds no branch of the old
  * one.
  *
- * It may leave out one work item whose merge the person kept in a routing:
- * where that shared commit already holds the work's directory, as after an
- * earlier pull request of the same branch merged, the branch is then renamed
- * with its commit refused, and the worktree does not show the routing under
- * the new name. Nothing there tells the work's own routing from another
- * work's that the release holds.
+ * A routing that keeps the merge with the person and that these reads do not
+ * show as the work item's own holds nothing, so the work may be left out: one
+ * of a work item with no branch, one that stands only in commits the clone's
+ * branch lacks, as ones pushed from another machine, one whose text does not
+ * read as a routing, and one that names another branch in a directory that
+ * shared commit already holds a routing in. The last is the work's own where
+ * an earlier pull request of the same branch merged and the branch was then
+ * renamed, with its commit refused and a worktree that does not show the new
+ * name. Nothing there tells it from another work's that the release holds.
  */
 export async function mayLeaveOut({ folder, git, tip }: { folder: string; git: ReleaseGit; tip: string }, { branch, worktree }: { branch: string | null; worktree: string }): Promise<boolean> {
   if (branch === null) return true;

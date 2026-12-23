@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BRANCH, CLOSING, NOW, OWLERY, T, addWork, openInto, refusingGit, routing, settling, write } from "./release-settle-world";
+import { BRANCH, CLOSING, NOW, OWLERY, T, WORK, addWork, named, openInto, pullLine, refusingGit, routing, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -254,6 +254,43 @@ describe("the settle the daemon starts in a release's close", () => {
       await readsMore();
       expect(shipped()).toEqual([]);
       w.set("merged-1002", w.tip);
+      w.closePull(1002, true);
+      await run.release((release) => release.state === "closed");
+      expect(shipped()).toEqual(["merged 92"]);
+    });
+
+    /** Gives the work item 2's stored route the destination that stops at an open pull request, so the person keeps its merge in the window. */
+    const keptInWindow = (w: World): void => {
+      const stored = join(w.base, "run", "repositories.json");
+      const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: { id: number; route: object }[] }[] };
+      const item = store.repositories[0]!.workItems.find(({ id }) => id === 2)!;
+      item.route = { ...item.route, destination: "pull-request" };
+      writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+    };
+
+    it.each<[string, (w: World) => void]>([
+      ["in its routing", () => undefined],
+      ["in the window", keptInWindow],
+    ])("ends its wait for work whose merge the person kept %s and whose pull request, stored closed, was opened again and merged between two looks of the watch, and stores it merged (#1837's A14)", async (_, before) => {
+      const { w, run, shipped } = await besideWork("the person", before);
+      await run.release((release) => release.close?.says === WAITS_2);
+      w.set("closed-1002", "");
+      w.closePull(1002, false);
+      await run.release((release) => release.close?.says === WAITS_CLOSED);
+      const merged = JSON.parse(pullLine(1002, "feat: work 1002", "closed", "2026-12-16T09:00:00Z")) as object;
+      w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${JSON.stringify({ ...merged, merge_commit_sha: w.tip })}\n`);
+      await run.release((release) => release.state === "closed");
+      expect(shipped()).toEqual(["merged 92"]);
+      const item = await run.c.until(() => {
+        const lists = run.c.messages.filter((m) => m.type === "inbox").at(-1);
+        return lists?.workItems.find(({ id, pullRequest }) => id === 2 && pullRequest?.state === "merged");
+      });
+      expect(item.pullRequest).toMatchObject({ number: 1002, mergeCommit: w.tip });
+    });
+
+    it("ends its wait for work whose merge the person kept once GitHub lists its pull request merged, where the watch still reads it open (#1837's A14)", async () => {
+      const { w, run, shipped } = await besideWork("the person");
+      await run.release((release) => release.close?.says === WAITS_2);
       w.closePull(1002, true);
       await run.release((release) => release.state === "closed");
       expect(shipped()).toEqual(["merged 92"]);

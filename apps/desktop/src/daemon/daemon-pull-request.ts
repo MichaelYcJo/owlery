@@ -640,6 +640,7 @@ export class PullRequestSubject {
    * listed is not asked again until the head or the checks change, whether
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
+   * or that the worktree's folder is gone, before any read of git,
    * and holds none where nothing was asked of Owlery or the merge waits; and
    * in `changesHold` whose request for changes held it, only where one did, and
    * in `releaseHold` the version of the release that held it, only where one did. A read of git that
@@ -649,6 +650,8 @@ export class PullRequestSubject {
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, testRunner: BaseTestRunner, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
+    // The sentence stands under a draft, one no inspection cleared and one whose branch is gone too, so it says whose the merge is and not that the pull request can merge.
+    if (!existsSync(item.worktree)) return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you." };
     let head: string | null;
     let given: Omit<Parameters<typeof mergeOwed>[0], "reads" | "releaseHold">;
     const releaseHold = (): MergeHold | null => this.releaseHold(repository.id, viewed.base);

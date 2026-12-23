@@ -101,8 +101,8 @@ export interface ReleaseCloseOptions {
 
 /** The state of the daemon the close reads, and the acts of other subjects it calls, each by name. */
 export interface ReleaseCloseUses {
-  /** The repositories and their work items, each work item's stored pull request among it. */
-  store: Pick<RepositoryStore, "repositories" | "workItems">;
+  /** The repositories and their work items, each work item's stored pull request among it, which the close stores merged where the watch no longer reads it. */
+  store: Pick<RepositoryStore, "repositories" | "workItems" | "setWorkItem">;
   /** The releases, which the opening's subject holds (`daemon-releases.ts#ReleasesSubject.releases`). */
   releases: Pick<ReleaseStore, "releases" | "release" | "setClose">;
   /** The environment the person's git and `gh` run with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
@@ -289,8 +289,10 @@ export class ReleaseCloseSubject {
 
   /**
    * Reads whether a release owes its close (`release-close.ts#closeOwed`)
-   * from its work items as the store holds them, the pull requests into its
-   * branch on GitHub, both without what the release's hold keeps back
+   * from its work items as the store holds them, with a pull request read as
+   * merged too where the list of the pull requests into the release's branch
+   * names its number merged, which the store then takes for one it held
+   * closed, from the pull requests into its branch on GitHub, both without what the release's hold keeps back
    * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
    * for the number, the settle and the close, and which leaves out a work
    * item only where `release-left-out.ts#mayLeaveOut` says it may, and its branch's tip as a fetch
@@ -362,12 +364,21 @@ export class ReleaseCloseSubject {
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
     const members = this.workItemsOf(asRead).filter(({ item }) => !held.workItems.has(item.id));
+    let stored = false;
     const workItems: CloseWorkItem[] = members.map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
-      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
+      const pull = item.pullRequest;
+      const merged = pull === null ? undefined : pulls.merged.find(({ number }) => number === pull.number);
+      // The watch follows an open pull request alone, and its look lists open ones alone, so one stored closed that was opened again and merged between two looks is read by neither. The store takes that merge from the list, so the work item's own line and view say it too.
+      if (pull?.state === "closed" && merged !== undefined) {
+        this.uses.store.setWorkItem(item.id, { pullRequest: { ...pull, state: "merged", ...(merged.mergeCommit === null ? {} : { mergeCommit: merged.mergeCommit }) } });
+        stored = true;
+      }
+      const pullRequest = pull === null ? null : { number: pull.number, state: merged === undefined ? pull.state : "merged" };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
+    if (stored) this.uses.broadcastInbox();
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
     const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
     const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests, merged: pulls.merged, tip });
