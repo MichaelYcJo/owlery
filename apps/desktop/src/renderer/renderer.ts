@@ -762,7 +762,7 @@ const HANDLERS: Handlers = {
     if (takeAdoptionsRefusal(message.requestId, said)) return;
     // A refused copy of a repository's ledger is said in the status line, with its own sentence for a daemon that does not know it.
     if (takeLedgerExportRefusal(message)) return;
-    // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place.
+    // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place, and that of a press the dialog waits on in the dialog, or in the status line where the dialog closed since.
     if (takeReleaseRefusal(message)) return;
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;

@@ -4,12 +4,14 @@
 // they had chosen (#1538, #1855). `keepKeyboard` runs a draw and gives the
 // keyboard back to the same control of the new drawing, which it finds by the
 // address the drawer wrote on each control as `data-keyboard`. An address
-// names what the control does and what it acts on, by what the daemon or git
-// names it by: a work item's or a repository's id, a tag, a path, an address
-// of GitHub's. It holds no position in a list, no age and no words the window
-// shows, and two controls of a place hold the same one at a draw only where
-// their presses do the same thing, as for a place a finding names twice. A
-// control with none gets no keyboard back.
+// names what the control does and, where it acts on one of several things,
+// which one, by what the daemon, git or GitHub names that by, such as a work
+// item's or a repository's id, a tag, a path, an address of GitHub's, or the
+// name of a check or of a test's case. It holds nothing else the window
+// shows, such as a position in a list, an age or the label of a button, and
+// two controls of a place hold the same one at a draw only where their
+// presses do the same thing, as for a place a finding names twice. A control
+// with none gets no keyboard back.
 
 /** The options of a focus as Chromium takes them, `focusVisible` among them, which TypeScript's own type of them leaves out. */
 type Focus = FocusOptions & { focusVisible: boolean };

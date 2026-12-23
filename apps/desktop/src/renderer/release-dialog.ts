@@ -21,15 +21,18 @@
 // (#1699, `frame/design.md` R2 to R4), it draws the field and the press of
 // "Take this number" in the release's row, sends the word, and shows its
 // refusal under the field; a word the daemon took is answered by the lists
-// alone. An answer to a request of the dialog is taken once a press of the
-// mouse in the window ended (./press), so it replaces no button before the
-// press's click, and a draw keeps the keyboard on the control or in the field
-// it was on (./keyboard). What it says and sends is ./view/release's and
+// alone. An answer the dialog waits for is taken once a press of the mouse in
+// the window ended (./press), so it replaces no button before the press's
+// click. The refusal of a request the dialog keeps no wait on, such as the
+// answer on who merges, is the status line's to say at once, and the dialog
+// draws nothing for it. A draw keeps the keyboard on the control or in the
+// field it was on (./keyboard). What it says and sends is ./view/release's and
 // ./view/release-proposal's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { ReleaseProposal } from "../shared/protocol-release-proposal";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
+import { refusalSays } from "./view/connection";
 import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
@@ -483,7 +486,7 @@ function takeAnswer(message: ServerMessage): boolean {
   return false;
 }
 
-/** Takes the refusal of a request of the dialog, once a press held in the window ended, as `takeRelease` takes an answer, and answers whether it was one. */
+/** Takes the refusal of a request the dialog waits on, once a press held in the window ended, as `takeRelease` takes an answer, and answers whether it was one. */
 export function takeReleaseRefusal(refusal: { requestId?: number; message: string; unknown?: true }): boolean {
   const { requestId } = refusal;
   if (requestId === undefined) return false;
@@ -491,8 +494,9 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   const waited = [milestonesRequest, planRequest, setupRequest, handing].includes(requestId) || issuesRequests.has(requestId) || letGo.has(requestId);
   if (!pressed && !waited && wordRefused(dialog, { ...refusal, requestId }) === null && proposalFailed(dialog, refusal) === null) return false;
   hold.draw(() => {
-    // The refusal of a press is the dialog's error's to show, and the status line's where the dialog closed since.
-    if (!takeRefusal(refusal) && pressed && !answered(requestId, refusal.message)) tell(refusal.message);
+    // The refusal of a press is the dialog's error's to show, and the status line's where the dialog closed since, with the window's own sentence where the daemon does not know the press.
+    const said = refusalSays(refusal);
+    if (!takeRefusal(refusal) && pressed && !answered(requestId, said)) tell(said);
   });
   return true;
 }

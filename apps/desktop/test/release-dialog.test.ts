@@ -28,10 +28,12 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { RELEASE_MERGE_ASKED } from "../src/renderer/view/release";
+import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { pressRefresh } from "./refresh-press";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
@@ -153,9 +155,22 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // With another version typed, whose plan the daemon refuses while release 0.8.0 holds release/next (#1672's O5), a press of Continue asks the plan of the release's own version again, and sends nothing.
     await put("release-version", "0.9.0", "input");
     await app.until(`document.getElementById("release-plan").textContent === "Release 0.8.0 of this repository is still opening on release/next, and a repository holds one release on that branch at a time: continue its opening from the list of releases, and open the next release once it has closed"`, "the refused plan of another version");
-    await app.click("#release-releases li button");
+    await app.evaluate(`document.querySelector("#release-releases li button").focus()`);
+    await app.key("#release-releases li button", KEYS.Enter);
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
+    // "Continue" and "Continue with this setup" are two controls, so an Enter pressed again as the plan comes runs no setup nobody read (#1855's K9).
+    expect(await value(`document.activeElement === document.body`)).toBe(true);
     expect(await text("release-releases")).toContain(planned);
+    // A daemon that does not know the press refuses it, and the dialog says so in the window's words, which name "Restart Daemon…". The press goes out once under a type no daemon knows, as a later window's reaches an earlier daemon.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { const message = JSON.parse(said); if (message.type !== "continueRelease") return send.call(this, said); WebSocket.prototype.send = send; send.call(this, JSON.stringify({ ...message, type: "continueReleaseOfALaterBuild" })); }; })()`);
+    await app.click("#release-releases li button");
+    await app.until(`document.getElementById("release-error").textContent !== ""`, "the refusal of the press the daemon does not know");
+    expect(await text("release-error")).toBe(UNKNOWN_REQUEST_SAYS);
+    // The refusal draws no row, so the press is on again at the next draw.
+    await pressRefresh(app, "page");
+    await app.until(`!document.querySelector("#release-releases li button").disabled`, "the row's press on again");
+    // The refusal scrolled the dialog to its foot.
+    await app.evaluate(`document.querySelector("#release-releases li button").scrollIntoView()`);
     await app.click("#release-releases li button");
     await app.until(`!document.getElementById("release-dialog").open`, "the dialog closed at the release's opening");
     // Each work item the continue handed over ran the setup the row showed, and none was refused as changed.
@@ -198,7 +213,15 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.getElementById("release-error").textContent.includes("add it to the milestone on GitHub first")`, "the refusal of an issue the milestone does not hold");
     // Once the issue stands in the milestone, the press hands it over: the dialog stays open, the description gains the issue's line, the work item ran the setup the row showed, and the row offers nothing for #9.
     gh.write("in-9", "");
+    // The answer that comes while the button is down waits for its release, as the dialog's other answers do (#1855's K11).
+    await app.evaluate(`document.getElementById("release-head").scrollIntoView()`);
+    const press = await app.press("#release-head");
     await handOver(9);
+    await until(() => (gh.description().includes("Owlery took #9 on") ? true : undefined), "the hand-over the daemon did");
+    // A bound whose running out is the result.
+    const drawn = await within(async () => ((await value<boolean>(`${offered} > 0`)) ? true : undefined), { ms: 1_000 });
+    await press.release();
+    expect(drawn).toBeUndefined();
     await app.until(`${lines}.map((line) => line.querySelector("span").textContent).includes("#9 Issue 9") && ${offered} === 1 && document.getElementById("release-error").textContent === ""`, "the row once #9 was handed over");
     expect(await value<boolean>(`document.getElementById("release-dialog").open`)).toBe(true);
     expect(gh.description()).toMatch(/Owlery took #9 on: handed over from release\/next on \d{4}-\d{2}-\d{2}\.$/u);
