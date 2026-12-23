@@ -58,6 +58,11 @@ In `file-reads.ts`:
 // (`readWorktreeFile`, `hand-save.ts#editOf`, `workflow-draft.ts#draftNamed`). Each read runs when asked, in the worktree, kept
 ```
 
+```aicd
+verdict: fixed 77a0334f5
+answer: the five comments name the addition, in the text the finding gives.
+```
+
 ### 2. A case waits a fixed 20 ms for the drawing to take what was typed, and neither of its two fixed waits says why
 
 ```aicd
@@ -77,6 +82,11 @@ The rule says that a wait which gives something time to come, because the case's
 ```
 
 The page calls its observers in the order they were made, so the drawing's own has read the change when this one is called. The file then stands at 800 lines, which is its guide and not past it.
+
+```aicd
+verdict: fixed 77a0334f5
+answer: the case waits for the change of the drawing, and the other wait says why it measures time; 19 of 19 cases pass.
+```
 
 ## Confirmations
 
