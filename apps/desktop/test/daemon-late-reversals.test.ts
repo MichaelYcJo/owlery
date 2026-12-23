@@ -377,6 +377,8 @@ describe("the read of the merged commit", () => {
     const known = subject();
     expect([await asked(known, held({})), await asked(known, held({}))]).toEqual([[true, 3], [false, 0]]);
     expect(known.of(held({}).item)).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    // A pull request that reads open at the head that was read, as where the branch has a new one, has nothing late.
+    expect(known.of(held({ pullRequest: pullRequest(merged, "open") }).item)).toBeNull();
     const lacks = held({ pullRequest: pullRequest("d".repeat(40)) });
     const unknown = subject();
     expect([await asked(unknown, lacks), await asked(unknown, lacks)]).toEqual([[true, 1], [false, 1]]);

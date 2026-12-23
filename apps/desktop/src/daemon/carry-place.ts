@@ -12,8 +12,8 @@
 // record between the carry's read and its commit. It waits in no other queue,
 // so a delete of the work item can run meanwhile, and the commit then fails.
 // This module calls no `gh` and writes nothing in a checkout:
-// `decision-carry-checkout.ts` reads the checkout and commits, and `daemon-carry.ts` keeps the order of the
-// carries and their answers.
+// `decision-carry-checkout.ts` reads the checkout and commits, and
+// `daemon-carry.ts` keeps the order of the carries and their answers.
 import { basename } from "node:path";
 import type { Carry } from "../shared/protocol-carry";
 import { ROUTING_TRAILER } from "./chain/record-names";

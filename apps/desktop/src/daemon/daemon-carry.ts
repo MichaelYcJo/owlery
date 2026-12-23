@@ -2,11 +2,11 @@
 // repository's main checkout (issue #139) or in the worktree of a work item
 // that merged before the person reversed the decision (issue #1842): the draft
 // of the issue, answered outside any queue, and the carry at a person's press.
-// Where a carry is made and whose turn it waits for are `carry-place.ts`'s, the
-// draft, the checks and the commit
-// `decision-carry-checkout.ts`'s, the opening is `issue-opening.ts`'s, the
-// read of an issue that exists is `issues.ts#readOpenIssue`, and the read of
-// the repository is `origin-repository.ts`'s.
+// Where a carry is made and whose turn it waits for are `carry-place.ts`'s,
+// the draft, the checks and the commit `decision-carry-checkout.ts`'s, the
+// opening is `issue-opening.ts`'s, the read of an issue that exists is
+// `issues.ts#readOpenIssue`, and the read of the repository is
+// `origin-repository.ts`'s.
 //
 // The issue goes to the repository the checkout's remote `origin` names,
 // and never to one `gh` picks, which takes `upstream` in a clone that has
@@ -25,8 +25,7 @@
 // behind the creations, the renames of a branch, the deletes and the settle's
 // commit, and one in a worktree in the turn of that worktree's commits, so
 // the second of two carries of one decision in one place meets the first
-// one's commit.
-// Where the first opened an issue and made no commit, or its opening failed,
+// one's commit. Where the first opened an issue and made no commit, or its opening failed,
 // each carry of that decision to a new issue that waited behind it opens none
 // and is told how the first ended, before anything of the checkout or of `gh`
 // is read for it. A carry to a given number that waited there goes on, and where it

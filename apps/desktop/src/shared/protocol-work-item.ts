@@ -277,7 +277,7 @@ export interface WorkItem {
   pullRequest: PullRequest | null;
   /** Its branch's hotfix reading (H1 and H3 of #64): the prefix where its branch's name starts with its repository's hotfix prefix, which `Hotfix prefix` of the records root's `config.json` names as its base branch holds it (`daemon/hotfix-prefix.ts`), read with the branch at each read of it; null where it does not, where no prefix stands, and where the work item has no branch or no base branch. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build; a client reads its absence as null. */
   hotfix?: { prefix: string } | null;
-  /** The person's reversals that came after the work item merged, which no stage takes in and no settle reads (`LateReversals`). Absent where its stored pull request does not read merged, where no decision is late, where the daemon has not read the merged commit yet, and from a daemon of an earlier build. The daemon reads it from the record and from git and stores none, and a look keeps none. */
+  /** The person's reversals that the merged commit of the work item does not hold, so no settle reads them, or, where `known` is false, that it may not hold (`LateReversals`). Absent where its stored pull request does not read merged, where no decision is late, where the daemon has not read the merged commit yet, and from a daemon of an earlier build. The daemon reads it from the record and from git and stores none, and a look keeps none. */
   lateReversals?: LateReversals;
   /** The id of the account set on the work item, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
