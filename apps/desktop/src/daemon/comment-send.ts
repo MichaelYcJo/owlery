@@ -116,7 +116,7 @@ export async function sendRefused(item: { worktree: string; branch: string | nul
   if (pending === 0) return NOTHING_PENDING;
   const runs = runsSays(reads);
   if (runs !== null) return runs;
-  if (item.pullRequest?.state === "merged") return `The work item's pull request #${String(item.pullRequest.number)} merged, so no step of its route is left to run.`;
+  if (item.pullRequest?.state === "merged") return `The work item's pull request #${String(item.pullRequest.number)} merged, so no pass of a crafter's takes the comments in. They stay here unsent: copy what still holds into a new work item or an issue.`;
   const directory = reads.directory();
   if (directory === null || item.branch === null) return item.route?.route === "direct" ? DIRECT_ROUTE : NO_RECORDS;
   const why = await reads.whyNoCommit(item.branch);

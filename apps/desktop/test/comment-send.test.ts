@@ -126,7 +126,7 @@ describe("why a send is refused before the worktree's turn", () => {
 
   it("refuses a send of a work item whose pull request merged before anything of the records or of git, and takes one whose pull request is open (#1842)", async () => {
     const read: string[] = [];
-    expect(await sendRefused({ ...ITEM, pullRequest: { number: 7, state: "merged" } }, 1, sendReads(read, { directory: null }))).toBe("The work item's pull request #7 merged, so no step of its route is left to run.");
+    expect(await sendRefused({ ...ITEM, pullRequest: { number: 7, state: "merged" } }, 1, sendReads(read, { directory: null }))).toBe("The work item's pull request #7 merged, so no pass of a crafter's takes the comments in. They stay here unsent: copy what still holds into a new work item or an issue.");
     expect(read).toEqual(["whyNoRun", "chainRuns", "works", "paneStage"]);
     expect(await sendRefused({ ...ITEM, pullRequest: { number: 7, state: "open" } }, 1, sendReads([]))).toBeNull();
   });

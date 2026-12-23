@@ -227,7 +227,7 @@ describe("the press of the way back to a cleared inspection", () => {
     const over = "The work item's pull request #7 merged, so no step of its route is left to run.";
     expect(await press(c, 2, a.id)).toEqual({ type: "error", requestId: 2, message: over });
     expect(await c.asked({ type: "addLineComment", requestId: 3, workItemId: a.id, source: { kind: "branch" }, path: "feature.txt", start: { side: "new", line: 1 }, end: { side: "new", line: 1 }, text: "End the greeting." })).toMatchObject({ type: "lineComments" });
-    expect(await c.asked({ type: "sendLineComments", requestId: 4, workItemId: a.id })).toEqual({ type: "error", requestId: 4, message: over });
+    expect(await c.asked({ type: "sendLineComments", requestId: 4, workItemId: a.id })).toEqual({ type: "error", requestId: 4, message: "The work item's pull request #7 merged, so no pass of a crafter's takes the comments in. They stay here unsent: copy what still holds into a new work item or an issue." });
     expect(await c.startChain(a.id)).toBe(over);
 
     expect([started, head(a.worktree), c.workItem(a.id)?.chain?.state, c.workItem(a.id)?.lineComments]).toEqual([[], reversed, "rested", 1]);
