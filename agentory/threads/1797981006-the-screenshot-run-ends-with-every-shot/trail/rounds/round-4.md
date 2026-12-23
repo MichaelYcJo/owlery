@@ -33,6 +33,11 @@ changelog.md:
 - **A view that changes git and waits for the change in the lists the daemon sends presses the refresh button** and waits for its answer, in place of the daemon's next look at git.
 ```
 
+```aicd
+verdict: fixed 8cee6d573
+answer: the six places say the wording the finding gives, in both languages.
+```
+
 ## Confirmations
 
 ```aicd
