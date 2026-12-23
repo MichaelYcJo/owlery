@@ -3,8 +3,8 @@
 // hunk staged or unstaged (`index-acts.ts`), the index committed
 // (`hand-commit.ts`), the branch pushed (`hand-push.ts`) and a file saved
 // and committed alone (`hand-save.ts`), each in
-// the worktree's turn that the daemon's commits of a person's words take, so
-// the acts and the commits of one worktree run git one at a time. A chain's
+// the worktree's turn that the daemon's own commits take too, so the acts
+// and the commits of one worktree run git one at a time. A chain's
 // start takes that turn for its checks and its entry among the running
 // chains (`daemon-chain-start.ts#ChainStartSubject.beginChain`), so an act
 // whose turn comes after a start reads the chain as running. Every act
@@ -42,7 +42,7 @@ import { COMMIT_LIMIT_MS, type CommitBounds, whyNoCommit } from "./worktree-stan
 export interface HandGitUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "workItem">;
-  /** The last commit or act asked for in each worktree, by the worktree, which the daemon's commits of a person's words and a chain's start take too, and which the daemon's close waits for. */
+  /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists, and which the daemon's close waits for. */
   turns: Map<string, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;

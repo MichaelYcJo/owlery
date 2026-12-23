@@ -7,7 +7,8 @@
 // refused, a chain whose pull request merged while it rested, which neither
 // start starts, a person's "Start now" and the run it starts, and a chain stored
 // resting at the next daemon's start, which starts it where nothing holds and
-// otherwise waits for the reset. What holds a chain and what a read owes it
+// otherwise waits for the reset, and the turn two such chains' pushes take to
+// write one repository's config (`src/daemon/config-turns.ts`). What holds a chain and what a read owes it
 // are decided in `src/daemon/usage-hold.ts`, whose cases are calls in
 // `usage-hold.test.ts`, and the read before each stage stands in
 // `chain-usage-hold.test.ts`. Every session runs on the fake adapter, on a
@@ -22,6 +23,9 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { clean, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW } from "./chain-work-item";
+import { TURN_READ, heldConfigLock, oneAtATime } from "./held-config-lock";
+import { pause } from "./waits";
+import { upstreamOf } from "./worktrees-cases";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -222,6 +226,31 @@ describe("a chain stored resting on the hold at the next daemon's start", () => 
     const c = await client(await stood.start({ now: () => RESETS + 1 }), cleanups);
     await c.message("ready");
     for (const { id } of stood.workItems) expect(kinds(await atEnd(c, id))).toEqual(["round", "gate", "inspection", "pull-request"]);
+  });
+
+  it("opens both pull requests where two such chains of one repository push while the first write of an upstream holds the config's lock (T1 of #1569)", async () => {
+    const stood = await held(heldPair, ["First", "Second"]);
+    await stood.d.close();
+    const { base, repo } = stood.made;
+    const lock = heldConfigLock(cleanups, base, repo);
+    const c = await client(await stood.start({ now: () => RESETS + 1 }), cleanups);
+    await c.message("ready");
+    // The second chain's write follows its push: it asks for the repository's turn, or, with no turn to take, fails on the lock.
+    await c.until(() => {
+      const ended = lock.ended();
+      const pushes = ended.flatMap((line, at) => (line.startsWith("0 push ") ? [at] : []));
+      const after = ended.slice((pushes[1] ?? ended.length) + 1);
+      return lock.holding() && after.some((line) => line === TURN_READ || /^[^0]\d* config branch\./u.test(line)) ? true : undefined;
+    });
+    await pause(300, "the second chain's write does not begin while the first holds the lock");
+    const meanwhile = lock.writes();
+    // The lock goes before the read is judged, so the close of the daemon waits for no held write where the case fails.
+    lock.release();
+    expect(meanwhile).toHaveLength(1);
+    for (const { id } of stood.workItems) expect(kinds(await atEnd(c, id))).toEqual(["round", "gate", "inspection", "pull-request"]);
+    expect(oneAtATime(lock.writes()), JSON.stringify(lock.writes())).toBe(true);
+    const branches = stood.workItems.map(({ branch }) => branch ?? "");
+    expect(branches.map((branch) => upstreamOf(repo, branch))).toEqual(branches.map((branch) => `refs/remotes/origin/${branch}`));
   });
 
   it("waits while the hold still holds, keeps that daemon from its idle exit, and starts the chain at the reset (S6, S12)", async () => {

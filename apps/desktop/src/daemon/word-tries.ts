@@ -57,6 +57,24 @@ export interface FailedTry {
   head: string | null;
 }
 
+/**
+ * Runs a try of a work item's owed commit and counts it in `running`, by the
+ * work item's id, from now until it has ended, a try that throws among them:
+ * `running` holds the id while one try of the work item or more has not
+ * ended, so a try that ends takes no other's mark away. It gives what the try
+ * gives, and throws what it throws.
+ */
+export async function whileCounted<T>(running: Map<number, number>, id: number, attempt: () => Promise<T>): Promise<T> {
+  running.set(id, (running.get(id) ?? 0) + 1);
+  try {
+    return await attempt();
+  } finally {
+    const others = (running.get(id) ?? 1) - 1;
+    if (others === 0) running.delete(id);
+    else running.set(id, others);
+  }
+}
+
 /** Whether what runs holds a try of the owed commit: a running chain or a working session holds both kinds, and a pane's stage or the worktree's broad gate holds a change of the route alone. */
 export function tryHeld(kind: OwedKind, runs: WhatRuns): boolean {
   return runs.chain || runs.works || (kind === "route" && runs.paneStage !== null);

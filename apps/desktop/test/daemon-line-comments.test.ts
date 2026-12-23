@@ -406,6 +406,31 @@ describe("the pending line comments over the daemon's socket", () => {
     release();
   });
 
+  it("holds a send that comes while a chain's start makes its checks until the start has ended, since the start holds the worktree's turn from before those checks until the chain runs, and then refuses it, commits nothing and keeps its comments (#956 C1)", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: fakeAdapter({ work: () => held }) });
+    cleanups.push(release);
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const before = head(a.worktree);
+    // The start's count of the commits the branch holds after its base, one of its checks and none of the send's reads.
+    const checks = heldGit(cleanups, made.base, '[ "$1" = rev-list ] && [ "$2" = --count ]');
+    const starting = c.startChain(a.id);
+    await c.until(() => (checks.waiting() ? true : undefined));
+    const start = d["wordCommits"].get(a.worktree);
+    const sending = sent(c, a.id);
+    // The send has read what it reads of git before its turn once it stands in the turn, behind the start.
+    await until(() => (d["wordCommits"].get(a.worktree) === start ? undefined : true), "the send's turn behind the start");
+    checks.release();
+    expect(await sending).toBe(CHAIN_RUNS);
+    expect(await starting).toBe("done");
+    expect(head(a.worktree)).toBe(before);
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    release();
+  });
+
   it("refuses a send of a work item on the direct route, which keeps no records, with the route's own sentence (acceptance row 9)", async () => {
     const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;

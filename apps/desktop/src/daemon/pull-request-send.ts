@@ -108,7 +108,8 @@ export function hotfixBody(prefix: string, head: string): string {
  * Changes tab's push reads too (`push-name.ts#pushName`), which may list that
  * branch's open pull requests before the push. It pushes the
  * head by its id to that branch with the person's git, writes it as the local
- * branch's upstream, and takes that branch's open pull requests, the list made
+ * branch's upstream where the repository's `config` does not name it yet
+ * (`github.ts#writeUpstream`), and takes that branch's open pull requests, the list made
  * before the push or one made after it, of which it keeps the work item's
  * (`workItemsOwn`): a pull request another repository's fork has open under
  * the branch's name, other than the one the work item stores, it neither

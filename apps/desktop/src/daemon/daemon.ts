@@ -81,7 +81,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   commitPollMs?: number;
   /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
   commitLimitMs?: number;
-  /** How long the daemon's close waits for the commits under way before it ends them; `COMMIT_CLOSE_WAIT_MS` when absent. */
+  /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
   /** How often the pass over the person's words that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
   wordPassMs?: number;
@@ -167,7 +167,7 @@ export class Daemon {
   private readonly commitCounts = new Map<number, number | null>();
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
-  // The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: it ends once every one before it has, so two commits of one worktree never run git at once, and an act after a start reads its chain as running.
+  // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route and of a renamed branch's routing; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; and a press that opens the pull request. An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press makes its checks once the press has ended.
   private readonly wordCommits = new Map<string, Promise<void>>();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
@@ -177,8 +177,8 @@ export class Daemon {
   private readonly routeTries = new Map<number, WordTries>();
   // The work items whose change of the route waited for a session, a pane's stage, a gate or the chain at its last try, by their ids: the first turn of the pass that finds that ended tries it.
   private readonly routeHeld = new Set<number>();
-  // The work items a try of the pass to commit their change of the route runs for, by their ids.
-  private readonly routeRunning = new Set<number>();
+  // How many tries to commit a work item's change of the route are queued or run, those made at the person's change and those of the pass, by the work item's id; one with none is not in it.
+  private readonly routeRunning = new Map<number, number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
@@ -357,14 +357,17 @@ export class Daemon {
    * turn of the watch, a fetch, a step of the queue, a measure or an
    * export's read of a further work item whose turn comes after the close
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
-   * written and for the commits under way in the worktrees, a carry in a work
-   * item's worktree among them, then ends each
-   * commit that still runs (`commitBounds`), the watch's calls of `gh`, a
+   * written and for the acts under way in the worktrees' turns (`wordCommits`),
+   * then ends each commit that still runs, the git that writes and the calls
+   * of `gh` of an act of the Changes tab or a save (`commitBounds`), the push,
+   * git's write of the upstream and the calls of `gh` of a press that opens a
+   * pull request, the watch's calls of `gh`, a
    * creation's read of its issue, a carry's calls of `gh` and a measure's `du`, with a commit's
    * files left written, and waits for each to end. A creation's checkout
    * takes no signal, so a `post-checkout` hook of the repository runs to its
    * own end before the close resolves. A commit whose turn comes
-   * after that starts nothing, and a word it left is found in the tree by
+   * after that starts nothing, a press whose turn comes after the close began
+   * starts nothing either, and a word such a commit left is found in the tree by
    * the next daemon. A pane's process is the person's: the close signals it
    * and does not wait for it. A second close resolves as the first does.
    */
@@ -421,15 +424,15 @@ export class Daemon {
     const commentsSent = this.parts.lineComments.close();
     this.parts.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
-    // A person's word whose worktree git is still reading is waited for, and then its commit and every other under way, so the close leaves no git at work in a worktree.
+    // A person's word whose worktree git is still reading is waited for, and then every act asked for in a worktree's turn, a commit and a press that opens the pull request among them, so the close leaves no git at work in a worktree.
     const words = Promise.all(this.words.values()).then(() => Promise.all(this.wordCommits.values()));
-    // A commit that does not end within the wait is ended, with its files left written, and a commit whose turn comes after it starts nothing.
+    // A commit that does not end within the wait is ended, with its files left written, and so are the git that writes and the calls of gh of an act of the Changes tab or a save, and the push, git's write of the upstream and the calls of gh of a press that opens a pull request; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
     let waitTimer: NodeJS.Timeout | undefined;
     await Promise.race([words, new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press that opens a pull request, whose push, write of the upstream and calls of gh the signal ended where they had not ended before it, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.parts.pullRequest.watching, this.parts.prerequisites.turning, ...this.parts.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, diffsRead, draftsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
