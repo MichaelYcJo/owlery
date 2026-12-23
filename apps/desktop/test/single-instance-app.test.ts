@@ -177,6 +177,8 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     const daemon = leaving.daemonPid();
     // The app ends as it hears the open, before Electron answers it, so the start has reached it and is given the lock then, every time.
     await leaving.evaluateMain("(electron.app.on('second-instance', () => process.kill(process.pid, 'SIGKILL')), true)");
+    // With a session of its inspector open the app stands still at its own kill, as a frozen one does.
+    leaving.leaveMain();
     const next = beside(folder, env);
     expect(await next.pages()).toBe(1);
     expect(alive(leaving.pid)).toBe(false);
