@@ -73,7 +73,7 @@ export interface WorkItemLoss {
   /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree and of the store `archive`, each by its own path. */
+  /** The untracked files of the worktree and of the store `archive`, each by its own path, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
   untracked: string[];
   untrackedCount: number;
   /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
@@ -87,7 +87,7 @@ export interface WorkItemLoss {
   stamp: string;
 }
 
-/** Whether a delete would lose work: the loss names a commit, a tracked file with a change or an untracked file. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
+/** Whether a delete would lose work: the loss names a commit, a tracked file with a change, an untracked file, or a text of a copy kept of a merge that was taken back or a folder of one that cannot be read, which are among the untracked files. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
 export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }

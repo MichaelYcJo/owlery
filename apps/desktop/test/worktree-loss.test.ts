@@ -50,6 +50,10 @@ describe("what a delete would lose", () => {
     expect(tagged).toMatchObject({ commits: [], commitCount: 0, ...files });
     // The branch's head did not move, and the loss is another.
     expect(tagged.stamp).not.toBe(loss.stamp);
+    // The copies of what was written in its merges that were taken back join the untracked files, and a further one is another loss.
+    const copied = await readLoss(made.repo, branch, worktree, null, ["taken-back/7/1/files/c.txt"]);
+    expect(copied).toMatchObject({ ...files, untracked: ["newdir/deep/u.txt", "taken-back/7/1/files/c.txt"], untrackedCount: 2 });
+    expect(new Set([tagged, copied, await readLoss(made.repo, branch, worktree, null, ["taken-back/7/2/files/c.txt"])].map(({ stamp }) => stamp)).size).toBe(3);
     git(made.repo, "tag", "-d", "kept");
     expect((await readLoss(made.repo, branch, worktree)).commitCount).toBe(1);
     git(made.repo, "push", "--quiet", "origin", branch);
