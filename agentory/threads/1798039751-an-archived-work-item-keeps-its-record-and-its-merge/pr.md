@@ -2,7 +2,7 @@ Closes #1878. Closes #1877. When a person archived a work item and had its folde
 
 An archive that removes the folder now also keeps a copy of the work item's own records, committed or not, without its screenshots. The archived screen reads them there, so they stay after a restart, and after the branch is deleted and git has dropped the archived commit. Archives made before this change get their copy at a start of the background process, while git still holds the commit.
 
-Until the work item is restored, a reversal, an answer or a step marked as taken on it is refused, with the request to restore it first. An answer to a batch of questions that names such a work item is refused whole, and the batch's other work items can still be answered without it.
+While an archive runs, a reversal, an answer or a step marked as taken is refused, with the request to send it again once the archive has ended. Before, one sent while the folder was being copied could be lost at the restore. Until a work item whose folder was removed is restored, a reversal, an answer or a step marked as taken on it is refused, with the request to restore it first. An answer to a batch of questions that names such a work item is refused whole, and the batch's other work items can still be answered without it.
 
 A work item whose folder a person removed keeps its issue while the background process runs. After a restart the issue is the one committed on the work item's branch. Where the branch does not show it, the work item names no issue, as before.
 
