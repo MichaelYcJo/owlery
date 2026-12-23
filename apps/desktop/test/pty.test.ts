@@ -1,12 +1,12 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, open, openSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, open, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TerminalSession } from "../src/daemon/pty";
-import { STATE_MS, until } from "./waits";
+import { STATE_MS, pause, until } from "./waits";
 
 /**
  * The descriptors of this process that name a pseudo-terminal, as `lsof` lists them, each as "<descriptor> <name>".
@@ -39,6 +39,60 @@ function collect(session: TerminalSession, done: (out: string) => boolean): Prom
     fails: () => `timed out after ${String(STATE_MS)} ms waiting for the session's output; it printed ${JSON.stringify(out)}, and its process ${exited === undefined ? "had not exited" : `had exited with code ${String(exited)}`}`,
   });
 }
+
+/**
+ * Holds every thread of Node's pool, so work handed to the pool waits, until
+ * the function it gives is called and has settled. An open of a fifo that
+ * nobody writes to holds its thread until a writer comes.
+ */
+function heldPool(folder: string): () => Promise<void> {
+  const fifo = join(folder, "fifo");
+  execFileSync("/usr/bin/mkfifo", [fifo]);
+  const threads = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
+  const held = Array.from({ length: threads }, () => new Promise<void>((resolve) => open(fifo, "r", (_error, fd) => (closeSync(fd), resolve()))));
+  return async () => {
+    const writer = openSync(fifo, "w");
+    await Promise.all(held);
+    closeSync(writer);
+  };
+}
+
+/** The descriptor of a session's terminal. */
+const descriptorOf = (session: TerminalSession): number => (session["proc"] as unknown as { fd: number }).fd;
+
+/** How many bytes a session's queue holds that its terminal has not taken. */
+const waitingBytes = (session: TerminalSession): number => session["input"]["waiting"].reduce((sum, bytes) => sum + bytes.length, 0);
+
+/** More bytes than a terminal takes while its program reads none, as the cases that read `waitingBytes` after writing them show. */
+const MORE_THAN_FULL = "x".repeat(10_000);
+
+/**
+ * Opens empty files in `folder` until one has the number `fd`, which a closed
+ * terminal had: each open takes the lowest free number. Gives the files that
+ * hold bytes at a call of `written`, and closes them all at `close`.
+ */
+function filesUpTo(folder: string, fd: number): { written: () => string[]; close: () => void } {
+  const files: { path: string; fd: number }[] = [];
+  do {
+    const path = join(folder, `file-${String(files.length)}`);
+    files.push({ path, fd: openSync(path, "w") });
+  } while (files.every((file) => file.fd < fd));
+  expect(files.map((file) => file.fd)).toContain(fd);
+  return {
+    written: () => files.filter((file) => statSync(file.path).size > 0).map((file) => `${file.path}: ${JSON.stringify(readFileSync(file.path, "latin1"))}`),
+    close: () => files.forEach((file) => closeSync(file.fd)),
+  };
+}
+
+/** A session of `/bin/sh` that runs `script` with `args` as `$1` onward, once the script has printed "ready". */
+async function readySession(script: string, ...args: string[]): Promise<TerminalSession> {
+  const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", script, "sh", ...args], cwd: process.cwd(), cols: 80, rows: 24 });
+  await collect(session, (out) => out.includes("ready"));
+  return session;
+}
+
+/** A promise of a session's exit, whose listener stands from the call. */
+const exitOf = (session: TerminalSession): Promise<void> => new Promise((resolve) => session.onExit(() => resolve()));
 
 describe("TerminalSession", () => {
   it("shows a command's UTF-8 output, Korean included", async () => {
@@ -120,8 +174,6 @@ describe("TerminalSession", () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
     const go = join(folder, "go");
     const printed = join(folder, "printed");
-    const fifo = join(folder, "fifo");
-    execFileSync("/usr/bin/mkfifo", [fifo]);
     const script = 'print ready; while [[ ! -e "$1" ]]; do sleep 0.01; done; print more; : > "$2"; exec sleep 30';
     const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", script, "zsh", go, printed], cwd: process.cwd(), cols: 80, rows: 24 });
     let out = "";
@@ -130,22 +182,19 @@ describe("TerminalSession", () => {
     session.onExit(() => (exited = true));
     try {
       await until(() => (out.includes("ready") ? true : undefined), "the session's first line");
-      // node-pty's own write runs later, on another thread, and could land after the process has printed on. The terminal takes a write made here, and stops, before the call returns.
-      writeSync((session["proc"] as unknown as { fd: number }).fd, "\x13");
+      // The stop is written past the session's queue, so the case reads what the kill writes alone. The terminal takes it, and stops, before the call returns.
+      writeSync(descriptorOf(session), "\x13");
       // What the process prints from here on waits in the stopped terminal, which no reader can take it from.
       writeFileSync(go, "");
       await until(() => (existsSync(printed) ? true : undefined), "the process's second print");
       expect(out).not.toContain("more");
-      // An open of a fifo that nobody writes to holds a thread of Node's pool until a writer comes, so work handed to the pool waits. A resume left to the pool could run after the descriptor closed, when its number is another file's.
-      const threads = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
-      const held = Array.from({ length: threads }, () => new Promise<void>((resolve) => open(fifo, "r", (_error, fd) => (closeSync(fd), resolve()))));
+      // A resume left to the pool could run after the descriptor closed, when its number is another file's.
+      const release = heldPool(folder);
       try {
         session.kill();
         await until(() => (exited ? true : undefined), "the stopped session's exit while the pool is held");
       } finally {
-        const writer = openSync(fifo, "w");
-        await Promise.all(held);
-        closeSync(writer);
+        await release();
       }
     } finally {
       // A case that failed midway leaves the process looping or stopped: Control-Q resumes it, and the kill ends it.
@@ -160,22 +209,134 @@ describe("TerminalSession", () => {
   it("writes nothing when a session that has ended is killed, though another file has taken its descriptor's number", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
     const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", "exit 0"], cwd: process.cwd(), cols: 80, rows: 24 });
-    const { fd } = session["proc"] as unknown as { fd: number };
-    await new Promise<void>((resolve) => session.onExit(() => resolve()));
-    // Each open takes the lowest free number, so the opens reach the number the terminal had.
-    const files: { path: string; fd: number }[] = [];
+    const fd = descriptorOf(session);
+    await exitOf(session);
+    const files = filesUpTo(folder, fd);
     try {
-      do {
-        const path = join(folder, String(files.length));
-        files.push({ path, fd: openSync(path, "w") });
-      } while (files.every((file) => file.fd < fd));
-      expect(files.map((file) => file.fd)).toContain(fd);
       session.kill();
-      expect(files.filter((file) => statSync(file.path).size > 0)).toEqual([]);
+      expect(files.written()).toEqual([]);
     } finally {
-      for (const file of files) closeSync(file.fd);
+      files.close();
       rmSync(folder, { recursive: true });
     }
+  });
+
+  it("writes a key typed as the pane ends into no file that takes its descriptor's number, though Node's pool was busy at the key", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const session = await readySession("echo ready; read line");
+    const fd = descriptorOf(session);
+    const exit = exitOf(session);
+    const release = heldPool(folder);
+    let files: ReturnType<typeof filesUpTo> | undefined;
+    try {
+      session.write("k");
+      session.kill();
+      await exit;
+      files = filesUpTo(folder, fd);
+    } finally {
+      await release();
+    }
+    try {
+      await pause(200, "a write left to the pool would land once its threads are free");
+      expect(files.written()).toEqual([]);
+    } finally {
+      files.close();
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it("drops the keys that still wait for a full terminal when it closes, and writes none of them, nor a key typed after, into a file that takes its number", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const session = await readySession("stty raw -echo; echo ready; exec sleep 30");
+    const fd = descriptorOf(session);
+    const exit = exitOf(session);
+    session.write(MORE_THAN_FULL);
+    expect(waitingBytes(session)).toBeGreaterThan(0);
+    session.kill();
+    await exit;
+    const files = filesUpTo(folder, fd);
+    try {
+      session.write("late");
+      await pause(300, "the queue's longest wait for a full terminal passes several times");
+      expect(files.written()).toEqual([]);
+      expect(waitingBytes(session)).toBe(0);
+    } finally {
+      files.close();
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it("gives the program a key typed just before a kill, and then the kill's Control-Q, though Node's pool is busy", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const got = join(folder, "got");
+    const session = await readySession(`trap '' HUP; stty raw -echo; echo ready; exec dd bs=1 count=2 of="$1" 2>/dev/null`, got);
+    const exit = exitOf(session);
+    const release = heldPool(folder);
+    try {
+      session.write("\x13");
+      session.kill();
+    } finally {
+      await release();
+    }
+    await exit;
+    expect(readFileSync(got, "latin1")).toBe("\x13\x11");
+    rmSync(folder, { recursive: true });
+  });
+
+  it("gives a program that outlives its kill every key that waited for its full terminal, and then the kill's Control-Q", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const [go, got] = [join(folder, "go"), join(folder, "got")];
+    const session = await readySession(`trap '' HUP; stty raw -echo; echo ready; while [ ! -e "$1" ]; do sleep 0.01; done; exec head -c ${String(MORE_THAN_FULL.length + 1)} > "$2"`, go, got);
+    let exited = false;
+    session.onExit(() => (exited = true));
+    try {
+      session.write(MORE_THAN_FULL);
+      expect(waitingBytes(session)).toBeGreaterThan(0);
+      session.kill();
+      writeFileSync(go, "");
+      await until(() => (exited ? true : undefined), "the program to read the keys and Control-Q", { read: () => statSync(got).size });
+      expect(readFileSync(got, "latin1")).toBe(`${MORE_THAN_FULL}\x11`);
+    } finally {
+      if (!exited) process.kill(session.pid, "SIGKILL");
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it("gives a program that starts to read late the whole of a paste longer than its terminal takes, in order and once, and then a key typed after it", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const [go, got] = [join(folder, "go"), join(folder, "got")];
+    // Characters of three bytes, so what the terminal takes at once can end inside one.
+    const paste = Array.from({ length: 5_000 }, (_, i) => `${String(i)}한글입력`).join("");
+    const typed = `${paste}k`;
+    const session = await readySession(`stty raw -echo; echo ready; while [ ! -e "$1" ]; do sleep 0.01; done; exec head -c ${String(Buffer.byteLength(typed))} > "$2"`, go, got);
+    let exited = false;
+    session.onExit(() => (exited = true));
+    try {
+      session.write(paste);
+      session.write("k");
+      expect(waitingBytes(session)).toBeGreaterThan(0);
+      writeFileSync(go, "");
+      await until(() => (exited ? true : undefined), "the program to read the paste and the key", { read: () => statSync(got).size });
+      expect(readFileSync(got, "utf8") === typed).toBe(true);
+    } finally {
+      if (!exited) process.kill(session.pid, "SIGKILL");
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it("spends little processor time while keys wait for a program that reads nothing", async () => {
+    const session = await readySession("stty raw -echo; echo ready; exec sleep 30");
+    const exit = exitOf(session);
+    session.write(MORE_THAN_FULL);
+    const before = process.cpuUsage();
+    const began = performance.now();
+    await pause(1000, "the processor time this process spends while the keys wait");
+    const spent = process.cpuUsage(before);
+    const stretch = performance.now() - began;
+    // A try at each turn of the event loop spends the whole stretch.
+    expect((spent.user + spent.system) / 1000).toBeLessThan(stretch / 2);
+    session.kill();
+    await exit;
   });
 
   it("leaves no pseudo-terminal open in this process once its processes have ended, by themselves or by kill()", async () => {
