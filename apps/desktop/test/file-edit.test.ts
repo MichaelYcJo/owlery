@@ -493,6 +493,33 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await undoAll();
   });
 
+  it("shows the ring round a held text Tab brought the keyboard to, over its column of numbers too and in the colour of either appearance, and round one that held the keyboard as it was held, but not where a press on the held text brought it, nor once it takes typing (#1910, K1)", async () => {
+    // The ring round the text, as the page computes it, beside the colour the appearance gives a ring.
+    const ring = (): Promise<{ drawn: boolean; focus: boolean }> =>
+      app.evaluate(`(() => { const css = getComputedStyle(document.querySelector("#files .cm-editor"), "::after"); const own = document.createElement("i"); own.style.color = "var(--focus)"; document.body.append(own); const focus = getComputedStyle(own).color; own.remove(); const gutters = getComputedStyle(document.querySelector("#files .cm-gutters")); return { drawn: css.content !== "none" && css.outlineStyle === "solid" && css.outlineWidth === "2px" && Number(css.zIndex) > Number(gutters.zIndex), focus: css.outlineColor === focus }; })()`);
+    await open("held.txt");
+    await caretAtEnd("two");
+    expect((await ring()).drawn).toBe(false);
+    await hold(true);
+    expect(await ring()).toEqual({ drawn: true, focus: true });
+    await app.click("#files .file-head .file-held");
+    await app.click(`${CONTENT} .cm-line`);
+    expect(await keyboardOn()).toBe("text");
+    expect((await ring()).drawn).toBe(false);
+    const editor = "#files .file-head button[data-keyboard]";
+    await app.evaluate(`document.querySelector("${editor}").focus()`);
+    await app.key(editor, KEYS.Tab);
+    expect(await keyboardOn()).toBe("text");
+    const appearance = await app.evaluate<string>("document.documentElement.dataset.appearance");
+    for (const each of ["dark", "light"]) {
+      await app.evaluate(`document.documentElement.dataset.appearance = "${each}"`);
+      expect(await ring()).toEqual({ drawn: true, focus: true });
+    }
+    await app.evaluate(`document.documentElement.dataset.appearance = "${appearance}"`);
+    await hold(false);
+    expect((await ring()).drawn).toBe(false);
+  });
+
   it("ends a Korean syllable composing in the text as a session's turn holds the file, the syllable in the text once, and takes the next letter after it once the turn ended (#1910, K4)", async () => {
     await open("held.txt");
     await caretAtEnd("two");

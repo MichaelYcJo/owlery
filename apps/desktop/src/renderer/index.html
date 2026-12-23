@@ -623,6 +623,8 @@
       #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
       :is(#changes, #files) .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
       :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
+      /* A text that takes no typing draws no caret, so the ring says that the keyboard is in it, where a key brought it there or it took typing as it was held, and not where a press on the held text did. It stands over the text, since the column of numbers would cover the drawing's own outline. */
+      #files .cm-editor:has(.cm-content[contenteditable="false"]:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 201; pointer-events: none; outline: 2px solid var(--focus); outline-offset: -2px; }
       :is(#changes, #files) .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
       :is(#changes, #files) .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
       /* A drawing only read, the diff and a file held read-only, draws no caret; a file open for editing draws it in the ink, so a person sees where typing lands. */
