@@ -1,9 +1,9 @@
 // The daemon's handling of the carry of a reversed decision to an issue, from
 // the dialog of a repository's settle (issue #139, `frame/design.md` H2 and
 // H3): the draft of the issue, answered outside the queue, and the carry at a
-// person's press. The draft, the checks and the commit are `decision-carry-checkout.ts`'s,
-// the opening is `issue-opening.ts`'s, and the read of an issue that exists is
-// `issues.ts#readOpenIssue`.
+// person's press. The draft, the checks and the commit are
+// `decision-carry-checkout.ts`'s, the opening is `issue-opening.ts`'s, and the
+// read of an issue that exists is `issues.ts#readOpenIssue`.
 //
 // The issue goes to the repository the main checkout's remote `origin` names,
 // and never to one `gh` picks, which takes `upstream` in a clone that has

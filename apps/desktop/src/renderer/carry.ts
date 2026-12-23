@@ -4,10 +4,10 @@
 // of, and which stands again once this one closes. At its opening it asks the
 // daemon for the draft (`draftCarry`), which writes nothing, and a press of
 // its main button sends the carry (`carryDecision`) with the commit the draft
-// was read at and the repository it named. A `carried` whose commit was made closes it, and the dialog of
-// the settle says which issue holds the decision. A refusal, and an issue
-// that stands with no commit, leave it open with the person's texts as they
-// were.
+// was read at and the repository it named. A `carried` whose commit was made
+// closes it, and the dialog of the settle says which issue holds the decision.
+// A refusal, and an issue that stands with no commit, leave it open with the
+// person's texts as they were.
 //
 // An opened issue cannot be taken back, so the window sends one carry of a
 // decision at a time, and only the button sends it: Return in "Title" goes to

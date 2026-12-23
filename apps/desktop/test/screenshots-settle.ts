@@ -1,18 +1,20 @@
 // The views of the screenshot run that show the dialog of the scene
-// repository's settle (issue #139), with a directory the commit removes and
-// one it keeps for an open question and a reversed decision, and the dialog
-// that carries that decision to an issue, with its draft, apart from
+// repository's settle (issue #139), with a directory the commit removes and one
+// it keeps for an open question and a reversed decision, and the dialog that
+// carries that decision to an issue, with its draft, apart from
 // ./screenshots-views.ts, which stands near its limit of lines. Each view
 // commits the two directories to the scene repository's `main`, opens the
 // settle's dialog from the repository's menu and waits until it has read the
-// plan, and the second presses the row's "Carry to an issue…" and waits for
-// the draft. Nothing is pressed that makes a commit or reaches GitHub, and
-// each leave closes the dialogs and takes the view's commit back, so every
-// other view draws the branch as the scene made it.
+// plan, and the second presses the row's "Carry to an issue…" and waits for the
+// draft, whose repository the stand-in for `gh` answers for the remote `origin`
+// the view adds and its leave removes. Nothing is pressed that makes a commit
+// or reaches GitHub, and each leave closes the dialogs and takes the view's
+// commit back, so every other view draws the branch as the scene made it.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { app, made } from "./screenshots-app";
+import { OWN_ORIGIN } from "./screenshots-scene";
 import { git } from "./repositories";
 
 /** The views this file draws. */
@@ -58,6 +60,7 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
       settle,
       carry: async () => {
         await settle();
+        git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
         await app.click("#settle-parts button");
         await app.until(`document.getElementById("carry-dialog").open && !document.getElementById("carry-submit").disabled`, "the dialog of the carry with its draft");
       },
@@ -66,6 +69,7 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
       settle: leaveSettle,
       carry: async () => {
         await app.click("#carry-cancel");
+        git(made.repo, "remote", "remove", "origin");
         await app.until(`document.getElementById("settle-dialog").open`, "the dialog of the settle, which stands again once the carry's closed");
         await leaveSettle();
       },

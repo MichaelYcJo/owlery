@@ -1,13 +1,14 @@
 // layer: daemon
 // The daemon's handling of the carry of a reversed decision to an issue
 // (`src/daemon/daemon-carry.ts`, issue #139): the draft a client asks with
-// `draftCarry`, the carry it presses with `carryDecision` to a new issue and
-// to one that exists, what is refused before `gh` is called, an issue that
-// was opened and whose commit failed, two carries of one decision, the environment
-// `gh` runs with, and the daemon's close during a carry. Each state that blocks a carry is called in
-// `decision-carry-checkout.test.ts`, and each end of `gh issue create` in
-// `issue-opening.test.ts`. Every daemon runs on the fake adapter, on a copy
-// of one repository, with a stand-in for `gh`, and no case reaches GitHub.
+// `draftCarry`, the carry it presses with `carryDecision` to a new issue and to
+// one that exists, what is refused before `gh` is called, an issue that was
+// opened and whose commit failed, two carries of one decision, the environment
+// `gh` runs with, and the daemon's close during a carry. Each state of the
+// checkout that blocks a carry is called in `decision-carry-checkout.test.ts`,
+// and each end of `gh issue create` in `issue-opening.test.ts`. Every daemon
+// runs on the fake adapter, on a copy of one repository, with a stand-in for
+// `gh`, and no case reaches GitHub.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -184,7 +185,7 @@ describe("the carry of a reversed decision", () => {
     git(repo, "remote", "set-url", "origin", ORIGIN.replace("//", "//person:se@cret@"));
     await blocked(5);
     expect(gh.calls()).toEqual(Array(4).fill(READS_ORIGIN));
-    for (const [at, folder] of ["team/project", "../project", "/srv/project", "--web"].entries()) {
+    for (const [at, folder] of ["team/project", "../project", "/srv/project", "--web", "--branch=x:y"].entries()) {
       git(repo, "config", "remote.origin.url", folder);
       expect(await blocked(10 + at)).toEqual([null, `This checkout's remote \`origin\` is ${folder}, which is no repository on GitHub, so there is no place to open the issue in.`, TITLE]);
     }

@@ -3,16 +3,17 @@
 // (issue #139, `frame/design.md` A1 to A4 and A8). It starts the app once, in
 // the background, on a temporary repository whose commit holds the records of
 // six work items, each with a reversed decision, the first with an open
-// question beside it, and whose remote takes its pushes in a bare repository, with a stand-in
-// for the person's `gh` (`github-stand-in.ts`), and registers the repository
-// through the form. Through Electron's debugging port it opens the dialog
-// from a row of the dialog of the repository's settle, holds a press over the
-// draft's answer and one over a plan's, changes the draft, and carries a decision to an issue the stand-in opens,
-// while the person closes the dialog and opens it again. It then has a hook
-// refuse the commit after the issue stands, and has `gh` and the checkout
-// refuse a carry whose draft the person changed, and reads that a refusal
-// which says GitHub may hold the issue stands at the next opening. No case reaches GitHub, and
-// what the dialog says of each state is `view-carry.test.ts`'s.
+// question beside it, and whose remote takes its pushes in a bare repository,
+// with a stand-in for the person's `gh` (`github-stand-in.ts`), and registers
+// the repository through the form. Through Electron's debugging port it opens
+// the dialog from a row of the dialog of the repository's settle, holds a press
+// over the draft's answer and one over a plan's, changes the draft, and carries
+// a decision to an issue the stand-in opens, while the person closes the dialog
+// and opens it again. It then has a hook refuse the commit after the issue
+// stands, and has `gh` and the checkout refuse a carry whose draft the person
+// changed, and reads that a refusal which says GitHub may hold the issue stands
+// at the next opening. No case reaches GitHub, and what the dialog says of each
+// state is `view-carry.test.ts`'s.
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
