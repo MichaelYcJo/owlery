@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The suite, the repository-wide lint and the typecheck over the tree | the broad run: the orchestrator, at the broad gate |
+| closed The suite, the repository-wide lint and the typecheck over the tree | recorded in `trail/gate.md`: the run at `d43a39aef` passed, one file on its second run |
 
 ## Not done
 
