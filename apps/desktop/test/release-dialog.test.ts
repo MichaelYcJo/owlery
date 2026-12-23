@@ -238,15 +238,14 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const plan = `document.getElementById("release-plan").textContent`;
     const says = `[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
-    // A plan reads the milestone of its version by its title through `milestones.ts#milestoneTitled`, which lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands. The count below holds the calls of two plans of this opening: the one of the release's version, which the dialog asks as it opens for the setup a hand-over's work item runs, and the one of the version typed.
-    const planReads = (): number => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones?state=all")).length;
+    // The count is of the `planRelease` messages the window sends for the version typed. The daemon refuses that plan before it calls `gh`, since release 0.8.0 holds release/next, so no call of the stand-in tells of it. A plan the dialog drops is asked again and adds to the count, as one it drops at a new `readAt` of the release's `close` does. The plan of release 0.8.0, which the dialog asks as it opens for the setup, names another version, so the count is the same whenever that one comes (#1707).
+    await app.evaluate(`(() => { window.plansAsked = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { const message = JSON.parse(said); if (message.type === "planRelease") window.plansAsked.push(message.version); return send.call(this, said); }; })()`);
+    const plansAsked = (): Promise<number> => value<number>(`window.plansAsked.filter((version) => version === "0.9.0").length`);
     await openDialog();
-    // The setup's plan runs beside the version's, so its call could come after the count: the row says the setup once that plan has answered (#1707).
-    await app.until(`${says}.some((sentence) => sentence.startsWith("A hand-over's work item "))`, "the row's sentence of what a hand-over's work item runs");
     await put("release-version", "0.9.0", "input");
     await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
     const planned = await text("release-plan");
-    const asked = planReads();
+    expect(await plansAsked()).toBe(1);
     // Each read is the refresh's look, pressed once the window's earlier request has ended (./refresh-press.ts), and each changes what the row shows, so the lists reach the window.
     gh.fail("milestone-issues", 1, "HTTP 502: Bad Gateway");
     await pressRefresh(app, "page");
@@ -254,9 +253,9 @@ describe("the dialog Open a release in the built app (A1)", () => {
     gh.write("milestone-issues.json", [...[7, 8, 9, 10, 11].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
     await pressRefresh(app, "page");
     await app.until(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read");
-    // A plan dropped at either draw reads "Asking what the release takes…" until its answer comes, and the stand-in notes the answer's call before it answers, so once the plan reads as typed again a drop's call stands among the calls.
+    // A plan dropped at either draw reads "Asking what the release takes…" until the answer to its new ask comes, so once the plan reads as typed again a drop's ask stands in the count.
     await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the two reads");
-    expect(planReads()).toBe(asked);
+    expect(await plansAsked()).toBe(1);
     await app.click("#release-cancel");
   });
 
