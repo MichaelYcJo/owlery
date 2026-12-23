@@ -238,9 +238,11 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const plan = `document.getElementById("release-plan").textContent`;
     const says = `[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
-    // The plan reads the milestone of the version by its title through `milestones.ts#milestoneTitled`, the one call of the case that lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands.
+    // A plan reads the milestone of its version by its title through `milestones.ts#milestoneTitled`, which lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands. The count below holds the calls of two plans of this opening: the one of the release's version, which the dialog asks as it opens for the setup a hand-over's work item runs, and the one of the version typed.
     const planReads = (): number => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones?state=all")).length;
     await openDialog();
+    // The setup's plan runs beside the version's, so its call could come after the count: the row says the setup once that plan has answered (#1707).
+    await app.until(`${says}.some((sentence) => sentence.startsWith("A hand-over's work item "))`, "the row's sentence of what a hand-over's work item runs");
     await put("release-version", "0.9.0", "input");
     await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
     const planned = await text("release-plan");
