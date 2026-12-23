@@ -87,9 +87,10 @@ function textsUnder(runDir: string, folder: string): string[] {
  * and a slash, such as `taken-back/7/2/files/`, so a delete asks for the force
  * over texts nobody could list. A copy that is not whole is left out: what it
  * holds still stood in the worktree or the index when it was made, or when its
- * removal began. None for a daemon with no run folder, and none where
- * something else stands in the place of the work item's folder, such as a
- * link, which `dropCopies` then leaves too.
+ * removal began. None for a daemon with no run folder, none where something
+ * else stands in the place of the work item's folder, such as a link, and
+ * none where the folder that holds every work item's copies cannot be
+ * searched. `dropCopies` then leaves the copies too.
  */
 export function keptTexts(runDir: string | undefined, workItemId: number): string[] {
   const kept = takenBackFolder(runDir, workItemId);

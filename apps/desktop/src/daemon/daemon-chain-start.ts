@@ -302,7 +302,7 @@ export class ChainStartSubject {
     await started;
   }
 
-  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer, where `takesBack` says so, and otherwise leaves it and throws why nothing starts. A copy of what was written in the merge is named on the chain's newest stage where that is a failed fix pass (`nameCopy`); where it is not, it throws the sentence that names the copy, so the start is refused and the next one goes on. It throws why where the merge could not be taken back. A work item with no branch, no stored base or no directory has none. */
+  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer, where `takesBack` says so, and otherwise leaves it and throws why nothing starts. A copy of what was written in the merge is named on the chain's newest stage where that is a failed fix pass (`nameCopy`); where it is not, it throws the sentence that names the copy, so the start is refused, and a merge that was taken back does not hold back the next one. It throws why where the merge could not be taken back. A work item with no branch, no stored base or no directory has none. */
   private async takeBackHanded(workItemId: number, takesBack: boolean): Promise<void> {
     const item = this.store.workItem(workItemId)?.item;
     if (item === undefined || item.branch === null || item.baseBranch === null) return;
