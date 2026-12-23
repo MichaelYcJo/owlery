@@ -13,7 +13,7 @@ target: 7ae776529 against origin/release/next
 ```aicd
 severity: must
 kind: unforeseen defect
-location: `apps/desktop/src/daemon/daemon-role-sessions.ts:771`, `apps/desktop/src/daemon/ledger.ts:182`, `apps/desktop/src/daemon/daemon-chain-start.ts:518`, `apps/desktop/src/daemon/chain-restart.ts:99`, `apps/desktop/test/chain-handover-cut.test.ts`
+location: `apps/desktop/src/daemon/daemon-role-sessions.ts:771`, `apps/desktop/src/daemon/ledger.ts:182`, `apps/desktop/src/daemon/daemon-chain-start.ts:518`, `apps/desktop/src/daemon/chain-restart.ts:99`, `apps/desktop/test/chain-handover-cut.test.ts`, `apps/desktop/src/daemon/daemon-gate.ts`
 evidence: executed `<runner> test/test_tmp_handoff.test.ts -t PROBE` at the target, and with `-t "PROBE hand-off with a log read of 300"` on the `src/` of 26a9644ed
 ```
 
