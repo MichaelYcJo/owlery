@@ -23,5 +23,6 @@ flowchart TD
     ends -->|"The issue was opened and the record was not written"| number["The dialog names the issue and holds its number"]
     number --> takes
     ends -->|"Refused"| refused["The dialog says why and keeps what you typed"]
-    refused --> draft
+    refused -->|"The checkout stands as it did"| draft
+    refused -->|"The checkout moved"| again
 ```
