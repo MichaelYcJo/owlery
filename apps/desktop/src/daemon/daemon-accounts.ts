@@ -179,7 +179,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
   accountSetting(value: unknown): number | null | undefined {
     if (value === undefined || value === null) return value;
     if (typeof value !== "number") throw new Error("An account is named by its id, or null for none.");
-    if (!this.accounts.holds(value)) throw new Error(`No account ${String(value)} is kept.`);
+    if (!this.accounts.holds(value)) throw new Error("Owlery keeps no such account.");
     return value;
   }
 
@@ -219,7 +219,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
   private loginsOf(id: number): { account: StoredAccount; logins: AccountLogins } {
     if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is signed in with the agent in a terminal of your own.`);
     const account = this.accounts.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
+    if (account === undefined) throw new Error("Owlery keeps no such account.");
     const { logins } = this.options.roleAdapter;
     if (logins === undefined) throw new Error("This agent signs no account in here.");
     return { account, logins };
@@ -295,10 +295,10 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    * becomes once its first sign-in ended: the pane's process exited, or the
    * daemon started and found its id under `adding`. Where a login stands the
    * folder is kept as an account named by the login's name, or `Account
-   * <id>` where the agent names none, and its sign-in pane is closed. Where
+   * <n>`, its place among the accounts, where the agent names none, and its sign-in pane is closed. Where
    * none stands the folder is removed with everything in it and no account
    * is kept, and an ended pane stays listed so what it printed can be read.
-   * Where the agent could not say, the folder is kept as `Account <id>` with
+   * Where the agent could not say, the folder is kept as `Account <n>` with
    * its sign-in not read, since nothing is removed on a guess. The client
    * that asked for the add is told how it ended, after the accounts that
    * carry the account. A daemon that closed meanwhile decides nothing, and
@@ -318,7 +318,8 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     if (this.closed) return;
     const asker = this.adds.get(id);
     this.adds.delete(id);
-    const fallback = `Account ${String(id)}`;
+    // Named by its place among the accounts, since an id may be a long number (`state-file.ts#drawnNextId`).
+    const fallback = `Account ${String(this.accounts.accounts().length + 1)}`;
     let accountId: number | null = null;
     let says: string | null = null;
     try {
@@ -363,7 +364,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
         if (logins === undefined) throw new Error("This agent signs no account out here, so the account's folder stays.");
         await logins.signOut(account.folder);
         checkNothingRunsUnder(account.name, this.runningUnder(id));
-        if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
+        if (this.accounts.account(id) !== account) throw new Error("Owlery keeps no such account.");
       }
       this.accounts.remove(id);
       const cleared = this.store.repositories().filter((repository) => repository.accountId === id);
@@ -386,7 +387,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       const { account, logins } = this.loginsOf(id);
       if ([...this.sessions.values()].some(({ info }) => info.alive && info.signsIn === id)) throw new Error(`A sign-in of "${account.name}" is open already.`);
       const command = await logins.signIn(account.folder);
-      if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
+      if (this.accounts.account(id) !== account) throw new Error("Owlery keeps no such account.");
       const info = this.startSession(socket, { kind: "shell", cols, rows }, account.folder, null, false, null, () => command, id);
       // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
       this.send(socket, { type: "started", requestId: message.requestId, session: info });
@@ -446,7 +447,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       const { id: named } = message as { id: unknown };
       if (typeof named !== "number") throw new Error("A refresh of usage names the account.");
       id = named;
-      if (!this.accounts.holds(id)) throw new Error(`No account ${String(id)} is kept.`);
+      if (!this.accounts.holds(id)) throw new Error("Owlery keeps no such account.");
       if (!adapter.features.includes("limit-refresh")) throw new Error(`The ${adapter.name} adapter does not refresh an account's usage.`);
       // Only an adapter that launches a session under an account's folder reads that account's usage; another reads its default login's.
       if (id !== SYSTEM_DEFAULT_ID && !adapter.features.includes("accounts")) throw new Error(`The ${adapter.name} adapter launches no session under an account's folder, so it refreshes the usage of ${SYSTEM_DEFAULT_NAME} alone.`);

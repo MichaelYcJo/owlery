@@ -21,7 +21,7 @@ import type { UnsavedEditStore } from "./unsaved-edits";
 /** The state of the daemon the unsaved edits read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface UnsavedEditsUses {
   /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "workItem">;
+  store: Pick<RepositoryStore, "workItem" | "listAwaited" | "passOver">;
   /** The store of the unsaved edits. */
   edits: UnsavedEditStore;
   /** Whether the daemon closed. */
@@ -54,19 +54,46 @@ export function notWrittenSays(why: string): string {
   return `${NOT_KEPT}: Owlery could not write it: ${why}.`;
 }
 
+/** The text that says `count` unsaved edits wait for a list of repositories the daemon could not read, and what ends the wait. */
+export function waitingSays(count: number): string {
+  const [edits, shows] = count === 1 ? ["1 unsaved edit of a work item that is", "It shows again once Owlery reads that list, where the list holds its work item."] : [`${String(count)} unsaved edits of work items that are`, "Each shows again once Owlery reads that list, where the list holds its work item."];
+  return `Owlery keeps ${edits} not in its list, because a list of repositories it could not read still stands in its folder. ${shows} Once Owlery starts with no such list there, it removes each unsaved edit whose work item its own list does not hold.`;
+}
+
 /** The words of what was thrown. */
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class UnsavedEditsSubject {
   private readonly uses: UnsavedEditsUses;
 
-  /** Lets go, as the daemon starts, each edit whose work item the store lists no more, or lists archived, since a delete or an archive the daemon's end cut left it. */
+  // What a person reads of the edits whose work items the store does not list and that stay (`waiting`).
+  private readonly waits: string | null;
+
+  /**
+   * Lets go, as the daemon starts, each edit whose work item the store lists
+   * archived or, with no unread list of repositories in the run folder
+   * (`repositories.ts#RepositoryStore.listAwaited`), lists no more, since a
+   * delete or an archive the daemon's end cut left it. With such a list, a
+   * work item the store does not list may come back with it, so its edit
+   * stays in its file, no work item made later takes its id, and
+   * `waiting` says it.
+   */
   constructor(uses: UnsavedEditsUses) {
     this.uses = uses;
+    const waiting: number[] = [];
     for (const id of uses.edits.workItemIds()) {
       const held = uses.store.workItem(id);
-      if (held === undefined || held.item.archivedAt !== null) this.letGo([id]);
+      if (held === undefined && uses.store.listAwaited()) waiting.push(id);
+      else if (held === undefined || held.item.archivedAt !== null) this.letGo([id]);
     }
+    uses.store.passOver(waiting);
+    this.waits = waiting.length === 0 ? null : waitingSays(waiting.length);
+    if (this.waits !== null) console.error(this.waits);
+  }
+
+  /** What a person reads, at each start, of the unsaved edits that wait for a list of repositories the daemon could not read, or null where none waits. */
+  waiting(): { says: string } | null {
+    return this.waits === null ? null : { says: this.waits };
   }
 
   /** What became of each file of an unsaved edit that the store could not read at the daemon's start (`unsaved-edits.ts#UnsavedEditStore.setAside`). */

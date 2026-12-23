@@ -93,7 +93,7 @@ export interface ClientsUses {
   failingCases: Pick<FailingCasesSubject, "look">;
   /** The follow of each open release's milestone, which a hello and a `readLists` read again. */
   releaseMilestones: Pick<ReleaseMilestonesSubject, "look">;
-  /** What the stores did with the files they could not read at the daemon's start, as the text a person reads (`state-file.ts#storeNoticeOf`), or null where none was unread. It does not change while the daemon runs. */
+  /** What the stores did with the files they could not read at the daemon's start, and the unsaved edits that wait for one of them (`daemon-unsaved-edits.ts#UnsavedEditsSubject.waiting`), as the text a person reads (`state-file.ts#storeNoticeOf`), or null where there is nothing to say. It does not change while the daemon runs. */
   storeNotice: string | null;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;

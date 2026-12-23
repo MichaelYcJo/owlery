@@ -7,7 +7,8 @@
 // and gives the sentence the status line and the daemon's log say of it.
 // Which JSON a store reads, and what it takes of a file it reads in part, is
 // the store's own (`Reading`), and so is what it starts with.
-import { lstatSync, readFileSync, renameSync } from "node:fs";
+import { randomInt } from "node:crypto";
+import { lstatSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 import { writeWholeFile } from "./whole-file";
 
@@ -57,18 +58,23 @@ export function settingsSays({ what, lost }: Pick<AsideWords, "what" | "lost">, 
   return asideSays({ what: refused.partly ? `all of ${what}` : what, did: refused.partly ? "started with those it could read" : "started with none", lost }, refused);
 }
 
-/** What `ready` says of the files that were unread at the daemon's start, in the order given and joined by one space, or null where none was. A store that read its file or found none gives null. */
-export function storeNoticeOf(asides: readonly (SetAside | null)[]): string | null {
+/** What `ready` says of the files that were unread at the daemon's start, and of what waits for one of them, in the order given and joined by one space, or null where there is nothing to say. What has nothing to say gives null. */
+export function storeNoticeOf(asides: readonly (Pick<SetAside, "says"> | null)[]): string | null {
   const says = asides.flatMap((aside) => (aside === null ? [] : [aside.says]));
   return says.length === 0 ? null : says.join(" ");
 }
 
+/** The first id of a list that counts its ids, where the file that held the count could not be read, so the ids that file gave are not known: a whole number drawn at random from 2^40 up to 2^47. A count from 1 does not reach it, and an id counted on from one draw is one counted on from another by a chance of less than one in a hundred million million. A clock is no such number: one set back, or two starts in one second, would give an id twice. */
+export const drawnNextId = (): number => randomInt(2 ** 40, 2 ** 47);
+
+/** What the name of each file kept aside from `name`, `<stem>.json`, opens with. */
+const keptPrefix = (name: string): string => `${basename(name, ".json")}-unread-`;
+
 /** The path in `folder` an unread file `name`, `<stem>.json`, is kept at, for a store started at `time`: `<stem>-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. */
 function keptPath(folder: string, name: string, time: number): string {
-  const stem = basename(name, ".json");
   const stamp = new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
   for (let n = 1; ; n++) {
-    const path = join(folder, `${stem}-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
+    const path = join(folder, `${keptPrefix(name)}${stamp}${n === 1 ? "" : `-${n}`}.json`);
     if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return path;
   }
 }
@@ -156,14 +162,31 @@ export class StateFile {
   }
 
   /**
+   * Whether a file of this name that could not be read still stands, so a
+   * person may bring its content back: the one this start found unread, moved
+   * or not, or one an earlier start kept aside, known by its name alone. A
+   * folder that stands and is not listed is answered as holding one.
+   */
+  keptStands(): boolean {
+    if (this.aside !== null) return true;
+    if (this.folder === undefined) return false;
+    try {
+      return readdirSync(this.folder).some((name) => name.startsWith(keptPrefix(this.name)));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== "ENOENT";
+    }
+  }
+
+  /**
    * Writes the new file in place of one the start moved aside, where the
    * store took a part of that file, so what was taken outlives the daemon,
-   * or where `always` is given. The store calls it once it holds what it
+   * or where `always` is given, at a start too that found no file beside one
+   * kept aside before. The store calls it once it holds what it
    * starts with. A write that fails throws nothing: the kept file is whole
    * either way, and the next change writes again.
    */
   renew(text: () => string, always = false): void {
-    if (this.aside === null || !(always || this.aside.partly)) return;
+    if (!(this.aside === null ? always && this.keptStands() : always || this.aside.partly)) return;
     try {
       this.write(text());
     } catch {

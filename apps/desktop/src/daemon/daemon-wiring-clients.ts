@@ -36,7 +36,7 @@ export function wireClients(root: Wiring): void {
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseMilestones: parts.releaseMilestones,
-    // Each store read its file as an earlier builder built it, and what became of the file does not change after. The status line says the repositories first and the accounts second.
+    // Each store read its file as an earlier builder built it, and what became of the file does not change after. The status line says the repositories first and the accounts second, and after the unsaved edits' files the edits that wait for a list of repositories that was not read.
     storeNotice: storeNoticeOf([
       parts.store.setAside(),
       parts.accounts.setAside(),
@@ -44,6 +44,7 @@ export function wireClients(root: Wiring): void {
       parts.comments.setAside(),
       parts.resume.setAside(),
       ...parts.unsavedEdits.setAside(),
+      parts.unsavedEdits.waiting(),
       parts.budgets.store.setAside(),
       parts.machine.setAsides().limits,
       parts.stageModels.setAside(),

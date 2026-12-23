@@ -61,6 +61,8 @@ interface Row {
   refuses: unknown[];
   reads: unknown[];
   parts?: { json: unknown; held: unknown }[];
+  /** Whether the store writes a new file at once in place of one it refuses whole. */
+  atOnce?: true;
   /** What was not read, what the store started with where it took nothing, what is not kept where the file could not be moved, and what the text says after. */
   words: { what: string; did: string; lost: string; after?: string };
 }
@@ -77,7 +79,8 @@ const ROWS: Row[] = [
       const store = new AccountStore(runDir, now);
       return { held: () => store.listed().map(({ name, keyed }) => [name, keyed]), aside: () => store.setAside(), change: () => void store.setKeyed(0, store.listed()[0]?.keyed !== true) };
     },
-    // A file whose next id or accounts name an id has it taken, which `accounts.test.ts` holds, so no id of these reads.
+    // The new file holds the next id, which `accounts.test.ts` reads.
+    atOnce: true,
     refuses: [[], { defaultId: 0, accounts: [] }, { nextId: "2", defaultId: 1, accounts: [{ ...ACCOUNT, id: "1" }] }, { accounts: [{ ...ACCOUNT, id: 0, folder: 7 }], defaultId: 1 }],
     reads: [{ nextId: 2, defaultId: 0, accounts: [ACCOUNT] }, { nextId: 1, defaultId: 0, accounts: [], later: true }],
     words: { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts", after: " A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again." },
@@ -207,14 +210,14 @@ const ROWS: Row[] = [
   },
 ];
 
-describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", (name, { start, refuses, reads, parts = [], words }) => {
+describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", (name, { start, refuses, reads, parts = [], atOnce, words }) => {
   const kept = name.replace(".json", "-unread-20261223T090507Z.json");
   const moved = (runDir: string, partly = false): string =>
     `Owlery could not read ${partly ? "all of " : ""}${words.what}, so it kept the file as ${join(runDir, kept)} and ${partly ? "started with those it could read" : words.did}. Nothing in that file was changed.${words.after ?? ""}`;
   const unmoved = (runDir: string, partly = false): string =>
     `Owlery could not read ${partly ? "all of " : ""}${words.what} at ${join(runDir, name)}, nor move it aside. The file stays as it is, and ${words.lost} is kept once the daemon stops.${words.after ?? ""}`;
 
-  it("keeps aside a file it refuses whole, starts as on no file, writes a new one at the next change, and reads that one at the next start, saying nothing (A2, A3, A11, A12)", () => {
+  it("keeps aside a file it refuses whole, starts as on no file, writes a new one at the next change, or at once where its next start needs it, and reads that one at the next start, saying nothing (A2, A3, A11, A12)", () => {
     const none = start(started().runDir).held();
     for (const [text, mode] of [["{ not json", 0o600], ["{}", 0o000], ...refuses.map((json) => [JSON.stringify(json), 0o600] as const)] as const) {
       const { runDir, said } = started();
@@ -223,8 +226,8 @@ describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", 
       const store = start(runDir);
       expect([store.held(), store.aside()], text).toEqual([none, { refused: file, keptAs: join(runDir, kept), partly: false, says: moved(runDir) }]);
       expect(said, text).toEqual([moved(runDir)]);
-      expect(readdirSync(runDir), text).toEqual([kept]);
-      // A daemon that ended here leaves the kept file alone, which the next start reads as no file.
+      expect(readdirSync(runDir).sort(), text).toEqual((atOnce ? [kept, name] : [kept]).sort());
+      // A daemon that ended here leaves the kept file, which the next start does not read.
       expect([start(runDir).aside(), said.length], text).toEqual([null, 1]);
       store.change();
       expect(readdirSync(runDir).sort(), text).toEqual([kept, name].sort());

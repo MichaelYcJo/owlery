@@ -468,7 +468,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect(await refused(12, { id: headless.id, headless: true, accountId: 2 })).toBe("A headless session keeps the account it started under.");
     expect(await refused(13, { id: pane.id, accountId: 2 })).toBe(`"Same" and "Other" do not keep the same conversations, so the pane's conversation would not be found under "Other".`);
     expect(await refused(14, { id: pane.id, accountId: 1 })).toBe(`The pane runs under "Same" already.`);
-    expect(await refused(15, { id: pane.id, accountId: 9 })).toBe("No account 9 is kept.");
+    expect(await refused(15, { id: pane.id, accountId: 9 })).toBe("Owlery keeps no such account.");
     expect(await refused(16, { id: 99, accountId: 0 })).toBe("No pane 99 is open.");
     // Two folders that keep no conversations at all keep none in common either.
     for (const [requestId, name] of [[20, "Bare"], [21, "Bare too"]] as const) {
@@ -583,10 +583,10 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 5, id: lost.id, accountId: 2 });
     c.send({ type: "removeAccount", requestId: 6, id: 2 });
     expect(await answer(6)).toEqual({ type: "done", requestId: 6 });
-    expect(await answer(5)).toEqual({ type: "error", requestId: 5, message: "No account 2 is kept." });
+    expect(await answer(5)).toEqual({ type: "error", requestId: 5, message: "Owlery keeps no such account." });
     const listed = await c.until(() => c.messages.slice(from).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox" && m.sessions.some((each) => each.id === lost.id && !each.alive)));
     expect(listed.sessions.find((each) => each.id === lost.id)?.accountId).toBe(1);
-    expect(c.messages.slice(from).some((m) => m.type === "output" && m.id === lost.id && m.data.includes("[the pane could not start: no account 2 is kept]"))).toBe(true);
+    expect(c.messages.slice(from).some((m) => m.type === "output" && m.id === lost.id && m.data.includes("[the pane could not start: Owlery keeps no such account]"))).toBe(true);
     // The work item is archived while the old process ends.
     const { workItem: archived, session: shell } = await item(7, "Archived");
     const pane = await opened(8, archived.id);

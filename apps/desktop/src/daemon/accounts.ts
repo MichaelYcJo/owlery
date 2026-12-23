@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import { forecastsOf } from "./usage-forecast";
 import { type HistoryValue, inHistory, withValue } from "./usage-history";
-import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
+import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays, drawnNextId } from "./state-file";
 
 const FILE = "accounts.json";
 
@@ -78,15 +78,9 @@ function isStored(value: unknown): value is StoredFile {
   return isRecord(value) && Number.isInteger(value.nextId) && Number.isInteger(value.defaultId) && Array.isArray(value.accounts) && value.accounts.every(isStoredAccount);
 }
 
-/** The ids a list of a file this build does not read names, as the numbers of `adding` or as the `id` of its entries, and none where it is no list. */
-const idsIn = (list: unknown): unknown[] => (Array.isArray(list) ? list.map((entry: unknown) => (isRecord(entry) ? entry.id : entry)) : []);
-
-/** The store's reading of its file: the file whole, or the file as unread where one of its accounts, its next id or its default does not read, with the next id alone taken: the first one at or above the one the file states and above each id its accounts and its `adding` name, or nothing where it states and names none. */
-function storedRead(json: unknown): Taken<{ whole: StoredFile | null; nextId: number }> {
-  if (isStored(json)) return { taken: { whole: json, nextId: json.nextId }, unread: false };
-  if (!isRecord(json)) return { taken: null, unread: true };
-  const nextIds = [...(isPassed(json.nextId) ? [json.nextId] : []), ...[...idsIn(json.accounts), ...idsIn(json.adding)].filter(isPassed).map((id) => id + 1)];
-  return { taken: nextIds.length === 0 ? null : { whole: null, nextId: Math.max(...nextIds) }, unread: true };
+/** The store's reading of its file: the file whole, or the file as unread where one of its accounts, its next id or its default does not read. Nothing is taken of an unread one, its next id among it, since a part that does not read may name an id above it. */
+function storedRead(json: unknown): Taken<StoredFile> {
+  return isStored(json) ? { taken: json, unread: false } : { taken: null, unread: true };
 }
 
 /** What the store says of an `accounts.json` it could not read (`state-file.ts#asideSays`). */
@@ -130,9 +124,11 @@ function realOf(folder: string): string {
  * no account the file holds is read as System default. A file that is no
  * store, or holds an account that does not read, is kept aside at the store's
  * start or, where it cannot be moved, never written over
- * (`state-file.ts#StateFile`), the store starts with System default alone and
- * goes on from the next id that file states and past each id its accounts and
- * its `adding` name, and `setAside()` answers what became of it. An account the file calls
+ * (`state-file.ts#StateFile`), the store starts with System default alone, and
+ * `setAside()` answers what became of it. The ids that file gave are not
+ * known, so the next id is then drawn (`state-file.ts#drawnNextId`) and
+ * written to a new file at once, and it is drawn at a start that finds no
+ * `accounts.json` beside one kept aside before too. An account the file calls
  * made is read as one handed over where its folder is not the one the store
  * makes for its id, `accounts/<id>` of the run directory, so a removal deletes
  * no folder the store did not make. A folder the store makes before its first
@@ -155,12 +151,13 @@ export class AccountStore {
   constructor(private readonly runDir: string | undefined, now: () => number = Date.now) {
     this.file = new StateFile(runDir, FILE);
     const read = this.file.start(storedRead, unreadSays, now);
-    if (read !== null) {
-      if (read.whole === null) this.stored.nextId = read.nextId;
-      else this.take(read.whole);
-    }
+    // The ids such a file gave are not known, and a person may put it back, so none is given again.
+    const drawn = read === null && this.file.keptStands();
+    if (read !== null) this.take(read);
+    else if (drawn) this.stored.nextId = drawnNextId();
     this.passOver(this.folderIds());
-    this.file.renew(() => JSON.stringify(this.stored));
+    // Written at once, so the next start goes on from the drawn id, wherever the person takes the kept file meanwhile.
+    this.file.renew(() => JSON.stringify(this.stored), drawn);
   }
 
   /** Holds what a file the store read whole holds. */
@@ -198,7 +195,7 @@ export class AccountStore {
     }
   }
 
-  /** Raises the next id above each of the ids given that `isPassed` takes, so no account added later takes one of them. The daemon tells it at its start each id its other files name. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
+  /** Raises the next id above each of the ids given that `isPassed` takes, so no account added later takes one of them. The daemon tells it at its start the ids that the settings of its repositories and work items name (`daemon-accounts.ts#AccountsSubject`) and those its pane records name (`daemon-resume.ts#ResumeSubject`). It is told of no id that `ledger.jsonl` or a chain's stage names. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
   passOver(ids: Iterable<unknown>): void {
     for (const id of ids) if (isPassed(id)) this.stored.nextId = Math.max(this.stored.nextId, id + 1);
   }
@@ -393,7 +390,7 @@ export class AccountStore {
   /** Keeps the agent's last word on an account's login, and answers whether it is another than the store held. It throws for an id the store keeps no account under. */
   setLogin(id: number, { signedIn, loginEndsAt }: { signedIn: boolean; loginEndsAt: number | null }): boolean {
     const account = this.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
+    if (account === undefined) throw new Error("Owlery keeps no such account.");
     if (account.signedIn === signedIn && account.loginEndsAt === loginEndsAt) return false;
     account.signedIn = signedIn;
     account.loginEndsAt = loginEndsAt;
@@ -413,7 +410,7 @@ export class AccountStore {
   remove(id: number): boolean {
     if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is never removed.`);
     const account = this.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
+    if (account === undefined) throw new Error("Owlery keeps no such account.");
     if (account.made) rmSync(account.folder, { recursive: true, force: true });
     this.stored.accounts = this.stored.accounts.filter((kept) => kept.id !== id);
     const wasDefault = this.stored.defaultId === id;
@@ -424,7 +421,7 @@ export class AccountStore {
 
   /** Names the default account, and answers whether it is another than it was. It throws for an id the store keeps no account under, and names nothing. */
   setDefault(id: number): boolean {
-    if (!this.holds(id)) throw new Error(`No account ${String(id)} is kept.`);
+    if (!this.holds(id)) throw new Error("Owlery keeps no such account.");
     if (id === this.stored.defaultId) return false;
     this.stored.defaultId = id;
     this.write();
@@ -435,7 +432,7 @@ export class AccountStore {
   rename(id: number, name: string): boolean {
     if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} keeps its name.`);
     const account = this.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
+    if (account === undefined) throw new Error("Owlery keeps no such account.");
     const named = name.trim();
     if (named === "") throw new Error("An account needs a name.");
     if (named === account.name) return false;

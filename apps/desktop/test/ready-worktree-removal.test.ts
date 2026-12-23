@@ -291,6 +291,38 @@ describe("a ready worktree the keeper removes", () => {
     expect([linked(k.repo).map(({ folder }) => folder), readKeepings(k.runDir).leaving]).toEqual([[item], new Map()]);
   });
 
+  it("leaves the ready worktree, the folders of a cut take and a folder listed as leaving of a repository the store does not list while an unread list of repositories stands, refreshes none, and finds them at the start after (A24)", async () => {
+    const k = await readyOne();
+    const head = git(k.repo, "rev-parse", "main").trim();
+    const moved = join(k.root, "project", "a-work-items");
+    expect(await k.keeper.take(k.repo, head, moved, COMMAND)).not.toBeNull();
+    await k.keeper.close();
+    const standing = join(k.root, "project", `${READY_PREFIX}c0ffee`);
+    git(k.repo, "worktree", "add", "--quiet", "--detach", "--lock", "--reason", READY_REASON, standing);
+    const leaving = join(k.root, "project", "listed-as-leaving");
+    git(k.repo, "worktree", "add", "--quiet", "--detach", leaving);
+    const file = readKeepings(k.runDir);
+    Object.assign(file.keepings.get(k.repo)!, { state: "ready", worktree: { folder: standing, ports: null, setup: null } });
+    file.leaving.set(leaving, k.repo);
+    writeKeepings(k.runDir, file.keepings, file.leaving);
+    const before = [locks(k.repo), readKeepings(k.runDir)];
+    k.repos.length = 0;
+    k.list.awaited = true;
+    const lists = k.lists.length;
+    const unread = k.again();
+    await unread.start();
+    expect([locks(k.repo), readKeepings(k.runDir)]).toEqual(before);
+    expect([k.lists.length - lists, unread.readyWorktrees().map(({ stands }) => stands)]).toEqual([0, [true]]);
+    await unread.close();
+    // The list is back, and a work item of it holds the folder of the take.
+    k.repos.push(k.repo);
+    k.list.awaited = false;
+    k.holders.push(moved);
+    const next = k.again();
+    await next.start();
+    expect([existsSync(moved), existsSync(leaving), next.shown(k.repo) === null]).toEqual([true, false, false]);
+  });
+
   it("makes no new ready worktree at a folder its file lists as leaving, as one of another repository whose folder bears the same name", async () => {
     const k = await keeperOf();
     await k.keeper.close();

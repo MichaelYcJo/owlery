@@ -91,7 +91,7 @@ describe("the account a removal names", () => {
   });
 
   it("refuses an id the store keeps no account under", () => {
-    expect(removal(9)).toEqual({ taken: "No account 9 is kept.", asked: [9] });
+    expect(removal(9)).toEqual({ taken: "Owlery keeps no such account.", asked: [9] });
   });
 
   it("refuses the removal while anything runs under the account, naming each in its order, and lets it go on where nothing does", () => {

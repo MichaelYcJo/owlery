@@ -6,7 +6,7 @@ import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
-import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, readStateFile } from "./state-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, drawnNextId, readStateFile } from "./state-file";
 import { isPorts } from "./worktree-ports";
 import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
@@ -298,31 +298,35 @@ function storeRead(value: unknown): Taken<Read> {
  * daemon's state, not the person's repository's: it lives in
  * `repositories.json` in the run directory, readable by the user alone, is
  * written whole at each change and is read at start, so it outlives the
- * daemon. The file holds the repositories and, beside them, the next id of
- * a work item, of a repository, of a group and of a request. An id is unique over the
- * whole store, and none is given twice: each count only rises, whatever
- * leaves the store. A file that holds the list of repositories alone, which
- * a build before the counts wrote, is read with each count one past the
- * highest id of its kind. A file that is neither is unread, and is kept
- * aside or, where it cannot be moved, never written over
+ * daemon. The file holds the repositories and, beside them, the next id of a
+ * work item, of a repository, of a group and of a request. An id is unique
+ * over the whole store, and none is given twice: each count only rises,
+ * whatever leaves the store. A file that holds the list of repositories alone,
+ * which a build before the counts wrote, is read with each count one past the
+ * highest id of its kind. A file that is neither is unread, and is kept aside
+ * or, where it cannot be moved, never written over
  * (`state-file.ts#StateFile`), which `setAside()` answers. The store then
- * starts with no repository, does not read `work-items.json` in its place,
- * and writes a new `repositories.json`, with no repository, at once, so the
- * next start reads that file. An unread file that states the three counts
- * keeps them, so no id it gave is given again; one that states none, such
- * as a file that holds no JSON, gives ids from 1 again. A work item written
- * before the setup was recorded is read with none, and one whose setup was running is read with that setup
- * failed: its pane ended with the daemon that started it. Every setup is
- * read naming no pane, since the next daemon gives that pane's id to another. A work item
- * written before a chain was kept is read with none, and one whose chain was
- * running is read with that chain stopped (`chain/store.ts#chainRead`). A work
- * item written before a pull request was kept is read with none, and so is
- * one written before requests were kept, and a file written then, which
- * states no count of requests, goes on from one past the highest request it
- * holds. A work item written before ports were kept is read with none, and
- * the daemon's start gives it a block. A
- * repository or a work item written before accounts were kept is read with
- * no account set, and a repository's `paneChain`, which a build that kept a
+ * starts with no repository, does not read `work-items.json` in its place, and
+ * writes a new `repositories.json`, with no repository, at once, so the next
+ * start reads that file. An unread file that states the three counts keeps
+ * them, so no id it gave is given again. Of one that states none, such as a
+ * file that holds no JSON, the ids are not known: the next work item's id is
+ * then drawn (`state-file.ts#drawnNextId`), so a work item made later takes
+ * none that file gave, and the ids of a repository, a group and a request
+ * begin from 1 again. It is drawn too at a start that finds no
+ * `repositories.json` beside one kept aside before. A work item written before
+ * the setup was recorded is read with none, and one whose setup was running is
+ * read with that setup failed: its pane ended with the daemon that started it.
+ * Every setup is read naming no pane, since the next daemon gives that pane's
+ * id to another. A work item written before a chain was kept is read with
+ * none, and one whose chain was running is read with that chain stopped
+ * (`chain/store.ts#chainRead`). A work item written before a pull request was
+ * kept is read with none, and so is one written before requests were kept, and
+ * a file written then, which states no count of requests, goes on from one
+ * past the highest request it holds. A work item written before ports were
+ * kept is read with none, and the daemon's start gives it a block. A
+ * repository or a work item written before accounts were kept is read with no
+ * account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.
  *
  * Where that file does not exist, the store starts from `work-items.json`,
@@ -345,6 +349,8 @@ export class RepositoryStore {
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
+  // Whether a `repositories.json` the daemon could not read stood at the start (`listAwaited`).
+  private awaited = false;
   // What is told of each change the store writes (`onWrite`), in the order given.
   private readonly told: (() => void)[] = [];
 
@@ -358,6 +364,10 @@ export class RepositoryStore {
     const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), this.now);
     // The ids an unread file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
     if (read !== null && read.counts !== null) this.counts = read.counts;
+    this.awaited = this.file.keptStands();
+    // Where the ids it gave are not known, the next one is drawn, so none of them is given again though the person puts that file back.
+    const drawn = read === null && this.awaited;
+    if (drawn) this.counts.nextWorkItemId = drawnNextId();
     if (this.file.setAside() !== null) {
       this.file.renew(() => this.text(), true);
       return;
@@ -365,6 +375,7 @@ export class RepositoryStore {
     if (read === null) {
       this.startFrom(readStateFile(join(runDir, OLD_FILE), (json) => ({ taken: json, unread: false })).taken, repositoryOfOld);
       this.countPast();
+      this.file.renew(() => this.text(), drawn);
       return;
     }
     // Only the fields of the store, whatever else the file's entries carry.
@@ -399,6 +410,16 @@ export class RepositoryStore {
   /** What became of a `repositories.json` the store could not read at its start, or null where it read its file or found none. */
   setAside(): SetAside | null {
     return this.file.setAside();
+  }
+
+  /** Whether, at the store's start, a `repositories.json` stood in the run directory that the daemon could not read, then or at a start before: a person may bring back what it lists, so what the daemon keeps of a repository or a work item the store does not hold is not dropped yet. It does not change while the daemon runs. */
+  listAwaited(): boolean {
+    return this.awaited;
+  }
+
+  /** Raises the next work item's id above each of the ids given, so no work item made later takes one of them. It writes nothing, and each start is told again the ids that are named then. */
+  passOver(ids: Iterable<number>): void {
+    for (const id of ids) if (Number.isSafeInteger(id) && Number.isSafeInteger(id + 1)) this.counts.nextWorkItemId = Math.max(this.counts.nextWorkItemId, id + 1);
   }
 
   /** Raises each count that is not past every id of its kind the store holds. None is lowered. */

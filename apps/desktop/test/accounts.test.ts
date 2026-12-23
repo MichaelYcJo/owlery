@@ -115,7 +115,7 @@ describe("AccountStore", () => {
     expect(store.setDefault(1)).toBe(true);
     expect(store.setDefault(1)).toBe(false);
     expect(store.defaultId()).toBe(1);
-    expect(() => store.setDefault(7)).toThrow("No account 7 is kept.");
+    expect(() => store.setDefault(7)).toThrow("Owlery keeps no such account.");
     expect(store.defaultId()).toBe(1);
     expect(store.setDefault(SYSTEM_DEFAULT_ID)).toBe(true);
     expect(store.defaultId()).toBe(SYSTEM_DEFAULT_ID);
@@ -132,7 +132,7 @@ describe("AccountStore", () => {
     expect(new AccountStore(runDir).account(1)?.name).toBe("Office");
     expect(() => store.rename(1, " ")).toThrow("An account needs a name.");
     expect(() => store.rename(SYSTEM_DEFAULT_ID, "Mine")).toThrow("System default keeps its name.");
-    expect(() => store.rename(7, "Other")).toThrow("No account 7 is kept.");
+    expect(() => store.rename(7, "Other")).toThrow("Owlery keeps no such account.");
     expect(store.listed().map((account) => account.name)).toEqual(["System default", "Office"]);
   });
 
@@ -173,32 +173,41 @@ describe("AccountStore", () => {
     }
   });
 
-  it("goes on from the next id a file it cannot read states and past each id its accounts name, at the start that kept the file aside and at the one after it, and from the first id where that file names none (A10)", () => {
+  it("gives an account added an id that no count reaches where it cannot read its file, whatever ids the file states, writes that id at once, and goes on from it at each start after, wherever the kept file is then (A10, A23)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const now = () => Date.UTC(2026, 11, 23, 9, 5, 7);
-    const account = { id: 4, name: "Work", adapter: "claude", folder: 7, made: false };
-    const unread = { nextId: 5, defaultId: 4, accounts: [account] };
+    const account = { id: 4, name: "Work", adapter: "claude", folder: handedFolder(), made: false };
+    const nextIn = (runDir: string): number => (JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")) as { nextId: number }).nextId;
+    // The last one names an account the build reads no id of, above the id it states.
+    for (const [text, mode] of [["{ not json", 0o600], [JSON.stringify({ nextId: 5, defaultId: 4, accounts: [account] }), 0o000], [JSON.stringify({ nextId: 5, defaultId: 4, accounts: [account, { ...account, id: "9" }] }), 0o600]] as const) {
+      const runDir = folder();
+      const file = join(runDir, "accounts.json");
+      writeFileSync(file, text, { mode });
+      expect(new AccountStore(runDir, now).listed(), text).toEqual([SYSTEM_DEFAULT]);
+      const first = nextIn(runDir);
+      expect(first, text).toBeGreaterThanOrEqual(2 ** 40);
+      // An ordinary start beside the kept file draws no other id, and nor does one after the person took the kept file out of the folder.
+      expect(new AccountStore(runDir, now).setAside()).toBeNull();
+      rmSync(join(runDir, "accounts-unread-20261223T090507Z.json"));
+      expect([new AccountStore(runDir, now).addHanded("Home", handedFolder(), "claude").id, new AccountStore(runDir, now).beginMade().id], text).toEqual([first, first + 1]);
+      // The new file is damaged too, at a start at the same second.
+      writeFileSync(file, "{ not json");
+      const second = new AccountStore(runDir, now).addHanded("Third", handedFolder(), "claude").id;
+      expect([second >= 2 ** 40, Math.abs(second - first) > 1], text).toEqual([true, true]);
+    }
+  });
+
+  it("gives an account added an id that no count reaches at a start that finds no file beside one kept aside, as after a daemon that ended between the two, and counts from 1 where neither stands (A12, A23)", () => {
     const runDir = folder();
-    const file = join(runDir, "accounts.json");
-    writeFileSync(file, JSON.stringify(unread));
-    expect(new AccountStore(runDir, now).listed()).toEqual([SYSTEM_DEFAULT]);
-    // The first start wrote the id, so the next one goes on from it with nothing added meanwhile.
-    const next = new AccountStore(runDir, now);
-    expect(next.setAside()).toBeNull();
-    expect([next.addHanded("Home", handedFolder(), "claude").id, next.beginMade().id]).toEqual([5, 6]);
-    expect(JSON.parse(readFileSync(join(runDir, "accounts-unread-20261223T090507Z.json"), "utf8"))).toEqual(unread);
-    // Without a next id it can go on from, it goes on past each id the accounts and the noted folders name, and past none from the first id.
-    const goesOn = (json: unknown): number => {
-      const at = folder();
-      writeFileSync(join(at, "accounts.json"), JSON.stringify(json));
-      const read = new AccountStore(at, now);
-      expect(existsSync(join(at, "accounts.json")), JSON.stringify(json)).toBe(read.setAside()?.partly === true);
-      return new AccountStore(at, now).addHanded("Home", handedFolder(), "claude").id;
-    };
-    for (const nextId of [undefined, "5", 0, 2.5, 1e300, Number.MAX_SAFE_INTEGER, 3]) expect(goesOn({ ...unread, nextId }), String(nextId)).toBe(5);
-    expect(goesOn({ ...unread, nextId: 9 })).toBe(9);
-    expect(goesOn({ ...unread, accounts: { id: 9 }, adding: [7, "x"] })).toBe(8);
-    for (const accounts of [[], 4, [null, { id: "4" }, { id: 0 }]]) expect(goesOn({ defaultId: 4, accounts }), JSON.stringify(accounts)).toBe(1);
+    const kept = join(runDir, "accounts-unread-20261223T090507Z.json");
+    writeFileSync(kept, JSON.stringify({ nextId: 3, defaultId: 0, accounts: [] }));
+    expect(new AccountStore(runDir).setAside()).toBeNull();
+    // Written at once, so the kept file may leave the folder.
+    rmSync(kept);
+    expect(new AccountStore(runDir).addHanded("Home", handedFolder(), "claude").id).toBeGreaterThanOrEqual(2 ** 40);
+    const none = folder();
+    writeFileSync(join(none, "repositories-unread-20261223T090507Z.json"), "{}");
+    expect(new AccountStore(none).addHanded("Home", handedFolder(), "claude").id).toBe(1);
   });
 
   it("gives an account added, handed over or made, an id above each it is told another file names and above each folder of accounts/ named by a whole number, and writes nothing until it adds one (A10)", () => {
@@ -233,7 +242,7 @@ describe("AccountStore", () => {
     chmodSync(runDir, 0o700);
     expect(() => store.beginMade()).toThrow(`Owlery makes no folder for an account now: it could not read its list of accounts at ${file}, nor move it aside, so no file would name the folder once the daemon stops. An account whose folder you hand over is kept until then.`);
     expect(readdirSync(runDir)).toEqual(["accounts.json"]);
-    expect(store.addHanded("Home", handedFolder(), "claude").id).toBe(1);
+    expect(store.addHanded("Home", handedFolder(), "claude").id).toBeGreaterThanOrEqual(2 ** 40);
     expect(store.listed().map((account) => account.name)).toEqual(["System default", "Home"]);
     expect(readFileSync(file, "utf8")).toBe("{ not json");
   });
@@ -266,10 +275,10 @@ describe("AccountStore", () => {
     expect(statSync(join(runDir, "accounts", "1")).mode & 0o777).toBe(0o700);
     expect(readdirSync(join(runDir, "accounts", "1"))).toEqual([]);
     expect([store.account(1), store.holds(1), store.accounts(), store.listed()]).toEqual([undefined, false, [], [SYSTEM_DEFAULT]]);
-    expect(() => store.setDefault(1)).toThrow("No account 1 is kept.");
-    expect(() => store.rename(1, "Work")).toThrow("No account 1 is kept.");
-    expect(() => store.remove(1)).toThrow("No account 1 is kept.");
-    expect(() => store.setLogin(1, { signedIn: true, loginEndsAt: null })).toThrow("No account 1 is kept.");
+    expect(() => store.setDefault(1)).toThrow("Owlery keeps no such account.");
+    expect(() => store.rename(1, "Work")).toThrow("Owlery keeps no such account.");
+    expect(() => store.remove(1)).toThrow("Owlery keeps no such account.");
+    expect(() => store.setLogin(1, { signedIn: true, loginEndsAt: null })).toThrow("Owlery keeps no such account.");
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toMatchObject({ nextId: 2, accounts: [], adding: [1] });
     expect(new AccountStore(runDir).adding()).toEqual([{ id: 1, folder: join(runDir, "accounts", "1") }]);
     // The next id passes the noted one, in this store and in a second one that reads the file.
@@ -356,8 +365,8 @@ describe("AccountStore", () => {
     expect(new AccountStore(runDir).listed()[1]).toEqual({ id: 1, name: "Work", made: false, folder: handed, signedIn: true, loginEndsAt: 1_800_000_000_000, limits: [], refresh: null, keyed: null, forecasts: [] });
     expect(store.setLogin(1, { signedIn: false, loginEndsAt: null })).toBe(true);
     expect(new AccountStore(runDir).account(1)).toMatchObject({ signedIn: false, loginEndsAt: null });
-    expect(() => store.setLogin(SYSTEM_DEFAULT_ID, { signedIn: true, loginEndsAt: null })).toThrow("No account 0 is kept.");
-    expect(() => store.setLogin(7, { signedIn: true, loginEndsAt: null })).toThrow("No account 7 is kept.");
+    expect(() => store.setLogin(SYSTEM_DEFAULT_ID, { signedIn: true, loginEndsAt: null })).toThrow("Owlery keeps no such account.");
+    expect(() => store.setLogin(7, { signedIn: true, loginEndsAt: null })).toThrow("Owlery keeps no such account.");
     writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: handed, made: false }] }));
     expect(new AccountStore(runDir).account(1)).toMatchObject({ signedIn: null, loginEndsAt: null });
     writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: handed, made: false, signedIn: "yes", loginEndsAt: "soon" }] }));
@@ -513,6 +522,6 @@ describe("AccountStore", () => {
     expect({ own: contents(own), handed: contents(handed) }).toEqual(before);
     expect(new AccountStore(runDir).listed()).toEqual([SYSTEM_DEFAULT]);
     expect(() => store.remove(SYSTEM_DEFAULT_ID)).toThrow("System default is never removed.");
-    expect(() => store.remove(2)).toThrow("No account 2 is kept.");
+    expect(() => store.remove(2)).toThrow("Owlery keeps no such account.");
   });
 });

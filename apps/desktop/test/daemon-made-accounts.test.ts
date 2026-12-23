@@ -111,7 +111,7 @@ describe("the accounts Owlery makes", () => {
     await c.message("inbox", (m) => m.sessions.some((session) => session.id === held.id && !session.alive));
     for (const [id, refusal] of [
       [SYSTEM_DEFAULT_ID, "System default is signed in with the agent in a terminal of your own."],
-      [9, "No account 9 is kept."],
+      [9, "Owlery keeps no such account."],
     ] as const) {
       expect(await c.request({ type: "signIn", id, cols: 80, rows: 24 })).toMatchObject({ type: "error", message: refusal });
       expect(await c.request({ type: "readSignIn", id })).toMatchObject({ type: "error", message: refusal });
@@ -311,7 +311,7 @@ describe("the accounts Owlery makes", () => {
     expect(c.messages.filter((m) => m.type === "addEnded")).toHaveLength(1);
   });
 
-  it("settles at its start each folder whose first sign-in had not ended when the daemon stopped: asks the CLI of each once, keeps one that holds a login as an account named by its email, removes one that holds none, and keeps one the CLI could not say of as Account <id> (scenario I)", async () => {
+  it("settles at its start each folder whose first sign-in had not ended when the daemon stopped: asks the CLI of each once, keeps one that holds a login as an account named by its email, removes one that holds none, and keeps one the CLI could not say of as Account with its place in the list (scenario I)", async () => {
     const { cli, here, calls } = authStandIn();
     writeFileSync(join(here, "hold-login"), "");
     const first = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null) }) });
@@ -332,7 +332,7 @@ describe("the accounts Owlery makes", () => {
     // Each is kept as its agent answers, so the list holds them in the order the answers came.
     expect(new AccountStore(first.runDir).listed().slice(1).sort((one, other) => one.id - other.id)).toEqual([
       { id: 1, name: "stand-in@example.com", made: true, folder: one, signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [] },
-      { id: 3, name: "Account 3", made: true, folder: three, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [] },
+      { id: 3, name: expect.stringMatching(/^Account [12]$/u) as unknown, made: true, folder: three, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [] },
     ]);
     expect([existsSync(one!), existsSync(two!), existsSync(three!)]).toEqual([true, false, true]);
     expect(calls().slice(from).sort()).toEqual([`auth status|${one}`, `auth status|${two}`]);
@@ -374,9 +374,9 @@ describe("the accounts Owlery makes", () => {
       { type: "setWorkItem", id: workItemId, accountId: 1 },
       { type: "start", kind: "claude", cols: 80, rows: 24, workItemId, accountId: 1 },
     ])
-      expect(await c.request(request)).toMatchObject({ type: "error", message: "No account 1 is kept." });
+      expect(await c.request(request)).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
     // No client message starts a headless session; the start the cases hold refuses the account as the requests do.
-    await expect(d.startRoleSession(workItemId, "Who am I?", PROOFER, 1)).rejects.toThrow("No account 1 is kept.");
+    await expect(d.startRoleSession(workItemId, "Who am I?", PROOFER, 1)).rejects.toThrow("Owlery keeps no such account.");
     const stored = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0];
     expect([stored.accountId, stored.workItems[0].accountId]).toEqual([null, null]);
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toMatchObject({ defaultId: 0, accounts: [], adding: [1] });
