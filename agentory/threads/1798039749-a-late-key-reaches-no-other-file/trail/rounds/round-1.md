@@ -75,6 +75,12 @@ it("makes one write in a turn of the event loop where the terminal took part of 
 });
 ```
 
+```aicd
+verdict: fixed 3c7dc8c0c
+answer: Both cases stand in the new file of the layer `logic`, as pasted but for its comments. `agentic mutate` over `apps/desktop/src/daemon/terminal-input.ts` gave 4 mutants, 4 red. With the reset of the wait removed, the first case failed with 10 calls in place of 11. With `setImmediate(() => this.try())` replaced by `this.try()`, the second failed with 3 calls in place of 1. The first also failed with the doubling of the wait taken out and with the longest wait set to 60 ms. The sentence of `trail/phases/phase-1.md` that no case holds either fact was true at its own commit, and HEAD holds a case for each.
+location: `apps/desktop/test/terminal-input-waits.test.ts`, `apps/desktop/test/terminal-input.test.ts`
+```
+
 ### 2. Two rules of the architecture document state what a kill and a pane's end do in a way that some panes break
 
 ```aicd
@@ -120,6 +126,12 @@ docs/architecture.ko.md, line 56
   to:   아직 남아 있는 칸에는 종료 줄이 보이고, 키를 버렸다는 말은 없습니다.
 ```
 
+```aicd
+verdict: fixed b5b483d8d
+answer: Both editions are corrected, three sentences in other words than the pasted ones. The pasted limit of Control-Q had a process wait until the program reads in each way a program holds the Control-Q off, and a read resumes nothing where `ixon` is off or the start character is another, so the text gives the late Control-Q to the last way alone. The pasted exit line fails for a pane that stands while its account changes, since the daemon prints no exit line at that exit (`apps/desktop/src/daemon/daemon-panes.ts`, the branch on `session.replacing`), so the text says only that nothing tells of dropped keys, an exit line included. The sentence on the terminal's answers names the queue and follows the sentence that introduces it. The figure of node-pty's tries stands as pasted. The changelog's sentence on the program that reads no input now says that the resume is held back until the terminal takes input again. The command of the evidence line prints none. `## Rule changes` of `frame/design.md` still quotes the earlier text, and the orchestrator rewrites it from the diff.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798039749-a-late-key-reaches-no-other-file/changelog.md`
+```
+
 ### 3. Four comments of the queue and of the kill say more than the code does
 
 ```aicd
@@ -157,6 +169,11 @@ Why it matters: an agent that next edits the queue acts on these comments.
    * The byte goes through the queue of what a person typed, so it is written
    * within this call where no key waits and the terminal is not full, and
    * after every key that does wait.
+```
+
+```aicd
+verdict: fixed b99368aea
+answer: The four comments are rewritten, partly in other words than the pasted ones. The header names what a person types and the terminal's answers as examples of the window's input. The comment on `write` leaves the drop to the comment on `try`. The comment on `try` gives the hold of one line of 1 MB as measured, 36 ms and 37 ms through node-pty's write, and no rate. The comment on `kill` adds the full terminal, and that a write that fails otherwise drops the keys and the byte. Two more comments of the same class are corrected: the one on `TerminalSession.write`, which named only what a person typed, and the one on `FIRST_WAIT_MS`, which gave the first wait to each refusal. Only comments changed: esbuild's minified output of both files is the same before and after.
 ```
 
 ## Confirmations
