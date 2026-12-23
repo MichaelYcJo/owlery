@@ -132,8 +132,11 @@ describe("the commit of a person's word", () => {
     expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "AICD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
-    // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
-    await pause(200, "the record's reads by the new name");
+    // The record is read again by the branch's new name. One read of the counts runs at a time, so the second to begin after this point says that the first has ended.
+    for (const read of ["a read by the new name", "the read after it"]) {
+      const before = d["parts"].reads["commitsReadAt"];
+      await until(() => (d["parts"].reads["commitsReadAt"] === before ? undefined : true), read);
+    }
     const later = (await (await client(url)).message("ready")).workItems[0];
     expect([later?.branch, later?.decisions.map((decision) => decision.says)]).toEqual(["owlery/second-name", ["Start from main."]]);
   });

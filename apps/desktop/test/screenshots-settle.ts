@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { app, made } from "./screenshots-app";
+import { pressRefresh } from "./refresh-press";
 import { OWN_ORIGIN } from "./screenshots-scene";
 import { git } from "./repositories";
 
@@ -36,6 +37,8 @@ async function leaveSettle(): Promise<void> {
   await app.click("#settle-close");
   await app.until(`!document.getElementById("settle-dialog").open`, "the dialog of the settle closed");
   if (git(made.repo, "log", "-1", "--format=%s").trim() === SUBJECT) git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+  // The inbox behind the next view's dialog counts the branch without the commit.
+  await pressRefresh(app);
 }
 
 /** The ways to the front and back of the views. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
@@ -48,6 +51,8 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
     git(made.repo, "add", ...Object.keys(FILES));
     git(made.repo, "commit", "--quiet", "-m", SUBJECT);
     await inbox();
+    // The inbox behind the dialog counts the commit, once the daemon read git again.
+    await pressRefresh(app);
     // The list of work items is scrolled to its top, since a row that stands under the repository's menu takes its press.
     await app.evaluate(`document.getElementById("repositories").scrollTop = 0`);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);

@@ -113,12 +113,14 @@ function mergeGh() {
 /** The pull request as the caller's view read and judged it. */
 const pullRequest = { url: URL, number: 80, base: "main", head: HEAD };
 
-/** Whether the turns of `main` let a turn taken now start, so the merge's turn has ended. */
+/** Whether the turns of `main` let a turn taken now start, so the merge's turn has ended: true once it may start, and a failed wait where the turn before it never ends. */
 const turnEnded = async (turns: MergeTurns, folder: string): Promise<boolean> => {
   const next = turns.take(folder, "main");
-  const ready = await Promise.race([next.ready.then(() => true), pause(1_000, "a turn of main whose start would show the turn before it never ended").then(() => false)]);
+  let ready: true | undefined;
+  void next.ready.then(() => (ready = true));
+  const ended = await until(() => ready, "the start of a turn of main, which the end of the turn before it lets start");
   next.end();
-  return ready;
+  return ended;
 };
 
 describe("a delegated merge of a pull request that declares no work item", () => {

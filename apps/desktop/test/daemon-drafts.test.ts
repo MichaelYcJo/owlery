@@ -256,9 +256,8 @@ describe("the daemon's reads of the drafts", () => {
     // The person loses the right to push, and the timed read that learns it hides the draft and is the last.
     answer(kept, "READ", [NEWER]);
     await repositoryWhere(kept.c, (r) => r.drafts?.length === 0);
-    // A wait that measures time on purpose: a timed read of this repository would call gh again within ten intervals, and none must.
-    await pause(POLL_MS * 5, "the timer reads no repository the person cannot push to");
     const calls = kept.gh.calls().length;
+    // A wait that measures time on purpose: a timed read of this repository would call gh again within ten intervals, and none must.
     await pause(POLL_MS * 10, "the timer reads no repository the person cannot push to");
     expect(kept.gh.calls()).toHaveLength(calls);
     // A look reads it, so a right the person gains shows at their next look.
@@ -273,9 +272,10 @@ describe("the daemon's reads of the drafts", () => {
     await add(kept.c, kept.repo);
     await until(() => (kept.gh.calls().length >= 3 ? true : undefined), "the timed reads");
     kept.c.socket.close();
-    // A wait that measures time on purpose: a read that was under way when the client left ends, and no timed read follows it within ten intervals.
-    await pause(POLL_MS * 5, "the read under way when the client left ends");
+    // The timer queues no read once the daemon holds no client, so every read queued before has ended once none is left.
+    await until(() => (kept.d["clients"].size === 0 && kept.d["parts"].drafts["reading"].size === 0 ? true : undefined), "no client, and the end of the last read of the drafts");
     const calls = kept.gh.calls().length;
+    // A wait that measures time on purpose: a timed read with no client would call gh again within ten intervals, and none must.
     await pause(POLL_MS * 10, "the timer reads nothing while no client is connected");
     expect(kept.gh.calls()).toHaveLength(calls);
     const next = await client(kept.url);
@@ -413,9 +413,10 @@ describe("the daemon's reads of the drafts", () => {
     await until(() => (kept.gh.calls().length >= 3 ? true : undefined), "the timed reads");
     kept.c.send({ type: "removeRepository", requestId: 5, id: 1, workItems: [], running: { panes: [], headless: [] } });
     await kept.c.message("done", (m) => m.requestId === 5);
-    // A wait that measures time on purpose: a read that was under way at the removal ends, and no timed read follows it within ten intervals.
-    await pause(POLL_MS * 5, "the read under way at the removal ends");
+    // The timer queues no read of a repository that was removed, so every read queued before has ended once none is left.
+    await until(() => (kept.d["parts"].drafts["reading"].size === 0 ? true : undefined), "the end of the last read of the drafts");
     const calls = kept.gh.calls().length;
+    // A wait that measures time on purpose: a timed read of the removed repository would call gh again within ten intervals, and none must.
     await pause(POLL_MS * 10, "the timer reads no repository that was removed");
     expect(kept.gh.calls()).toHaveLength(calls);
   });

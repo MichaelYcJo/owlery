@@ -95,6 +95,7 @@ describe("the waits of the daemon's client", () => {
 describe("the wait that measures time on purpose", () => {
   it("lets the span pass, and refuses a span that names no reason", async () => {
     const from = performance.now();
+    // A wait that measures time on purpose: the span is what the case asserts.
     await pause(200, "a timer of 200 ms the case asserts has passed");
     expect(performance.now() - from).toBeGreaterThanOrEqual(195);
     expect(() => pause(10, " ")).toThrow("a wait of 10 ms that measures time on purpose names no reason");

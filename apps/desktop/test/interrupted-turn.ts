@@ -7,7 +7,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Daemon } from "../src/daemon/daemon";
-import { pause } from "./waits";
+import { logRead, watchArmed } from "./session-log-watch";
 
 /** Each hook event of the recording and each line its session log gained, with its time. */
 const RECORDED = JSON.parse(readFileSync(join(__dirname, "fixtures", "claude-interrupted-turn.json"), "utf8")) as { events: { at: number; name: string; payload: Record<string, unknown> }[]; log: { at: number; line: string }[] };
@@ -31,16 +31,17 @@ export function sessionLog(cleanups: (() => Promise<void> | void)[]): string {
   return join(folder, "session.jsonl");
 }
 
-/** Plays the recording from `from` until before `to`, in its order: each hook event goes to the daemon for the pane, naming `log` as its session log, and each batch of lines goes onto the end of `log`, which the first batch creates, with a pause after it in which the daemon can read it. */
+/** Plays the recording from `from` until before `to`, in its order: each hook event goes to the daemon for the pane, naming `log` as its session log, and each batch of lines goes onto the end of `log`, which the first batch creates, once the pane's watch of it is armed, and is read by that watch before the next. */
 export async function replay(d: Daemon, paneId: number, log: string, from: number, to: number): Promise<void> {
   const times = [...new Set([...RECORDED.events, ...RECORDED.log].map(({ at }) => at))].filter((at) => at >= from && at < to).sort((a, b) => a - b);
   for (const at of times) {
     for (const { name, payload } of RECORDED.events.filter((event) => event.at === at)) d.agentEvent(paneId, name, { ...payload, transcript_path: log });
     const batch = lines(at, at + 1);
     if (batch === "") continue;
+    await watchArmed();
     appendFileSync(log, batch);
-    // A wait that measures time on purpose: the recording's batches reach the log apart, as a session writes them, and the daemon's watch reads each within it before the next.
-    await pause(60, "the gap between two batches of the recording");
+    // The recording's batches reach the log apart, as a session writes them, so the daemon reads each before the next.
+    await logRead(log, () => d["sessions"].get(paneId)?.log);
   }
 }
 

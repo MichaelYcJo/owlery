@@ -223,9 +223,10 @@ describe("the daemon's follow of the open releases' milestones", () => {
     const kept = await following([releaseOf(1, "0.8.0", 33)], { releaseMilestonesPollMs: POLL_MS });
     await until(() => (kept.gh.calls().length >= 3 ? true : undefined), "the timed reads");
     kept.c.socket.close();
-    // A wait that measures time on purpose: a read that was under way when the client left ends, and no timed read follows it within ten intervals.
-    await pause(POLL_MS * 5, "the read under way when the client left ends");
+    // The timer queues no read once the daemon holds no client, so every read queued before has ended once none is left.
+    await until(() => (kept.d["clients"].size === 0 && kept.d["parts"].releaseMilestones["reading"].size === 0 ? true : undefined), "no client, and the end of the last read of the milestones");
     const calls = kept.gh.calls().length;
+    // A wait that measures time on purpose: a timed read with no client would call gh again within ten intervals, and none must.
     await pause(POLL_MS * 10, "the timer reads nothing while no client is connected");
     expect(kept.gh.calls()).toHaveLength(calls);
     const next = await client(kept.url);

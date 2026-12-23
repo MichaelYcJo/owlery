@@ -9,8 +9,10 @@
 // the scene made it.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { app, held, made } from "./screenshots-app";
+import { askedUntilKept, type Said } from "./screenshots-kept";
 import { OWN_MODULE, OWN_ORIGIN, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
 
 /** The views this file draws. */
@@ -48,6 +50,12 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
    * which the source has a newer version of. It waits until the dialog has
    * read the copy's source. The leave of the last view of the dialog takes
    * the commit of the copy back.
+   *
+   * The inbox stands behind the dialog, and its preview counts how far the
+   * work item's branch is behind this branch, so a commit here, or one a leave
+   * took back, changes what the shot shows. The daemon reads git again for the
+   * refresh pressed before the dialog opens, and the window draws that count
+   * before the refresh ends.
    */
   const openShared = async (): Promise<void> => {
     shared ??= sharedSource(sharedFolder(), git, (path, text) => {
@@ -63,6 +71,7 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
       git(made.repo, "commit", "--quiet", "-m", SHARED_COPY_SUBJECT);
     }
     await inbox();
+    await pressRefresh(app);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
@@ -75,13 +84,27 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
     await app.click("#adoptions-close");
     await dialogClosed("adoptions-dialog");
   };
-  /** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, and waits until it has read the repository. */
+  /** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, once the inbox behind it counts that branch's commits, and waits until it has read the repository. */
   const openSharedAsItStands = async (): Promise<void> => {
     await inbox();
+    await pressRefresh(app);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
     await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
+  };
+  /**
+   * Presses `button` and gives what the dialog says once the press has its
+   * answer. A press takes the answer before it out of the dialog at once, so
+   * what the dialog says next is this press's: the sentence of `says` once
+   * the page reads `answered`, which holds `kept` where the daemon kept the
+   * answer, or the sentence of a refusal that one of `refusals` selects.
+   */
+  const pressed = async (button: string, answered: string, what: string, says: string, kept: string, refusals: string): Promise<Said> => {
+    const refusal = `[...document.querySelectorAll(${JSON.stringify(refusals)})].find((part) => !part.hidden && part.textContent !== "")`;
+    await app.click(button);
+    await app.until(`${refusal} !== undefined || (${answered})`, what);
+    return await app.evaluate<Said>(`(() => { const refusal = ${refusal}; const says = (refusal ?? document.getElementById(${JSON.stringify(says)})).textContent; return { says, refused: refusal !== undefined, kept: refusal === undefined && says.includes(${JSON.stringify(kept)}) }; })()`);
   };
   /** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
   let sharedOnGitHubMade = false;
@@ -112,18 +135,15 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
         await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
       },
       "adoptions-search": async () => {
-        // The same words searched twice: the second answer is the one the daemon kept, whichever appearance came before it, so every shot says the time GitHub gave it.
+        // The answer the daemon kept, whichever appearance came before it, so every shot says the time GitHub gave it.
         await openSharedAsItStands();
         await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-        for (const _ of [0, 1]) {
-          await app.click("#adoptions-search");
-          await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
-        }
-        await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
+        const found = `document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`;
+        await askedUntilKept("the search of GitHub", () => pressed("#adoptions-search", found, "the repositories GitHub's search found", "adoptions-search-says", "GitHub gave this answer at", "#adoptions-search-refused"));
         await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
       },
       "adoptions-counted": async () => {
-        // The scene's source at its GitHub address, listed twice under a list of accepted inspectors that leaves its module out: the second count is the one the daemon kept, so the shot says the time GitHub counted the copies.
+        // The scene's source at its GitHub address, listed under a list of accepted inspectors that leaves its module out: the count is the one the daemon kept, so the shot says the time GitHub counted the copies.
         if (!sharedOnGitHubMade) {
           sharedSource(join(made.base, SHARED_ON_GITHUB_FOLDER), git, (path, text) => {
             mkdirSync(dirname(path), { recursive: true });
@@ -135,11 +155,8 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
         git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
         await openSharedAsItStands();
         await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-        for (const _ of [0, 1]) {
-          await app.click("#adoptions-list");
-          await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
-        }
-        await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
+        const counted = `document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`;
+        await askedUntilKept("the count of the source's copies on GitHub", () => pressed("#adoptions-list", counted, "the source's listing with each file's count and the note of the module the list leaves out", "adoptions-read", "GitHub counted these copies at", "#adoptions-refused, #adoptions-listed .failed"));
         await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
       },
       "adoptions-mark": async () => {
@@ -172,6 +189,7 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
         await closeShared();
         git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
         git(made.repo, "remote", "remove", "origin");
+        await pressRefresh(app);
       },
     },
   };
