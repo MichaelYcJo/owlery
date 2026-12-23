@@ -47,6 +47,12 @@ The snippet asks for `.git` beside the directory in the three places. It does no
 
 The comment of `readBranch` then reads "or where the worktree holds the work item's directory and its `.git` and did not at that read". The round ran this form in its clone: the probe sent the route and the roles at the first read with `.git` in place, the files `daemon-reads-records`, `daemon-reads-record-file` and `daemon-branch-record` passed, and the typecheck printed nothing for a file of the tree. The case that belongs in `daemon-reads-records.test.ts` is the probe's: the folder back without `.git`, a read, `.git` back, a read.
 
+```aicd
+verdict: fixed 603e1dca5
+answer: the read again, and both checks of what the reading was made with, ask for `.git` beside the work item's directory. The check is the snippet's, written as a constant function inside `readBranch` and not as a method, since nothing else calls it. The code is in f6184a271. One case of `daemon-reads-records.test.ts` starts the daemon on a folder whose records are back and whose `.git` is not, and on one that holds `.git` and not the records: the route and the roles are sent once both stand, and a read at the same head before that asks git for no commits. The case was red against the code of 4de5e4acd, and each part of the check taken out alone makes a case fail.
+location: `apps/desktop/src/daemon/daemon-reads.ts`, `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/test/daemon-reads-records.test.ts`
+```
+
 ### 2. Comments on the facts of the branch's head do not name the new read at the same head, nor what a client is sent while the folder is gone
 
 ```aicd
@@ -103,6 +109,11 @@ apps/desktop/src/daemon/hotfix-prefix.ts:80, the opening of the comment of `base
  * their branches: a local branch of the name where one exists, and the
 ```
 
+```aicd
+verdict: fixed 80aff3a51
+answer: each place has the record's wording, checked against the code, and `basePrefix` names its parameter `folder`. The comment of `readBranch` also names `.git`, for finding 1, in f6184a271 with the comment of `readCommits`. The command prints `protocol-work-item.ts:230` and `branch-read-change.ts:23` in their new words, and lines that stand: `daemon-reads.ts` on the count kept with the facts of a head that moved, the comments that say what a reading holds, and those of `stage-records.ts` on the head of a stage's commit.
+```
+
 ### 3. The changelog and the pull request's text say that the route is missing, where a stored answer is shown, and that only a commit brought the facts back
 
 ```aicd
@@ -123,6 +134,11 @@ changelog.md:9:
 
 pr.md:5, from "The route, who plans":
 The route, who plans and builds, the inspection, the marks on the commits, what came back from the pull request and the count of the build's commits are still not read from the branch. After a restart, or after a new commit on the branch, they are missing until the folder is back, and the window shows the route the person chose, where they chose one. They now return with the folder, where they stayed missing until the next commit or restart before. #1922 holds the reading of them from the branch.
+```
+
+```aicd
+verdict: fixed 184fe89fd
+answer: both texts say that the window shows the route the person chose, that a restart brought the facts back too, and name the marks on the commits and what came back from the pull request. One part is in my own words: the count of the build's commits is not missing but holds every commit of the branch while the worktree has no directory (`builtOf`), so both texts say that. The text is in 80aff3a51 and its last sentence in 184fe89fd. The command prints the corrected paragraph of `pr.md` alone.
 ```
 
 ## Confirmations
