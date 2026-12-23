@@ -271,7 +271,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
  * says whether a merge is left as it stands, `namesCopy` names a copy on the
  * stage, and `listed` are the stages the chain holds before the pass.
  */
-async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, leaves: () => boolean = () => false, namesCopy: MergePassUses["namesCopy"] = () => true, listed: unknown[] = []) {
+async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, leaves: () => boolean = () => false, namesCopy: MergePassUses["namesCopy"] = ({ copy }) => copy !== null, listed: unknown[] = []) {
   const stages: number[] = [];
   const item = { id: 1, worktree: given.repo, chain: { stages: listed } } as unknown as Held["item"];
   const uses: MergePassUses = {
@@ -329,6 +329,8 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
   it("has the pass's stage name the copy where the stage failed before the take-back, and rests on the limit then, and stops the chain with the copy in its sentence where no stage can name it, as where the limit held the pass before it listed one (#1875's H2)", async () => {
     const limit = new UsageHeld("The chain waits for the usage limit.", 1);
     const before = { kind: "round" };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
     for (const { error, named, message } of [
       { error: limit, named: true, message: limit.message },
       { error: limit, named: false, message: "the judgment" },
@@ -340,7 +342,7 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
       const folder = join(copy.kept, "1");
       const judgment = `${opened(copy.noted)}the merge was still under way, and Owlery took it back and keeps for the person a copy of what was written in it, at \`src/greet.ts\`, in \`${folder}\``;
       expect([(thrown as Error).message, asked]).toEqual([message.replace("the judgment", judgment), [[{ failed: null, copy: { folder, paths: ["src/greet.ts"] } }, before]]]);
-      expect([thrown instanceof UsageHeld, await underWay(copy.repo)]).toEqual([error === limit && named, null]);
+      expect([thrown instanceof UsageHeld, await underWay(copy.repo), logged.mock.calls]).toEqual([error === limit && named, null, []]);
     }
   });
 
