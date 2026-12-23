@@ -9,6 +9,7 @@
 // subjects share and the acts of other subjects it calls (`ReadsUses`). What
 // it alone reads and writes stands here.
 import type { WebSocket } from "ws";
+import { existsSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
@@ -429,10 +430,12 @@ export class ReadsSubject {
    * on the chain reads the recorded base (`chain/standing.ts#baseOf`) and the
    * line still reads the stored one. It is read with the work item's
    * own directory the one `decision-record.ts#workItemDirectory` finds for
-   * the branch in its worktree. Null where it took none, and where git could
-   * not say, which the log then says.
+   * the branch in its worktree. Null where it took none, where the worktree's
+   * folder is gone, and where git could not say, which the log then says.
    */
   private async tookOf(item: Held["item"], baseCommit: string, head: string, baseNamed: boolean): Promise<TakenWork | null> {
+    // A folder that is gone holds no directory to tell the work item's own commits by, and git cannot run in it.
+    if (!existsSync(item.worktree)) return null;
     try {
       const directory = workItemDirectory(item.worktree, item.branch);
       const branch = baseNamed && item.baseBranch !== null ? [item.baseBranch] : [];
