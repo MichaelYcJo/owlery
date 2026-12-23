@@ -4,12 +4,10 @@
 // block, and the wake of the display. Nothing here knows the `Daemon` class, which
 // is given the holder as an option so that its cases start no process.
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { DEFAULT_KEEP_AWAKE, isKeepAwakeChoice } from "../shared/keep-awake";
+import { DEFAULT_KEEP_AWAKE, KEEP_AWAKE_CHOICES, isKeepAwakeChoice } from "../shared/keep-awake";
 import type { KeepAwakeChoice } from "../shared/protocol-machine";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
 const FILE = "keep-awake.json";
 
@@ -40,27 +38,37 @@ export function wantsAwake(choice: KeepAwakeChoice, sessions: readonly SessionIn
   return chainRuns || heavyRuns || sessions.some((session) => session.alive && session.state === "working") || headless.some((session) => session.state === "working");
 }
 
+/** What the store says of a `keep-awake.json` it could not read (`state-file.ts#asideSays`), the choice it started with in the words the window offers it in. */
+const WORDS: AsideWords = { what: "your choice of when to keep the Mac awake", did: `started with "${KEEP_AWAKE_CHOICES.find(({ value }) => value === DEFAULT_KEEP_AWAKE)?.label ?? DEFAULT_KEEP_AWAKE}"`, lost: "no change to that choice" };
+
+/** The store's reading of its file: the choice, or the file as unread where it holds none of the three. */
+function choiceRead(json: unknown): Taken<KeepAwakeChoice> {
+  const choice = (json as { choice?: unknown } | null)?.choice;
+  return isKeepAwakeChoice(choice) ? { taken: choice, unread: false } : { taken: null, unread: true };
+}
+
 /**
  * The daemon's choice of when to keep the Mac awake. Like the last look it is
  * the daemon's state: it lives in `keep-awake.json` in the run directory, as
  * `{"choice":"<value>"}`, readable by the user alone, and is read at start, so
  * the choice outlives the daemon. A file that holds none of the three choices
- * is read as the choice of a daemon nobody has told one. Given no run
- * directory, the choice is kept in memory alone.
+ * is read as the choice of a daemon nobody has told one, and is kept aside at
+ * the store's start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`); `setAside()` answers what became of it. Given
+ * no run directory, the choice is kept in memory alone.
  */
 export class KeepAwakeStore {
-  private choice: KeepAwakeChoice = DEFAULT_KEEP_AWAKE;
-  private readonly file: string | undefined;
+  private choice: KeepAwakeChoice;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    try {
-      const value = JSON.parse(readFileSync(this.file, "utf8")) as { choice?: unknown } | null;
-      if (isKeepAwakeChoice(value?.choice)) this.choice = value.choice;
-    } catch {
-      // No person has chosen here, or the file is not ours.
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    this.choice = this.file.start(choiceRead, (refused) => asideSays(WORDS, refused), now) ?? DEFAULT_KEEP_AWAKE;
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   get(): KeepAwakeChoice {
@@ -70,8 +78,7 @@ export class KeepAwakeStore {
   /** Replaces the choice. It is held before it is written, so a write that throws leaves the daemon with the choice in memory. */
   set(choice: KeepAwakeChoice): void {
     this.choice = choice;
-    if (this.file === undefined) return;
-    writeWholeFile(this.file, JSON.stringify({ choice }));
+    this.file.write(JSON.stringify({ choice }));
   }
 }
 

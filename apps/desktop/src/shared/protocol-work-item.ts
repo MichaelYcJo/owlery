@@ -279,7 +279,7 @@ export interface WorkItem {
   hotfix?: { prefix: string } | null;
   /** The person's reversals that the merged commit of the work item does not hold, so no settle reads them, or, where `known` is false, that it may not hold (`LateReversals`). Absent where its stored pull request does not read merged, where no decision is late, where the daemon has not read the merged commit yet, and from a daemon of an earlier build. The daemon reads it from the record and from git and stores none, and a look keeps none. */
   lateReversals?: LateReversals;
-  /** The id of the account set on the work item, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The id of the account set on the work item, or null where none is set there and where the daemon does not keep the one that is. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   machineWait?: MachineWait | null;

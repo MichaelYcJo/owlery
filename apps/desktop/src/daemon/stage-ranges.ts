@@ -4,16 +4,35 @@
 // read the same file, the chain command from the run folder its environment
 // names (docs/architecture.md, State lives in three places). The rules of a
 // range are the window's and the daemon's alike (../shared/stage-ranges).
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import { type ModelChoice, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { type StageRange, rangeOf, rangeRefusal } from "../shared/stage-ranges";
 import { noChoiceSays, noStageSays } from "./stage-models";
-import { writeWholeFile } from "./whole-file";
+import { type SetAside, StateFile, type Taken, readStateFile, settingsSays } from "./state-file";
 
 /** The file of the run folder the person's ranges stand in. */
 export const STAGE_RANGES_FILE = "stage-ranges.json";
+
+/** The reading of `stage-ranges.json`: the range of each stage of `ROLE_STAGES` that holds one, and the file as unread where it is no object, or where the value under such a stage's key is one `shared/stage-ranges.ts#rangeOf` reads as none. A key that names no stage is never taken, and makes no file unread. */
+function rangesRead(json: unknown): Taken<Map<StageName, StageRange>> {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return { taken: null, unread: true };
+  const taken = new Map<StageName, StageRange>();
+  let unread = false;
+  for (const { stage } of ROLE_STAGES) {
+    const value = (json as Record<string, unknown>)[stage];
+    const range = rangeOf(value);
+    if (range !== null) taken.set(stage, range);
+    else if (value !== undefined) unread = true;
+  }
+  return { taken, unread };
+}
+
+/** The person's range of a stage as the file of the run folder holds it now, for a pane's chain command: it reads the file as the store does, and moves, writes and says nothing of one that does not read (`state-file.ts#readStateFile`). */
+export function personalRanges(runDir: string): (stage: StageName) => StageRange | null {
+  const { taken } = readStateFile(join(runDir, STAGE_RANGES_FILE), rangesRead);
+  return (stage) => taken?.get(stage) ?? null;
+}
 
 /**
  * The person's range of each stage. It lives in `stage-ranges.json` in the
@@ -23,28 +42,24 @@ export const STAGE_RANGES_FILE = "stage-ranges.json";
  * ranges outlive the daemon. Only the keys of the stages of `ROLE_STAGES` are
  * read, and a value `shared/stage-ranges.ts#rangeOf` reads as none is no
  * range for its stage; a file that holds no object, or none, holds no range
- * at all. Given no run folder, the ranges are kept in memory alone.
+ * at all. A file that stands and holds such a value or no object is kept
+ * aside at the store's start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became of it.
+ * Given no run folder, the ranges are kept in memory alone.
  */
 export class StageRangesStore {
-  private readonly ranges = new Map<StageName, StageRange>();
-  private readonly file: string | undefined;
+  private readonly ranges: Map<StageName, StageRange>;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, STAGE_RANGES_FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // No person has set a range here, or the file is not ours.
-      return;
-    }
-    if (typeof value !== "object" || value === null) return;
-    // Only the stages' own keys are read, so a key that names no stage is never taken.
-    for (const { stage } of ROLE_STAGES) {
-      const range = rangeOf((value as Record<string, unknown>)[stage]);
-      if (range !== null) this.ranges.set(stage, range);
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, STAGE_RANGES_FILE);
+    this.ranges = this.file.start(rangesRead, (refused) => settingsSays({ what: "the model ranges you set for the stages", lost: "no change to the model ranges" }, refused), now) ?? new Map<StageName, StageRange>();
+    this.file.renew(() => this.text());
+  }
+
+  /** What became of a file the store could not read whole at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The person's range of a stage, or null where it has none. */
@@ -56,13 +71,16 @@ export class StageRangesStore {
   set(stage: StageName, range: StageRange): void {
     if (range.lowest === null && range.highest === null) this.ranges.delete(stage);
     else this.ranges.set(stage, { ...range });
-    if (this.file === undefined) return;
-    const whole = Object.fromEntries(ROLE_STAGES.flatMap(({ stage: name }) => {
+    this.file.write(this.text());
+  }
+
+  /** The ranges as the file holds them, in the order of the stages, an open side left out. */
+  private text(): string {
+    return JSON.stringify(Object.fromEntries(ROLE_STAGES.flatMap(({ stage: name }) => {
       const kept = this.ranges.get(name);
       if (kept === undefined) return [];
       return [[name, { ...(kept.lowest === null ? {} : { lowest: kept.lowest }), ...(kept.highest === null ? {} : { highest: kept.highest }) }]];
-    }));
-    writeWholeFile(this.file, JSON.stringify(whole));
+    })));
   }
 }
 

@@ -47,7 +47,7 @@ import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones,
 import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/release-members";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
-import { ReleaseStore, releasesSetAsideNotice } from "./releases";
+import { ReleaseStore } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { repositoryOf } from "./worktree-repository";
@@ -169,10 +169,10 @@ export class ReleasesSubject {
     return release === null || release.state === "closed" ? null : release;
   }
 
-  /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#releasesSetAsideNotice`), and nothing where it read its file or found none. */
+  /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#ReleaseStore.setAside`), and nothing where it read its file or found none. */
   notice(): { releasesNotice?: string } {
     const aside = this.releases.setAside();
-    return aside === null ? {} : { releasesNotice: releasesSetAsideNotice(aside) };
+    return aside === null ? {} : { releasesNotice: aside.says };
   }
 
   /** Answers a client's `listMilestones` with the open milestones of the repository. */
