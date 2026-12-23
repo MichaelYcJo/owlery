@@ -11,8 +11,9 @@
 import { isUtf8 } from "node:buffer";
 import { chmodSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Carry, CarryDraft } from "../shared/protocol-carry";
 import { ROOT } from "../shared/protocol-repository";
-import { NOT_COMMITTED_SAYS, type Carry, type CarryDraft, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
+import { NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { type DecisionBlock, decisionLines, readDecisionRecord, withCarried } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
@@ -70,6 +71,8 @@ async function whyNot(folder: string, path: string, decision: DecisionBlock): Pr
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const why = whyNotThis(path, status.stdout !== "", decision);
   if (why !== null) return why;
+  // Git answers both identities of a commit as `git commit` takes them, and fails where it would.
+  for (const identity of ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"]) if ((await git(folder, ["var", identity])).code !== 0) return NO_IDENTITY_SAYS;
   try {
     // The change is made once and not written, so a file the write would refuse, one git was told not to compare among them, is refused before an issue is opened.
     change(folder, path, decision.id, carryHome(1));

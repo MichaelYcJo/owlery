@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, PROPOSED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readPickedIssue, readProposedIssue, searchIssues } from "../src/daemon/issues";
+import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, PROPOSED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readOpenIssue, readPickedIssue, readProposedIssue, searchIssues } from "../src/daemon/issues";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -102,6 +102,14 @@ describe("the calls of gh issue", () => {
     const pull = calling({ out: JSON.stringify({ ...VIEWED, url: "https://github.com/owner/project/pull/7" }) });
     expect(await refusal(readProposedIssue(pull.cli, 7))).toBe("#7 is a pull request's number, and a release's proposal is given issues");
     expect(await refusal(readProposedIssue(calling({ err: "To get started with GitHub CLI, please run:  gh auth login\n", exit: 4 }).cli, 7))).toBe("gh is not logged in to GitHub, so Owlery cannot read the picked issues: run `gh auth login` in a terminal, then ask for the proposal again");
+  });
+
+  it("reads the open issue a decision is carried to, and refuses a pull request's number and a closed issue, naming its title (#139 A4)", async () => {
+    const { cli, calls } = calling({ out: JSON.stringify(VIEWED) });
+    expect(await readOpenIssue(cli, 7)).toMatchObject({ number: 7, title: "Start from an issue", url: URL });
+    expect(calls()).toEqual([`issue view 7 --json ${VIEW_FIELDS}`]);
+    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, url: "https://github.com/owner/project/pull/7" }) }).cli, 7))).toBe("#7 is a pull request's number, and a decision is carried to an issue.");
+    expect(await refusal(readOpenIssue(calling({ out: JSON.stringify({ ...VIEWED, state: "CLOSED" }) }).cli, 7))).toBe('Issue #7, "Start from an issue", is closed, and a decision carried there would wait nowhere: reopen it on GitHub, or open a new one.');
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run", async () => {

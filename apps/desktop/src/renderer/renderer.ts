@@ -595,6 +595,9 @@ const HANDLERS: Handlers = {
   settlePlan(message) {
     takeSettlePlan(message.requestId, message.plan);
   },
+  // This window asks for no carry of a reversed decision, so no answer to one reaches it.
+  carryDraft() {},
+  carried() {},
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },

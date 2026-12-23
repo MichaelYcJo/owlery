@@ -10,20 +10,6 @@ import type { DecisionBlock } from "./decision-record-text";
 import { fenced } from "./issue-record";
 import { NO_BRANCH_SAYS, underWaySays } from "./settle-removal";
 
-/** A reversed decision a person carries: its work item's directory as the settle's plan names it, its id, and the full id of the commit the person's draft was read at. */
-export interface Carry {
-  directory: string;
-  decision: number;
-  commit: string;
-}
-
-/** The draft of the issue a carry opens, and what the carry then names: the commit the record was read at, and why it cannot now be made, as one sentence, or null. The title and the body are empty where the decision is not `reversed`, since there is no reversal to hand on. */
-export interface CarryDraft extends Carry {
-  title: string;
-  body: string;
-  blocked: string | null;
-}
-
 /** The home a carry writes: the issue's number, in the repository the record stands in. */
 export function carryHome(issue: number): string {
   return `#${String(issue)}`;
@@ -38,6 +24,9 @@ export function carrySubject(issue: number): string {
 export const CARRY_MOVED_SAYS = "The checkout no longer stands at the commit this draft was read at. Open this again to read the decision again.";
 /** Why a carry's state was not written where git made no commit of it. */
 export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so Owlery put the record back.";
+
+/** Why nothing can be carried where git knows no name or no email to commit with. */
+export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
 
 /** Why nothing can be carried where the checkout stands, or null: `drafted` is the commit the draft was read at, or null while it is read. What is under way is named before a missing branch, since a rebase leaves HEAD on none. */
 export function whyNotHere(stands: { commit: string; branch: string | null; under: string | null }, drafted: string | null): string | null {

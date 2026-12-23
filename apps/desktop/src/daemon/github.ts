@@ -10,7 +10,8 @@
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
-// are `issues.ts`'s, the call that reads a repository's releases with the
+// are `issues.ts`'s, the call that opens an issue at a person's carry of a
+// reversed decision, which is `issue-opening.ts`'s, the call that reads a repository's releases with the
 // person's permission on it, whose drafts the inbox shows, which is
 // `draft-releases.ts`'s, the call that reads a repository's newest tags with
 // the check suites of their commits, whose failed runs at a tag's push the
@@ -125,7 +126,7 @@ export interface GitHubCli {
   /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 
@@ -144,13 +145,14 @@ export interface Ended {
  * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
- * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
+ * never rejects. The calls of `gh issue` run through it too (`issues.ts`, `issue-opening.ts`), and
  * so do the calls of the dialog of a repository's shared workflows and of a
  * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
  * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
  * last, for a text read from its end, as a failed step's log is. With `input`
  * the process reads that text on its standard input, which then ends, as the
- * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`); without
+ * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`) and the
+ * opening of an issue its body (`issue-opening.ts`); without
  * it the process's standard input is closed.
  */
 export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string }): Promise<Ended> {
