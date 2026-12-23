@@ -30,6 +30,12 @@ with this import beside the others:
 import { refusalSays } from "./view/connection";
 ```
 
+```aicd
+verdict: fixed afe2b762d
+answer: A refused press of the dialog now goes through `refusalSays`, in the dialog and in the status line, as the paste-ready fix has it. The dialog's other refusals already took the window's sentence (read). The comment at the call in `renderer.ts` now names a press's refusal too. A case sends "Continue with this setup" once under a type no daemon knows, and the dialog must show the window's sentence. It was seen red with `refusal.message` put back.
+location: `apps/desktop/src/renderer/release-dialog.ts:498`, `apps/desktop/src/renderer/renderer.ts:765`, `apps/desktop/test/release-dialog.test.ts:168`
+```
+
 ### 2. A screenshot still waits for the absence of `data-word`, which nothing writes any more, and *Removes* does not name that attribute
 
 ```aicd
@@ -51,6 +57,11 @@ In `T/frame/design.md`, line 113 becomes:
 
 ```markdown
 | the give-back to a word's field with its selection, and the attribute `data-word` | `apps/desktop/src/renderer/release-dialog.ts#showRelease` | H1. The one other reader, `apps/desktop/test/screenshots-release.ts`, reads the field's id |
+```
+
+```aicd
+verdict: fixed c174bffa3
+answer: The half on `data-word` is gone, and the wait reads the field's id alone. The finding's search prints nothing at HEAD. The branch stopped writing one other attribute, `data-usage-key`, and nothing reads it either. The screenshot run was not taken, so the changed wait is unverified until the orchestrator takes that run. The row of *Removes* in `frame/design.md` is left to the frame's fold.
 ```
 
 ### 3. The rule on what an address holds is false for the controls named by a name the window shows, and for controls with no address
@@ -91,6 +102,11 @@ In `keyboard.ts`, from "An address names" to "names twice.", and H2 of the frame
 // back.
 ```
 
+```aicd
+verdict: fixed afe2b762d
+answer: Both editions and the head comment of `keyboard.ts` now say that an address names what the control does and, where it acts on one of several things, which one, by what the daemon, git or GitHub names that by, the name of a check among them. They say it of the controls a draw replaces, and they give the case in which two controls share an address. The paste-ready words were changed in two places. An address such as the one of the button that updates Owlery names no subject, so "and what it acts on" was false of it. Two parts drawn apart may hold one address, as the two lists of the shared workflows do, so the rule on sharing speaks of one drawn part. H2 and the two `to:` lines are left to the frame's fold.
+```
+
 ### 4. The documents say "Open a release" holds every answer until the release, and the refusal of "who merges" is not held
 
 ```aicd
@@ -123,6 +139,12 @@ In the head comment of `release-dialog.ts`:
 // status line says at once. A draw keeps the keyboard on the control or in the
 ```
 
+```aicd
+verdict: fixed afe2b762d
+answer: Both editions, the head comment of `release-dialog.ts` and the comment on `takeReleaseRefusal` now speak of the answers the dialog waits for, and say that the refusal of a request it keeps no wait on is said by the status line at once. The paste-ready words made "who merges" the one exception. The refusal of a plan's request that a later one replaced goes the same way, so the rule is stated and "who merges" is its example. The changelog's sentence was narrowed in 790e46dd2. K11 and the two `to:` lines are left to the frame's fold.
+location: `docs/architecture.md:781`, `apps/desktop/src/renderer/release-dialog.ts:24`, `agentory/threads/1798039754-a-redrawn-list-keeps-the-keyboard/changelog.md:16`
+```
+
 ### 5. No case fails where a repeated Enter would run a setup nobody read
 
 ```aicd
@@ -142,6 +164,11 @@ In `apps/desktop/test/release-dialog.test.ts`, the click at line 156 and the wai
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
     // "Continue" and "Continue with this setup" are two controls, so an Enter pressed again as the plan comes runs no setup nobody read (#1855's K9).
     expect(await value(`document.activeElement === document.body`)).toBe(true);
+```
+
+```aicd
+verdict: fixed afe2b762d
+answer: The case presses "Continue" with Enter and holds that the keyboard is on the page once "Continue with this setup" stands, as the paste-ready fix has it. It was seen red with one address for the two buttons.
 ```
 
 ### 6. No case fails where the answer to "Hand over" is drawn under a held press
@@ -170,6 +197,12 @@ The lines below go in place of `await handOver(9);` after `gh.write("in-9", "");
 
 The hold of `releaseConnectionClosed` has no case either, and its break passed too. The page is loaded anew a second after a lost connection, so little rests on it, and the row of `T/gaps.md` is enough for it.
 
+```aicd
+verdict: fixed afe2b762d
+answer: The case holds a press across the answer to "Hand over" of #9, as the paste-ready fix has it. It was seen red with the hold of `takeHandOverDone` taken out. `gaps.md` lost its words on "Hand over" in 790e46dd2, and its row on a lost connection stays, with a ground that no longer leans on the other cases.
+location: `apps/desktop/test/release-dialog.test.ts:218`, `agentory/threads/1798039754-a-redrawn-list-keeps-the-keyboard/gaps.md:13`
+```
+
 ### 7. No case fails where a decision's "Reverse" or a step's "Mark taken" loses the keyboard at a draw
 
 ```aicd
@@ -189,6 +222,12 @@ The lines below go before the click on "Reverse" of the last decision, and the s
     await pressRefresh(app, "page");
     await app.until(`!window.__held.isConnected`, "the view drawn anew");
     expect(await app.evaluate(`document.activeElement === document.querySelector("#view-detail .decisions li.decision:last-child button")`)).toBe(true);
+```
+
+```aicd
+verdict: fixed c174bffa3
+answer: "Reverse" and "Mark taken" are each held over a draw, and each was seen red with its address taken out. The two rows of *Not judged* given to the crafter are settled in the same commit. A place that can show the start of the run in the address of a check's "Stop" exists: the mouse is held on "Stop" while the broad gate passes and lint starts, so one draw puts lint's "Stop" in its place, and the keyboard must be on the page. It was seen red with the start taken out of the address. The same case holds the keyboard on a check's "Stop" and on a session's over a draw, each seen red without its address. "Run setup again" is held in `work-item-form.test.ts`, seen red without its address. `gaps.md` *Not done* names the other controls whose address no case watches, from reading.
+location: `apps/desktop/test/decisions-and-questions.test.ts:228`, `apps/desktop/test/gate-line-view.test.ts:134`, `apps/desktop/test/work-item-form.test.ts:723`
 ```
 
 ## Confirmations
