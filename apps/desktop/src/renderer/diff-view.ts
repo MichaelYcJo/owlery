@@ -303,7 +303,6 @@ function drawList(workItemId: number, now: Asked, bar: TabBar, answer: Extract<S
       files.set(entry.path, place);
       list.observer.observe(place.element);
     } else if (place.shows !== null || place.asked !== null) askLines(workItemId, now, place);
-    else letMarksGo(place.element);
   }
 }
 
