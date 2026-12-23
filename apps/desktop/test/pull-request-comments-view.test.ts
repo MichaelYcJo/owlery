@@ -18,7 +18,9 @@
 // row with a box, and "Hand to the crafter" hands it as a batch of its own
 // once the batch before it is closed (#72 W1). Before the writing, the check
 // `inspection` fails at the cleared head, so the view's foot says it under the
-// daemon's answer with the title of the posted run (#1387). The app starts in the background, so the
+// daemon's answer with the title of the posted run (#1387), and so do the
+// merge button, the approval line, the inspection sheet, the line, its preview,
+// one notification and the summary (#1542). The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -105,6 +107,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
           const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
           for (const index of [0, 1]) store.repositories[0]!.workItems[index] = { ...store.repositories[0]!.workItems[index], pullRequest };
           writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+          // The person last looked before either inspection was cleared, so the summary lists both work items.
+          writeFileSync(join(runDir, "last-look.json"), JSON.stringify({ at: Date.now() - 3_600_000, sessions: [], workItems: built.workItems.map((item) => ({ ...item, repo: built.made.repo, repoName: "project", aheadOfBase: 0, newCommits: 0, commits: [], changes: null, inspection: null })) }), { mode: 0o600 });
         },
       },
     );
@@ -116,7 +120,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
-  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10)", async () => {
+  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10); and so say the merge button, which stays pressable, the approval line, the inspection sheet's head, the line, its preview, one notification and the summary (#1542 S1, S4, S7, S8, S10, S11)", async () => {
     const posted = "https://github.com/owner/project/runs/153371347421";
     // A title that holds characters of markup, which the foot shows as text.
     const title = "Inspection of the Owl Chain lapsed: <b>gaps.md</b> & a commit after b61c80d";
@@ -131,13 +135,42 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // The daemon's answer still stands at the head, and the title is text, no element of its markup.
     expect(await app.evaluate(`[document.getElementById("view-inspection-head").textContent.startsWith("Cleared at "), document.getElementById("view-inspection-why").children.length]`)).toEqual([true, 0]);
     expect(gh.calls().filter((args) => callKind(args) === "log")).toEqual([]);
+    // The merge stays offered, and its sentence names the check and its title (#1542 S11).
+    const cleared = await app.evaluate<string>(`document.getElementById("view-inspection-head").textContent`);
+    const place = `${cleared}, but the check "inspection" failed on GitHub`;
+    const merges = "Merges pull request #1 into main through your gh, at the head where the inspection is cleared.";
+    await app.until(`document.getElementById("pull-request-offer").textContent.includes(${JSON.stringify(`${merges} ${said}.`)})`, "the check's sentence with its title above Merge");
+    expect(await app.evaluate(`(({ hidden, disabled, textContent }) => [hidden, disabled, textContent])(document.getElementById("pull-request-act"))`)).toEqual([false, false, "Merge"]);
+    // The inspector's place waits, with the same sentence under the places, and the sheet's head says both answers beside its lit mark.
+    const inspector = (detail: string) => app.evaluate(`(() => { const place = document.querySelector('${detail} section.approval .place[data-role="inspector"]'); return [place.classList.contains("waiting"), place.querySelector(".note").textContent, place.querySelector(".mark").title, [...document.querySelectorAll("${detail} section.approval > .under")].map((line) => line.textContent)]; })()`);
+    expect(await inspector("#view-detail")).toEqual([true, "Check failed", place, [`Inspector: ${said}`]]);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .back-head .head")?.textContent === ${JSON.stringify(place)}`, "the head of the inspection sheet with both answers");
+    expect(await app.evaluate(`[document.querySelector("#back .back-head .mark").dataset.inspection, document.querySelector("#back .back-head .mark").title]`)).toEqual(["cleared", place]);
     // The check passes again, and the sentence goes.
     gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T09:00:00Z")) as Record<string, unknown>), statusCheckRollup: [inspection("SUCCESS")] }) });
     await pressRefresh(app);
     await app.until(`document.getElementById("view-inspection-why").textContent === ""`, "no sentence of the check once it passed");
+    await app.until(`document.querySelector("#back .back-head .head")?.textContent === ${JSON.stringify(cleared)} && !document.getElementById("pull-request-offer").textContent.includes("failed on GitHub")`, "the sheet's head and the merge's sentence without the check");
+    // A later run fails while no view is in front, as the view of the first failure was: the line waits and says both, and so do its mark and its preview, and the window tells it once.
+    await app.click("#nav-inbox");
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T09:15:00Z")) as Record<string, unknown>), statusCheckRollup: [{ ...inspection("FAILURE"), startedAt: "2026-12-16T09:10:00Z" }] }) });
+    await pressRefresh(app);
+    const both = "Check failed: inspection, though Owlery reads it cleared";
+    await app.until(`document.querySelector('${SAYS}')?.textContent === ${JSON.stringify(both)}`, "the line that says the check failed though Owlery reads the inspection cleared");
+    expect(await app.evaluate(`(({ dataset, title }) => [dataset.inspection, title])(document.querySelector('#inbox-lines button[data-work-item="1"] .mark'))`)).toEqual(["cleared", place]);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="1"]').classList.contains("selected") && document.querySelector("#inbox-screen .mark-slot").textContent === ${JSON.stringify(place)}`, "the preview's words beside the lit mark");
+    // The title of the later run comes with a read of its own, after the line that waits.
+    await app.until(`document.querySelector("#inbox-preview-detail section.approval > .under")?.textContent === ${JSON.stringify(`Inspector: ${said}`)}`, "the check's sentence with its title under the preview's approval line");
+    expect(await inspector("#inbox-preview-detail")).toEqual([true, "Check failed", place, [`Inspector: ${said}`]]);
+    expect(await app.evaluate(`window.__notifications.filter((told) => told.title === "Cleared work" && told.body.startsWith("Check failed")).map((told) => told.body)`)).toEqual([both]);
+    // The summary's line says both too, beside its lit mark, and the change is counted by the line's state and not as cleared.
+    await app.click("#nav-summary");
+    await app.until(`document.querySelector('#summary-lines button[data-work-item="1"] .change')?.textContent.includes('The check "inspection" failed on GitHub at the pull request\\'s head.')`, "the summary's sentence that names the failed check");
+    expect(await app.evaluate(`[document.querySelector('#summary-lines button[data-work-item="1"] .mark').title, document.getElementById("summary-sentence").textContent.includes("1 needs you")]`)).toEqual([place, true]);
+    await app.click("#nav-inbox");
     gh.answer("view", { out: viewed("2026-12-16T09:30:00Z") });
     await pressRefresh(app);
-    await app.click("#nav-inbox");
   });
 
   it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, lets the line go once the person sets the writing aside, and hands a comment to the crafter as a batch, writing nothing to GitHub (C4 to C9)", async () => {
