@@ -151,6 +151,33 @@ describe("repositories", () => {
     expect((await (await client(url)).message("ready")).storeNotice).toBe(notice);
   });
 
+  it("writes back the fields of `repositories.json` it does not know at a pin, in this daemon and in one started again on the file, sends no client one, keeps no file aside for one, and says nothing of one in `ready` (B1, B8)", async () => {
+    const { base } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(runDir);
+    const file = join(runDir, "repositories.json");
+    const later = { laterField: { a: [1, null] } };
+    const size = { kilobytes: 1, measuredAt: 1, ...later };
+    const held = { nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 3, nextRequestId: 1, ...later, repositories: [storedRepository(1, "/r/project", { ...later, groups: [{ id: 2, name: "Later", ...later }], workItems: [stored(1, { ...later, worktreeSize: size })] })] };
+    writeFileSync(file, JSON.stringify(held));
+    for (const pinned of [true, false]) {
+      const { daemon: running, url } = await daemon({ runDir });
+      const c = await client(url);
+      const ready = await c.message("ready");
+      expect(ready.storeNotice).toBeUndefined();
+      expect(ready.workItems.map(({ id }) => id)).toEqual([1]);
+      c.send({ type: "setWorkItem", requestId: 1, id: 1, pinned });
+      await c.message("inbox", (m) => m.workItems[0]?.pinned === pinned);
+      await settled(c);
+      expect(JSON.stringify(c.messages)).not.toContain("laterField");
+      const { repositories, ...beside } = JSON.parse(readFileSync(file, "utf8")) as { repositories: { groups: object[]; workItems: object[] }[] };
+      expect(beside).toMatchObject(later);
+      expect(repositories).toMatchObject([{ ...later, groups: [{ id: 2, name: "Later", ...later }], workItems: [{ id: 1, pinned, ...later, worktreeSize: size }] }]);
+      await running.close();
+      expect(readdirSync(runDir).filter((name) => name.includes("-unread-"))).toEqual([]);
+    }
+  });
+
   it("says in one text of `ready` each file it could not read at its start, the repositories first and the accounts second, and says nothing once a later start reads the new files", async () => {
     const { base, root } = repository();
     const runDir = join(base, "run");
