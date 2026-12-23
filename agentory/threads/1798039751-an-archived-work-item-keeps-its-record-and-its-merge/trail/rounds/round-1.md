@@ -42,6 +42,12 @@ export const FOLDER_REMOVED_SAYS = "Nothing was written: an archive removed the 
       if (this.folderRemoved(workItemId)) throw new Error(FOLDER_REMOVED_SAYS);
 ```
 
+```aicd
+verdict: fixed 578af338d
+answer: `personWrote` asks once whether an archive removed the folder, after git answered and before git's reason is given, and not twice as the round's fix does, since that one place answers for a folder that went before the press and for one that goes while git is asked. The R8 case has a row for nothing at the path, a plain folder, a worktree on another branch and one on the work item's branch, each with a reversal, an answer and a step marked taken. A batch had two gaps. An answer that names a removed work item was refused with "Work item 1 holds no open question 1 of the batch of request 1.", since a request's batch leaves archived work items out, and one whose folder went while git was asked with "Work item 1 has no record of decisions.". `answerBatch` now refuses both with `FOLDER_REMOVED_SAYS`, with no answer of the request written, and the request's other work item is then answered without the removed one. The window that opens while git is asked is held open by a `git` that waits at the read of where the worktree stands, in the cases opening "is refused so where the archive removes the folder" and "is refused so for a batch whose work item an archive removes". `agentic red --from 784c153d0` over `src/daemon/daemon-word.ts` ended red on six cases, each at the sentence it names; the row for the work item's own branch was green there, as the round found. `agentic mutate` with each of the three checks taken out: 3 mutants, 3 red, 0 SURVIVED. `protocol.ts` names the refusal at the four messages, and the changelog says it.
+location: `apps/desktop/src/daemon/daemon-word.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/test/daemon-archived-record.test.ts`, `agentory/threads/1798039751-an-archived-work-item-keeps-its-record-and-its-merge/changelog.md`
+```
+
 ### 2. No case fails where a start forgets the issue a manifest names once the archived commit is gone
 
 ```aicd
@@ -62,6 +68,11 @@ The existing case that opens "counts for the release's row and the refusal of a 
     writeFileSync(manifest, JSON.stringify({ ...earlier, issue: issueNamed(7), head: { branch: String(workItem.branch), commit: "d".repeat(40) } }));
     const fourth = await start();
     expect([itemOf(fourth.ready, workItem.id)?.issue, offered(fourth.ready), await refused(fourth.c, 7)]).toEqual([issueNamed(7), [8, 9], true]);
+```
+
+```aicd
+verdict: fixed 88b726a8e
+answer: The lines the round gives follow the last expectation of that case, with the comment reworded: `git show v0.19.0:apps/desktop/src/daemon/worktree-archive.ts` holds no field `issue`, which came with #1706, so the store is named as the one the build before the copy wrote. The code is unchanged. `agentic mutate src/daemon/daemon-archive.ts --replace 'manifest.issue === undefined ? issue : manifest.issue' 'issue'` over `test/daemon-archived-issue.test.ts` is red at the new expectation, with `[null, [7, 8, 9], false]`.
 ```
 
 ### 3. Sentences outside the changed paragraphs still say that a record is read in the worktree alone
@@ -96,6 +107,12 @@ apps/desktop/src/daemon/daemon-parts.ts:142
   The late reversals: the decisions that stand `reversed` in a merged work item's record, in its worktree or in the store of an archive that removed it, and not at the commit that merged, ...
 ```
 
+```aicd
+verdict: fixed 6b2b6835d
+answer: The eight places are rewritten. The Korean sentence of the decisions is worded so that "committed or not" stays with the worktree. To find the others, a script split `docs/`, the code, the role bundle and the tests into sentences and printed each one with a word for a worktree or a folder, a word for a record, a decision, a question, a step or a reversal, and a verb of reading or holding, and `git grep` searched for "committed or not" and "last read". That list is a sample: a sentence that names no place, or spreads the fact over two sentences, is not in it. Further places rewritten: the heads of `chain-records.ts` and `late-reversals.ts`; the comments of `NOTHING_RECORDED`, `NO_BLOCKS`, `NO_RECORD`, `readRecord` and `leftStep`; and that of `Daemon.decided`, which left the removed work item out of what it does not write. Places read and left, since each is true: the reads of work items that are not archived (`daemon-reads.ts`, `pull-request-watch.ts`, `daemon-repositories.ts`), the batch's read of a record, which drops an archived work item (`daemon-chain-start.ts`, `word-taken.ts`), the carry, which refuses one, and the reads at a branch's head (`readBackRecords`, `readRecordFile`, the ledger's export), which find the directory through the worktree, as their comments say. The round's `git grep` still prints `protocol-chain.ts:100`, `protocol-work-item.ts:259`, `docs/architecture.md:392` and `docs/architecture.md:434`, each of which goes on to name the store's copy. The items of `## Rule changes` are the orchestrator's.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/src/shared/protocol-chain.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/src/daemon/daemon-parts.ts`, `apps/desktop/src/daemon/chain-records.ts`, `apps/desktop/src/daemon/late-reversals.ts`, `apps/desktop/src/daemon/records-sent.ts`, `apps/desktop/src/daemon/daemon-record.ts`, `apps/desktop/src/daemon/daemon.ts`
+```
+
 ### 4. The head of `record-at-commit.ts` offers a branch's bare name, which git reads as a tag of that name
 
 ```aicd
@@ -110,6 +127,11 @@ Why it matters: the head says "A commit is given by its id or by the name of a b
 ```ts
 // commit is given by its id or by the whole name of a branch's ref,
 // `refs/heads/<name>`, since git reads a bare name as a tag's first.
+```
+
+```aicd
+verdict: fixed 0aac41f8d
+answer: The head says what the round gives: a commit's id, or the whole name of a branch's ref, `refs/heads/<name>`. `git grep -n -i "name of a branch\|bare name" -- apps/desktop/src/daemon` prints this head and no other statement of the fact.
 ```
 
 ## Confirmations
