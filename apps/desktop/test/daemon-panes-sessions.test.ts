@@ -50,9 +50,9 @@ describe("sessions", () => {
   });
 
   it("sends a reconnecting client each line once: what it missed in the replay, the rest live", async () => {
-    // Prints forty numbered lines in five bursts of eight, 100 ms apart, so lines are printed between the client's ready and its attach. Each pause starts a `sleep` process, which takes about 45 ms on GitHub's macOS runner, so the lines come in bursts and not one pause each: forty starts there took the case past its five seconds.
-    const { url } = await daemonWithWorkItem(paneWork, {
-      commandFor: () => ({ command: "/bin/sh", args: ["-c", "i=0; while [ $i -lt 40 ]; do echo line-$i; i=$((i+1)); [ $((i % 8)) -ne 0 ] || sleep 0.1; done; sleep 30"], env: {} }),
+    // Prints forty numbered lines in three parts. The second starts at a file the case writes after the second client's `ready`, and the third at one it writes after the `replay`, so the replay holds lines printed while no client was attached, and the last lines come live.
+    const { daemon: d, url, workItem } = await daemonWithWorkItem(paneWork, {
+      commandFor: () => ({ command: "/bin/sh", args: ["-c", "i=0; upto() { while [ $i -lt $1 ]; do echo line-$i; i=$((i+1)); done; }; at() { while [ ! -e $1 ]; do sleep 0.05; done; }; upto 16; at second; upto 24; at third; upto 40; sleep 30"], env: {} }),
     });
     const first = await client(url);
     await first.message("ready");
@@ -62,10 +62,12 @@ describe("sessions", () => {
 
     const second = await client(url);
     await second.message("ready");
-    // A wait that measures time on purpose: the pane prints more of its lines within it, between the second client's `ready` and its attach, so the replay and the live output each hold some.
-    await pause(150, "lines printed between the ready and the attach");
+    writeFileSync(join(workItem.worktree, "second"), "");
+    await until(() => (d["sessions"].get(session.id)?.output.text().includes("line-23\r") === true ? true : undefined), "the daemon to hold the second part");
     second.send({ type: "attach", id: session.id });
-    await second.until(() => (second.messages.some((m) => m.type === "output" && m.data.includes("line-39")) || second.messages.some((m) => m.type === "replay" && m.data.includes("line-39")) ? true : undefined));
+    expect((await second.message("replay")).data).toContain("line-23\r");
+    writeFileSync(join(workItem.worktree, "third"), "");
+    await second.until(() => (second.messages.some((m) => m.type === "output" && m.data.includes("line-39\r")) ? true : undefined));
     const drawn = second.messages.flatMap((m) => (m.type === "replay" || m.type === "output") && m.id === session.id ? [m.data] : []).join("");
     for (let i = 0; i < 40; i++) expect(drawn.split(`line-${i}\r`).length - 1).toBe(1);
   });

@@ -19,7 +19,7 @@ import { branchOf, commitFile, git, temporaryClone, writeStore } from "./reposit
 import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter } from "./daemon-run";
 import { world } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -220,14 +220,14 @@ describe("what a person sets on a work item", () => {
   });
 
   it("gives a work item with no branch yet one branch where a rename makes it while a read finds a commit in its worktree: the read's turn waits behind the rename's and then finds the branch made, as Owlery's", async () => {
-    const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const { d, c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const held = heldGit(made.base, '[ "$1" = switch ]');
     c.send({ type: "renameWorkItem", requestId: 1, id: 1, title: "Fix the login bug", branch: true });
     await c.until(() => (held.waiting() ? true : undefined));
     // The rename waits in git's switch. A commit made now is one the reads find, and their turn to give the work item a branch waits behind the rename's.
+    const renames = d["changing"];
     commitFile(worktree, "first.txt");
-    // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the rename still waits.
-    await pause(300, "reads of several intervals while the rename waits");
+    await until(() => (d["changing"] === renames ? undefined : true), "a read's turn behind the rename");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     // A wait that measures time on purpose: the reads' turns that waited behind the rename end within it.
@@ -239,14 +239,14 @@ describe("what a person sets on a work item", () => {
   });
 
   it("makes no branch for a work item archived while a read's turn to give it one waited behind a creation", async () => {
-    const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const { d, c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const held = heldGit(made.base);
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Beside it", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
+    const creates = d["changing"];
     commitFile(worktree, "first.txt");
-    // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the creation still waits.
-    await pause(300, "reads of several intervals while the creation waits");
+    await until(() => (d["changing"] === creates ? undefined : true), "a read's turn behind the creation");
     c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     held.release();

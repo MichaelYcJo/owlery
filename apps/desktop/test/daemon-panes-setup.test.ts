@@ -17,7 +17,7 @@ import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { FIRST_BLOCK, SETUP_FIELDS, cleanups, daemon, client, heldGit } from "./daemon-run";
-import { pause } from "./waits";
+import { until } from "./waits";
 
 describe("the setup of a new worktree", () => {
   /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
@@ -174,8 +174,8 @@ describe("the setup of a new worktree", () => {
     mkdirSync(runDir);
     const { d, answer } = await createdIn(made, { runDir });
     await d.close();
-    // A wait that measures time on purpose: the killed pane's exit has had time to arrive within it.
-    await pause(500, "the killed pane's exit");
+    // The close does not wait for the pane's process, whose exit reaches the closed daemon.
+    await until(() => (d["sessions"].get(answer.workItem.setup!.paneId!)?.info.alive === false ? true : undefined), "the killed setup pane's exit");
     const { url } = await daemon({ runDir, worktreesRoot: made.root, setupCommandFor });
     const ready = await (await client(url)).message("ready");
     expect(ready.workItems[0]!.setup).toEqual({ ...answer.workItem.setup, paneId: null, state: "failed", failure: "The daemon stopped before the setup command ended." });

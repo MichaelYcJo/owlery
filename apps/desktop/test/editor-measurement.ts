@@ -218,6 +218,7 @@ const COLLECTED_MS = 3_000;
 /** Asks the browser to collect the page's memory through the debugging port, and reads the renderer's footprint 3 s later. */
 async function collectedOf(app: BuiltApp, daemon: number): Promise<number> {
   await app.cdp("HeapProfiler.collectGarbage");
+  // A wait that measures time on purpose: the set time after the collection is the measure's own.
   await pause(COLLECTED_MS, "the renderer's memory read a set time after the collection, as diff-view.md read it");
   const split = splitProcesses(listed(), app.pid, daemon);
   const bytes = footprintsOf(split.app.map((process) => process.pid));
