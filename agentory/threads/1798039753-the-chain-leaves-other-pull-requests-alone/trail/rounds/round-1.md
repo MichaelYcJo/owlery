@@ -55,6 +55,12 @@ In both editions the sentence at line 469 then holds for each stage but the seco
 
 The search is a sample on the words of the fact. It printed these further statements, which the fix pass or the orchestrator owes: the two items of `frame/design.md` *Rule changes* that quote line 469, *Scope* item 1 and S1 of that file, the `chosen` row of `frame/plan.md` that says one place serves every stage, its *Operational impact* ("asks GitHub once before each stage"), and the first item of `changelog.md` *What changes*. The changelog's sentence holds as it stands once the ruling and the pass are covered, since a person reads the second run as the same check. The header of `merged-meanwhile.ts` names only the read "at the top of each turn", and the doc comment of `runChain` does too, so both have to name the new call. `daemon-chain-run.ts` stands at 991 lines of 1,000 and takes the three added lines.
 
+```aicd
+verdict: fixed fba99f01bc200869b11e664c088c5ccc3dc5af48
+answer: The snippet's two calls were not taken. The starts were listed by `git grep -n -E 'runStage|beginHeadless\(|withNewestStage\(|startGate\(|\.runPullRequest\('` over the desktop's `src`. Every session of the chain starts through `ChainStageSubject.runStage`, the frame, build, round, route, judgment, ruling, reframe, inspection and each fix pass among them, and every run of a check through `GateSubject.gateRun`, so both now make the read and the stop, and the second run of a check is covered too. The turn's read serves the first stage of its turn, so no stage asks GitHub twice, by `MergedMeanwhile.atTurn`, whose body changed and which gained the argument `before`; no unit was added. Two starts need no read of their own: the pull request stage is always the first and the last stage of its turn, and `chain-command-stages.ts` runs a pane's chain, which *Scope* leaves out. Since `runStage` now waits for GitHub, it also starts nothing where the daemon closed or the work item was archived meanwhile. The merge comes inside the stage before it in each case of `chain-merged-meanwhile.test.ts`: the ruling after a round, the ruling after a fix pass that committed, the second run of a check, and the crafter's pass on a failed check, each its own case since a21805741cf00b09cd8c12016c1eb020ee73c1f0, and each red on the sources of c88b52874. The other rulings, after a build, line comments, a failure's pass and a merge's pass, go through the same line of `runStage` and have no case of their own. One mutant survived, the check of the daemon's close in `runStage`; the case of the closed daemon now reads the stored stages and is red on it. The search of `evidence:` still prints line 469 of both editions of `docs/architecture.md`, the first item of `changelog.md`, S1 of `frame/design.md` and the items of its *Rule changes*, and *Operational impact* of `frame/plan.md`, which the code now meets as written, and the titles of the frame's files and the cases' own words. Its other lines state other facts: the read of the step in `daemon-chain-run.ts`, the reads of git and of the usage limit in `chain-start.test.ts`, `daemon-usage-hold.test.ts` and `usage-hold.test.ts`, the merge of the base at line 583 of `docs/architecture.md`, and the 0.9.0 row of both editions of `docs/roadmap.md`. *Scope* item 1 of `frame/design.md` and the first `chosen` row of `frame/plan.md` still say that one place serves every stage, where three do, and are the orchestrator's to fold.
+location: `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/src/daemon/daemon-gate.ts`, `apps/desktop/src/daemon/daemon-wiring-chain.ts`, `apps/desktop/src/daemon/pull-request-watch.ts`
+```
+
 ### 2. No case holds that a chain with a session of its work item at work stops on a merge without waiting for that session
 
 ```aicd
@@ -77,6 +83,11 @@ The case belongs in `chain-merged-meanwhile.test.ts`, in the first group. `chain
   //   expect(chain.says).toBe(STOPPED);
   //   expect the second session to be listed as working still, so the chain did not wait for it.
   // It is seen red with `stopsMerged` moved below the `if (opened.is === "waits")` block.
+```
+
+```aicd
+verdict: fixed fba99f01bc200869b11e664c088c5ccc3dc5af48
+answer: The case that opens "stops on the merge while a session of the work item still works" starts a second session of the work item from inside the round, holds it open, and expects the chain stopped with the merge's sentence while that session is still working. It is red with `stopsMerged` called only where `opened.is` is not `waits`. The code of the stop did not change.
 ```
 
 ## Confirmations
