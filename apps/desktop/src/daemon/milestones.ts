@@ -10,7 +10,7 @@
 // (#1238, H5), the rename of a milestone with its description, which a
 // release's close makes where the release took another number than its
 // planned one (#1673, M1), and the setting of a milestone on an issue,
-// which is the one write Owlery makes to an issue.
+// which is the one write Owlery makes to an issue that stands.
 // Each runs through the person's `gh` in the repository's main checkout,
 // where `gh api` fills `{owner}` and `{repo}` from its remotes, as one call
 // of `github-search.ts#callGh`, so a failure is the one sentence that call
