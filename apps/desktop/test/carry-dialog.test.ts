@@ -164,14 +164,18 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     expect([gh.calls().filter((call) => call.startsWith("issue")), git(made.repo, "status", "--porcelain")]).toEqual([[], ""]);
   });
 
-  it("opens one issue with the texts as the person left them while gh is slow, whatever is pressed meanwhile, shows them in a dialog closed and opened again, and leads back to the settle, which names the issue and removes the directory (A3)", async () => {
+  it("opens one issue with the texts as the person left them while gh is slow, whatever is pressed meanwhile, says that the carry is under way, shows them in a dialog closed and opened again, and leads back to the settle, which names the issue and removes the directory (A3)", async () => {
     gh.answer("issue create", { out: `${address(12)}\n`, wait: true });
     const before = head();
     await openCarry(SECOND);
     await retype("carry-title", "Mine");
     const body = String(await at("carry-body", "value"));
+    const foot = (): Promise<unknown> => value(`(({ y, right }) => [y, right])(document.getElementById("carry-submit").getBoundingClientRect())`);
+    const stood = await foot();
     await app.click("#carry-submit");
     await until(() => opened().length > 0 || undefined, "the call of gh that opens the issue");
+    // The dialog says that the carry is under way (A15), in room it kept, so no button moves.
+    expect([await at("carry-waits", "textContent"), await foot()]).toEqual([expect.stringContaining("Closing this dialog does not stop it"), stood]);
     const sent = ["Mine", true, body, true, "", true, OPENS, true];
     expect(await fields()).toEqual(sent);
     // A second press is sent as the page stands, since the button is off.
@@ -207,7 +211,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await app.until(`document.getElementById("carry-error").textContent !== ""`, "the refusal of the commit");
     const refusal = String(await at("carry-error", "textContent"));
     expect(refusal).toMatch(new RegExp(`^Issue #13 was opened, ${address(13)}, and the record was not written as carried to it: .*the hook refused it`, "su"));
-    expect(refusal.endsWith(NEXT_PRESS_SAYS)).toBe(true);
+    expect([refusal.endsWith(NEXT_PRESS_SAYS), await at("carry-waits", "textContent")]).toEqual([true, ""]);
     expect((await fields()).slice(4)).toEqual(["13", false, CARRIES, false]);
     // The button went off at the press and gives the keyboard back where it was.
     expect(await value(`document.activeElement.id`)).toBe("carry-submit");

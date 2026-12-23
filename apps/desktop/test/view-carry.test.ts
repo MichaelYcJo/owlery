@@ -59,10 +59,12 @@ describe("the dialog of a carry", () => {
     expect(to({ body: "Mine" })).toEqual({ title: DRAFT.title, body: "Mine" });
   });
 
-  it("takes no text, offers no second press and no longer calls its close a cancel while the answer is awaited, and then shows the refusal", () => {
+  it("says that the carry is under way and that a close does not stop it (A15), takes no text, offers no second press and no longer calls its close a cancel while the answer is awaited, and then shows the refusal", () => {
     const waits = carryDialog({ ...STATE, carrying: true, refused: "gh is not logged in" });
     expect([waits.fields, waits.takes, waits.refusal, waits.submit, waits.close]).toEqual(["drawn", false, "", { label: OPENS, enabled: false }, "Close"]);
+    expect(waits.waits).toBe("Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the settle's dialog how it ended.");
     const refused = carryDialog({ ...STATE, refused: "gh is not logged in" });
+    expect(refused.waits).toBe("");
     expect([refused.takes, refused.refusal, refused.submit.enabled, refused.close]).toEqual([true, "gh is not logged in", true, "Cancel"]);
   });
 });

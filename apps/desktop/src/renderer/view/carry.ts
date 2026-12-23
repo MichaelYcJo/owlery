@@ -59,6 +59,8 @@ export interface CarryWords {
   /** Whether the fields take what is typed. */
   takes: boolean;
   refusal: string;
+  /** The sentence of a carry whose answer is awaited, in the refusal's place, or empty. */
+  waits: string;
   submit: { label: string; enabled: boolean };
   /** The label of the button that closes the dialog: "Cancel", and "Close" while the answer is awaited, since a close stops no carry that was sent. */
   close: string;
@@ -104,6 +106,7 @@ export function carryDialog(state: CarryState): CarryWords {
     above: "",
     takes: false,
     refusal: "",
+    waits: carrying ? "Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the settle's dialog how it ended." : "",
     submit: { label: OPENS, enabled: false },
     close: carrying ? "Close" : "Cancel",
   };

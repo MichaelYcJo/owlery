@@ -990,8 +990,11 @@
       #carry-dialog { width: min(720px, 92vw); }
       #carry-head, #carry-reading { overflow-wrap: anywhere; }
       #carry-above { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
-      #carry-read { display: grid; }
-      #carry-read > * { grid-area: 1 / 1; min-width: 0; }
+      /* The sentence of a carry under way and the refusal share one place above the foot, which keeps the room of the sentence's two lines, so the buttons stay where they are as the answer is awaited. */
+      #carry-ends { min-height: 2.8em; margin-bottom: var(--space-4); }
+      #carry-ends > * { min-height: 0; margin-bottom: 0; line-height: 1.4; }
+      #carry-read, #carry-ends { display: grid; }
+      #carry-read > *, #carry-ends > * { grid-area: 1 / 1; min-width: 0; }
       #carry-fields.coming { visibility: hidden; }
       #carry-body { display: block; flex: 1; box-sizing: border-box; min-width: 0; height: 16rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font-family: var(--font-fact); font-size: var(--size-text); overflow-y: auto; resize: none; user-select: text; }
       #carry-body:focus { outline: none; }
@@ -1915,7 +1918,10 @@
           </div>
           <p id="carry-reading" class="says" aria-live="polite" hidden></p>
         </div>
-        <p id="carry-error" class="refusal" role="alert"></p>
+        <div id="carry-ends">
+          <p id="carry-waits" class="says" aria-live="polite"></p>
+          <p id="carry-error" class="refusal" role="alert"></p>
+        </div>
         <div class="row end">
           <button type="button" id="carry-cancel" class="quiet">Cancel</button>
           <button type="submit" id="carry-submit" class="primary">Open the issue and carry</button>

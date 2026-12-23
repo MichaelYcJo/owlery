@@ -93,6 +93,7 @@ export function showCarry(): void {
   byId("carry-scope").textContent = words.scope;
   say("carry-reading", words.reading);
   say("carry-above", words.above);
+  byId("carry-waits").textContent = words.waits;
   const fields = byId("carry-fields");
   fields.hidden = words.fields === "none";
   fields.classList.toggle("coming", words.fields === "coming");
