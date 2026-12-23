@@ -17,8 +17,9 @@ import { STATE_MS } from "../scripts/state-bound.mjs";
  * that is paused are not waited for. A terminal shows its scrollbar for half
  * a second after it scrolled, as when its view opens and its kept screen is
  * written, and then fades it out (`HIDE_TIMEOUT` of `@xterm/xterm`), so a
- * scrollbar that stands is a motion yet to end. Where one still runs or stands after `ms` it fails and
- * names it, before the case's own limit ends it.
+ * scrollbar that stands is a motion yet to end. Where one still runs or
+ * stands after `ms` it fails and names it, before the case's own limit ends
+ * it.
  */
 export const atRest = (ms = STATE_MS): string => `(async () => {
   const frame = () => new Promise((drawn) => requestAnimationFrame(() => drawn()));
