@@ -29,8 +29,10 @@ export function stoppedUsage(logged: LoggedUsage | null, resumed: Pick<ResumedCo
  * The usage of a session a crash of the daemon cut, whose stream nobody read
  * to its end: the agent's total less what `earlier`, the entries of the same
  * session, hold (`stoppedUsage`), or the calls the log holds after its newest
- * total as they stand, which are the session's own, and null where the log
- * gives neither.
+ * total as they stand, an earlier stage's among them where that stage left no
+ * total, and null where the log gives neither. The log names no speaker, so
+ * the calls of a person who went on with the conversation after the crash are
+ * counted too.
  */
 export function cutUsage(logged: LoggedUsage | null, earlier: readonly Pick<LedgerEntry, "usage">[]): Usage | null {
   const used = usageSum(earlier.flatMap(({ usage }) => (usage === null ? [] : [usage])));
