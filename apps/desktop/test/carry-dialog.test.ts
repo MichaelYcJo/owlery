@@ -1,0 +1,325 @@
+// layer: app
+// The dialog that carries a reversed decision to an issue, in the built app
+// (issue #139, `frame/design.md` A1 to A4 and A8). It starts the app once, in
+// the background, on a temporary repository whose commit holds the records of
+// six work items, each with a reversed decision, the first with an open
+// question beside it, and whose remote takes its pushes in a bare repository,
+// with a stand-in for the person's `gh` (`github-stand-in.ts`), and registers
+// the repository through the form. Through Electron's debugging port it opens
+// the dialog from a row of the dialog of the repository's settle, holds a press
+// over the draft's answer and one over a plan's, changes the draft, and carries
+// a decision to an issue the stand-in opens, while the person closes the dialog
+// and opens it again. It then has a hook refuse the commit after the issue
+// stands, and has `gh` and the checkout refuse a carry whose draft the person
+// changed, and reads that a refusal which says GitHub may hold the issue stands
+// at the next opening. No case reaches GitHub, and what the dialog says of each
+// state is `view-carry.test.ts`'s.
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
+import { CARRIES, NEXT_PRESS_SAYS, OPENS, READING_SAYS } from "../src/renderer/view/carry";
+import { CARRY_OPENS } from "../src/renderer/view/settle";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { githubStandIn } from "./github-stand-in";
+import { git, temporaryRepository } from "./repositories";
+import { until } from "./waits";
+
+const F = "```";
+const DIRECTORIES = ["agentory/threads/1-x", "agentory/threads/2-y", "agentory/threads/3-z", "agentory/threads/4-v", "agentory/threads/5-w", "agentory/threads/6-u"] as const;
+const [FIRST, SECOND, THIRD, FOURTH, FIFTH, SIXTH] = DIRECTORIES;
+/** A block that holds a decision a person reversed. */
+const REVERSED = [`${F}aicd`, "decision: 1 route", "decided: No framer.", "grounds: The change reaches no protocol.", "state: reversed", "reversal: Frame it first.", F, ""];
+/** A block that holds an open question, which keeps the first directory whatever is carried. */
+const QUESTION = [`${F}aicd`, "question: 2", "asks: May the run push?", "grounds: No document grants it.", "state: open", F, ""];
+const record = (...blocks: string[][]): string => ["# Decisions and questions", "", ...blocks.flat()].join("\n");
+const address = (issue: number): string => `https://github.com/owner/project/issues/${String(issue)}`;
+const TITLE = "Take in the reversal of decision 1: `Frame it first.`";
+/** A composed syllable, as an input method hands it over. */
+const COMPOSED = "한글";
+
+/**
+ * The page's script that keeps the page's socket in `window.__socket`, holds
+ * back each `draftCarry` and `carryDecision` while `window.__held` is a list,
+ * which `window.__letGo` sends, and notes in `window.__came` how many
+ * drafts and plans the page received, so a case says when the daemon's answer
+ * comes.
+ */
+const HOLD_ASKS = `void (() => {
+  window.__came = { carryDraft: 0, settlePlan: 0 };
+  window.__held = null;
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    if (window.__socket !== this) {
+      window.__socket = this;
+      this.addEventListener("message", (event) => { const type = /^\\{"type":"(carryDraft|settlePlan)"/.exec(String(event.data))?.[1]; if (type !== undefined) window.__came[type] += 1; });
+    }
+    if (window.__held !== null && /^\\{"type":"(draftCarry|carryDecision)"/.test(String(data))) window.__held.push(data);
+    else send.call(this, data);
+  };
+  window.__letGo = () => { const held = window.__held; window.__held = null; for (const data of held) send.call(window.__socket, data); };
+})()`;
+
+describe("the dialog that carries a reversed decision to an issue in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let gh: ReturnType<typeof githubStandIn>;
+
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const at = (id: string, property: string): Promise<unknown> => value(`document.getElementById(${JSON.stringify(id)}).${property}`);
+  const head = (): string => git(made.repo, "rev-parse", "HEAD").trim();
+  const opened = (): string[] => gh.calls().filter((call) => call.startsWith("issue create"));
+  /** The press of the row of a directory's reversed decision. */
+  const press = (directory: string): string => `#settle-parts button[data-directory="${directory}"]`;
+  const onScreen = (dialog: string): string => `document.getElementById(${JSON.stringify(dialog)}).open`;
+  /** The three fields' texts, whether they take none, and the button. */
+  const fields = (): Promise<unknown[]> => value(`[...["carry-title", "carry-body", "carry-issue"].map((id) => document.getElementById(id)).flatMap((field) => [field.value, field.readOnly]), document.getElementById("carry-submit").textContent, document.getElementById("carry-submit").disabled]`);
+  /** The directories under each part of the settle's dialog. */
+  const parts = (): Promise<string[][]> => value(`[...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll(".path")].map((path) => path.textContent))`);
+  /** Waits until the settle's dialog stands on a plan read since, with the directories it keeps. */
+  const keeps = (...directories: string[]): Promise<void> => app.until(`${onScreen("settle-dialog")} && [...document.querySelectorAll("#settle-parts section:last-child .path")].map((path) => path.textContent).join() === ${JSON.stringify(directories.join())}`, `the settle's dialog, keeping ${directories.join(" and ")}`);
+  /** Selects a field's whole text and types another in its place. */
+  const retype = async (id: string, text: string): Promise<void> => {
+    await app.click(`#${id}`);
+    await value(`document.getElementById(${JSON.stringify(id)}).select()`);
+    await app.type(`#${id}`, text);
+  };
+  const openSettle = async (): Promise<void> => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
+  };
+  /** Presses a row's "Carry to an issue…" and waits for the draft. */
+  const openCarry = async (directory: string): Promise<void> => {
+    await app.click(press(directory));
+    await app.until(`${onScreen("carry-dialog")} && document.getElementById("carry-reading").hidden`, "the dialog of the carry with its fields");
+  };
+
+  // The hook starts the built app and registers the repository through the form, as `settle-dialog.test.ts`'s does, under the limit that hook has.
+  beforeAll(async () => {
+    made = temporaryRepository();
+    const files = [["agentory/README.md", `${MARKER}\n`], ...DIRECTORIES.map((directory) => [`${directory}/decisions.md`, directory === FIRST ? record(REVERSED, QUESTION) : record(REVERSED)])] as const;
+    for (const [path = "", text = ""] of files) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records of six released works");
+    // The remote stands at a host no name server knows, so no fetch reaches GitHub, and its pushes land in a bare repository beside it, where a push of the carry would show.
+    const origin = join(made.base, "origin.git");
+    git(made.base, "clone", "--quiet", "--bare", made.repo, origin);
+    git(made.repo, "remote", "add", "origin", "https://owlery.invalid/person/project.git");
+    git(made.repo, "remote", "set-url", "--push", "origin", origin);
+    gh = githubStandIn(made.base, made.repo);
+    gh.answer("repo view", { out: JSON.stringify({ url: "https://github.com/owner/project", hasIssuesEnabled: true }) });
+    app = await BuiltApp.start({ OWLERY_WORKTREES: made.root }, { gh: gh.gh[0] });
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.click("#new-work-item");
+    await app.until(onScreen("work-item-dialog"), "the form");
+    await app.click("#work-item-register-only");
+    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(made.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await app.click("#work-item-create");
+    await app.until(onScreen("records-dialog"), "the dialog of the records and the check, which the registration offers");
+    await app.click("#records-cancel");
+    await app.until(`!${onScreen("records-dialog")}`, "the dialog of the records and the check closed");
+    await value(HOLD_ASKS);
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("opens from the row of a reversed decision alone, by the keyboard, keeps its buttons in place and a press under way as the draft comes, and gives the keyboard back to the row at a close that writes nothing (A1, A2)", async () => {
+    await openSettle();
+    await keeps(...DIRECTORIES);
+    expect(await value(`[...document.querySelectorAll("#settle-parts .carries, #settle-parts li > .why")].map((row) => [row.querySelector(".why")?.textContent.slice(0, 7) ?? row.textContent.slice(0, 7), row.querySelector("button")?.textContent ?? null])`)).toEqual([["Line 3:", CARRY_OPENS], ["Line 11", null], ...DIRECTORIES.slice(1).map(() => ["Line 3:", CARRY_OPENS])]);
+
+    await value(`window.__held = []`);
+    await value(`document.querySelector(${JSON.stringify(press(FIRST))}).focus()`);
+    await app.key(press(FIRST), KEYS.Enter);
+    await app.until(`${onScreen("carry-dialog")} && !${onScreen("settle-dialog")}`, "the dialog of the carry in the settle's place");
+    expect([await at("carry-head", "textContent"), await at("carry-reading", "textContent"), await at("carry-submit", "disabled")]).toEqual([`Carry to an issue: ${FIRST}, decision 1`, READING_SAYS, true]);
+    const cancel = (): Promise<number[]> => value(`(({ x, y }) => [x, y])(document.getElementById("carry-cancel").getBoundingClientRect())`);
+    const before = await cancel();
+    // The button goes down before the draft comes and up after it, and the draft waits for it.
+    const held = await app.press("#carry-cancel");
+    await value(`window.__letGo()`);
+    await app.until(`window.__came.carryDraft === 1`, "the daemon's draft in the page, under the press");
+    expect(await at("carry-reading", "hidden")).toBe(false);
+    await held.release();
+    await keeps(...DIRECTORIES);
+    expect(await value(`document.activeElement === document.querySelector(${JSON.stringify(press(FIRST))})`)).toBe(true);
+
+    await openCarry(FIRST);
+    expect(await cancel()).toEqual(before);
+    expect(await at("carry-scope", "textContent")).toContain("opens an issue in owner/project under your GitHub account");
+    expect(await fields()).toEqual([TITLE, false, expect.stringContaining("reversal: Frame it first."), false, "", false, OPENS, false]);
+    await app.key("#carry-cancel", KEYS.Escape);
+    await keeps(...DIRECTORIES);
+    expect([gh.calls().filter((call) => call.startsWith("issue")), git(made.repo, "status", "--porcelain")]).toEqual([[], ""]);
+  });
+
+  it("opens one issue with the texts as the person left them while gh is slow, whatever is pressed meanwhile, says that the carry is under way, shows them in a dialog closed and opened again, and leads back to the settle, which names the issue and removes the directory (A3)", async () => {
+    gh.answer("issue create", { out: `${address(12)}\n`, wait: true });
+    const before = head();
+    await openCarry(SECOND);
+    await retype("carry-title", "Mine");
+    const body = String(await at("carry-body", "value"));
+    const foot = (): Promise<unknown> => value(`(({ y, right }) => [y, right])(document.getElementById("carry-submit").getBoundingClientRect())`);
+    const stood = await foot();
+    await app.click("#carry-submit");
+    await until(() => opened().length > 0 || undefined, "the call of gh that opens the issue");
+    // The dialog says that the carry is under way (A15), in room it kept, so no button moves.
+    expect([await at("carry-waits", "textContent"), await foot()]).toEqual([expect.stringContaining("Closing this dialog does not stop it"), stood]);
+    const sent = ["Mine", true, body, true, "", true, OPENS, true];
+    expect(await fields()).toEqual(sent);
+    // A second press is sent as the page stands, since the button is off.
+    const { x, y } = await value<{ x: number; y: number }>(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById("carry-submit").getBoundingClientRect())`);
+    for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await app.click("#carry-cancel");
+    await app.until(onScreen("settle-dialog"), "the settle's dialog, while the carry waits");
+    // Another decision's draft stands in the fields meanwhile.
+    await openCarry(THIRD);
+    await app.click("#carry-cancel");
+    await keeps(...DIRECTORIES);
+    await openCarry(SECOND);
+    expect([await value(`document.activeElement.id`), await fields()]).toEqual(["carry-cancel", sent]);
+
+    gh.go("issue create");
+    await app.until(`${onScreen("settle-dialog")} && !document.getElementById("settle-submit").disabled`, "the settle's dialog with its plan read again");
+    expect(await parts()).toEqual([[SECOND], [FIRST, THIRD, FOURTH, FIFTH, SIXTH]]);
+    expect([await at("settle-carried", "textContent"), await at("settle-carried", "hidden"), await at("settle-error", "textContent")]).toEqual([`Decision 1 of ${SECOND} was carried to #12 of owner/project, "Mine".`, false, ""]);
+    expect([opened(), gh.issueBody()]).toEqual([["issue create --repo https://github.com/owner/project --title Mine --body-file -"], body]);
+    expect(git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim()).toBe("chore: carry a reversed decision to #12");
+    expect(git(join(made.base, "origin.git"), "rev-parse", "main").trim()).toBe(before);
+  });
+
+  it("names the issue where its commit was refused, and carries to that issue at the next press, of the same opening or a later one, so none is opened twice (A8, A4)", async () => {
+    const hook = join(made.repo, ".git", "hooks", "pre-commit");
+    writeFileSync(hook, "#!/bin/sh\necho 'the hook refused it' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    gh.answer("issue create", { out: `${address(13)}\n` });
+    gh.answer("issue view", { out: JSON.stringify({ number: 13, title: "It stands", url: address(13), state: "OPEN", labels: [], assignees: [], updatedAt: "2026-12-23T00:00:00Z" }) });
+    const [opens, before] = [opened().length, head()];
+    await openCarry(THIRD);
+    await app.click("#carry-submit");
+    await app.until(`document.getElementById("carry-error").textContent !== ""`, "the refusal of the commit");
+    const refusal = String(await at("carry-error", "textContent"));
+    expect(refusal).toMatch(new RegExp(`^Issue #13 was opened, ${address(13)}, and the record was not written as carried to it: .*the hook refused it`, "su"));
+    expect([refusal.endsWith(NEXT_PRESS_SAYS), await at("carry-waits", "textContent")]).toEqual([true, ""]);
+    expect((await fields()).slice(4)).toEqual(["13", false, CARRIES, false]);
+    // The button went off at the press and gives the keyboard back where it was.
+    expect(await value(`document.activeElement.id`)).toBe("carry-submit");
+    await app.key("#carry-submit", KEYS.Escape);
+    await keeps(FIRST, THIRD, FOURTH, FIFTH, SIXTH);
+    await openCarry(THIRD);
+    expect([await at("carry-error", "textContent"), ...(await fields()).slice(4)]).toEqual([refusal, "13", false, CARRIES, false]);
+
+    rmSync(hook);
+    await app.click("#carry-submit");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+    expect(await at("settle-carried", "textContent")).toBe(`Decision 1 of ${THIRD} was carried to #13 of owner/project, "It stands".`);
+    expect([opened().length - opens, git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim()]).toEqual([1, "chore: carry a reversed decision to #13"]);
+  });
+
+  it("sends nothing at a Return in a field that would open an issue, a composed syllable's among them, and keeps what the person typed through a refusal of gh and of a checkout that moved, past a close, with the draft's commit made the new one and the sentence that GitHub may hold the issue said again (A7)", async () => {
+    gh.answer("issue create", { err: "HTTP 410: Issues are disabled for this repo", exit: 1 });
+    await openCarry(FIRST);
+    const [opens, before] = [opened().length, head()];
+    await retype("carry-title", "x");
+    await value(`document.getElementById("carry-title").select()`);
+    await app.rawInput("Input.imeSetComposition", { text: COMPOSED, selectionStart: COMPOSED.length, selectionEnd: COMPOSED.length });
+    await app.key("#carry-title", KEYS.Enter);
+    expect(await value(`document.activeElement.id`)).toBe("carry-title");
+    await app.rawInput("Input.insertText", { text: COMPOSED });
+    await app.key("#carry-title", KEYS.Enter);
+    expect(await value(`document.activeElement.id`)).toBe("carry-body");
+    await value(`document.getElementById("carry-body").setSelectionRange(0, 0)`);
+    await app.type("#carry-body", "My own line. ");
+    const body = String(await at("carry-body", "value"));
+    expect(body.startsWith("My own line. ")).toBe(true);
+    await app.click("#carry-issue");
+    await app.key("#carry-issue", KEYS.Enter);
+    expect(await fields()).toEqual([COMPOSED, false, body, false, "", false, OPENS, false]);
+
+    await app.click("#carry-submit");
+    await app.until(`document.getElementById("carry-error").textContent.includes("Issues are disabled for this repo")`, "gh's refusal");
+    const mayStand = await at("carry-error", "textContent");
+    // One call, of this press: no Return sent the form.
+    expect([opened().length, await fields()]).toEqual([opens + 1, [COMPOSED, false, body, false, "", false, OPENS, false]]);
+
+    git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: the checkout moves");
+    await app.click("#carry-submit");
+    await app.until(`document.getElementById("carry-error").textContent === ${JSON.stringify(CARRY_MOVED_SAYS)}`, "the refusal of a checkout that moved");
+    await app.click("#carry-cancel");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+    await openCarry(FIRST);
+    // The refusal that says GitHub may hold the issue stands again, and the one of the checkout, which no longer holds, does not.
+    expect([await at("carry-above", "hidden"), await at("carry-error", "textContent"), await fields()]).toEqual([true, mayStand, [COMPOSED, false, body.replaceAll(before, head()), false, "", false, OPENS, false]]);
+    expect(body).toContain(before);
+    expect(opened().length).toBe(opens + 1);
+    await app.click("#carry-cancel");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+  });
+
+  it("says in the settle's dialog how a carry ended whose own dialog was closed before, and says again at the next opening that GitHub may hold its issue, reads the plan again with the keyboard on the row it was on or, where that row went, on Close, keeps a row's press under way as that plan comes, shows the refusal of a draft whose record holds the reversal no longer, and closes with the repository it stands on", async () => {
+    /** Presses the button of the carry's dialog, whose carry waits in the page, closes the dialog, and lets the carry go with the keyboard on the element of the settle's dialog that `on` finds. */
+    const closedMeanwhile = async (directory: string, on: string): Promise<void> => {
+      await openCarry(directory);
+      await value(`window.__held = []`);
+      await app.click("#carry-submit");
+      await app.click("#carry-cancel");
+      await app.until(onScreen("settle-dialog"), "the settle's dialog, while the carry waits");
+      await value(`(document.querySelector(${JSON.stringify(on)}).focus(), window.__letGo())`);
+    };
+    const said = (): Promise<unknown[]> => value(`["settle-carried", "settle-error"].map((id) => document.getElementById(id).textContent)`);
+    gh.answer("issue create", { out: `${address(14)}\n` });
+    await closedMeanwhile(FOURTH, press(FIRST));
+    await keeps(FIRST, FIFTH, SIXTH);
+    expect(await said()).toEqual([expect.stringMatching(new RegExp(`^Decision 1 of ${FOURTH} was carried to #14 of owner/project, `, "u")), ""]);
+    expect(await value(`document.activeElement === document.querySelector(${JSON.stringify(press(FIRST))})`)).toBe(true);
+    await closedMeanwhile(FIFTH, press(FIFTH));
+    await keeps(FIRST, SIXTH);
+    expect(await value(`document.activeElement.id`)).toBe("settle-close");
+
+    // The button of a row goes down before the plan without another directory comes and up after it, and its click still opens the dialog.
+    await openCarry(SIXTH);
+    await value(`window.__held = []`);
+    await app.click("#carry-submit");
+    await app.click("#carry-cancel");
+    await app.until(`${onScreen("settle-dialog")} && !document.getElementById("settle-submit").disabled`, "the settle's dialog with its plan read, while the carry waits");
+    const plans = await value<number>(`window.__came.settlePlan`);
+    const held = await app.press(press(FIRST));
+    await value(`window.__letGo()`);
+    await app.until(`window.__came.settlePlan > ${String(plans)}`, "the plan after the carry in the page, under the press");
+    await held.release();
+    await app.until(`${onScreen("carry-dialog")} && document.getElementById("carry-reading").hidden`, "the dialog of the carry the press opened");
+    await app.click("#carry-cancel");
+    await keeps(FIRST);
+
+    gh.answer("issue create", { err: "HTTP 502: Bad Gateway", exit: 1 });
+    await closedMeanwhile(FIRST, press(FIRST));
+    await app.until(`document.getElementById("settle-error").textContent !== ""`, "the refusal in the settle's dialog");
+    expect(await said()).toEqual(["", expect.stringMatching(new RegExp(`^Decision 1 of ${FIRST} was not carried: .*HTTP 502: Bad Gateway.*GitHub may hold it`, "u"))]);
+    // The sentence reached the person in the settle's dialog, and the dialog of the carry says it again before a second press.
+    await openCarry(FIRST);
+    expect(await at("carry-error", "textContent")).toMatch(/^gh issue create exited with code 1: HTTP 502: Bad Gateway.*GitHub may hold it/u);
+    await app.click("#carry-cancel");
+    await keeps(FIRST);
+
+    // Another party took the reversal out of the record since the plan was read, so the draft is refused, and its sentence stands in place of the fields.
+    writeFileSync(join(made.repo, FIRST, "decisions.md"), record(QUESTION));
+    git(made.repo, "commit", "--quiet", "--all", "-m", "chore: the reversal is taken in");
+    await app.click(press(FIRST));
+    await app.until(`${onScreen("carry-dialog")} && document.getElementById("carry-fields").hidden`, "the refusal of the draft in place of the fields");
+    expect([await at("carry-reading", "textContent"), await at("carry-submit", "disabled")]).toEqual([expect.stringContaining("decision 1"), true]);
+    await value(`window.__socket.send(JSON.stringify({ type: "removeRepository", requestId: 1_000_000, id: 1, workItems: [], running: { panes: [], headless: [] } }))`);
+    await app.until(`!${onScreen("carry-dialog")} && !${onScreen("settle-dialog")}`, "both dialogs closed once the lists hold no repository");
+  });
+});

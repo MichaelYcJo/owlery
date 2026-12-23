@@ -10,6 +10,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
+import type { CarrySubject } from "./daemon-carry";
 import type { ArchiveSubject } from "./daemon-archive";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { ChainStartSubject } from "./daemon-chain-start";
@@ -70,6 +71,7 @@ export interface Subjects {
   repositories: RepositoriesSubject;
   adoptions: AdoptionsSubject;
   settle: SettleSubject;
+  carry: CarrySubject;
   sharedGitHub: SharedGitHubSubject;
   workItems: WorkItemsSubject;
   archive: ArchiveSubject;
@@ -102,7 +104,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -150,6 +152,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     adopt: (socket, message) => adoptions.adopt(socket, message),
     planSettle: (socket, message) => settle.planSettle(socket, message),
     settleRecords: (socket, message) => settle.settleRecords(socket, message),
+    draftCarry: (socket, message) => carry.draftCarry(socket, message),
+    carryDecision: (socket, message) => carry.carryDecision(socket, message),
     searchShared: (socket, message) => sharedGitHub.searchShared(socket, message),
     countUsers: (socket, message) => sharedGitHub.countUsers(socket, message),
     readMark: (socket, message) => sharedGitHub.readMark(socket, message),

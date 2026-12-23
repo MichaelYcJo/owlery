@@ -79,8 +79,8 @@ import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { readSettledAt } from "./settle";
-import { declaredAt } from "./settle-removal";
+import { type UnsettledDirectory, readSettledAt } from "./settle";
+import { declaredAt, ownWork } from "./settle-removal";
 import { versionAt } from "./version-files-git";
 import { worktreesRoot } from "./worktrees";
 
@@ -152,6 +152,21 @@ async function readsAsOwlerys(folder: string, git: ReleaseGit, branch: string | 
   } catch {
     return false;
   }
+}
+
+/**
+ * The directories the close waits for at the tip of the release's branch
+ * `branch`, each with why no settle removes it, or null where one does
+ * (#139's `frame/design.md` A12): the reader's reason where it cannot read
+ * the directory, as `settle.ts#readSettledAt` gives it, and otherwise the
+ * removal's row of that branch's own work (`settle-removal.ts#ownWork`)
+ * where the directory's routing declares the branch. It reads git only where
+ * a directory stands whose reason is not known yet.
+ */
+async function withOwnWork(folder: string, tip: string, branch: string, unsettled: readonly UnsettledDirectory[]): Promise<UnsettledDirectory[]> {
+  if (unsettled.every(({ why }) => why !== null)) return [...unsettled];
+  const declared = await declaredAt(folder, tip, `${ROOT}/threads`);
+  return unsettled.map((each) => (each.why === null && declared.get(each.directory) === branch ? { ...each, why: ownWork({ name: branch, of: "release" }).why } : each));
 }
 
 export class ReleaseCloseSubject {
@@ -400,7 +415,7 @@ export class ReleaseCloseSubject {
       else settleClosed = true;
     };
     const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
-    const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled, version });
+    const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled: await withOwnWork(folder, tip, release.branch, unsettled), settles, version });
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     // A settle's closed pull request lifts the hold only once the read knows that the close does not go on past it, so a hold that stands is not lifted and begun again in one read.

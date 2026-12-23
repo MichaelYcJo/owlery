@@ -32,6 +32,7 @@ import type { RouteSubject } from "./daemon-route";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
+import type { CarrySubject } from "./daemon-carry";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { PublishDraftSubject } from "./daemon-publish-draft";
@@ -137,6 +138,8 @@ export interface DaemonParts {
   adoptions: AdoptionsSubject;
   /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
   settle: SettleSubject;
+  /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried` in the main checkout. */
+  carry: CarrySubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
   sharedGitHub: SharedGitHubSubject;
   /** The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from. */

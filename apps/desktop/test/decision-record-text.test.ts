@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
+import { decisionLines, owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -529,6 +529,12 @@ describe("the writer of a work item's record", () => {
     const firstId = readDecisionRecord(withOne).decisions.at(-1)?.id ?? 0;
     expect(readDecisionRecord(withoutBlock(two, "decision", firstId)).decisions.map(({ id }) => id)).toEqual([...readDecisionRecord(RECORD).decisions.map(({ id }) => id), firstId + 1]);
     expect(() => withoutBlock(RECORD, "decision", 99)).toThrow("the record holds no");
+  });
+
+  it("gives a decision's block as the record holds it, its opener, its closer and each line end among it, and refuses an id that names no decision", () => {
+    const text = `${ROUTE}${block("decision: 12 scope", "decided: X.", "grounds: Y.", "state: decided")}`.replaceAll("\n", "\r\n");
+    expect(decisionLines(text, 12)).toBe(block("decision: 12 scope", "decided: X.", "grounds: Y.", "state: decided").trim().replaceAll("\n", "\r\n") + "\r\n");
+    expect(() => decisionLines(text, 99)).toThrow("the record holds no decision 99");
   });
 
   it("marks a step left as taken: the state's line changes and every other line is the same, and it refuses an id that names no step and a step taken already, in the words the window shows", () => {

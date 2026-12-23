@@ -283,7 +283,7 @@ describe("the daemon's close of a release", () => {
     const w = await closing([releaseOf(1, "0.8.0", "person")], { unsettled: true, everyMs: 200, before: (gh) => gh.set("listed-release_v0.8.0", JSON.stringify([{ number: 80, url: urlOf(80), state: "OPEN" }])) });
     const waits = await w.release("0.8.0", (release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(waits.state).toBe("open");
-    expect(waits.close?.says).toBe("Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.8.0`, and the settle removes them.");
+    expect(waits.close?.says).toBe("Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.8.0`, and a settle removes it. With the main checkout on `release/v0.8.0` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.");
     // A close that waits for work holds no merge into the release's branch (#1739's H1).
     expect(waits.close && "holdsSince" in waits.close).toBe(false);
     git(w.repo, "switch", "--quiet", "release/v0.8.0");

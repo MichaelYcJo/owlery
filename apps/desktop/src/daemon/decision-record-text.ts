@@ -259,6 +259,12 @@ export function owedWords(committed: string | null, written: string): OwedWords 
   };
 }
 
+/** The lines of the decision's block as the text holds them, its opener and its closer among them, each with its own line end. Throws where the record holds no such decision that the reader returns. */
+export function decisionLines(text: string, id: number): string {
+  const block = found(text, DECISION_BLOCK, id);
+  return (text.match(LINES_WITH_ENDS) ?? []).slice(block.line - 1, block.end).join("");
+}
+
 // ---------------------------------------------------------------------------
 // The writes.
 

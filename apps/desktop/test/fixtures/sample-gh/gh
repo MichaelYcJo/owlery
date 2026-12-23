@@ -28,7 +28,9 @@
 # https://github.com/team-flows/review-kit first, the search of code for that
 # source's address with two copies of its workflow and one of its module in
 # other repositories beside a hit of the source's own file, and the read of a
-# repository's topics with none. It answers the daemon's read of a
+# repository's topics with none. For the dialog that carries a decision to an
+# issue it answers the read of the repository `origin` names with the
+# repository owner/project, whose issues are on. It answers the daemon's read of a
 # repository's draft releases (`api graphql`, the person's permission and the
 # newest releases) with the repository's name owner/project, the permission
 # ADMIN, three drafts, one of them with no title, and one published release,
@@ -135,9 +137,10 @@ case "$1 $2" in
     printf '[%s,%s,%s,%s]\n' "$(hit workflows/careful ana-dev/web)" "$(hit workflows/careful kim-lab/api)" "$(hit inspectors/pair-review ana-dev/web)" "$(hit workflows/careful team-flows/review-kit)"
     ;;
   "repo view")
-    # The read of the default branch and the merge methods (`--json defaultBranchRef,...`) is the delegated merge's, and the invented repository's default branch on GitHub is `trunk`, so the pull request into `main` is one Owlery may merge. Every other `repo view` is the read of the topics.
+    # The read of the default branch and the merge methods (`--json defaultBranchRef,...`) is the delegated merge's, and the invented repository's default branch on GitHub is `trunk`, so the pull request into `main` is one Owlery may merge. The read of the address and whether issues are on (`--json url,hasIssuesEnabled`) is the dialog's that carries a decision to an issue. Every other `repo view` is the read of the topics.
     case "$*" in
       *defaultBranchRef*) printf '{"defaultBranchRef":{"name":"trunk"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":false,"viewerDefaultMergeMethod":"SQUASH"}\n' ;;
+      *hasIssuesEnabled*) printf '{"url":"https://github.com/owner/project","hasIssuesEnabled":true}\n' ;;
       *) printf '{"repositoryTopics":null}\n' ;;
     esac
     ;;

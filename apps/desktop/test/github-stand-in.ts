@@ -12,7 +12,10 @@
 // graphql` too, told apart by its query, which alone reads the tags' refs,
 // and answered as `api graphql tags`. The publish of a draft (`gh release
 // edit`, `src/daemon/daemon-publish-draft.ts`) is answered as `release edit`,
-// and the stand-in keeps what it read on its standard input, the note. An
+// and the stand-in keeps what it read on its standard input, the note. The
+// opening of an issue (`gh issue create`, `src/daemon/issue-opening.ts`) and
+// the read of one are answered as `issue create` and `issue view`, and the
+// stand-in keeps the body the opening read on its standard input. An
 // answer printed has the shape the probes of #793's, #811's and #1260's
 // frames printed. No case reaches GitHub. `calledGh` is a
 // stand-in of its own for the cases of one call: it notes the folder the call
@@ -25,7 +28,7 @@ import { publishAnswer, takeAnswer } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
 
 /** A call the stand-in answers, by its first two arguments, and the read of the runs at the tags by its query. */
-export type GhCall = "search repos" | "search code" | "repo view" | "repo edit" | "api rate_limit" | "api graphql" | "api graphql tags" | "release edit";
+export type GhCall = "search repos" | "search code" | "repo view" | "repo edit" | "api rate_limit" | "api graphql" | "api graphql tags" | "release edit" | "issue create" | "issue view";
 
 /** What the stand-in answers a call with: what it prints on each stream and its exit code; `hold` has it note its process id and stand until a signal ends it or its folder is gone. */
 export interface GhAnswer {
@@ -55,6 +58,8 @@ export function githubStandIn(base: string, cwd: string) {
       takeAnswer("$k"),
       // The publish reads its note on its standard input, which the stand-in keeps, the last publish's alone, before it notes the call.
       'if [ "$k" = release-edit ]; then cat > "$d/notes"; fi',
+      // So does the opening of an issue its body.
+      'if [ "$k" = issue-create ]; then cat > "$d/issue-body"; fi',
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       // A held call stands until a signal ends it, or until the case's folder, which holds the stand-in, is gone.
       'if [ -e "$r/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
@@ -73,6 +78,8 @@ export function githubStandIn(base: string, cwd: string) {
     held: () => lines("held").map(Number),
     /** What the last call of `release edit` read on its standard input, or null where none was made. */
     notes: (): string | null => (existsSync(join(folder, "notes")) ? readFileSync(join(folder, "notes"), "utf8") : null),
+    /** What the last call of `issue create` read on its standard input, or null where none was made. */
+    issueBody: (): string | null => (existsSync(join(folder, "issue-body")) ? readFileSync(join(folder, "issue-body"), "utf8") : null),
     answer: (call: GhCall, answer: GhAnswer): void => {
       const part = (value: string | number | true | undefined): string | undefined => (value === undefined ? undefined : String(value));
       publishAnswer(folder, call.replaceAll(" ", "-"), { out: answer.out, err: answer.err, exit: part(answer.exit), hold: part(answer.hold), wait: part(answer.wait), sleep: part(answer.sleep) });
