@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-Each command ran in `apps/desktop` of a clone at the audited commit, and each break was restored after its run. `<run>` is `node scripts/test-in-electron.mjs`.
+The rows up to *The second audit* ran at 235297059, and the rows that name it at 84336a3f6. Each command ran in `apps/desktop` of a clone at that commit, and each break was restored after its run. `<run>` is `node scripts/test-in-electron.mjs`.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -19,6 +19,9 @@ Each command ran in `apps/desktop` of a clone at the audited commit, and each br
 | A newest tag whose object the clone cannot read starts no settle | `changelog.md:6` | a probe on the harness of `test/daemon-release-settle.test.ts`, with the annotated tag's object unreadable | holds: the row gives git's words, the hold stood and no pull request was opened. The fetch refused before the tag was read |
 | The moved cases are the same cases | `trail/phases/phase-1.md` | each line commit 8d8de06c3 took from `test/daemon-release-settle.test.ts`, looked for in the three files it wrote | holds: only an import, the header's end and the `const` or `function` openers that gained `export` differ. The later changes to four of the moved cases are the ones `frame/design.md` `## Removes` and `trail/phases/phase-2.md` name |
 | Each item of `## Rule changes` is what `docs/` changed | `frame/design.md` *Rule changes* | a script that applies the ten items to the base's two editions and compares | holds: each `from` stands once, and both editions come out byte for byte |
+| The second audit: the release ships without kept work where the release's branch held a routing in the work's folder when the work's branch last shared a commit with it, also once the settle has removed that folder | `changelog.md:5` | the same probe at 84336a3f6 | holds: both releases read `closed` with `merged 92` called, one with the routing at the release's tip and one without it |
+| The second audit: each item of `## Rule changes` is what `docs/` changed | `frame/design.md` *Rule changes* | the same script, against the base at 50364b7c1 | holds: each `from` stands once, and both editions come out byte for byte |
+| The second audit: the merge of the base changed nothing of the close, the hold, the settle or the watch | commit 84336a3f6 | `git diff --name-only 235297059 84336a3f6` over the source and test files of the release, the settle and the pull request | holds: it names none of them. Only the two editions of `docs/architecture.md` were changed on both sides |
 
 ## The change against the issue
 
@@ -33,11 +36,14 @@ Each command ran in `apps/desktop` of a clone at the audited commit, and each br
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `frame/design.md` H1, "the release already holds the work item's directory" | The code asks whether the last commit the branch shared with the release's tip held a routing there. The release also ships beside the work once its settle has removed that directory from the tip. |
+No note.
 
 ```aicd
 target: 235297059742aee4dc89fe38224346e73d9a76a5 against 52b3183b8c886bd232b796612a7b47586af79162
 Verdict: withheld reason: the crafter's changelog.md:5 lists the states in which a release still ships without work whose merge the person kept, and gives the last as "where the release already holds a routing in the work's folder"; at HEAD the release ships without that work also where it no longer holds one, since its settle removed the folder, because apps/desktop/src/daemon/release-left-out.ts#answering asks what the last commit shared with the release's tip held and not what the tip holds
+```
+
+```aicd
+target: 84336a3f69721be6ea526a2e1e7236a839c0999c against 50364b7c19f59215a913885668cbc76061fb3e26
+Verdict: cleared
 ```
