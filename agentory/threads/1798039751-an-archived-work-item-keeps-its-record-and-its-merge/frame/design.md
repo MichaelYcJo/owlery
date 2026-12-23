@@ -68,6 +68,16 @@ The work changes no flow a user follows: no press is added, moved or taken away.
   from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
   to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
 - change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 보관한 작업은 사람이 되돌릴 수 있으므로, 데몬이 그 이슈를 아는 한 보관이 그 폴더를 남겼든 지웠든 셉니다.
+  to: 보관한 작업은 사람이 되돌릴 수 있으므로, 데몬이 그 이슈를 아는 한 보관이 그 폴더를 남겼든 지웠든 셉니다. 사람이 폴더를 직접 지운 때처럼 폴더를 지운 보관이 없는데 폴더가 없는 작업은, 데몬이 도는 동안 그 작업이 마지막으로 밝힌 이슈로 셉니다. 데몬이 시작할 때는 그 작업의 브랜치에 있는 `issue.md`에서 이슈를 읽습니다. 이 읽기는 [상태는 세 곳에 둡니다](#상태는-세-곳에-둡니다)의 보관 장소를 읽는 5초 안에서 함께 하고, 어떤 타이머도 이 이슈를 git에 묻지 않습니다. 브랜치에서 이슈를 알 수 없거나 그 시간 안에 읽지 못했거나, 저장소의 다른 작업이 같은 브랜치 이름을 가지고 있으면 그 시작 뒤로 작업은 이슈가 없습니다. 잘못 읽은 이슈는 작업이 없는 이슈를 맡기지 못하게 막기 때문입니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
+- change
   file: docs/architecture.md
   section: State lives in three places
   from: For a store of an earlier build, whose manifest says neither, the daemon reads the issue at its start, from the files the store keeps and from the archived commit while git holds it. After five seconds the daemon ends a git it still waits for there, and a store whose issue it has not read by then has none until a later start reads it.
@@ -77,6 +87,16 @@ The work changes no flow a user follows: no press is added, moved or taken away.
   section: State lives in three places
   from: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-issue.test.ts apps/desktop/test/daemon-archived-issue.test.ts
   to: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archive.test.ts apps/desktop/test/daemon-archive-panes.test.ts apps/desktop/test/archived-record.test.ts apps/desktop/test/daemon-archived-record.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: An archived work item whose issue the daemon knows counts, whether the archive kept its folder or removed it, since a person can restore it.
+  to: An archived work item whose issue the daemon knows counts, whether the archive kept its folder or removed it, since a person can restore it. A work item whose folder is gone with no archive that removed it, as after a person removed the folder by hand, counts by the issue it last named while the daemon ran. A daemon that starts takes that issue from the `issue.md` the work item's branch holds, within the five seconds it gives the stores of [State lives in three places](#state-lives-in-three-places), and no timer asks git for it. Where the branch does not say or was not read in that time, or another work item of the repository holds the same branch name, the work item names no issue after that start, since a wrong one would refuse the hand-over of an issue that has no work item.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
 
 ## Removes
 
