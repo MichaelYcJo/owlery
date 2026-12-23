@@ -101,9 +101,9 @@ export class RecordSubject {
     return this.storedRecord(item.id) === undefined && !existsSync(item.worktree);
   }
 
-  /** Gives a work item whose folder is gone the issue its branch names, as the daemon's start read it (`start-reads.ts#readAtStart`), and leaves the rest of what the daemon holds of its records. A folder that came back meanwhile names its own. */
-  namedByBranch(held: Held, issue: WorkItemIssue): void {
-    if (this.goneByHand(held)) this.keep(held.item.id, { ...(this.recordsRead.get(held.item.id) ?? NO_RECORD), issue });
+  /** Gives a work item whose folder is gone the issue its branch names, as the daemon's start read it (`start-reads.ts#readAtStart`), and leaves the rest of what the daemon holds of its records. Where the folder came back meanwhile, the next read of its records takes the folder's own. */
+  namedByBranch({ item }: Held, issue: WorkItemIssue): void {
+    this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue });
   }
 
   /** The issue of a work item whose folder does not name it: the one the store of the archive that removed the folder gives, or, where the folder is gone by hand, the one it last named, null where that is none, and undefined where the folder stands and answers. */

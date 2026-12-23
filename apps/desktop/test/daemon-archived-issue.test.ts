@@ -190,16 +190,19 @@ describe("the issue of a work item whose folder is gone by hand", () => {
     expect([itemOf(later.ready, workItem.id)?.issue, offered(later.ready)]).toEqual([issueNamed(7), [8, 9]]);
   });
 
-  it("is asked of git at the start alone, and at no read of the work items a timer makes (I6)", async () => {
+  it("is asked of git at the start alone, for the branch of no work item whose folder stands or whose archive removed it, and at no read of the work items a timer makes (I6)", async () => {
     const { base, repo, d, c, start, workItem } = await releasing(20);
     c.send({ type: "createWorkItem", requestId: 4, repo, title: "Beside", base: "release/next", cols: 80, rows: 24 });
     const beside = await branchedByRename(c, (await c.message("workItemCreated", (m) => m.requestId === 4)).workItem, 5);
+    c.send({ type: "createWorkItem", requestId: 6, repo, title: "Put away", base: "release/next", cols: 80, rows: 24 });
+    const away = await branchedByRename(c, (await c.message("workItemCreated", (m) => m.requestId === 6)).workItem, 7);
+    expect(await archiveRemoving(c, away.id)).toMatchObject({ type: "done" });
     await d.close();
     rmSync(workItem.worktree, { recursive: true });
     const watched = watchedGit(base);
     const later = await start();
-    /** The reads of the records that the branch holds: its files, and the bytes of them. */
-    const asked = (): string[] => watched.noted().filter((line) => line.startsWith(`-C ${repo} `) && (line.includes(`refs/heads/${String(workItem.branch)} -- agentory/threads/`) || line.includes("cat-file --batch")));
+    /** The reads of the records that a branch holds: its files, and the bytes of them. */
+    const asked = (): string[] => watched.noted().filter((line) => line.startsWith(`-C ${repo} `) && (/ls-tree .* refs\/heads\/.* -- agentory\/threads\/$/u.test(line) || line.includes("cat-file --batch")));
     const atStart = asked();
     expect([atStart.length, itemOf(later.ready, workItem.id)?.issue]).toEqual([3, issueNamed(7)]);
     // Three reads of the timer: each one finds what the case wrote before it in the other work item's folder.

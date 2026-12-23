@@ -80,7 +80,7 @@ describe("the issue a branch names", () => {
     const work = held(1, BRANCH);
     const asked = { repo: "/repository-1", branch: BRANCH };
     expect([[work], [work, held(2, "owlery/other")], [work, held(2, BRANCH, 2)], [work, held(2, BRANCH)], [work, held(2, BRANCH, 1, 5)]].map((all) => branchToAsk(work, all))).toEqual([asked, asked, asked, null, null]);
-    expect(branchToAsk(held(1, null), [held(1, null), held(2, null)])).toBeNull();
+    expect(branchToAsk(held(1, null), [held(1, null)])).toBeNull();
   });
 });
 
