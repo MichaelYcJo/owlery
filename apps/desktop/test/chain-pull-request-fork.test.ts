@@ -103,8 +103,9 @@ describe("a stranger's fork pull request of the work item's branch name", () => 
     await c.chain(1, "rested");
     const pressed = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     expect(await (await stored(pressed)).asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened", url: PULL_REQUEST_URL, opened: false });
-    for (const stood of [staged, pressed]) {
-      expect(stood.gh.calls().slice(0, 3).map((call) => call.slice(0, 3).join(" "))).toEqual(["pr list --head", `pr edit ${PULL_REQUEST_URL}`, `pr view ${PULL_REQUEST_URL}`]);
+    // The chain's turn reads the stored pull request before the stage, and a press ties it with no such read.
+    for (const [stood, before] of [[staged, [`pr view ${PULL_REQUEST_URL}`]], [pressed, []]] as const) {
+      expect(stood.gh.calls().slice(0, before.length + 3).map((call) => call.slice(0, 3).join(" "))).toEqual([...before, "pr list --head", `pr edit ${PULL_REQUEST_URL}`, `pr view ${PULL_REQUEST_URL}`]);
       expect(stood.gh.calls().filter((call) => call.includes(FORK_URL))).toEqual([]);
     }
   });
