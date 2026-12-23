@@ -10,8 +10,9 @@
 // base is fetched from (P20). The judgment of the hold from values stands in
 // `prerequisite-hold.test.ts`, the turn's rest from values in
 // `chain-turn.test.ts`, the watch's choice of what it reads in
-// `pull-request-watch.test.ts`, and the reads of an archived work item's pull
-// request in `archived-pull-request.test.ts`.
+// `pull-request-watch.test.ts`, the reads of an archived work item's pull
+// request in `archived-pull-request.test.ts`, and the turns of the hold that a
+// write owes while no turn reads the chain in `prerequisites-turn.test.ts`.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -655,21 +656,28 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([next.workItem(first)?.pullRequest?.failedChecks, new KeptOutputs(runDir).read(first, failed)]).toEqual([undefined, null]);
   });
 
-  it("finds the open pull request of an archived work item that stores a closed one while a build waits for it, by its pushed branch, and starts the build once that one merged, neither merging it nor writing to it though the route gave Owlery the merge; the daemon's close ends a read of it under way (#1884, M4, M5, M10)", async () => {
-    const { adapter } = noted(framesAfterFirst());
+  it("finds the open pull request of an archived work item that stores a closed one while a build waits for it, by its pushed branch, and starts the build once that one merged, neither merging it nor writing to it though the route gave Owlery the merge; the first is archived while the run of the chain that waits still reads the hold, and the daemon's close ends a read of the pull request under way (#1884, M1, M4, M5, M10)", async () => {
+    // From the second's frame on, git's read of the base's commit waits, which the hold makes last, once it read the first.
+    let frames: (() => void) | null = null;
+    const { adapter } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("first-work") ? "none" : (frames?.(), "#7"))));
     const { c, gh, made, daemon, handMany, restart } = await handing(adapter);
     // `main` is the person's to merge into, so the route's merge goes into another base.
     git(made.repo, "push", "--quiet", "origin", "main");
     git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     git(made.repo, "branch", "--quiet", "side", "main");
     const [first = 0] = await handMany("inspection", "merge", [FIRST.number], "side");
-    const [second = 0] = await handMany("inspection", "stop", [SECOND.number], "side");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
     const at = c().workItem(first)?.pullRequest?.head ?? "";
     const view = (number: number, state: string) => ({ out: JSON.stringify({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state, isDraft: false, headRefOid: at, baseRefName: "side", mergedAt: null, statusCheckRollup: [] }) });
     gh.answer("view", view(1, "CLOSED"));
-    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work)'s pull request #1 was closed without a merge.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "closed" ? true : undefined));
+    let held = { release: () => {}, waiting: () => false };
+    frames = () => (held = heldGit(cleanups, made.base, `[ "$1 $4" = 'rev-parse refs/heads/side^{commit}' ]`));
+    const [second = 0] = await handMany("inspection", "stop", [SECOND.number], "side");
+    await until(() => (held.waiting() ? true : undefined), "the read of the base's commit by the hold the second's run reads, held");
+    // The first is archived after the second's run read it and before that run has stored its rest.
     await archive(c, first, false);
+    held.release();
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
     const before = gh.calls().length;
     // The person opens another pull request of the branch the daemon pushed.
