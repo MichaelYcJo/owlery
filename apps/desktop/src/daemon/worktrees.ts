@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { generateName } from "../shared/names";
 import { holdsCommit } from "./commit-reads";
+import { inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
@@ -300,13 +301,13 @@ export async function createWorktree(options: Naming & { folder: string; root: s
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };
   }
   const { local, tracks } = picked;
-  if (tracks !== null) await git(repo, ["branch", "--quiet", "--track", local, tracks]);
+  if (tracks !== null) await inConfigTurn(repo, () => git(repo, ["branch", "--quiet", "--track", local, tracks]));
   try {
     // A name a local branch bears is checked out as that branch, never read as another ref.
     await git(repo, ["worktree", "add", "--quiet", worktree, local]);
   } catch (error) {
     // The branch made for this creation goes with it.
-    if (tracks !== null) await git(repo, ["branch", "--quiet", "-D", local]).catch(() => "");
+    if (tracks !== null) await inConfigTurn(repo, () => git(repo, ["branch", "--quiet", "-D", local])).catch(() => "");
     throw error;
   }
   const tip = (await git(repo, ["rev-parse", "--verify", `refs/heads/${local}`])).trim();
@@ -384,11 +385,14 @@ export async function planBranchRename(repo: string, branch: string, title: stri
 /**
  * Renames a local branch in the repository, with `git branch -m`. A worktree
  * that has the branch checked out then stands on the new name, and its folder
- * is untouched. Git refuses a name another branch bears, and its sentence is
- * the error.
+ * is untouched. Git moves the branch's section of the repository's `config`
+ * with it, so the rename takes that file's turn (`config-turns.ts#inConfigTurn`).
+ * Git refuses a name another branch bears, and its sentence is the error.
+ * Where another process holds the lock of `config`, git's sentence is the
+ * error too, and git has renamed the branch by then.
  */
 export async function renameBranch(repo: string, from: string, to: string): Promise<void> {
-  await git(repo, ["branch", "-m", from, to]);
+  await inConfigTurn(repo, () => git(repo, ["branch", "-m", from, to]));
 }
 
 /**
