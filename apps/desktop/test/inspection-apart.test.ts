@@ -55,7 +55,7 @@ describe("the sentence of GitHub's check inspection at a cleared head", () => {
       ...(["passed", "pending", "neutral", "skipped"] as const).map((state) => apart(undefined, { inspectionCheck: { state, link: POSTED } })),
       apart(undefined, { inspectionCheck: undefined }),
       // A failed run that waits for a rerun, since no hosted runner took its job: Owlery reads the checks as running (#1542 S16).
-      apart(undefined, { checks: "pending" }),
+      apart(undefined, { checks: "pending", list: [{ name: "inspection", state: "pending", link: POSTED }] }),
       apart(undefined, { state: "merged" }),
       apart(undefined, { state: "closed" }),
       apart(undefined, undefined, { pullRequest: null }),
@@ -74,6 +74,13 @@ describe("the sentence of GitHub's check inspection at a cleared head", () => {
     const later = "https://github.com/owner/project/runs/2";
     expect(inspectionApartSays(apart([event(undefined, later, { output: "unread" })], { inspectionCheck: { state: "failed", link: later } }))).toBe(NO_TITLE);
     expect(inspectionApartSays(apart([event("Inspection of the Owl Chain lapsed: a later refusal", later)], { inspectionCheck: { state: "failed", link: later } }))).toBe(`The check "inspection" failed on GitHub at the pull request's head: Inspection of the Owl Chain lapsed: a later refusal`);
+  });
+
+  it("reads the newest run by its address among the listed ones, and stands on the checks together where the cut list does not hold it (#1542 S16)", () => {
+    const earlier = { name: "inspection", link: "https://github.com/owner/project/runs/1" };
+    expect(inspectionApartSays(apart(undefined, { list: [{ ...earlier, state: "failed" }, { name: "inspection", state: "pending", link: POSTED }], listCount: 2 }))).toBeNull();
+    expect(inspectionApartSays(apart(undefined, { list: [{ name: "inspection", state: "failed", link: POSTED }, { ...earlier, state: "pending" }], listCount: 2 }))).not.toBeNull();
+    expect(inspectionApartSays(apart(undefined, { list: [{ name: "build", state: "failed", link: null }], listCount: 51 }))).not.toBeNull();
   });
 
   it("stands on the stored fields of a read that failed after them, which keeps the facts of the read before (S9)", () => {
@@ -121,7 +128,7 @@ describe("each surface of a work item whose cleared inspection's check failed at
     expect(told([passed()], [item({ list: [BUILD, FAILED], listCount: 2 }, {}, [BUILD_EVENT, event(TITLE)])])).toEqual(["Check failed: build", LINE]);
   });
 
-  it("raises it again for a later failure of the check at the same head and at a new head and at a window's first lists, and none for a pass between them (#1542 S5)", () => {
+  it("raises it again for a later failure of the check at the same head and at a new head and for a work item a later list adds, and none for a pass between them (#1542 S5)", () => {
     const later = item({}, {}, [event(TITLE, POSTED, { since: 9 })]);
     expect(told([item()], [later])).toEqual([LINE]);
     expect(told([item()], [passed()]).filter((body) => body.startsWith("Check failed"))).toEqual([]);
@@ -212,6 +219,10 @@ describe("each surface of a work item whose cleared inspection's check failed at
       ...(["pending", "neutral", "skipped"] as const).map((state) => item({ checks: state === "pending" ? "pending" : "passed", list: [{ ...FAILED, state }], inspectionCheck: { state, link: POSTED }, failedChecks: undefined })),
       // The job no hosted runner took: the newest run failed, and the checks read as running until its rerun's time is over.
       item({ checks: "pending", list: [{ ...FAILED, state: "pending" }] }),
+      // The same job while another check failed, so the checks together read failed.
+      item({ list: [BUILD, { ...FAILED, state: "pending" }], listCount: 2 }, {}, [BUILD_EVENT]),
+      // The same job left out of a list that is cut, while no check reads failed.
+      item({ checks: "pending", list: [{ ...BUILD, state: "pending" }], listCount: 51 }),
       item({ state: "merged" }),
       item({ state: "closed" }),
       item({ head: "d".repeat(40) }),

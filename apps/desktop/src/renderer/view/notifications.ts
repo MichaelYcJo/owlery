@@ -121,15 +121,17 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   these lists (`inspection-apart.ts#inspectionApart`, W2 of #1542). A check that fails while the line
  *   already waits, one that fails at a new head and one that runs again
  *   and fails again at the same head, are each told, and
- *   so is each event of a pull request the window first holds, as at its
- *   start. A daemon of an earlier build sends no events, so its failed
+ *   so is each event where `before` holds no pull request of the work item,
+ *   as for a work item a later list adds. The lists a window finds as it
+ *   connects are its first `before`, so an event they hold is told by none.
+ *   A daemon of an earlier build sends no events, so its failed
  *   checks are told by none;
  * - then one where the pull request holds a person's events that the work
  *   item's pull request in `before` did not hold (`newWriting`), which says
  *   who wrote the first of them and how many came (`writingSays`,
- *   `frame/design.md` C5 of #71). The events of a pull request the window
- *   first holds are told, as at its start, but for those the person already
- *   handed or set aside. A bot's event is told by none, and so is the
+ *   `frame/design.md` C5 of #71). Where `before` holds no
+ *   pull request of the work item, each event is told but for those the
+ *   person already handed or set aside. A bot's event is told by none, and so is the
  *   writing a daemon of an earlier build, which sends no events, read;
  * - then one where the pull request made the line finish: its line's state,
  *   as the daemon sent it or the rule gives it with `sessions`

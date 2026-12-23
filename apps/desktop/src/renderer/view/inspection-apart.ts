@@ -5,10 +5,10 @@
 // inspector's place of the approval line, a change on the summary, a view's
 // foot and the merge button. It reads the values the daemon sends alone: the
 // inspection at the branch's head (`WorkItem.inspection`), that head
-// (`WorkItem.branchHead`), what the last read of the pull request made of its
-// checks together (`PullRequest.checks`), what it found of the newest run of
-// the check (`PullRequest.inspectionCheck`) and that output's title
-// (`FailedCheck.title`). The two programs read the same records, so they stand
+// (`WorkItem.branchHead`), what the last read of the pull request found of the
+// newest run of the check (`PullRequest.inspectionCheck`), how it lists that
+// run among the pull request's checks (`PullRequest.list`) and that output's
+// title (`FailedCheck.title`). The two programs read the same records, so they stand
 // apart only where something is wrong. Like every module of this folder, it
 // draws nothing.
 import { INSPECTION_CHECK } from "../../shared/protocol-github";
@@ -39,8 +39,11 @@ export function checkFailedSays(title: string | null): string {
  * null where they do not. They stand apart where the daemon reads the
  * inspection cleared at the branch's head, that head is the head of the work
  * item's open pull request on GitHub as Owlery last read it, the newest run of
- * the check `inspection` there failed, and the pull request's checks together
- * read failed. So they do not where the daemon reads the inspection lapsed or
+ * the check `inspection` there failed, and that run, found in the pull
+ * request's list by its name and its address, reads failed there, whatever the
+ * other checks read. The list is cut to its first checks, so where it does not
+ * hold the run, the pull request's checks together read failed in its place.
+ * So the two do not stand apart where the daemon reads the inspection lapsed or
  * none, holds no reading of the branch or sends no head of it, as a daemon of
  * an earlier build does, where the run passed, is pending, is neutral or was
  * skipped, where the read listed no run of the check, where the pull request
@@ -55,7 +58,10 @@ export function inspectionApart(workItem: Pick<WorkItem, "inspection" | "branchH
   const { pullRequest } = workItem;
   if (workItem.inspection?.state !== "cleared" || pullRequest == null || pullRequest.state !== "open" || workItem.branchHead !== pullRequest.head) return null;
   const check = pullRequest.inspectionCheck;
-  if (check?.state !== "failed" || pullRequest.checks !== "failed") return null;
+  if (check?.state !== "failed") return null;
+  // A failed run that waits for a rerun reads failed in `inspectionCheck` and pending in the list.
+  const listed = pullRequest.list.find((each) => each.name === INSPECTION_CHECK && each.link === check.link);
+  if ((listed?.state ?? pullRequest.checks) !== "failed") return null;
   const title = pullRequest.failedChecks?.find((event) => event.name === INSPECTION_CHECK && event.head === pullRequest.head && event.link === check.link)?.title;
   return { title: typeof title === "string" && title.trim() !== "" ? title : null };
 }
