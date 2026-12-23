@@ -566,12 +566,12 @@ describe("a release opened from a milestone's issues", () => {
     expect(ready.storeNotice).toBe(ready.releasesNotice);
   });
 
-  it("joins a release it keeps to no repository added while a list of repositories that states no counts is unread, and to its own once that list is back (A25)", async () => {
+  it.each([["states no counts", "{ not json"], ["states its counts", JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, repositories: 4 })]])("joins a release it keeps to no repository added while a list of repositories that %s is unread, and to its own once that list is back (A25)", async (_kind, unread) => {
     const { repo, d, runDir, options } = await releasing({}, [heldRelease()]);
     await d.close();
     const list = join(runDir, "repositories.json");
     const listed = readFileSync(list);
-    writeFileSync(list, "{ not json");
+    writeFileSync(list, unread);
     const { daemon: second, url } = await daemon(options);
     const c = await client(url);
     expect((await c.message("ready")).releases?.map((release) => release.repo)).toEqual([null]);

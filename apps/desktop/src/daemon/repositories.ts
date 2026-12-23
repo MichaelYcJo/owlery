@@ -249,11 +249,6 @@ function isStored(value: unknown): value is WrittenCounts & { repositories: Writ
   return isRecord(value) && typeof value.nextWorkItemId === "number" && typeof value.nextRepositoryId === "number" && typeof value.nextGroupId === "number" && Array.isArray(value.repositories) && value.repositories.every(isStoredRepository);
 }
 
-/** Whether a value holds the three counts every build's store writes, whatever its repositories hold. */
-function isCounted(value: unknown): value is WrittenCounts {
-  return isRecord(value) && typeof value.nextWorkItemId === "number" && typeof value.nextRepositoryId === "number" && typeof value.nextGroupId === "number";
-}
-
 /** The counts a file states, the next request's id 1 where the file states none it can read, which `countPast` then raises past every request the store holds. */
 function countsOf(value: WrittenCounts): Counts {
   return { nextWorkItemId: value.nextWorkItemId, nextRepositoryId: value.nextRepositoryId, nextGroupId: value.nextGroupId, nextRequestId: isRequestId(value.nextRequestId) ? value.nextRequestId : 1 };
@@ -286,11 +281,11 @@ interface Read {
   repositories: WrittenRepository[];
 }
 
-/** The store's reading of its file (`state-file.ts#Reading`): a store with its counts, or the list alone that a build before the counts wrote. Of a store it refuses, whose three counts it reads, it takes the counts alone. */
+/** The store's reading of its file (`state-file.ts#Reading`): a store with its counts, or the list alone that a build before the counts wrote. It takes nothing of any other value, the counts it may state among them. */
 function storeRead(value: unknown): Taken<Read> {
   if (isStored(value)) return { taken: { counts: countsOf(value), repositories: value.repositories }, unread: false };
   if (Array.isArray(value) && value.every(isStoredRepository)) return { taken: { counts: null, repositories: value }, unread: false };
-  return { taken: isCounted(value) ? { counts: countsOf(value), repositories: [] } : null, unread: true };
+  return { taken: null, unread: true };
 }
 
 /**
@@ -308,13 +303,12 @@ function storeRead(value: unknown): Taken<Read> {
  * (`state-file.ts#StateFile`), which `setAside()` answers. The store then
  * starts with no repository, does not read `work-items.json` in its place, and
  * writes a new `repositories.json`, with no repository, at once, so the next
- * start reads that file. An unread file that states the three counts keeps
- * them, so no id it gave is given again. Of one that states none, such as a
- * file that holds no JSON, the ids are not known: the next id of a work item,
- * of a repository and of a request is then drawn (`state-file.ts#drawnNextId`),
- * so none given later is one that file gave, under which another file of the
- * run folder, such as `releases.json`, may keep something. A group's id begins
- * from 1 again. They are drawn too at a start that finds no
+ * start reads that file. The next id of a work item, of a repository and of a
+ * request is then drawn (`state-file.ts#drawnNextId`), also where the unread
+ * file states its counts. So no id given meanwhile is one that file gave, nor
+ * one it gives once a person puts it back, and nothing another file of the
+ * run folder, such as `releases.json`, keeps under an id is read as another's.
+ * A group's id begins from 1 again. The ids are drawn too at a start that finds no
  * `repositories.json` beside one kept aside before. A work item written before
  * the setup was recorded is read with none, and one whose setup was running is
  * read with that setup failed: its pane ended with the daemon that started it.
@@ -364,11 +358,10 @@ export class RepositoryStore {
     this.file = new StateFile(runDir, FILE);
     if (runDir === undefined) return;
     const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), this.now);
-    // The ids an unread file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
     if (read !== null && read.counts !== null) this.counts = read.counts;
     this.awaited = this.file.keptStands();
     this.unreadAt = this.file.keptAt();
-    // Where the ids it gave are not known, the next ones are drawn, so none of them is given again, before the person puts that file back or after. A group's id is read with its repository or its work item, whose own id is new, so its count is not drawn.
+    // Drawn beside an unread file, so no id given now is one it gave, or one it gives once the person puts it back. A group's id is read with its repository or its work item, whose own id is new, so its count is not drawn.
     const drawn = read === null && this.awaited;
     if (drawn) this.counts = { ...this.counts, nextWorkItemId: drawnNextId(), nextRepositoryId: drawnNextId(), nextRequestId: drawnNextId() };
     if (this.file.setAside() !== null) {

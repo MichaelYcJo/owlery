@@ -16,8 +16,8 @@ import { writeWholeFile } from "./whole-file";
  * What a reading takes of a file: the value, or null where it takes nothing,
  * and whether the file is unread. A reading that refuses the JSON gives null
  * and `unread`. One that takes a part, such as the settings it knows beside
- * one it does not, or the counts of a list it refuses, gives that part and
- * `unread`, so the file is kept aside and what was taken holds.
+ * one it does not, gives that part and `unread`, so the file is kept aside
+ * and what was taken holds.
  */
 export interface Taken<T> {
   taken: T | null;

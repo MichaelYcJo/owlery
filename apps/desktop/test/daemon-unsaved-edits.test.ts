@@ -279,15 +279,17 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(readdirSync(join(runDir, UNSAVED_EDITS_FOLDER))).toEqual([`${String(a.id)}.json`]);
   });
 
-  it("gives no work item made later the id of an edit that waits, though the unread list counts below it, says where the unread list stands though a list that reads was put back beside it, and lets the edit go at a start with no such list (U15, A24)", async () => {
+  it("gives no work item made later the id of an edit that waits, though it is above the drawn one, says where the unread list stands though a list that reads was put back beside it, and lets the edit go at a start with no such list (U15, A24)", async () => {
     const { d, runDir } = await withStoredWorkItems(stored(["Edited by hand"]));
     await d.close();
     const folder = join(runDir, UNSAVED_EDITS_FOLDER);
     mkdirSync(folder, { recursive: true });
-    for (const id of [40, 41]) writeFileSync(join(folder, `${String(id)}.json`), JSON.stringify(README));
+    // Higher than any draw, as the edit of a work item made beside an earlier unread list may be.
+    const [one, other] = [2 ** 47, 2 ** 47 + 1];
+    for (const id of [one, other]) writeFileSync(join(folder, `${String(id)}.json`), JSON.stringify(README));
     const list = join(runDir, "repositories.json");
     const repaired = readFileSync(list);
-    writeFileSync(list, JSON.stringify({ nextWorkItemId: 40, nextRepositoryId: 2, nextGroupId: 1, repositories: 4 }));
+    writeFileSync(list, JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: 4 }));
     const said = logged();
     const started = (): { store: RepositoryStore; subject: UnsavedEditsSubject } => {
       const store = new RepositoryStore(runDir);
@@ -297,8 +299,8 @@ describe("the unsaved edits over the daemon's socket", () => {
     const aside = join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!);
     const says = waitingSays(2, aside);
     expect([subject.waiting(), said.at(-1)]).toEqual([{ says }, says]);
-    expect(store.addWorkItem({ title: "Later", branch: "later", ownsBranch: true, worktree: "/w/later", baseCommit: null, baseBranch: null, repo: "/r/later" }).item.id).toBe(42);
-    expect(readdirSync(folder).sort()).toEqual(["40.json", "41.json"]);
+    expect(store.addWorkItem({ title: "Later", branch: "later", ownsBranch: true, worktree: "/w/later", baseCommit: null, baseBranch: null, repo: "/r/later" }).item.id).toBeGreaterThan(other);
+    expect(readdirSync(folder).sort()).toEqual([one, other].map((id) => `${String(id)}.json`));
     // A repaired copy is put back and the kept file stays: the edits its list does not hold wait on, and the text names the file to take away.
     writeFileSync(list, repaired);
     const beside = started();
