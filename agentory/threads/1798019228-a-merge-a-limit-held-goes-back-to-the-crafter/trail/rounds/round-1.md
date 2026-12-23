@@ -41,6 +41,12 @@ The fix pass owes a case for each of the two states in `apps/desktop/test/daemon
 
 For `docs/architecture.md`, after "the chain rests on the limit in place of the stop": "Where git refuses to take the merge back, or the head no longer holds the head before the merge, the chain stops and says so in place of the rest." The Korean edition takes the same sentence in its place.
 
+```aicd
+verdict: fixed fd11ed47f
+answer: Where a usage limit ended the pass, `runMergePass` now stops the chain with the judgment's sentence if git refused to take the merge back or if a commit of the branch was rewritten, and rests it otherwise. The snippet was taken but for its `.catch`: where git cannot say whether a merge is under way, its own words stop the chain. Two cases of `daemon-merge-pass-limit.test.ts` hold the two states of the refused take-back on a daemon, and one of `merge-pass-stages.test.ts` holds the rewritten branch, and that a merge git took back still rests the chain. The daemon cases were red with the stop on a merge still under way taken out, since the chain then rested on `usage`, and the other case was red with the stop on `rewritten` taken out, and again with a merge git took back judged as one it did not. The mutant that took out the stop on a merge still under way survived the run of `merge-pass-stages.test.ts` alone, and the two daemon cases turn that break red. The exception stands in the docstring of `runMergePass`, in that of `runChain`, in both editions of the rule, in *Scope*, Out 3 and in the changelog. Commit 2006bfb5c adds to the docstring of `runChain` and to the rule that a start is refused where git refuses the take-back.
+location: `apps/desktop/src/daemon/daemon-merge-pass.ts`, `apps/desktop/src/daemon/daemon-chain-run.ts`, `apps/desktop/test/daemon-merge-pass-limit.test.ts`, `apps/desktop/test/merge-pass-stages.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798019228-a-merge-a-limit-held-goes-back-to-the-crafter/frame/design.md`, `agentory/threads/1798019228-a-merge-a-limit-held-goes-back-to-the-crafter/changelog.md`
+```
+
 ### 2. The prompt gives the crafter a person's uncommitted files as an earlier stage's draft, to commit or to remove
 
 ```aicd
@@ -70,6 +76,12 @@ The command printed H3 and A8 of `frame/design.md`, the phase record, the change
 
 For `docs/architecture.md`: "and the prompt names each file outside the work item's directory that no commit holds, such as one the ended pass left, for the crafter to commit or to undo where it is a stage's, and to leave where it may be the person's." The Korean edition takes the same sentence.
 
+```aicd
+verdict: fixed fd11ed47f
+answer: The prompt says H3 as the frame now holds it, by the record's words, and names no path inside the work item's directory. The case of the prompt was red with the filter narrowed to `decisions.md` again, and red with `undo` changed back to `remove`. The docstrings of `mergePrompt`, `mergeStage` and `LeftMerge`, A8 and the first row of *Rule changes*, both editions of the rule and the changelog's bullet follow. The rule also says that the chain stops with git's words where git refuses to begin the merge over an uncommitted change, which is A4's state, and the changelog says it under *What stays*. The finding's command, run again at 2006bfb5c, prints `trail/phases/phase-1.md`, whose words of H3 are what the phase built at its own commit and HEAD holds others, and three lines of this record.
+location: `apps/desktop/src/daemon/merge-pass-stages.ts`, `apps/desktop/test/merge-pass-stages.test.ts`, `apps/desktop/test/daemon-merge-pass-limit.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798019228-a-merge-a-limit-held-goes-back-to-the-crafter/frame/design.md`, `agentory/threads/1798019228-a-merge-a-limit-held-goes-back-to-the-crafter/changelog.md`
+```
+
 ### 3. Two sentences of the document say more than the daemon does
 
 ```aicd
@@ -95,6 +107,12 @@ The daemon keeps the press in memory alone, so one that starts again between the
 
 docs/architecture.ko.md, 「사용량 읽기」, after "누름의 효력은 그 실행과 함께 끝납니다.":
 데몬은 이 누름을 메모리에만 두므로, 두 실행 사이에 다시 시작한 데몬은 다음 실행을 여느 실행처럼 붙잡습니다.
+```
+
+```aicd
+verdict: fixed fd11ed47f
+answer: The Korean edition says a later read, and both editions say that the daemon keeps the press in memory alone. The same two statements stood in the changelog, which now says that the merge can wait for another work item of the base and that a daemon's start between the two runs ends the press, and in the docstring of `forgetsStart`, which now says a later read. The daemon's comment on `pastHold` already said that it stands in memory alone. Commit 2006bfb5c adds to both editions that the merge is handed over where it is still owed. The finding's command, run again at 2006bfb5c, prints the sentence on the press's end once in each edition, each followed by the new sentence, and the English sentence on a later read, which holds. The nit is answered too: *Rule changes* has a row for the list of when a work item frees its base's turn.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/src/daemon/daemon-bring-up.ts`, `agentory/threads/1798019228-a-merge-a-limit-held-goes-back-to-the-crafter/changelog.md`
 ```
 
 ## Confirmations
