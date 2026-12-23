@@ -7,23 +7,27 @@
 // the archived commit gone from git, over a store an earlier build wrote, after
 // an archive that could not make the copy, and
 // beside a folder a person made at the path; and the refusal of a person's
-// word on such a work item, whatever stands at the path. Every daemon runs on a temporary
+// word on such a work item, whatever stands at the path, and on one while the
+// archive runs, with what becomes of a word before that archive's turn, after
+// one that failed and after one the daemon's end cut. Every daemon runs on a temporary
 // repository with git real, and no case reaches GitHub. Which files make the
 // copy of an earlier build's store is `archived-record.test.ts`'s, and what a
 // store's copy holds is `worktree-archive.test.ts`'s.
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FOLDER_REMOVED_SAYS } from "../src/daemon/daemon-word";
+import { ARCHIVE_UNDER_WAY_SAYS, FOLDER_REMOVED_SAYS } from "../src/daemon/daemon-word";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
+import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
 import { STORE_RECORD } from "../src/daemon/worktree-archive";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { answerTo, archiveRemoving, issueNamed, issueText } from "./daemon-archive-cases";
-import { type Client, NO_RECORD, type Lists, branchedByRename, bytesIn, cleanups, client, daemon, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { answerTo, archivePlanOf, archiveRemoving, issueNamed, issueText, restorePlanOf } from "./daemon-archive-cases";
+import { type Client, NONE_RUNNING, NO_RECORD, type Lists, branchedByRename, bytesIn, cleanups, client, daemon, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 const DIRECTORY = "agentory/threads/1-item";
@@ -71,6 +75,20 @@ function dropped(repo: string, branch: string): void {
 
 /** The test `heldGit` is given to hold the read of where a worktree stands before a person's word is written (`worktree-stands.ts#standsAt`). */
 const STANDS_READ = '[ "$1" = rev-parse ] && [ "$2" = --git-path ] && case "$*" in *--symbolic-full-name*) true ;; *) false ;; esac';
+
+/** The test `heldGit` is given to hold an archive that removes the folder after its store holds the folder's files and before the store is whole (`worktree-archive.ts#keepInStore`). */
+const COPYING = '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac';
+
+/** A record with a decision, 1, a question that parks, 2, and a step, 3, and a person's word on each. */
+const threeWords = (directory: string): void => {
+  const asked = withQuestion(withDecision("", decided("Leave the phone out.")), { asks: "May it push?", grounds: "A push needs the person's approval." });
+  writeFileSync(join(directory, RECORD_FILE), withStep(asked, { does: "Buy the name.", how: "At the registrar.", grounds: "docs/name.md.", by: "the framer" }));
+};
+const wordsOn = (workItemId: number) => [
+  { type: "reverseDecision", workItemId, decisionId: 1, message: "Keep it." },
+  { type: "answerQuestions", workItemId, answers: [{ questionId: 2, answer: "Yes." }] },
+  { type: "markStepTaken", workItemId, stepId: 3 },
+];
 
 describe("the records of a work item whose folder an archive removed", () => {
   it("are the same in the lists before and after a restart, once git dropped the archived commit, and over a store an earlier build wrote, whose copy a start makes once: each decision, question and step, committed or not, with its time, each unread line, what the records say of the chain, and the reversal the merged commit does not hold (R1, R2, R5)", async () => {
@@ -242,7 +260,7 @@ describe("the records of a work item whose folder an archive removed", () => {
   });
 });
 
-describe("a person's word on a work item whose folder an archive removed", () => {
+describe("a person's word on a work item while an archive removes its folder, and after", () => {
   /** The world of the batch's cases, which this file builds once: two work items on their branches. */
   const stored = storedWorlds(["Put away", "Beside"]);
   const DRAFT = { asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer" };
@@ -254,7 +272,7 @@ describe("a person's word on a work item whose folder an archive removed", () =>
     for (const directory of directories) writeFileSync(join(directory, RECORD_FILE), withBatchQuestion("", DRAFT));
     const { c } = await handedOver(given, [[away.id, beside.id]], { commitPollMs: 60_000 });
     const answer = ({ id }: WorkItem) => ({ workItemId: id, questionId: 1, answer: "No." });
-    return { c, away, beside, answer, besides: directories[1], base: given.made.base };
+    return { c, away, beside, answer, directories, besides: directories[1], base: given.made.base };
   };
 
   it.each([
@@ -263,10 +281,7 @@ describe("a person's word on a work item whose folder an archive removed", () =>
     ["a worktree on another branch stands there", (repo: string, worktree: string) => void git(repo, "worktree", "add", "--quiet", "-b", "another", worktree)],
     ["a worktree on the work item's branch stands there", (repo: string, worktree: string, branch: string) => void git(repo, "worktree", "add", "--quiet", worktree, branch)],
   ])("is refused with the sentence that asks for the restore, for a reversal, an answer and a step marked taken, where %s (R8)", async (_where, place) => {
-    const s = await working((directory) => {
-      const asked = withQuestion(withDecision("", decided("Leave the phone out.")), { asks: "May it push?", grounds: "A push needs the person's approval." });
-      writeFileSync(join(directory, RECORD_FILE), withStep(asked, { does: "Buy the name.", how: "At the registrar.", grounds: "docs/name.md.", by: "the framer" }));
-    });
+    const s = await working(threeWords);
     const { repo, id, worktree, branch, store } = s;
     expect(await archiveRemoving(s.c, id)).toMatchObject({ type: "done" });
     place(repo, worktree, branch);
@@ -274,9 +289,7 @@ describe("a person's word on a work item whose folder an archive removed", () =>
     const standing = () => [existsSync(worktree) ? readdirSync(worktree, { recursive: true }).sort() : null, existsSync(join(worktree, ".git")) ? git(worktree, "status", "--porcelain") : null, readFileSync(join(store, STORE_RECORD, DIRECTORY, RECORD_FILE), "utf8")];
     const before = standing();
     const refusal = { type: "error", message: FOLDER_REMOVED_SAYS };
-    expect(await answerTo(s.c, { type: "reverseDecision", workItemId: id, decisionId: 1, message: "Keep it." })).toMatchObject(refusal);
-    expect(await answerTo(s.c, { type: "answerQuestions", workItemId: id, answers: [{ questionId: 2, answer: "Yes." }] })).toMatchObject(refusal);
-    expect(await answerTo(s.c, { type: "markStepTaken", workItemId: id, stepId: 3 })).toMatchObject(refusal);
+    for (const word of wordsOn(id)) expect(await answerTo(s.c, word)).toMatchObject(refusal);
     expect(standing()).toEqual(before);
   });
 
@@ -309,5 +322,131 @@ describe("a person's word on a work item whose folder an archive removed", () =>
     held.release();
     expect(await pressed).toMatchObject({ type: "error", message: FOLDER_REMOVED_SAYS });
     expect(bytesIn(besides)).toEqual(before);
+  });
+
+  it.each([
+    ["still copies the folder", COPYING],
+    ["removes the folder, its store whole", '[ "$1" = worktree ] && [ "$2" = remove ]'],
+  ])("is refused while the archive %s, for a reversal, an answer and a step marked taken, with the record as it stood, and is taken once the folder is restored, whose record then holds it (R8)", async (_moment, when) => {
+    const s = await working(threeWords);
+    const { id, worktree } = s;
+    const file = join(worktree, DIRECTORY, RECORD_FILE);
+    const before = readFileSync(file, "utf8");
+    const held = heldGit(s.base, when);
+    const archived = archiveRemoving(s.c, id);
+    await until(() => (held.waiting() ? true : undefined), "the archive to reach the held command");
+    for (const word of wordsOn(id)) expect(await answerTo(s.c, word)).toMatchObject({ type: "error", message: ARCHIVE_UNDER_WAY_SAYS });
+    expect(readFileSync(file, "utf8")).toBe(before);
+    held.release();
+    expect(await archived).toMatchObject({ type: "done" });
+    const { stamp } = await restorePlanOf(s.c, id);
+    expect(await answerTo(s.c, { type: "restoreWorkItem", id, stamp, setupCommand: null })).toMatchObject({ type: "done" });
+    expect(readFileSync(file, "utf8")).toBe(before);
+    for (const word of wordsOn(id)) expect(await answerTo(s.c, word)).toMatchObject({ type: "done" });
+    expect(itemOf(newest(s.c), id)).toMatchObject({ decisions: [{ state: "reversed" }], steps: [{ state: "taken" }] });
+  });
+
+  it.each([
+    ["is taken once that archive has failed with nothing removed", "", "fatal: refused by the stand-in", { type: "done" }],
+    ["is refused with the sentence that asks for the restore once that archive has failed with part of the folder removed", "rm -f routing.md;", "Git removed the folder in part", { type: "error", message: FOLDER_REMOVED_SAYS }],
+  ])("is refused where the archive begins while git is asked where the worktree stands, and %s (R8)", async (_after, first, says, later) => {
+    const s = await working(threeWords);
+    const { id, base, worktree } = s;
+    const path = process.env.PATH ?? "";
+    const refusing = join(base, "refusing-bin");
+    const apart = join(base, "apart");
+    mkdirSync(refusing);
+    mkdirSync(apart);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // Git refuses the removal of a worktree, after what `first` removes of the work item's records; before it the archive is held at its copy, and before that the press at its question to git.
+    standIn(join(refusing, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then cd '${join(worktree, DIRECTORY)}'; ${first} echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${refusing}:${path}`;
+    const copying = heldGit(base, COPYING);
+    const asking = heldGit(apart, STANDS_READ);
+    const [reversal] = wordsOn(id);
+    const pressed = answerTo(s.c, reversal!);
+    await until(() => (asking.waiting() ? true : undefined), "the press to ask git where the worktree stands");
+    const archived = archiveRemoving(s.c, id);
+    await until(() => (copying.waiting() ? true : undefined), "the archive to copy the folder");
+    asking.release();
+    expect(await pressed).toMatchObject({ type: "error", message: ARCHIVE_UNDER_WAY_SAYS });
+    copying.release();
+    expect(await archived).toMatchObject({ type: "error", message: expect.stringContaining(says) });
+    process.env.PATH = path;
+    expect(await answerTo(s.c, reversal!)).toMatchObject(later);
+  });
+
+  it("is taken while the archive waits for its turn, which the archive is then refused for, with the word in the folder (R8)", async () => {
+    const s = await working(threeWords);
+    const { id, worktree, store } = s;
+    const { stamp } = await archivePlanOf(s.c, id);
+    // A creation holds the queue of changes the archive waits in.
+    const held = heldGit(s.base);
+    s.c.send({ type: "createWorkItem", requestId: 20, repo: s.repo, title: "Another", base: "main", cols: 80, rows: 24 });
+    await until(() => (held.waiting() ? true : undefined), "the creation to hold the queue");
+    const archived = answerTo(s.c, { type: "archiveWorkItem", id, running: NONE_RUNNING, removeFolder: { stamp, keep: [] } });
+    const [reversal] = wordsOn(id);
+    expect(await answerTo(s.c, reversal!)).toMatchObject({ type: "done" });
+    held.release();
+    expect(await archived).toMatchObject({ type: "error", message: ARCHIVE_CHANGED });
+    expect([readFileSync(join(worktree, DIRECTORY, RECORD_FILE), "utf8").includes("Keep it."), existsSync(store)]).toEqual([true, false]);
+  });
+
+  it("is taken after a start that finds a copy the daemon's end cut, and is refused with the sentence that asks for the restore after one that finds a removal it cut (R8)", async () => {
+    const s = await working(threeWords);
+    const { repo, id, worktree, branch, store } = s;
+    const [reversal, , step] = wordsOn(id);
+    await s.d.close();
+    // A store with no manifest is a copy that was cut: the folder is whole.
+    mkdirSync(join(store, "files"), { recursive: true });
+    const second = await s.start();
+    expect(await answerTo(second.c, reversal!)).toMatchObject({ type: "done" });
+    await until(() => (existsSync(store) ? undefined : true), "the start to remove the cut store");
+    await until(() => (git(worktree, "status", "--porcelain") === "" ? true : undefined), "the word's commit");
+    expect(await archiveRemoving(second.c, id)).toMatchObject({ type: "done" });
+    await second.d.close();
+    // A store marked as removing and not as removed is a removal that was cut, here with the folder still there.
+    git(repo, "worktree", "add", "--quiet", worktree, branch);
+    rmSync(join(store, "removed"));
+    const third = await s.start();
+    expect(await answerTo(third.c, step!)).toMatchObject({ type: "error", message: FOLDER_REMOVED_SAYS });
+  });
+
+  it("is refused for a batch that answers a question of a work item the archive still copies, with no answer of the request's other work item written, whose own batch is then answered without it (R8)", async () => {
+    const { c, away, beside, answer, besides, base } = await handed();
+    const before = bytesIn(besides);
+    const held = heldGit(base, COPYING);
+    const archived = archiveRemoving(c, away.id);
+    await until(() => (held.waiting() ? true : undefined), "the archive to copy the folder");
+    expect(await answerTo(c, { type: "answerBatch", request: 1, answers: [answer(beside), answer(away)] })).toMatchObject({ type: "error", message: ARCHIVE_UNDER_WAY_SAYS });
+    expect(bytesIn(besides)).toEqual(before);
+    held.release();
+    expect(await archived).toMatchObject({ type: "done" });
+    expect(await answerTo(c, { type: "answerBatch", request: 1, answers: [answer(beside)] })).toMatchObject({ type: "done" });
+  });
+
+  it.each([
+    ["checked, with no answer of the request written", false],
+    ["written, with the answer written before it standing", true],
+  ])("is refused for a batch whose second work item's archive begins while it is %s (R8)", async (_moment, writing) => {
+    const { c, away, beside, answer, directories, base } = await handed();
+    const files = directories.map((directory) => join(directory, RECORD_FILE)) as [string, string];
+    const before = files.map((file) => readFileSync(file, "utf8"));
+    const apart = join(base, "apart");
+    mkdirSync(apart);
+    const copying = heldGit(base, COPYING);
+    // The batch asks git of each work item's worktree twice, at its check and at its write: the second work item's question is held, before the first one's answer is in its record or after.
+    const asking = heldGit(apart, `${STANDS_READ} && [ . -ef '${beside.worktree}' ] && ${writing ? "" : "! "}grep -q 'No\\.' '${files[0]}'`);
+    const pressed = answerTo(c, { type: "answerBatch", request: 1, answers: [answer(away), answer(beside)] });
+    await until(() => (asking.waiting() ? true : undefined), "the batch to ask git of the second work item");
+    const archived = archiveRemoving(c, beside.id);
+    await until(() => (copying.waiting() ? true : undefined), "the archive to copy the folder");
+    asking.release();
+    expect(await pressed).toMatchObject({ type: "error", message: ARCHIVE_UNDER_WAY_SAYS });
+    expect(files.map((file, at) => readFileSync(file, "utf8") === before[at])).toEqual([!writing, true]);
+    copying.release();
+    expect(await archived).toMatchObject({ type: "done" });
   });
 });

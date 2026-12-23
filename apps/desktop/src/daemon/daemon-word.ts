@@ -40,6 +40,8 @@ export const WORD_PASS_MS = 3000;
 export const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet.";
 /** Why no word is written into a work item whose folder an archive removed, whatever stands at the path. */
 export const FOLDER_REMOVED_SAYS = "Nothing was written: an archive removed the work item's folder. Restore the work item first.";
+/** Why no word is written into a work item an archive is under way for: one that removes the folder has listed what its store keeps, or is about to, so a restore would not hold the word. An archive that keeps the folder would lose none, and is told apart by nothing here, since it runs no longer than its sessions take to end (`daemon-panes.ts#END_WAIT_MS`). It ends in one of three ways, and the sentence holds for each: the folder kept, the folder removed, or the archive refused. */
+export const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written: the work item is being archived. Send it again once the archive has ended, and where it removed the folder, once you restored the work item.";
 
 /** The text a decision of `word-taken.ts` wrote over the record's, or its refusal thrown, so the record's writer writes nothing. */
 function writtenOrThrown(taken: Refused | { text: string }): string {
@@ -110,6 +112,8 @@ export interface WordUses {
   commitBounds: () => CommitBounds;
   /** Whether a store of an archive that removed the work item's folder stands (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemoved: (workItemId: number) => boolean;
+  /** The work items an archive is under way for, by their ids, from its turn to its end, whether it removes the folder or keeps it. */
+  archiving: ReadonlySet<number>;
   /** The acts of the record the person's word calls. */
   readRecord: RecordSubject["readRecord"];
   flushTimes: RecordSubject["flushTimes"];
@@ -156,6 +160,7 @@ export class WordSubject {
   private readonly batchItemOf: WordUses["batchItemOf"];
   private readonly commitBounds: () => CommitBounds;
   private readonly folderRemoved: WordUses["folderRemoved"];
+  private readonly archiving: WordUses["archiving"];
   private readonly readRecord: WordUses["readRecord"];
   private readonly flushTimes: WordUses["flushTimes"];
   private readonly routeOwedOf: WordUses["routeOwedOf"];
@@ -186,6 +191,7 @@ export class WordSubject {
     this.batchItemOf = uses.batchItemOf;
     this.commitBounds = uses.commitBounds;
     this.folderRemoved = uses.folderRemoved;
+    this.archiving = uses.archiving;
     this.readRecord = uses.readRecord;
     this.flushTimes = uses.flushTimes;
     this.routeOwedOf = uses.routeOwedOf;
@@ -198,6 +204,12 @@ export class WordSubject {
   /** Whether the daemon closed (`WordUses.isClosed`). */
   private get closed(): boolean {
     return this.isClosed();
+  }
+
+  /** Refuses a person's word on a work item an archive is under way for, or whose folder one removed. The archive under way is asked first, since its store stands before the folder is gone, and no restore runs before it has ended. */
+  private refuseArchived(workItemId: number): void {
+    if (this.archiving.has(workItemId)) throw new Error(ARCHIVE_UNDER_WAY_SAYS);
+    if (this.folderRemoved(workItemId)) throw new Error(FOLDER_REMOVED_SAYS);
   }
 
   /** Reverses a decision of a work item's record at a client's request, its `reverseDecision`, and answers it. */
@@ -297,7 +309,8 @@ export class WordSubject {
    * cherry-pick, a revert or a `git am` under way, for a
    * worktree that holds no directory of the work item, for a work item whose
    * folder an archive removed, whatever stands at the path
-   * (`FOLDER_REMOVED_SAYS`), and whatever the change or the writer throws. A word written into a worktree in the
+   * (`FOLDER_REMOVED_SAYS`), for one an archive is under way for, whether it
+   * removes the folder or keeps it (`ARCHIVE_UNDER_WAY_SAYS`), and whatever the change or the writer throws. A word written into a worktree in the
    * middle of a rebase would be lost where the rebase is aborted, and would
    * hold its continue as a change not staged, so it is refused before it is
    * written and the person sends it again. Where `routing` is given, the
@@ -313,8 +326,8 @@ export class WordSubject {
     const write = async (): Promise<void> => {
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
       const why = await whyNoCommit(worktree, branch);
-      // Asked before git's reason is given, which for a folder that is gone names no restore, and after git answered, since an archive can have removed the folder meanwhile.
-      if (this.folderRemoved(workItemId)) throw new Error(FOLDER_REMOVED_SAYS);
+      // Asked before git's reason is given, which for a folder that is gone names no restore, and after git answered, since an archive can have begun or removed the folder meanwhile. The write follows in the same turn of the thread, so no archive begins between the two.
+      this.refuseArchived(workItemId);
       if (why !== null) throw new Error(noCommitSays(why));
       // The work item is read again: git answered in a later turn of the daemon's thread than the one that took the message.
       const held = this.store.workItem(workItemId);
@@ -367,12 +380,15 @@ export class WordSubject {
    * `personWrote`, with its routing where one of those rewrites it. It
    * throws, with no file written, each refusal of those decisions and
    * methods, for a work item with no branch yet (`NO_BRANCH_TO_WRITE`), for an
-   * answer that names a work item whose folder an archive removed, before the
-   * request is read or while git answered (`FOLDER_REMOVED_SAYS`), and
+   * answer that names a work item whose folder an archive removed
+   * (`FOLDER_REMOVED_SAYS`) or that an archive is under way for
+   * (`ARCHIVE_UNDER_WAY_SAYS`), before the request is read or while git
+   * answered, and
    * each refusal of `personWrote` before it writes. Its checks and its writes
    * do not hold the worktrees between them, so a word another client writes
    * into one of them in that time is checked again at the write
-   * (`word-taken.ts#batchAnswered`), and a refusal there leaves written the
+   * (`word-taken.ts#batchAnswered`), as an archive that began in it is
+   * (`personWrote`), and a refusal there leaves written the
    * work items written before it.
    */
   private async answerBatch(message: { request: unknown; answers: unknown }): Promise<void> {
@@ -380,7 +396,7 @@ export class WordSubject {
     if ("refused" in asked) throw new Error(asked.refused);
     const { request, given } = asked;
     // The batch leaves an archived work item out, so its own refusal of an answer to one names no restore.
-    if (given.some(({ workItemId }) => this.folderRemoved(workItemId))) throw new Error(FOLDER_REMOVED_SAYS);
+    for (const { workItemId } of given) this.refuseArchived(workItemId);
     const taken = batchTaken(
       request,
       given,
@@ -397,8 +413,8 @@ export class WordSubject {
       const { worktree, branch } = held.item;
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
       const why = await whyNoCommit(worktree, branch);
-      // An archive can have removed the folder while git answered, whose reason then names no restore.
-      if (this.folderRemoved(id)) throw new Error(FOLDER_REMOVED_SAYS);
+      // An archive can have begun or removed the folder while git answered, whose reason then names neither.
+      this.refuseArchived(id);
       // The work item is read again where the route is answered: git answered in a later turn of the daemon's thread than the one that took the message.
       const item = batchItemTaken(id, record, own, why, { directory: () => workItemDirectory(worktree, branch), viewed: () => this.store.workItem(id)?.item, routeOwed: (viewed) => this.routeOwedOf(viewed) });
       if ("refused" in item) throw new Error(item.refused);

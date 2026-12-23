@@ -14,9 +14,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { ARCHIVE_UNDER_WAY_SAYS } from "../src/daemon/daemon-word";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
 import { type ServerMessage } from "../src/shared/protocol";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, cleanups, client, onDisk, NONE_RUNNING, PROOFER } from "./daemon-run";
+import { NOTHING_NEW, cleanups, client, onDisk, NONE_RUNNING, PROOFER, withDirectory } from "./daemon-run";
 import { repository, withWorkItem, lossOf } from "./daemon-work-items-cases";
 import { until } from "./waits";
 
@@ -101,6 +104,26 @@ describe("what a person sets on a work item", () => {
     // The pane is listed as exited once its process ends.
     c.send({ type: "input", id: session.id, data: "go\n" });
     expect((await c.message("inbox", (m) => m.sessions.every((s) => !s.alive))).archived.map((w) => w.id)).toEqual([workItem.id]);
+  });
+
+  it("takes no word of the person's while an archive that keeps the folder ends the work item's sessions, with the record as it stood, and takes it once the archive has ended", async () => {
+    const made = repository();
+    // The pane's process ignores the signal that ends it and exits at a line it is handed, so the archive is under way until the case hands it one.
+    const { c, workItem, session } = await withWorkItem(made, { endWaitMs: 60_000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
+    const record = join(withDirectory(workItem), RECORD_FILE);
+    const text = withDecision("", { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." });
+    writeFileSync(record, text);
+    c.send({ type: "attach", id: session.id });
+    await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
+    const answer = (requestId: number) => c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    const reversal = { type: "reverseDecision", workItemId: workItem.id, decisionId: 1, message: "Keep it." } as const;
+    c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
+    c.send({ ...reversal, requestId: 2 });
+    expect([await answer(2), readFileSync(record, "utf8")]).toEqual([{ type: "error", requestId: 2, message: ARCHIVE_UNDER_WAY_SAYS }, text]);
+    c.send({ type: "input", id: session.id, data: "go\n" });
+    expect(await answer(1)).toEqual({ type: "done", requestId: 1 });
+    c.send({ ...reversal, requestId: 3 });
+    expect(await answer(3)).toEqual({ type: "done", requestId: 3 });
   });
 
   it("deletes a work item that would lose nothing but an ignored file, with the loss's stamp and no force: it ends the pane the delete names, removes the folder and the branch, takes the work item, its pane and its headless sessions off the lists, answers before the inbox, and gives its id to no work item made after", async () => {

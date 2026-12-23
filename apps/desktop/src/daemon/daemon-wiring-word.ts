@@ -71,6 +71,7 @@ export function wireWord(root: Wiring): void {
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
     commitBounds: root.commitBounds,
     folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
+    archiving: root.archiving,
     readRecord: (held) => parts.record.readRecord(held),
     flushTimes: () => parts.record.flushTimes(),
     routeOwedOf: (item) => parts.route.routeOwedOf(item),
