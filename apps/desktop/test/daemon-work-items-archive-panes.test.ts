@@ -84,8 +84,8 @@ describe("what a person sets on a work item", () => {
 
   it("archives a work item though a pane of it outlives the wait for its end, and starts no pane in it meanwhile", async () => {
     const made = repository();
-    // The pane's process ignores the signal that ends it, says so, and exits by itself after a moment.
-    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    // The pane's process ignores the signal that ends it, says so, and exits at a line it is handed, so it outlives the wait for its end however late that wait begins.
+    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
@@ -99,6 +99,7 @@ describe("what a person sets on a work item", () => {
     const { inbox } = await archivedInbox(c);
     expect([inbox.workItems, inbox.archived.map((w) => w.id), inbox.sessions.map((s) => [s.id, s.alive])]).toEqual([[], [workItem.id], [[session.id, true]]]);
     // The pane is listed as exited once its process ends.
+    c.send({ type: "input", id: session.id, data: "go\n" });
     expect((await c.message("inbox", (m) => m.sessions.every((s) => !s.alive))).archived.map((w) => w.id)).toEqual([workItem.id]);
   });
 
@@ -238,8 +239,8 @@ describe("what a person sets on a work item", () => {
 
   it("refuses a delete where a pane's process has not exited within the wait, and removes nothing; starts no pane and no headless session in the work item, and archives it at no request, while the delete is under way; and starts one again after", async () => {
     const made = repository();
-    // The pane's process ignores the signal that ends it, says so, and exits by itself after a moment.
-    const { daemon: d, c, url, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    // The pane's process ignores the signal that ends it, says so, and exits at a line it is handed, so it outlives the wait for its end however late that wait begins.
+    const { daemon: d, c, url, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     const loss = await lossOf(c, workItem.id);
@@ -263,7 +264,7 @@ describe("what a person sets on a work item", () => {
 
   it("refuses a delete of a work item while an archive of it is ending its sessions, so the two never end one work item's sessions at once, and the archive goes on", async () => {
     const made = repository();
-    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     const loss = await lossOf(c, workItem.id);
