@@ -102,6 +102,11 @@ The work changes no flow a user follows: a sentence that the status line already
   to: `repositories.json`이 옮겨 둔 파일도 없이 사라졌으면 작업 번호가 처음부터 다시 주어지므로, 새 작업이 번호를 받을 때 앞선 작업이 그 번호로 남긴 기록을 뺍니다.
 - change
   file: docs/architecture.ko.md
+  section: Claude 어댑터의 인증
+  from: CLI가 이메일을 내놓지 않으면, Owlery가 만든 폴더는 "Account"와 그 id로, 넘겨받은 폴더는 경로의 마지막 이름으로 이름을 정합니다.
+  to: CLI가 이메일을 내놓지 않으면, Owlery가 만든 폴더는 "Account"와 그때 System default 말고 있는 계정의 수보다 하나 큰 번호로, 넘겨받은 폴더는 경로의 마지막 이름으로 이름을 정합니다.
+- change
+  file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
   from: 데몬이 갖고 있지 않은 계정을 가리키는 설정은 데몬이 시작할 때 지웁니다.
   to: 읽지 못한 `accounts.json`에 있던 계정처럼 데몬이 갖고 있지 않은 계정을 가리키는 설정은 `repositories.json`에 그대로 두고, 설정이 없는 것으로 읽습니다. 그래서 세션은 그 위의 다음 설정을 따르고, 창은 설정이 없다고 보여 줍니다. 그 계정이 있는 `accounts.json`으로 데몬이 다시 시작하면 설정도 다시 듣습니다. 그 사이에 사람이 다른 계정으로 정했거나 설정을 없앴으면 그러지 않습니다. 창에서 계정을 지우면 그 계정을 가리키는 설정도 모두 지웁니다. 나중에 더하는 계정의 id는 데몬이 시작할 때 `accounts.json`, 저장소와 작업의 설정, `panes.json`에 있는 칸의 기록, `accounts/`에 있는 폴더의 이름에서 읽은 id보다 모두 큽니다. 그래서 나중에 더한 계정은 데몬이 그때 읽은 설정을 받지 않습니다. 읽지 못한 `accounts.json`이 어떤 id를 주었는지는 데몬이 알지 못합니다. 그래서 그런 파일을 옆으로 옮겨 두거나, 옮기지 못하거나, 전에 옮겨 둔 파일만 있고 `accounts.json`이 없으면, 데몬은 다음 id를 2^40부터 2^47 사이에서 무작위로 뽑아, 쓸 수 있으면 새 `accounts.json`에 곧바로 적습니다. 1부터 센 id는 거기에 닿지 않습니다. 그 뒤에 더한 계정 하나와 사람이 되돌려 놓은 파일의 계정 하나가 같은 id를 가질 확률은 100조 분의 1보다 작습니다. 설정, 칸의 기록, 폴더가 아직 가리키는 뽑은 id가 다음 id보다 낮지 않으면, 다음 id는 그 id에 1이 아니라 그렇게 뽑은 수를 더한 것입니다. 바로 위의 id들은 읽지 못한 파일이 준 것일 수 있기 때문입니다. 읽지 못한 `repositories.json`이나 `panes.json`에서는 id를 얻지 못하므로, `accounts.json`이 옮겨 둔 파일도 없이 사라졌거나 이미 준 id보다 낮은 다음 id를 적고 있으면, 사람이 그 파일을 되돌려 놓기 전에 더한 계정의 id를 그 파일의 설정이나 칸의 기록이 가리킬 수 있습니다.
@@ -148,6 +153,11 @@ The work changes no flow a user follows: a sentence that the status line already
   section: What a session survives
   from: Where `repositories.json` was lost, or was refused and stated no next ids, the ids of work items begin again, so a new work item given an id takes out the records an earlier work item left under it.
   to: Where `repositories.json` was lost with none kept aside, the ids of work items begin again, so a new work item given an id takes out the records an earlier work item left under it.
+- change
+  file: docs/architecture.md
+  section: Authentication of the Claude adapter
+  from: Where the CLI names no email, a folder Owlery made is named "Account" with its id, and a folder handed over is named by the last name of its path.
+  to: Where the CLI names no email, a folder Owlery made is named "Account" with a number, one more than the accounts then kept beside System default, and a folder handed over is named by the last name of its path.
 - change
   file: docs/architecture.md
   section: State lives in three places
