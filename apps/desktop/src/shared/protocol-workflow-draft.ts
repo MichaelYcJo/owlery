@@ -7,7 +7,7 @@
 import type { SharedKind, SharedRead } from "./protocol-adoption";
 import { ROOT } from "./protocol-repository";
 
-/** The name of the workflow and of the inspector module the app holds itself, which no file of a repository takes. */
+/** The name of the workflow and of the inspector module the app holds itself. A file of a repository that takes it stops every stage of a work item whose commit holds the file. */
 export const OWL_CHAIN = "owl-chain";
 
 /** The folder of the records root that holds a repository's own files of each kind, from the repository's top. */
@@ -19,7 +19,7 @@ export interface DraftNamed {
   name: string;
 }
 
-/** A client's ask for the reading of a draft. `path` is the file's path from the worktree's top, as a `readWorktreeFile` takes one, and one whose read sets `protocol-files.ts#WorktreeFileRead.draft`. `text` is the draft as a save would send it. */
+/** A client's ask for the reading of a draft. `path` is the path from the worktree's top, as a `readWorktreeFile` takes one, of a workflow file or an inspector module file (`src/daemon/workflow-draft.ts#draftNamed`), whether or not the worktree holds it. `text` is the draft as a save would send it. */
 export interface ReadWorkflowDraft {
   type: "readWorkflowDraft";
   requestId: number;
@@ -28,7 +28,7 @@ export interface ReadWorkflowDraft {
   text: string;
 }
 
-/** The loaders' refusal of a draft: `says` is their sentence whole, the one a stage would stop with were the draft committed, but that a module's draft is read under the Owl Chain's skeleton (`src/daemon/workflow-draft.ts`), and `file` and `key` are the file and the key it names, as `src/daemon/workflow.ts#WorkflowRefusal` states them. */
+/** The loaders' refusal of a draft: `says` is their sentence whole, the one a stage's start gives where it stops on the file once the draft is committed, but that the draft of a module's own file is read under the Owl Chain's skeleton (`src/daemon/workflow-draft.ts`), and `file` and `key` are the file and the key it names, as `src/daemon/workflow.ts#WorkflowRefusal` states them. */
 export interface DraftRefusal {
   says: string;
   file: string | null;

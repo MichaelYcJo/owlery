@@ -11,7 +11,7 @@ flowchart TD
     held -->|"Yes"| readonly["The file is read-only and its menus are disabled until that ends"]
     readonly --> held
     held -->|"No"| reads{"Does Owlery read the text?"}
-    reads -->|"No"| refused["The head says the refusal, and the line of the key it names, where it names one, is marked"]
+    reads -->|"No"| refused["The head says the refusal, and where the refusal points at a line of the text, that line is marked"]
     reads -->|"Yes"| read["The head names the skeleton and the inspector module, or the checks of a module"]
     refused --> change{"What next?"}
     read --> change

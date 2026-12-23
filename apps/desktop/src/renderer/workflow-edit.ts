@@ -2,8 +2,8 @@
 // item's Files tab (./files-view, which hosts it in the head of the file it
 // draws): the ask of the daemon's reading of the text the drawing holds,
 // saved or not, by the loaders a stage's start reads the committed file with
-// (../shared/protocol-workflow-draft), its answer as one sentence at the
-// head's end, and the mark on the line of the key the loaders refuse. It asks
+// (../shared/protocol-workflow-draft), its answer as one sentence under the
+// head's other lines, and the mark on the line of the key the loaders refuse. It asks
 // where the file is drawn, after each pause in the typing (./file-edit tells
 // it of each change) and after each read of the file, which follows a save, a
 // move of the branch's head and "Refresh", with one ask on its way at a time.

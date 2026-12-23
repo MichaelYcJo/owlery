@@ -178,7 +178,7 @@ type Runs = Pick<WorkItem, "id" | "repoId" | "title" | "workflow">;
 /** Whether the head of a work item's branch chooses the workflow, or a workflow that names the module, that `named` names. */
 const runsFile = (named: DraftNamed, { workflow }: Runs): boolean => (named.kind === "workflow" ? workflow?.name : workflow?.inspector) === named.name;
 
-/** Whether a save of the file changes the work item it is made in, and where it does not, why (S23, S24, S27). `commits` is whether the save commits. */
+/** Whether a save of the file changes the work item it is made in, and where it does not, or Owlery cannot tell, why (S23, S24, S27). `commits` is whether the save commits. */
 function ownSays(named: DraftNamed, workItem: Runs, commits: boolean): string {
   if (!commits) return "A save commits nothing here, so it changes no work item until the file is committed.";
   if (runsFile(named, workItem)) return "A save changes this work item, at its next step.";
@@ -191,7 +191,7 @@ function ownSays(named: DraftNamed, workItem: Runs, commits: boolean): string {
 /**
  * What the head of the file `named` names says of the work items a save
  * changes, in the work item `workItem`, with `listed` the work items the
- * daemon lists, that one among them: a save commits to that one's branch, and
+ * daemon lists, that one among them: a save that commits does so on that one's branch, and
  * each work item reads its workflow and its module at the head of its own.
  * Each other work item of the repository whose branch chooses a file of the
  * name, held there or not, is named by its title, in the order of the lists,

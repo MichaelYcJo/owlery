@@ -5,10 +5,11 @@
 // no rule of a form: the loaders refuse and read
 // (`workflow-repository.ts#repositoryWorkflowOf`,
 // `inspector-repository.ts#repositoryModuleOf`), and the draft stands in
-// their read of the commit, so a stage's start on a commit of the same text
-// stops with the same sentence. A module's draft is read under the Owl Chain's
-// skeleton, so a stage of a workflow of another skeleton names that one where
-// it refuses the module's role. The documents and definitions of the file's
+// their read of the commit, so a stage's start that stops on the file at a
+// commit of the same text gives the same sentence. The draft of a module's
+// own file is read under the Owl Chain's skeleton, so a stage of a workflow of
+// another skeleton names that one where it refuses the module's role. The
+// documents and definitions of the file's
 // folder are the commit's, as a stage reads them.
 import type { DraftChoices, DraftNamed, DraftReading } from "../shared/protocol-workflow-draft";
 import { MODEL_CHOICES } from "../shared/stage-models";
