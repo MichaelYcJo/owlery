@@ -48,7 +48,7 @@ export interface RepositoryFacts {
   methods: RepositoryMethods;
 }
 
-/** What the watch, for a work item's merge, and the close of a release, for the release's merge, read of GitHub for a merge owed on every other condition, and the watch also for a pull request in conflict with its base that lacks only a check the merge needs (`mergeOwed`), through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359 and *Scope* item 1 of #1436), the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. Both merges take this one type, so a read added to it is read for both. */
+/** What the watch, for a work item's merge, and the close of a release, for the release's merge, read of GitHub for a merge owed on every other condition, and the watch also for a pull request in conflict with its base that only a needed check GitHub does not list, or both of them, holds back (`mergeOwed`), through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359 and *Scope* item 1 of #1436), the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. Both merges take this one type, so a read added to it is read for both. */
 export interface MergeReads {
   reviews: MergeReviews;
   method: MergeMethodRead;
@@ -56,7 +56,7 @@ export interface MergeReads {
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a check GitHub does not list for a pull request in conflict with its base. */
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a needed check GitHub does not list, or on both, for a pull request in conflict with its base. */
 export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; release?: string; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
 
 /**

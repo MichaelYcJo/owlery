@@ -1,8 +1,8 @@
 // The bring-up of a work item's branch to its base, one subject of the daemon
 // (`frame/design.md` *Scope* item 3 of #683): at a read of the watch whose
 // merge is held on the base's tip, being owed on every other condition or
-// lacking also a check that GitHub does not list for a pull request in conflict
-// with its base (`chain/pull-request.ts#mergeOwed`), inside that read's turn of the base
+// lacking also a needed check that GitHub does not list, or both, for a pull
+// request in conflict with its base (`chain/pull-request.ts#mergeOwed`), inside that read's turn of the base
 // (`merge-turns.ts`), it fetches the base through the daemon's keeper of
 // fetches where the base is a remote's branch, asks whether the branch's head
 // lacks the commit the clone's ref of the base then holds, and asks git
