@@ -1,0 +1,110 @@
+# Design: two acts of one repository, or of one worktree, take turns
+
+The tree as read at `86f40ff06`.
+
+Two names are used below. **The worktree's turn** is the queue the daemon keeps for each worktree (`wordCommits`): an act that takes it runs after every act asked for there before it. **The queue of changes** is the daemon's one queue for what takes or gives up a folder or a branch.
+
+## Scope
+
+In:
+
+1. **A turn for a repository's `config` file (#1569).** A new module, `apps/desktop/src/daemon/config-turns.ts`, holds one turn for each repository. The daemon's four writers of that file take it: the upstream a push records (`apps/desktop/src/daemon/github.ts`), the making of a local branch that tracks a remote's and its removal where the creation fails (`apps/desktop/src/daemon/worktrees.ts`), the rename of a branch (the same file), and the removal of a branch (`apps/desktop/src/daemon/worktree-loss.ts`). Results T1 to T4.
+2. **A person's press that opens the pull request takes the worktree's turn (#967)**, in `apps/desktop/src/daemon/daemon-open-pull-request.ts` and its wiring, `apps/desktop/src/daemon/daemon-wiring-pull-request.ts`. A chain's start takes that turn already. Results P1 to P5.
+3. **The pass counts the request's own try of a route change as a try under way (#987)**, in `apps/desktop/src/daemon/daemon-route.ts`. Results R1 to R3.
+4. **A case for #956, and no code.** The tree closes both windows of #956 already (`frame/grounding.md` F5, F6). What is missing is a case for a send that arrives while a chain's start makes its checks. Result C1.
+5. **The comments that state the old facts.** In `apps/desktop/src/daemon/daemon.ts`: the comments on `wordCommits` and `routeRunning`, and the one in the close that says what ends a press. In `apps/desktop/src/daemon/daemon-parts.ts` and `apps/desktop/src/daemon/daemon-chain-start.ts`: what takes the worktree's turn. In `apps/desktop/src/daemon/daemon-word.ts` and `apps/desktop/src/daemon/daemon-route.ts`: whose tries `routeRunning` holds.
+6. The items of `## Rule changes`.
+
+Out:
+
+- **#193, the owl chain's command in a pane.** That command is another process, and every turn here lives in the daemon's memory. This work leaves #193 whole. What it can build on: the worktree's turn is the one place in the daemon where acts of one worktree meet, now with the press among them, and the press still refuses while a pane's stage stands. A pane's stage that begins during a press is not held by the press.
+- **A git that another process runs**, such as the person's in a terminal, and that holds the lock of `config`. The daemon's write then fails as it does today, with git's words.
+- **The stage's push beside a push of the Changes tab on one worktree.** `docs/architecture.md` *Overall layout* lets that push run while the chain runs. Only their writes of the upstream take turns now.
+- **The other failure #1569's last comment names**, a push into a bare repository on the same disk that could not write an object. 720 rounds of a probe did not produce it, so what produces it is not shown (`frame/grounding.md` F4).
+- **Two fetches of one clone that meet**, which #1664 holds.
+
+## User scenarios & acceptance *(mandatory)*
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| T1 two stages at once | Given two work items of one repository whose pull request stages push at the same moment, when both write their upstream, then the second write begins once the first has ended, and both branches hold their upstream | a case where a stand-in for `git` keeps the repository's `config.lock` for as long as it holds the first write, red without the turn; and the case S11, S12 of `apps/desktop/test/daemon-usage-hold.test.ts` |
+| T2 a branch renamed beside a push | Given a push of one work item that writes its upstream, when another work item's branch is renamed, or made to track a remote's branch, in the same repository, then that command runs after the write and ends well | a case for each on real git, with T1's stand-in |
+| T3 a write that fails | Given a write of the config that fails, when the next one waits for the turn, then the next one runs, and the first one's caller gets git's words as today | a case of the module |
+| T4 two repositories | Given two repositories, when each has a write of its config, then neither waits for the other | a case of the module |
+| P1 a start during a press | Given a press of "Open pull request" that has not ended, when a chain of the same work item is started, then no chain is stored running until the press has ended, and the start then makes its checks | a daemon case that holds the press at `gh pr create`, red today |
+| P2 one pull request | Given P1 with a route that opens the pull request, once the press has opened it and the chain has rested, then one push and one `gh pr create` were made, and the chain says that the pull request is open | the same case, by the calls `gh` and `git` got |
+| P3 a press during a start | Given a chain's start that makes its checks, when the press comes, then the press waits for the start, and is refused with today's sentence where the chain runs | a daemon case that holds the start's checks |
+| P4 a press that fails | Given a press that git or `gh` refused, when a start waits for it, then the start goes on | a case |
+| P5 the daemon closes | Given a press under way at the close, the close waits for it as it waits for a commit, up to `COMMIT_CLOSE_WAIT_MS`, then ends its git and `gh`, and nothing is stored. A press whose turn comes after the close calls neither git nor `gh` and stores nothing | the case of the close in `apps/desktop/test/daemon-open-pull-request.test.ts`, and a second press queued behind it |
+| R1 the first try fails | Given the request's own try of a route change held in its commit, when the pass turns and the try then fails, then no second try starts before the first wait of the retry is over, where the routing's text and the branch's head stay as they were at the failure | a case in `apps/desktop/test/daemon-route-commit.test.ts`, red today |
+| R2 the wait is counted once | Given R1, the wait to the next try is the first wait and not its double | the same case |
+| R3 a second change during a try | Given a second change of the route sent while the first one's try is held, when that try ends, then the newer change is committed too, and the pass starts no try before both requests' tries have ended | a case |
+| C1 a send during a start | Given a chain's start held in its checks, when a send of line comments comes, then the send waits, is refused because the chain runs, commits nothing and keeps the comments | a case in `apps/desktop/test/daemon-line-comments.test.ts`, red with the start's checks taken out of the worktree's turn |
+
+## User flow
+
+The work changes no flow a user follows: no control, no sentence and no order of steps changes. A start pressed during a press of "Open pull request" begins a little later.
+
+## Data & interfaces
+
+| # | Handover | Read by |
+|---|---|---|
+| H1 | The turn of a repository's config is held for git's commands on `config` alone. What runs in it takes no other turn, and awaits neither the queue of changes, a worktree's turn, a base's turn nor a press. Its key is the repository's common git directory, which is one for the main checkout and each of its linked worktrees; where git does not name it, the key is the folder itself, and the command then runs and says git's own words | a later change that writes a repository's config, and #193's work |
+
+## Rule changes
+
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: A push reads nothing of the work item, and runs once the checks end.
+  to: A push reads nothing of the work item, and runs once the checks end. A person's press that opens the pull request takes the same turn until it has ended, so a start asked for during the press waits for it, and a press asked for during a start is refused once the chain runs.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: check: apps/desktop/test/daemon-hand-save.test.ts
+  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
+- add
+  file: docs/architecture.md
+  section: Overall layout
+  to: - **The daemon's own writes of a repository's git `config` run one at a time for each repository.** The worktrees of a repository share that file, and git takes its lock without waiting, so of two writes at once the second fails. The daemon writes it where a push records the branch's upstream, and where it makes a local branch that tracks a remote's, renames a branch or removes one. The turn orders the daemon's own commands. A git that another process runs can hold the lock too, and the daemon's write then fails with git's words.
+    check: apps/desktop/test/config-turns.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: and tries a failed commit again, with `routing.md` written back as it stood after each failure
+  to: starts no try while one is queued or under way, and tries a failed commit again, with `routing.md` written back as it stood after each failure
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다.
+  to: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다. 사람이 PR을 여는 누름도 끝날 때까지 같은 차례를 잡습니다. 그래서 누름이 도는 동안 청한 시작은 누름이 끝나기를 기다리고, 시작하는 동안 온 누름은 체인이 돌면 거절됩니다.
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: check: apps/desktop/test/daemon-hand-save.test.ts
+  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
+- add
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  to: - **저장소의 git `config`에 데몬이 쓰는 일은 저장소마다 한 번에 하나씩 돕니다.** 한 저장소의 워크트리들은 이 파일을 함께 쓰고, git은 그 잠금을 기다리지 않고 잡으므로, 동시에 두 번 쓰면 나중 것이 실패합니다. 데몬은 푸시한 브랜치의 upstream을 적을 때, 리모트의 브랜치를 따르는 로컬 브랜치를 만들 때, 브랜치의 이름을 바꾸거나 브랜치를 지울 때 이 파일을 씁니다. 이 차례는 데몬이 돌리는 명령끼리의 순서입니다. 다른 프로세스가 돌리는 git도 잠금을 잡을 수 있고, 그때 데몬의 쓰기는 git의 말과 함께 실패합니다.
+    check: apps/desktop/test/config-turns.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 실패한 커밋은 다시 시도합니다.
+  to: 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 기다리거나 도는 시도가 있으면 새로 시작하지 않으며, 실패한 커밋은 다시 시도합니다.
+
+## Removes
+
+- nothing
+  why: the work puts acts into turns and adds one turn; no code, rule or case stands only for the old order.
+
+## What the daemon could do beyond the issue
+
+None of these is in scope.
+
+- **Say that a chain's start waits for the press.** A start asked for during a press shows nothing until the press has ended. No open issue holds it, and the hand-back gives its text.
+- **Write no upstream that the config holds already.** A second push of a branch would then take no lock at all, and would meet no git outside the daemon. No open issue holds it, and the hand-back gives its text.
+- **Order the daemon with a pane's chain command.** #193 holds it.
+
+Framed 2026-12-24 by framer, before the build.
