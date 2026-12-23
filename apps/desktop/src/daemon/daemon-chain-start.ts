@@ -462,12 +462,13 @@ export class ChainStartSubject {
    * the first that holds: a pane of the work item runs a stage
    * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
    * merge would change under it and which the start's own reads do not see;
-   * and the start is refused as any start is (`whyNoChain`). The watch merges
-   * the pull request of no archived work item, and the run's first turn stops,
+   * and the start is refused as any start is (`whyNoChain`). The watch
+   * begins no read that merges for a work item already archived, though one
+   * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that is being deleted or lost its
-   * folder (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
-   * takes no step of the queue of changes, which a step that clones or sets
-   * up a repository holds for minutes. It returns once the chain is stored
+   * folder (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base
+   * and takes no step of the queue of changes, which a step that clones or
+   * sets up a repository holds for minutes. It returns once the chain is stored
    * `running`, and the bring-up reads how the run ended from the stored chain
    * (`base-bring-up.ts#turnFreed`).
    */

@@ -143,12 +143,12 @@ export function notStartedSays(why: string): string {
  * named none. Otherwise the sentence names each named
  * issue that has not, in the block's order: one with no work item; one that
  * merged and whose merge commit the base does not hold, with what a local
- * base waits for; one archived without a merged pull request, with its stored
- * pull request's number where that one is open; one whose pull request was
- * closed; one whose chain stopped, with its sentence; one whose
- * chain rests at the end of a route that opens no pull request; and one that
- * has not merged. Of an issue's work items, it reads the one whose standing
- * stands first in that order, after a merged one. Where the work item stands
+ * base waits for; one that has not merged and is none of those after it; one
+ * archived without a merged pull request, with its stored pull request's
+ * number where that one is open; one whose pull request was closed; one whose
+ * chain stopped, with its sentence; and one whose chain rests at the end of a
+ * route that opens no pull request. Of an issue's work items, it reads the one
+ * whose standing stands first in that order (`PREFERRED`), after a merged one. Where the work item stands
  * in a ring of plans, each built after the next, the sentence opens with the
  * ring's issues from its own, and leaves out the issue it is built after on
  * that ring.
