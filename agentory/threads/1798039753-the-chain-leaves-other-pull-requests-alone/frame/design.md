@@ -62,7 +62,7 @@ The work has no handover. It adds no message, no field and no file, and no later
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 작업의 PR이 머지되었으면 경로에 남은 단계가 없으므로, 무엇이 시작을 요청하든 데몬은 그 작업에서 체인을 시작하지 않습니다.
-  to: 작업의 PR이 머지되었으면 경로에 남은 단계가 없으므로, 무엇이 시작을 요청하든 데몬은 그 작업에서 체인을 시작하지 않습니다. 체인이 도는 동안에는 감시가 그 작업의 PR을 읽지 않으므로, 체인이 단계마다 그 앞에서, 시작한 뒤 첫 단계 앞에서도, 작업에 저장된 PR을 GitHub에서 다시 읽습니다. PR이 머지되었으면 머지를 저장하고, 단계를 더 돌리지 않고 까닭을 말하며 멈춥니다. 저장된 PR이 없으면 읽지 않고, 읽지 못하면 로그에 남기고 단계를 이어 갑니다.
+  to: 작업의 PR이 머지되었으면 경로에 남은 단계가 없으므로, 무엇이 시작을 요청하든 데몬은 그 작업에서 체인을 시작하지 않습니다. 체인이 도는 동안에는 감시가 그 작업의 PR을 읽지 않으므로, 체인이 단계마다 그 앞에서, 시작한 뒤 첫 단계 앞에서도, 작업에 저장된 PR을 GitHub에서 다시 읽습니다. PR이 머지되었으면 머지를 저장하고, 단계를 더 돌리지 않고 까닭을 말하며 멈춥니다. 그 읽기 전에 체인이 목록에 올려 컴퓨터에서 차례를 기다리던 단계는 그대로 돕니다. 저장된 PR이 없으면 읽지 않고, 읽지 못하면 로그에 남기고 단계를 이어 갑니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -87,7 +87,7 @@ The work has no handover. It adds no message, no field and no file, and no later
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon starts no chain on a work item whose pull request merged, whatever asks for the start, since that leaves no step of its route to run.
-  to: The daemon starts no chain on a work item whose pull request merged, whatever asks for the start, since that leaves no step of its route to run. The watch reads no pull request of a work item whose chain runs, so the chain reads the one the work item stores from GitHub again before each stage, the first after a start among them. Where it merged, the chain stores the merge, runs no further stage and stops with a sentence that says so. It reads nothing where the work item stores none, and where the read fails, the log says so and the chain goes on.
+  to: The daemon starts no chain on a work item whose pull request merged, whatever asks for the start, since that leaves no step of its route to run. The watch reads no pull request of a work item whose chain runs, so the chain reads the one the work item stores from GitHub again before each stage, the first after a start among them. Where it merged, the chain stores the merge, runs no further stage and stops with a sentence that says so. A stage that the chain listed before that read, and that waits for its turn on the machine, still runs. It reads nothing where the work item stores none, and where the read fails, the log says so and the chain goes on.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
