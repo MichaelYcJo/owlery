@@ -15,7 +15,7 @@ import { readLoss } from "../src/daemon/worktree-loss";
 import { recordReading } from "./recorded-times";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING } from "./daemon-run";
-import { pause } from "./waits";
+import { until } from "./waits";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -95,8 +95,8 @@ describe("repositories", () => {
     const made = await l.message("workItemCreated");
     await deaf(l, made.session.id);
     l.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [made.workItem.id], running: { panes: [made.session.id], headless: [] } });
-    // A wait that measures time on purpose: within it the removal reads the sessions and waits, so the start arrives after that read: two messages sent together are read in one turn, the start before the removal's first read.
-    await pause(150, "the removal's read of the sessions");
+    // The removal has read the sessions once it ends the pane, so the start arrives after that read.
+    await until(() => (later.daemon["sessions"].get(made.session.id)?.ended === true ? true : undefined), "the removal to end the pane");
     expect(l.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     l.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: made.workItem.id });
     await l.message("started", (m) => m.requestId === 3);
@@ -164,7 +164,7 @@ describe("repositories", () => {
   it("starts no pane in a work item of a repository whose removal is deleting its work items, names the work item whose delete it was refused at, and starts one again after the refusal", async () => {
     const { repo, root } = repository();
     // The pane's process ignores the signal that ends it, says so, and exits by itself after a moment.
-    const { url } = await daemon({ worktreesRoot: root, endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    const { daemon: d, url } = await daemon({ worktreesRoot: root, endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo, title: "Slow to end", kind: "shell", cols: 80, rows: 24 });
@@ -172,8 +172,7 @@ describe("repositories", () => {
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     const { stamp } = await readLoss(repo, workItem.branch, workItem.worktree);
     c.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [workItem.id], running: { panes: [session.id], headless: [] }, delete: { stamps: { [workItem.id]: stamp }, force: false } });
-    // A wait that measures time on purpose: within it the removal's delete comes to wait for the pane to end, so the start arrives during that wait.
-    await pause(150, "the removal's delete coming to wait for the pane");
+    await until(() => (d["deleting"].has(workItem.id) ? true : undefined), "the removal's delete of the work item");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: workItem.id });
     const answer = (requestId: number) => c.until(() => c.messages.find((m) => (m.type === "started" || m.type === "done" || m.type === "error") && m.requestId === requestId));

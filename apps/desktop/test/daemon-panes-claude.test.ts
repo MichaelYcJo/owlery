@@ -18,7 +18,7 @@ import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
 import { type ServerMessage } from "../src/shared/protocol";
 import { git, temporaryRepository } from "./repositories";
-import { NO_MARKS, cleanups, daemon, client, PROOFER, withDirectory, logged } from "./daemon-run";
+import { NO_MARKS, cleanups, daemon, client, PROOFER, withDirectory, logged, settled } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { alive } from "./built-app";
 import { removeFolder } from "./remove-folder";
@@ -598,8 +598,8 @@ describe("a Claude Code pane and the owl chain", () => {
     // The daemon closes while the old process ends.
     const last = await opened(11, kept.id);
     c.send({ type: "changeAccount", requestId: 12, id: last.id, accountId: 0 });
-    // A wait that measures time on purpose: within it the change begins to end the old process, so the daemon closes while it ends.
-    await pause(50, "the change beginning to end the old process");
+    // The daemon has begun to end the old process once it answered what the same client sent after the change.
+    await settled(c);
     await d.close();
     // A wait that measures time on purpose: a launch after the close would have come within it.
     await pause(400, "a launch after the close");

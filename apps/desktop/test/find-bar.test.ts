@@ -6,9 +6,9 @@
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PAGE_POLL_MS, pause, within } from "./waits";
+import { PAGE_POLL_MS, pause, until, within } from "./waits";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -184,19 +184,24 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the new pane");
     await findText("owlprinted");
     await app.until(`${FIND_COUNT} === "1 of 2"`, "the newer of two matches");
+    // The lines reach the window's terminal through the daemon, and the page shows no sign of a line drawn that the case could read without a selection, which would move the match a step goes from. So the case prints a status query (`ESC[5n`) after a match: the terminal answers it (`ESC[0n`) only once it holds what was printed before, and the pane's process is handed the answer.
+    const answers = () => readFileSync(`${receivedFile}-${String(pane)}`, "latin1").split("\x1b[0n").length - 1;
+    const held = async (what: string): Promise<void> => {
+      const before = answers();
+      writeFileSync(terminal, "\x1b[5n");
+      await until(() => (answers() > before ? true : undefined), `the terminal to answer the status query printed after ${what}`);
+    };
     // A match printed after the search, then lines with none more often than the add-on's wait of 200 ms, so the add-on does not count again on its own. Where a stall of the printing lets it count all the same, each step below reads the same count, so no assertion rests on the gaps between the lines.
     writeFileSync(terminal, "owlprinted three\r\n");
     const printing = setInterval(() => writeFileSync(terminal, "-\r\n"), 50);
     try {
-      // A wait that measures time on purpose: the lines reach the terminal through the daemon, so each step waits for them to be drawn, and the page shows no sign of a line drawn that the case could read without a selection, which would move the match the step goes from.
-      await pause(1_000, "the printed lines drawn before the step");
+      await held("the third match");
       // A step onto the match printed since counts it.
       await enter(SHIFT);
       await app.until(`${FIND_COUNT} === "1 of 3"`, "the match printed after the search, counted with the others");
       // A step onto a match counted before a fourth was printed counts the fourth too.
       writeFileSync(terminal, "owlprinted four\r\n");
-      // A wait that measures time on purpose, as the one above.
-      await pause(1_000, "the fourth match drawn before the step");
+      await held("the fourth match");
       await enter(0);
       await app.until(`${FIND_COUNT} === "3 of 4"`, "the next older match, counted with the match printed since");
     } finally {

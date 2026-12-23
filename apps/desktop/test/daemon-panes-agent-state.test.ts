@@ -15,7 +15,8 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, logged, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { START, repository, inboxes, stateOf } from "./daemon-inbox-cases";
-import { pause } from "./waits";
+import { watchArmed } from "./session-log-watch";
+import { pause, until } from "./waits";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -155,8 +156,8 @@ describe("the inbox", () => {
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
-    // A wait that measures time on purpose: the watch is given time to begin within it, as in the case of an interrupted reply, so an entry it read would be told.
-    await pause(60, "the watch's start");
+    // The watch reports an append from here on, so an entry it still read after the failure would be told.
+    await watchArmed();
     d.agentEvent(session.id, "StopFailure", { transcript_path: log, last_assistant_message: "API Error: Rate limit reached" });
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     // A wait that measures time on purpose: an interruption read from the log would have been told within it.
@@ -450,19 +451,19 @@ describe("the inbox", () => {
     const removed = (await c.message("started", (m) => m.requestId === 2)).session;
     const missing = sessionLog(cleanups);
     d.agentEvent(never.id, "UserPromptSubmit", { transcript_path: missing });
-    // A wait that measures time on purpose: the watch looks within it for a log that does not stand.
-    await pause(300, "the watch's look for a missing log");
+    await until(() => (said.some((line) => line.includes(missing)) ? true : undefined), "the watch to give up on the missing log", { read: () => said });
     d.agentEvent(never.id, "PreToolUse", { tool_name: "Bash", transcript_path: missing });
-    // A wait that measures time on purpose: the watch looks within it for the log again, at the next working event.
-    await pause(300, "the watch's second look");
+    // The next working event watches for the log again. That watch gives up too, and says nothing a second time.
+    const second = d["sessions"].get(never.id)?.log;
+    expect(second?.open).toBe(true);
+    await until(() => (second?.open === false ? true : undefined), "the second watch to give up on the missing log");
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(removed.id, "UserPromptSubmit", { transcript_path: log });
-    // A wait that measures time on purpose: the watch is armed within it, at the next turn of the loop, so the removal that follows comes after it is armed: a removal before it is reported to nobody.
-    await pause(60, "the watch armed");
+    // A removal before the watch is armed is reported to nobody.
+    await watchArmed();
     rmSync(log);
-    // A wait that measures time on purpose: the watch meets the removed log within it.
-    await pause(300, "the watch's meeting of the removed log");
+    await until(() => (said.some((line) => line.includes("ENOENT")) ? true : undefined), "the watch to meet the removed log", { read: () => said });
     const listed = (await (await client(url)).message("ready")).sessions;
     expect(listed.map(({ state }) => state)).toEqual(["working", "working"]);
     expect(said.filter((line) => line.includes("session log"))).toEqual([`the session log of pane ${String(never.id)} is not read, so its state is what its hook events say: ${missing} did not stand within 100 ms`, expect.stringMatching(new RegExp(`^the session log of pane ${String(removed.id)} is not read, so its state is what its hook events say: ENOENT`))]);
@@ -472,7 +473,7 @@ describe("the inbox", () => {
   });
 
   it("watches a session log again at the next working event that names it, where the last watch of it gave up because it did not stand", async () => {
-    logged();
+    const said = logged();
     const { daemon: d, url } = await daemonWithWorkItem(paneWork, { sessionLogWaitMs: 100 });
     const c = await client(url);
     await c.message("ready");
@@ -480,12 +481,10 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     const log = sessionLog(cleanups);
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
-    // A wait that measures time on purpose: the watch looks for the log within it, before the log stands.
-    await pause(300, "the watch's look before the log stands");
+    await until(() => (said.some((line) => line.includes(log)) ? true : undefined), "the watch to give up before the log stands", { read: () => said });
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "PreToolUse", { tool_name: "Bash", transcript_path: log });
-    // A wait that measures time on purpose: the watch reads the log's first entries within it, before the interruption is written.
-    await pause(60, "the watch's read of the first entries");
+    await watchArmed();
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     expect((await c.message("inbox", (m) => stateOf(m, session.id) === "waiting")).sessions).toEqual([{ ...session, ...INTERRUPTED, stateSince: expect.any(Number) }]);
   });
@@ -530,8 +529,8 @@ describe("the inbox", () => {
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
-    // A wait that measures time on purpose: the watch is armed within it, before the daemon closes.
-    await pause(60, "the watch armed before the close");
+    // The watch reports an append from here on, so only the close keeps it from the entry.
+    await watchArmed();
     await d.close();
     const before = read;
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));

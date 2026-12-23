@@ -18,7 +18,7 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, cleanups, client, onDisk, NONE_RUNNING, PROOFER } from "./daemon-run";
 import { repository, withWorkItem, lossOf } from "./daemon-work-items-cases";
-import { pause } from "./waits";
+import { until } from "./waits";
 
 describe("what a person sets on a work item", () => {
   const ARCHIVED = "work item 1 is archived, restore it first";
@@ -85,12 +85,11 @@ describe("what a person sets on a work item", () => {
   it("archives a work item though a pane of it outlives the wait for its end, and starts no pane in it meanwhile", async () => {
     const made = repository();
     // The pane's process ignores the signal that ends it, says so, and exits by itself after a moment.
-    const { c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
-    // A wait that measures time on purpose: within it the archive comes to wait, so the start arrives during that wait: two messages sent together are read in one turn, the start before the archive.
-    await pause(100, "the archive coming to wait");
+    await until(() => (d["archiving"].has(workItem.id) ? true : undefined), "the archive under way");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
     // Whichever way each request is answered, so a pane that started and an archive that was refused are each read as what they are.
@@ -246,8 +245,7 @@ describe("what a person sets on a work item", () => {
     const loss = await lossOf(c, workItem.id);
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: loss.stamp, force: false, running: told });
-    // A wait that measures time on purpose: within it the delete comes to wait, so the requests arrive during that wait: messages sent together are read in one turn, before the delete's first read.
-    await pause(150, "the delete coming to wait");
+    await until(() => (d["deleting"].has(workItem.id) ? true : undefined), "the delete under way");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
     c.send({ type: "archiveWorkItem", requestId: 4, id: workItem.id, running: told });
@@ -265,14 +263,13 @@ describe("what a person sets on a work item", () => {
 
   it("refuses a delete of a work item while an archive of it is ending its sessions, so the two never end one work item's sessions at once, and the archive goes on", async () => {
     const made = repository();
-    const { c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
+    const { daemon: d, c, workItem, session } = await withWorkItem(made, { endWaitMs: 400, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; sleep 1.5"], env: {} }) });
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     const loss = await lossOf(c, workItem.id);
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: told });
-    // A wait that measures time on purpose: within it the archive comes to wait for the pane, so the delete and the removal arrive during that wait.
-    await pause(100, "the archive coming to wait for the pane");
+    await until(() => (d["archiving"].has(workItem.id) ? true : undefined), "the archive under way");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: true, running: told });
     c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [workItem.id], running: told, delete: { stamps: { [workItem.id]: loss.stamp }, force: true } });
