@@ -270,7 +270,7 @@ describe("the reads of a stored pull request for a merge", () => {
     }
   });
 
-  it("let a create go on where GitHub gives the stored pull request closed, read the one the work item stores by then where it is another, and let none go on once the daemon closed", async () => {
+  it("let a create go on where GitHub gives the stored pull request closed, read the one the work item stores by then where it is another, and let none go on where the merge GitHub gave is stored nowhere, as of a work item deleted meanwhile, or once the daemon closed", async () => {
     const closed = reading(storedAs("closed", AT));
     closed.gh.answer("view", viewed("CLOSED", AT));
     expect([await thrown(() => closed.reads.beforeCreate(1)), closed.on.stored]).toEqual([null, []]);
@@ -283,6 +283,14 @@ describe("the reads of a stored pull request for a merge", () => {
     replaced.gh.release("view");
     await create;
     expect(replaced.gh.calls().map((call) => call[2])).toEqual([PULL_REQUEST_URL, OTHER.url]);
+
+    const deleted = reading(storedAs("closed", AT));
+    deleted.gh.answer("view", { ...viewed("MERGED", AT), held: true });
+    const last = thrown(() => deleted.reads.beforeCreate(1));
+    await until(() => (deleted.gh.calls().length === 1 ? true : undefined), "the read's call of gh");
+    deleted.on.kept = false;
+    deleted.gh.release("view");
+    expect([await last, deleted.on.stored]).toEqual(["the work item's pull request #1 merged, so Owlery opens no other", []]);
 
     const ended = reading(storedAs("closed", AT));
     ended.on.closed = true;
