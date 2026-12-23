@@ -9,8 +9,8 @@
 //
 // Every draw a daemon's answer asks for goes through the window's hold
 // (./press), and a draw replaces the parts only where they changed, so a
-// press of a row keeps its click. The keyboard keeps its place through
-// ./keyboard.
+// press of a row keeps its click. The keyboard goes back to a row's press
+// through ./keyboard, and to "Close" where that press went or is off.
 import type { Repository } from "../shared/protocol-repository";
 import { openCarry } from "./carry";
 import { keepKeyboard } from "./keyboard";

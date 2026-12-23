@@ -26,7 +26,8 @@
 // click. The refusal of a request the dialog keeps no wait on, such as the
 // answer on who merges, is the status line's to say at once, and the dialog
 // draws nothing for it. A draw keeps the keyboard on the control or in the
-// field it was on (./keyboard). What it says and sends is ./view/release's and
+// field it was on, where that still stands and is not off (./keyboard). What
+// it says and sends is ./view/release's and
 // ./view/release-proposal's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { ReleaseProposal } from "../shared/protocol-release-proposal";

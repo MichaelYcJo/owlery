@@ -1,9 +1,9 @@
 // layer: app
 // Where the keyboard stands once the window has drawn a place again (#1538,
 // #1855), on the real path but for GitHub itself. A case puts the keyboard on
-// a control, has the window draw the control's place again, as by the
-// sidebar's refresh, a commit or a second client of the daemon, and reads
-// where the keyboard is then.
+// a control, has the window draw a place again, as by the sidebar's refresh, a
+// commit or a second client of the daemon, and reads where the keyboard is
+// then.
 // The app starts with two repositories in the run folder's
 // `repositories.json`, the second hidden from the sidebar. The first holds
 // three work items whose chain stopped and an archived one, and its clone's
@@ -11,14 +11,17 @@
 // holds a failing case. The daemon's `gh` is a stand-in that answers the
 // reads of the drafts and of the runs at the tags with files of the case's,
 // and the program `OWLERY_OPENER` names notes each address the window opens.
-// The look of the run folder holds no work item, so the summary lists each.
-// Two cases commit on the branch of the first work item, whose view they open:
-// the records of a chain that cleared it, an issue, and a file they then change
-// while it is open in the Files tab. The Accounts dialog lists an account of
-// the run folder's `accounts.json` beside the system's.
-// The cases share one app and run in the order they stand in: the later ones
-// archive work items through a second client of the daemon, which leaves the
-// keyboard of the window where it is.
+// The look of the run folder holds no work item, so the summary lists each
+// one that is not archived.
+// The case of the view commits on the branch of the first work item, whose
+// view it opens: the records of a chain that cleared it, an issue and a file.
+// The case after it opens that file in the Files tab and commits changes of
+// it. The Accounts dialog lists an account of the run folder's `accounts.json`
+// beside the system's.
+// The cases share one app and run in the order they stand in. The later ones
+// change the default account, and the last two archive work items, through a
+// second client of the daemon, which leaves the keyboard of the window where
+// it is.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
