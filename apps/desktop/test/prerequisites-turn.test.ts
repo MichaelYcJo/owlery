@@ -3,9 +3,9 @@
 // (`src/daemon/daemon-prerequisites.ts`, #1884), where the store was written
 // while no turn could read a chain: during the run that read the hold, and
 // while the work item that waits was archived. Each case builds the hold over
-// a store of its own and one repository with git real, and holds a git command
-// inside the window. The same hold in a daemon stands in
-// `daemon-prerequisites.test.ts`.
+// a store of its own and one repository with git real, and holds the window
+// open: the first by the promise of the run, the second by a git command that
+// waits. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
