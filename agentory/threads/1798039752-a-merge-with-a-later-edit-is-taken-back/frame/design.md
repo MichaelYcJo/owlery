@@ -2,7 +2,7 @@
 
 The tree as read at `e5d831c61`.
 
-Words used below. A **handed merge** is the merge of the base that git could not make alone and that the chain left under way for the crafter. The **merge pass** is the crafter's session on it. The **take-back** is what Owlery does to a merge of its own that is still under way. **Written text** is each file that the take-back would change and that differs from what git's own merge put there, and each staged text that differs from the file on disk, from the commit and from git's merge.
+Words used below. A **handed merge** is the merge of the base that git could not make alone and that the chain left under way for the crafter. The **merge pass** is the crafter's session on it. The **take-back** is what Owlery does to a merge of its own that is still under way. **Written text** is each file that the take-back would change and that differs from what git's own merge put there, and each staged text that differs from the file on disk, from the commit and from git's merge. Files are compared by their bytes, and a text the branch's head holds too is none of it. Where git's record of its merge is newer than the merge itself, as after a `git stash apply` during the pass, that record says nothing, and each file of the merge that stands counts as written.
 
 ## Scope
 
