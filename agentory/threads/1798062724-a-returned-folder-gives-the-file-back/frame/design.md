@@ -59,6 +59,16 @@ The work has no handover: it has one phase, and no message, stored format or pro
   from: Where the text of the file open in the Files tab has the keyboard and a commit changes that file with nothing unsaved, the new text takes it, with the cursor on the line of the same number, or on the last line of a shorter text.
   to: Where the text of the file open in the Files tab has the keyboard and a commit changes that file with nothing unsaved, the new text takes it, with the cursor on the line of the same number, or on the last line of a shorter text. Where that read is refused, the sentence of the refusal takes the keyboard from the text, and gives it the same way to the text that a later read draws for editing, where the person did not move it.
 - change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 고치는 동안 디스크에서 바뀐 파일은 `--state-waiting`으로 그렇다고 말하고, 주 단추가 아닌 단추 "Discard edit and read again"을 내놓습니다. | — | "Save"가 `--pressed` | — | 그림, 칸, 단추에 고리가 생깁니다.
+  to: 그래서 키보드가 그 글에 있으면 글을 두르는 고리가 그렇다고 알리고, 그 글을 눌러서 키보드가 간 뒤에는 다음 키를 칠 때까지 고리가 없습니다. 고치는 동안 디스크에서 바뀐 파일은 `--state-waiting`으로 그렇다고 말하고, 주 단추가 아닌 단추 "Discard edit and read again"을 내놓습니다. | — | "Save"가 `--pressed` | — | 칠 수 있는 글에는 캐럿이, 읽기 전용으로 붙들린 글과 칸과 단추에는 고리가 생깁니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: A file held read-only says why in the head in `--state-waiting`, and has no caret. A file changed on disk under an edit says so in `--state-waiting`, with "Discard edit and read again", a button and not the main button. | — | "Save" on `--pressed` | — | The ring on the drawing, the field or a button.
+  to: A file held read-only says why in the head in `--state-waiting`, and has no caret, so the ring round its text says that the keyboard is in it, but not after a press on that text until the next key. A file changed on disk under an edit says so in `--state-waiting`, with "Discard edit and read again", a button and not the main button. | — | "Save" on `--pressed` | — | The caret in a text that takes typing, and the ring on a text held read-only, the field or a button.
+- change
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
   from: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽고, 다른 부분이 앞에 오면 사람이 고치고 저장하지 않은 파일의 글 말고는 아무것도 붙들지 않습니다.
@@ -87,7 +97,7 @@ The work has no handover: it has one phase, and no message, stored format or pro
   file: docs/product.md
   section: File explorer and editor
   from: The reading is taken again as the text changes and where the branch's head moves, and a refusal holds no save.
-  to: The reading is taken again as the text changes and where the branch's head moves, and one that was refused also once the reason that holds the work item has changed since. A loader's refusal holds no save.
+  to: The reading is taken again as the text changes and where the branch's head moves, and one that could not be made is asked for again also once the reason that holds the work item has changed since. A loader's refusal holds no save.
 
 ## Removes
 
