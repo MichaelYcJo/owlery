@@ -12,7 +12,6 @@ import { existsSync, realpathSync } from "node:fs";
 import { sep } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { accountFor } from "../shared/protocol-accounts";
 import type { ListedConversation } from "../shared/protocol-conversations";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { AccountStore } from "./accounts";
@@ -42,7 +41,7 @@ export interface ConversationsUses {
   /** The panes, by their ids. */
   sessions: ReadonlyMap<number, Session>;
   /** The acts of the accounts the conversations call. */
-  accountsSubject: Pick<AccountsSubject<Session>, "foldersOf" | "conversationsOf" | "furnish">;
+  accountsSubject: Pick<AccountsSubject<Session>, "accountFor" | "foldersOf" | "conversationsOf" | "furnish">;
   /** The acts of the panes the conversations call. */
   panes: Pick<PanesSubject, "startSession">;
   /** The acts of the resume the bring-in shares: whether an account's folder keeps a conversation, whether a work item's branch stands, and the check that no other process runs a conversation. */
@@ -184,7 +183,7 @@ export class ConversationsSubject {
       const work = this.uses.store.workItem(workItemId);
       if (work === undefined) throw new Error(`no work item ${String(workItemId)}`);
       if (!(await this.uses.resume.branchStands(work.repository.folder, work.item.branch))) throw new Error(goneBranchSays("bring-in", work.item.branch, workItemId));
-      const given = accountFor(null, work.item, work.repository, this.uses.accounts.defaultId());
+      const given = this.uses.accountsSubject.accountFor(null, work.item, work.repository);
       const account = bringInAccount(
         given,
         this.uses.accounts.listed().map(({ id }) => id),

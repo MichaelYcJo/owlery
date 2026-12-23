@@ -115,6 +115,11 @@ export class PaneRecords {
     return this.entries.flatMap(({ record }) => (record === null ? [] : [{ ...record }]));
   }
 
+  /** What each entry of the file holds as its pane's account, those this build cannot read among them: an id, null for none, or whatever else an entry it cannot read holds there. */
+  accountIds(): unknown[] {
+    return this.entries.map(({ raw }) => (raw as { accountId?: unknown } | null)?.accountId);
+  }
+
   /** The record of an id, or nothing where the store holds none this build reads. */
   record(id: number): PaneRecord | undefined {
     const found = this.entries.find(({ record }) => record?.id === id)?.record;

@@ -77,9 +77,10 @@ const ROWS: Row[] = [
       const store = new AccountStore(runDir, now);
       return { held: () => store.listed().map(({ name, keyed }) => [name, keyed]), aside: () => store.setAside(), change: () => void store.setKeyed(0, store.listed()[0]?.keyed !== true) };
     },
-    refuses: [[], { defaultId: 0, accounts: [] }, { nextId: "2", defaultId: 1, accounts: [ACCOUNT] }, { accounts: [ACCOUNT, { ...ACCOUNT, id: 2, folder: 7 }], defaultId: 1 }],
+    // A file whose next id or accounts name an id has it taken, which `accounts.test.ts` holds, so no id of these reads.
+    refuses: [[], { defaultId: 0, accounts: [] }, { nextId: "2", defaultId: 1, accounts: [{ ...ACCOUNT, id: "1" }] }, { accounts: [{ ...ACCOUNT, id: 0, folder: 7 }], defaultId: 1 }],
     reads: [{ nextId: 2, defaultId: 0, accounts: [ACCOUNT] }, { nextId: 1, defaultId: 0, accounts: [], later: true }],
-    words: { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts", after: " A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account." },
+    words: { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts", after: " A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again." },
   },
   {
     file: BUDGETS_FILE,
@@ -88,7 +89,7 @@ const ROWS: Row[] = [
       return { held: () => store.get(), aside: () => store.setAside(), change: () => store.set(budgets({ build: { tokens: (store.get().stages.build.tokens ?? 0) + 1, usd: null } })) };
     },
     refuses: [[1], 5],
-    reads: [{}, { stages: { round: { tokens: 5 } } }, { stages: { gate: { tokens: "x" } }, workItem: { tokens: null, usd: 2, per: "day" }, later: 1 }],
+    reads: [{}, { stages: { round: { tokens: 5 } } }, { stages: { round: { tokens: null, usd: null } }, workItem: { usd: null } }, { stages: { gate: { tokens: "x" } }, workItem: { tokens: null, usd: 2, per: "day" }, later: 1 }],
     parts: [
       { json: { stages: { round: { tokens: 5, usd: null }, build: { tokens: 0.5, usd: 3 } } }, held: budgets({ round: { tokens: 5, usd: null }, build: { tokens: null, usd: 3 } }) },
       { json: { stages: { round: { tokens: 5, usd: "2" } } }, held: budgets({ round: { tokens: 5, usd: null } }) },
@@ -106,7 +107,7 @@ const ROWS: Row[] = [
     },
     refuses: [[3], "3"],
     reads: [{}, { agents: 3 }, { panes: 2, later: "x" }],
-    parts: [{ json: { agents: 3, panes: 1000 }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } }],
+    parts: [1000, null].map((panes) => ({ json: { agents: 3, panes }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } })),
     words: { what: "the limits you set for this machine", did: "started with none", lost: "no change to the limits" },
   },
   {
@@ -117,7 +118,7 @@ const ROWS: Row[] = [
     },
     refuses: [["round"], 7],
     reads: [{}, { round: "sonnet" }, { review: "gpt", round: "opus" }],
-    parts: [{ json: { round: "sonnet", inspection: "gpt" }, held: { round: "sonnet" } }],
+    parts: ["gpt", null].map((inspection) => ({ json: { round: "sonnet", inspection }, held: { round: "sonnet" } })),
     words: { what: "the default models you set for the stages", did: "started with none", lost: "no change to the default models" },
   },
   {
@@ -128,7 +129,7 @@ const ROWS: Row[] = [
     },
     refuses: [["round"], 7],
     reads: [{}, { round: { lowest: "sonnet" } }, { review: 4, round: { highest: "opus", later: 1 } }],
-    parts: [{ json: { round: { lowest: "sonnet" }, inspection: { lowest: "gpt" } }, held: { round: { lowest: "sonnet", highest: null } } }],
+    parts: [{ lowest: "gpt" }, null].map((inspection) => ({ json: { round: { lowest: "sonnet" }, inspection }, held: { round: { lowest: "sonnet", highest: null } } })),
     words: { what: "the model ranges you set for the stages", did: "started with none", lost: "no change to the model ranges" },
   },
   {

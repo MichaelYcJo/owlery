@@ -63,6 +63,6 @@ export function wireLoad(root: Wiring): void {
   parts.stageModels = new StageModelsStore(options.runDir, options.now);
   parts.stageRanges = new StageRangesStore(options.runDir, options.now);
   parts.budgets = new BudgetsSubject(options, { send: (socket, message) => parts.clientsSubject.send(socket, message), broadcast: (message) => parts.clientsSubject.broadcast(message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
-  parts.expectedSpend = new ExpectedSpendSubject(options, { ledger: parts.ledger, outcomes: parts.outcomes, accounts: parts.accounts, budgets: () => parts.budgets.store.get() });
+  parts.expectedSpend = new ExpectedSpendSubject(options, { ledger: parts.ledger, outcomes: parts.outcomes, accounts: parts.accounts, accountsSubject: parts.accountsSubject, budgets: () => parts.budgets.store.get() });
   parts.comments = new LineCommentStore(options.runDir, options.now);
 }

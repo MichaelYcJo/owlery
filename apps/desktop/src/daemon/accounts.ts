@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import { forecastsOf } from "./usage-forecast";
@@ -46,6 +46,9 @@ interface Stored {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Whether a value is an id the next id can stand above: a whole number above System default's, with a whole number after it that a number still holds exactly. */
+const isPassed = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > SYSTEM_DEFAULT_ID && Number.isSafeInteger((value as number) + 1);
+
 function isStoredAccount(value: unknown): value is StoredAccount {
   return isRecord(value) && Number.isInteger(value.id) && (value.id as number) > SYSTEM_DEFAULT_ID && typeof value.name === "string" && typeof value.adapter === "string" && typeof value.folder === "string" && typeof value.made === "boolean";
 }
@@ -75,19 +78,23 @@ function isStored(value: unknown): value is StoredFile {
   return isRecord(value) && Number.isInteger(value.nextId) && Number.isInteger(value.defaultId) && Array.isArray(value.accounts) && value.accounts.every(isStoredAccount);
 }
 
-/** The store's reading of its file: the file whole, or the file as unread where one of its accounts, its next id or its default does not read, with the next id alone taken where the file states one above System default's id. */
+/** The ids a list of a file this build does not read names, as the numbers of `adding` or as the `id` of its entries, and none where it is no list. */
+const idsIn = (list: unknown): unknown[] => (Array.isArray(list) ? list.map((entry: unknown) => (isRecord(entry) ? entry.id : entry)) : []);
+
+/** The store's reading of its file: the file whole, or the file as unread where one of its accounts, its next id or its default does not read, with the next id alone taken: the first one at or above the one the file states and above each id its accounts and its `adding` name, or nothing where it states and names none. */
 function storedRead(json: unknown): Taken<{ whole: StoredFile | null; nextId: number }> {
   if (isStored(json)) return { taken: { whole: json, nextId: json.nextId }, unread: false };
-  const nextId = isRecord(json) ? json.nextId : undefined;
-  return { taken: typeof nextId === "number" && Number.isSafeInteger(nextId) && nextId > SYSTEM_DEFAULT_ID ? { whole: null, nextId } : null, unread: true };
+  if (!isRecord(json)) return { taken: null, unread: true };
+  const nextIds = [...(isPassed(json.nextId) ? [json.nextId] : []), ...[...idsIn(json.accounts), ...idsIn(json.adding)].filter(isPassed).map((id) => id + 1)];
+  return { taken: nextIds.length === 0 ? null : { whole: null, nextId: Math.max(...nextIds) }, unread: true };
 }
 
 /** What the store says of an `accounts.json` it could not read (`state-file.ts#asideSays`). */
 const WORDS: AsideWords = { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts" };
 
-/** The text of an unread `accounts.json`: the file's own, and what became of the settings that named one of its accounts, which `daemon-accounts.ts#AccountsSubject` clears as it is built. */
+/** The text of an unread `accounts.json`: the file's own, and what becomes of the settings that name one of its accounts, which `daemon-accounts.ts#AccountsSubject.settingHeld` reads as none while the store does not keep it. */
 function unreadSays(refused: Refused): string {
-  return `${asideSays(WORDS, refused)} A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`;
+  return `${asideSays(WORDS, refused)} A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`;
 }
 
 /** Whether anything stands at a path, a link that leads nowhere among it. */
@@ -116,16 +123,17 @@ function realOf(folder: string): string {
  * in the run directory, readable by the user alone, is written whole at each
  * change and is read at start. "System default", `SYSTEM_DEFAULT_ID`, is no
  * entry of the file: it is always an account, has no folder and is the
- * default until another is named. An id is never given twice, and a file
- * whose next id stands at or below an id it holds is read as one past the
- * highest. A default that names no account the file holds is read as System
- * default. A file that is no store, or holds an account that does not read,
+ * default until another is named. The next id stands above each id the file
+ * holds, each whole number that names something in `accounts/` of the run
+ * directory at the store's start, and each id `passOver` is told of, as far
+ * as `isPassed` takes them, so an account added takes the id of none of them.
+ * A default that names no account the file holds is read as System default. A file that is no store, or holds an account that does not read,
  * is kept aside at the store's start or, where it cannot be moved, never
  * written over (`state-file.ts#StateFile`), the store starts with System
- * default alone and goes on from the next id that file states, where
- * it states one, and `setAside()` answers what became of it. An account the file
- * calls made is read as one handed over where its folder is not the one the
- * store makes for its id, `accounts/<id>` of the run directory, so a removal
+ * default alone and goes on from the next id that file states and past each id
+ * its accounts name, and `setAside()` answers what became of it. An account
+ * the file calls made is read as one handed over where its folder is not the
+ * one the store makes for its id, `accounts/<id>` of the run directory, so a removal
  * deletes no folder the store did not make. A folder the store makes before
  * its first sign-in ends is no account: its id is noted under `adding` until
  * the folder is kept as an account or removed, and the file is read as
@@ -146,13 +154,16 @@ export class AccountStore {
   constructor(private readonly runDir: string | undefined, now: () => number = Date.now) {
     this.file = new StateFile(runDir, FILE);
     const read = this.file.start(storedRead, unreadSays, now);
-    if (read === null) return;
-    const value = read.whole;
-    if (value === null) {
-      this.stored.nextId = read.nextId;
-      this.file.renew(() => JSON.stringify(this.stored));
-      return;
+    if (read !== null) {
+      if (read.whole === null) this.stored.nextId = read.nextId;
+      else this.take(read.whole);
     }
+    this.passOver(this.folderIds());
+    this.file.renew(() => JSON.stringify(this.stored));
+  }
+
+  /** Holds what a file the store read whole holds. */
+  private take(value: StoredFile): void {
     // A file of a build before sign-in holds no word on a login, and reads as one the agent has said nothing of.
     // A file of a build before usage holds no limit value, and reads as one no session handed any over to.
     // A file of a build before the word on a billed cost holds none, and reads as one no turn reported a usage to.
@@ -174,6 +185,21 @@ export class AccountStore {
       systemHistory: historyOf(value.systemHistory),
       systemKeyed: keyedOf(value.systemKeyed),
     };
+  }
+
+  /** The whole numbers that name something in the folder of the run folder that holds the made folders: those of accounts, of first sign-ins, and any left by an `accounts.json` the store no longer reads. None where the folder does not stand or is not listed. */
+  private folderIds(): number[] {
+    if (this.runDir === undefined) return [];
+    try {
+      return readdirSync(join(this.runDir, MADE_FOLDERS)).filter((name) => /^\d+$/.test(name)).map(Number);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Raises the next id above each of the ids given that `isPassed` takes, so no account added later takes one of them. The daemon tells it at its start each id its other files name. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
+  passOver(ids: Iterable<unknown>): void {
+    for (const id of ids) if (isPassed(id)) this.stored.nextId = Math.max(this.stored.nextId, id + 1);
   }
 
   /** What became of a file the store could not read at its start, or null where it read its file or found none. */

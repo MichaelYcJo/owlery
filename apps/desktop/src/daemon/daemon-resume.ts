@@ -13,7 +13,6 @@
 import { existsSync } from "node:fs";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { accountFor } from "../shared/protocol-accounts";
 import type { PaneKindInfo, PaneResume } from "../shared/protocol-sessions";
 import type { AccountStore } from "./accounts";
 import type { RoleAdapter } from "./adapters/adapter";
@@ -49,7 +48,7 @@ export interface ResumeUses {
   /** The panes, by their ids. */
   sessions: ReadonlyMap<number, Session>;
   /** The acts of the accounts the resume calls. */
-  accountsSubject: Pick<AccountsSubject<Session>, "accountNamed" | "furnish" | "conversationsOf" | "foldersOf">;
+  accountsSubject: Pick<AccountsSubject<Session>, "accountFor" | "accountNamed" | "furnish" | "conversationsOf" | "foldersOf">;
   /** The acts of the panes the resume calls. */
   panes: Pick<PanesSubject, "listEnded" | "relaunch">;
   /** Whether the daemon closed. */
@@ -71,7 +70,10 @@ export class ResumeSubject {
   constructor(
     private readonly options: ResumeOptions,
     private readonly uses: ResumeUses,
-  ) {}
+  ) {
+    // A record names its pane's account, kept or not, so the account added next takes none of their ids.
+    uses.accounts.passOver(uses.records.accountIds());
+  }
 
   private now(): number {
     return (this.options.now ?? Date.now)();
@@ -153,8 +155,7 @@ export class ResumeSubject {
   private accountOf(session: Session): number | null {
     const held = session.info.workItemId === null ? undefined : this.uses.store.workItem(session.info.workItemId);
     if (held === undefined) return null;
-    const own = session.info.accountId ?? null;
-    return own !== null && this.uses.accounts.holds(own) ? own : accountFor(null, held.item, held.repository, this.uses.accounts.defaultId());
+    return this.uses.accountsSubject.accountFor(session.info.accountId ?? null, held.item, held.repository);
   }
 
   /** Whether the config folder of the account keeps the conversation. An adapter without `keepsConversation` is read as keeping every conversation, as `adapters/adapter.ts#RoleAdapter.keepsConversation` states. Where the folder is not known yet the answer is `unknown`: a resume reads that as kept, and a bring-in as not. */

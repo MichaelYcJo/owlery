@@ -124,6 +124,7 @@ describe("the pane records", () => {
     writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [unread, known, "a word"], version: 9 }));
     const records = new PaneRecords(runDir);
     expect(records.records()).toEqual([{ id: 2, ...FIELDS }]);
+    expect(records.accountIds()).toEqual([FIELDS.accountId, FIELDS.accountId, undefined]);
     expect(records.add({ ...FIELDS, workItemId: 6 }).id).toBe(6);
     records.set(2, { name: "renamed" });
     expect(fileOf(runDir)).toEqual({ records: [unread, { ...known, name: "renamed" }, "a word", { id: 6, ...FIELDS, workItemId: 6 }], version: 9, nextId: 7 });

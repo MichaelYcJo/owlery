@@ -173,7 +173,7 @@ describe("AccountStore", () => {
     }
   });
 
-  it("goes on from the next id a file it cannot read states, at the start that kept the file aside and at the one after it, and from the first id where that file states none (A10)", () => {
+  it("goes on from the next id a file it cannot read states and past each id its accounts name, at the start that kept the file aside and at the one after it, and from the first id where that file names none (A10)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const now = () => Date.UTC(2026, 11, 23, 9, 5, 7);
     const account = { id: 4, name: "Work", adapter: "claude", folder: 7, made: false };
@@ -187,13 +187,28 @@ describe("AccountStore", () => {
     expect(next.setAside()).toBeNull();
     expect([next.addHanded("Home", handedFolder(), "claude").id, next.beginMade().id]).toEqual([5, 6]);
     expect(JSON.parse(readFileSync(join(runDir, "accounts-unread-20261223T090507Z.json"), "utf8"))).toEqual(unread);
-    for (const nextId of [undefined, "5", 0, 2.5, 1e300]) {
-      const none = folder();
-      writeFileSync(join(none, "accounts.json"), JSON.stringify({ ...unread, nextId }));
-      const store = new AccountStore(none, now);
-      expect(existsSync(join(none, "accounts.json")), String(nextId)).toBe(false);
-      expect(store.addHanded("Home", handedFolder(), "claude").id, String(nextId)).toBe(1);
-    }
+    // Without a next id it can go on from, it goes on past each id the accounts and the noted folders name, and past none from the first id.
+    const goesOn = (json: unknown): number => {
+      const at = folder();
+      writeFileSync(join(at, "accounts.json"), JSON.stringify(json));
+      const read = new AccountStore(at, now);
+      expect(existsSync(join(at, "accounts.json")), JSON.stringify(json)).toBe(read.setAside()?.partly === true);
+      return new AccountStore(at, now).addHanded("Home", handedFolder(), "claude").id;
+    };
+    for (const nextId of [undefined, "5", 0, 2.5, 1e300, Number.MAX_SAFE_INTEGER, 3]) expect(goesOn({ ...unread, nextId }), String(nextId)).toBe(5);
+    expect(goesOn({ ...unread, accounts: { id: 9 }, adding: [7, "x"] })).toBe(8);
+    for (const accounts of [[], 4, [null, { id: "4" }, { id: 0 }]]) expect(goesOn({ defaultId: 4, accounts }), JSON.stringify(accounts)).toBe(1);
+  });
+
+  it("gives an account added, handed over or made, an id above each it is told another file names and above each folder of accounts/ named by a whole number, and writes nothing until it adds one (A10)", () => {
+    const runDir = folder();
+    for (const name of ["6", "refresh", "9-old"]) mkdirSync(join(runDir, "accounts", name), { recursive: true });
+    const store = new AccountStore(runDir);
+    store.passOver([null, undefined, "12", 2.5, -3, Number.MAX_SAFE_INTEGER]);
+    expect(existsSync(join(runDir, "accounts.json"))).toBe(false);
+    expect(store.addHanded("Work", handedFolder(), "claude").id).toBe(7);
+    store.passOver([11, 3]);
+    expect([store.beginMade().id, store.addHanded("Home", handedFolder(), "claude").id]).toEqual([12, 13]);
   });
 
   it("leaves out a usage value, a word and a noted folder it does not read, and moves no file for them", () => {

@@ -8,10 +8,12 @@
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, accountFor } from "../shared/protocol-accounts";
+import type { Repository } from "../shared/protocol-repository";
 import type { HeadlessInfo, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Usage } from "../shared/protocol-ledger";
+import type { WorkItem } from "../shared/protocol-work-item";
 import type { AccountLogins, LoggedUsage, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
 import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "./account-requests";
 import type { AccountStore, StoredAccount } from "./accounts";
@@ -99,10 +101,19 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     this.broadcastInbox = uses.broadcastInbox;
     this.startSession = uses.startSession;
     this.closePane = uses.closePane;
-    // A setting that names an account the daemon keeps none of, as one whose account left the file, is cleared, so the
-    // next one above is taken and an account added later under that id takes no setting it was never given.
-    for (const repository of this.store.repositories()) if (repository.accountId !== null && !this.accounts.holds(repository.accountId)) this.store.setRepository(repository.id, { accountId: null });
-    for (const { item } of this.store.workItems()) if (item.accountId !== null && !this.accounts.holds(item.accountId)) this.store.setWorkItem(item.id, { accountId: null });
+    // A setting stays while the daemon does not keep its account (`settingHeld`), so the account added next takes none of
+    // the ids the settings name, and no setting it was never given.
+    this.accounts.passOver([...this.store.repositories().map(({ accountId }) => accountId), ...this.store.workItems().map(({ item }) => item.accountId)]);
+  }
+
+  /** The account a repository's or a work item's setting gives now, and what a client is sent of it: the one it names, or null where it names none or one the daemon does not keep, as one of an `accounts.json` the daemon could not read. Such a setting stays as it is stored, and gives its account again once the daemon keeps it. */
+  settingHeld(accountId: number | null | undefined): number | null {
+    return accountId !== null && accountId !== undefined && this.accounts.holds(accountId) ? accountId : null;
+  }
+
+  /** The account a session of a work item takes now (`shared/protocol-accounts.ts#accountFor`): `own`, then the work item's setting, then the repository's, whichever first names an account the daemon keeps, and the default where none does. */
+  accountFor(own: number | null, workItem: Pick<WorkItem, "accountId">, repository: Pick<Repository, "accountId">): number {
+    return accountFor(this.settingHeld(own), { accountId: this.settingHeld(workItem.accountId) }, { accountId: this.settingHeld(repository.accountId) }, this.accounts.defaultId());
   }
 
   /** Whether the daemon closed (`AccountsUses.isClosed`). */
