@@ -22,6 +22,7 @@ import { staysOnPage } from "./navigation";
 import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Openers } from "./openers";
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
+import { refusedSays, singleInstance } from "./single-instance";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
 import { updateCourse } from "./update";
 import { updateSource, updatesItself } from "./update-source";
@@ -54,12 +55,23 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // "Check for Updates…", tells the window what it found, on the person's
 // word downloads it and checks the downloaded app's signature and
 // notarization, and on the person's second word quits into it, leaving the
-// daemon running.
+// daemon running. It asks for the app's lock on its user data folder once
+// Electron is ready and before it writes a file, answers the window or makes
+// one, exits where the lock is not given, with a dialog where a person opened
+// it and no running app answers, and brings the window forward where a person
+// opened the app again.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
 // A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
 // The variable leaves the environment here, so the daemon and the panes' processes start without it.
 const background = takeBackground(process.env);
+// The app's hold on its user data folder, and whether the app is quitting (./single-instance). `whenReady`'s callback at the end of this file asks for the lock and makes the window in one turn, so no open is heard between the two.
+const instance = singleInstance(app, {
+  background,
+  window: () => BrowserWindow.getAllWindows()[0] ?? null,
+  makeWindow: () => createWindow(),
+  activate: () => app.focus({ steal: true }),
+});
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
 // Who opens a link's address: that program, nobody in the background, and the system's opener otherwise (./links).
@@ -92,11 +104,8 @@ const held = chooseClipboard(background, {
 });
 // The folder a pasted image is written into, in the system's temporary folder, which on macOS is the person's own.
 const pastedFolder = join(tmpdir(), "owlery-pasted");
-// Whether the app is quitting. From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
-let quitting = false;
-app.on("before-quit", () => {
-  quitting = true;
-});
+// From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app, and lets the lock go, so an app opened on the same folder meanwhile is not refused by this one. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
+app.on("before-quit", () => instance.quits());
 // Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
 
@@ -237,7 +246,7 @@ function createWindow(): BrowserWindow {
   });
   // On macOS a close hides the window and keeps its page loaded and connected to the daemon (./background, `closeHides`). The red button and the menu's "Close Window" both arrive here. A window that is full screen leaves full screen first, and hides once it has left.
   win.on("close", (event) => {
-    if (!closeHides(process.platform, background, quitting)) return;
+    if (!closeHides(process.platform, background, instance.quitting())) return;
     event.preventDefault();
     if (!win.isFullScreen()) {
       win.hide();
@@ -256,6 +265,18 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  // The lock is asked for here and no sooner: an app that asks before it is ready, reaches another app and is then given the lock, because that one was frozen or ended just then, never becomes ready (probed 2026-12-24 on Electron 45.3.3). Nothing above this line writes a file, starts a process or makes a window, so an app that is refused leaves the running one's files as they are, but for `DevToolsActivePort`, which Electron itself writes where a test or an agent starts the app with a debugging port. Nothing is awaited between `ready` and the lock either: an app that waited a second there wrote into the running app's caches, and one that made a session there into its page's storage.
+  if (!instance.take()) {
+    // The app asks whether a running one has the lock, says what it found and ends.
+    void refusedSays(userData, process.pid, background)
+      .then((said) => {
+        process.stderr.write(`${said.line}\n`);
+        // Electron goes on once the person closed the dialog.
+        if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
+      })
+      .finally(() => app.exit(0));
+    return;
+  }
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     try {
@@ -315,13 +336,14 @@ app.whenReady().then(() => {
   // The person's word to download the newer release, which the course takes only where it offers one.
   ipcMain.handle(Channel.downloadUpdate, (): Promise<void> => update.download());
   // The person's second word, which the course takes only where it holds a release whose check passed. Where the install goes on, the app quits before it answers.
-  ipcMain.handle(Channel.restartUpdate, (): Promise<UpdateRestart | null> => update.restart());
-  // Electron's updater closes the windows before `before-quit` at a restart into an update, and says so here first, so a window's close then closes it and the app quits. Only a build that can update itself hands Electron's updater anything.
-  if (updates) {
-    autoUpdater.on("before-quit-for-update", () => {
-      quitting = true;
-    });
-  }
+  ipcMain.handle(Channel.restartUpdate, async (): Promise<UpdateRestart | null> => {
+    const answer = await update.restart();
+    // An answer says that the app goes on.
+    instance.stays();
+    return answer;
+  });
+  // Electron's updater closes the windows before `before-quit` at a restart into an update, and says so here first, so a window's close then closes it and the app quits. Only a build that can update itself hands Electron's updater anything, so in any other the updater says nothing here.
+  autoUpdater.on("before-quit-for-update", () => instance.quitsIntoUpdate());
   // A packaged app is given no image, and the Dock shows its bundle's icon file (./dock-image).
   const dockIcon = dockImage(app.isPackaged, __dirname);
   if (process.platform === "darwin" && dockIcon !== null) {

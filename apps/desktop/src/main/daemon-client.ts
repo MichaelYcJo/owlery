@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { fstatSync, openSync, readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildOf, type Discovery, readDiscovery, readyOf } from "../daemon/discovery";
+import { HELD_EXIT, holderOf } from "../daemon/run-folder-hold";
 
 /** Whether a daemon answers at this address with this token. */
 export async function answers(discovery: Discovery, timeoutMs = 1000): Promise<boolean> {
@@ -72,7 +73,7 @@ export async function answeringDaemon(runDir: string): Promise<Discovery | undef
   return named && (await answers(named)) ? named : undefined;
 }
 
-/** What `ensureDaemon` rejects with where the process it started ended before it answered, which tells such a start from one whose process lives and did not answer in time (./daemon-files, `findOrStart`). */
+/** What `ensureDaemon` rejects with where the process it started ended before it answered, for another reason than another daemon's hold on the run folder, and no daemon answered. It tells such a start from one whose daemon lives and did not answer in time (./daemon-files, `findOrStart`). */
 export class DaemonEnded extends Error {}
 
 /** The last line that is not empty of what a start wrote to the log, which held `from` bytes before it. */
@@ -85,45 +86,102 @@ function lastLine(logFile: string, from: number): string | undefined {
     .pop();
 }
 
+/** A daemon's process the app started: its id, the bytes the log held before it, and how and when it ended, once it has. */
+interface Started {
+  pid: number | undefined;
+  logged: number;
+  end?: { code: number | null; signal: NodeJS.Signals | null; at: number };
+}
+
+/** Starts a daemon on the run folder, detached, on Electron's own Node, with its output appended to `logFile`. */
+function startOne(runDir: string, daemonScript: string, logFile: string): Started {
+  const log = openSync(logFile, "a", 0o600);
+  try {
+    // The log is appended at every start; what this start writes begins here.
+    const logged = fstatSync(log).size;
+    const child = spawn(process.execPath, [daemonScript], {
+      detached: true,
+      stdio: ["ignore", log, log],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir },
+    });
+    const started: Started = { pid: child.pid, logged };
+    child.once("exit", (code, signal) => {
+      started.end = { code, signal, at: Date.now() };
+    });
+    child.unref();
+    return started;
+  } finally {
+    closeSync(log);
+  }
+}
+
+/** How long a wait for a daemon lets pass between two reads of `daemon.json`, in milliseconds. */
+const LOOK_MS = 100;
+/** How long the app waits after the end of a daemon that was refused before it starts another, in milliseconds. */
+const AGAIN_MS = 500;
+
+const passed = (ms: number): Promise<undefined> => new Promise((resolve) => setTimeout(() => resolve(undefined), ms));
+
 /**
  * Finds the running daemon, or starts one. The daemon runs on Electron's own
  * Node, detached, so it keeps the sessions when the app quits.
  *
- * Rejects as soon as the process it started has exited without answering, with
- * the last line that process logged, as a `DaemonEnded`, and after `timeoutMs`
- * where the process lives and does not answer. The window shows the
- * rejection's message as it is.
+ * A daemon it started that another one's hold on the run folder refused
+ * (../daemon/run-folder-hold, `HELD_EXIT`) is no failure. It then gives the
+ * daemon `daemon.json` names once that one answers, whichever start it came
+ * from, and gives it the rest of the wait to answer. Meanwhile it starts its
+ * own again after each refusal, one at a time, so the end of a holder that
+ * was stopping leaves the folder to the new one.
+ *
+ * Rejects as soon as a process it started has exited for another reason and
+ * no daemon answers on the folder, with the last line that process logged, as
+ * a `DaemonEnded`. Rejects after `timeoutMs`, and not as a `DaemonEnded`,
+ * where nothing answered: with the holder named where another process held the
+ * folder, which it does not signal, and otherwise with the log's path. The
+ * window shows the rejection's message as it is.
  */
 export async function ensureDaemon(runDir: string, daemonScript: string, timeoutMs = 10_000): Promise<Discovery> {
   const running = await answeringDaemon(runDir);
   if (running) return running;
 
   const logFile = join(runDir, "daemon.log");
-  const log = openSync(logFile, "a", 0o600);
-  // The log is appended at every start; what this start writes begins here.
-  const logged = fstatSync(log).size;
-  const child = spawn(process.execPath, [daemonScript], {
-    detached: true,
-    stdio: ["ignore", log, log],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir },
-  });
-  let ended: string | undefined;
-  child.once("exit", (code, signal) => {
-    ended = code === null ? `signal ${signal}` : `exit code ${code}`;
-  });
-  child.unref();
-
   const deadline = Date.now() + timeoutMs;
+  let own = startOne(runDir, daemonScript, logFile);
+  let refused = false;
+  // The hello under way to the daemon `daemon.json` names. It waits beside the starts, for as long as the file names that daemon.
+  let asked: { of: Discovery; answer: Promise<boolean> } | undefined;
   while (Date.now() < deadline) {
-    const found = readDiscovery(runDir);
-    if (found && found.pid === child.pid && (await answers(found))) return found;
-    if (ended) {
-      const line = lastLine(logFile, logged);
-      throw new DaemonEnded(`the daemon did not start${line ? `: ${line}` : ""} (${ended}); see ${logFile}`);
+    const named = readDiscovery(runDir);
+    if (named === undefined || (!refused && named.pid !== own.pid)) asked = undefined;
+    else if (asked?.of.pid !== named.pid || asked.of.port !== named.port || asked.of.token !== named.token) asked = { of: named, answer: answers(named, deadline - Date.now()) };
+    if (asked) {
+      const answered = await Promise.race([asked.answer, passed(LOOK_MS)]);
+      if (answered) return asked.of;
+      if (answered === false) asked = undefined;
     }
-    await new Promise((r) => setTimeout(r, 100));
+    if (own.end?.code === HELD_EXIT) {
+      refused = true;
+      if (Date.now() - own.end.at >= AGAIN_MS) own = startOne(runDir, daemonScript, logFile);
+    } else if (own.end) {
+      const other = await answeringDaemon(runDir);
+      if (other) return other;
+      const line = lastLine(logFile, own.logged);
+      throw new DaemonEnded(`the daemon did not start${line ? `: ${line}` : ""} (${own.end.code === null ? `signal ${own.end.signal}` : `exit code ${own.end.code}`}); see ${logFile}`);
+    }
+    if (!asked) await passed(LOOK_MS);
+  }
+  if (refused) {
+    const holder = holderOf(runDir);
+    // The last start may have taken the folder from a holder that ended, and then the daemon that did not answer is the app's own.
+    if (holder !== own.pid) throw new Error(silentSays(holder, logFile));
   }
   throw new Error(`the daemon did not start; see ${logFile}`);
+}
+
+/** What the window shows where a daemon holds the run folder and did not answer within the app's wait. Ending it is the person's act, by "Force Quit", since a process that stands still does not read the signal of a plain quit, and where the hold's file gives no process id, a restart of the Mac ends it. */
+function silentSays(holder: number | undefined, logFile: string): string {
+  const [which, end] = holder === undefined ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
+  return `Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${logFile}`;
 }
 
 /**

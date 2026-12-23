@@ -1,6 +1,7 @@
 // layer: process
 // The app's client of the daemon (`src/main/daemon-client.ts`) with a
-// stand-in daemon: the start of a daemon and its refusals, the stop of the
+// stand-in daemon: the start of a daemon and its refusals, a start on a run
+// folder another daemon holds, the stop of the
 // one a run folder's `daemon.json` names, and the choice at a load to keep or
 // replace a daemon of another build. Each case starts the stand-in as a
 // process of its own. The reads that start no process are
@@ -124,12 +125,129 @@ describe("ensureDaemon", () => {
 });
 
 /**
+ * A script that takes the hold of its run folder as the daemon does, and exits
+ * with 75 where another process has it. Each start notes itself in `starts`.
+ * Once it holds the folder it runs `held`, by default the server of a daemon
+ * whose `daemon.json` carries the token "own".
+ */
+function holds(dir: string, held?: string): string {
+  const ws = createRequire(import.meta.url).resolve("ws");
+  return script(
+    dir,
+    `const { WebSocketServer } = require(${JSON.stringify(ws)});
+     const { appendFileSync, constants, openSync, writeFileSync } = require("node:fs");
+     const { join } = require("node:path");
+     const at = (name) => join(process.env.OWLERY_RUN_DIR, name);
+     appendFileSync(at("starts"), "s");
+     try {
+       writeFileSync(openSync(at("daemon.lock"), constants.O_RDWR | constants.O_CREAT | constants.O_TRUNC | constants.O_NONBLOCK | 0x20, 0o600), process.pid + "\\n");
+     } catch (error) {
+       if (error.code !== "EAGAIN") throw error;
+       console.error("held");
+       process.exit(75);
+     }
+     ${
+       held ??
+       `const server = new WebSocketServer({ host: "127.0.0.1", port: 0 }, () => writeFileSync(at("daemon.json"), JSON.stringify({ port: server.address().port, token: "own", pid: process.pid })));
+        server.on("connection", (socket) => socket.on("message", () => socket.send(JSON.stringify({ type: "ready" }))));`
+     }`,
+    "holds.cjs",
+  );
+}
+
+/** Starts a process that holds the run folder and answers nobody (`fixtures/run-folder-holder.cjs`), and gives its id. */
+function silentHolder(dir: string, env: NodeJS.ProcessEnv = {}): Promise<number> {
+  return started(dir, join(__dirname, "fixtures", "run-folder-holder.cjs"), "held", env);
+}
+
+/** How many times a script of `holds` started on the folder. */
+const starts = (dir: string): number => readFileSync(join(dir, "starts"), "utf8").length;
+
+describe("ensureDaemon on a run folder another daemon holds", () => {
+  it("gives the holder that answers later than a second, within the wait, and keeps it", async () => {
+    const dir = scratch();
+    // The holder answers a hello 2.5 s after it came, past the second each hello was once given, and each hello has a socket of its own.
+    const holder = await started(
+      dir,
+      holds(
+        dir,
+        `const server = new WebSocketServer({ host: "127.0.0.1", port: 0 }, () => writeFileSync(at("daemon.json"), JSON.stringify({ port: server.address().port, token: "slow", pid: process.pid })));
+         server.on("connection", (socket) => socket.on("message", () => setTimeout(() => socket.send(JSON.stringify({ type: "ready" })), 2500)));`,
+      ),
+      "daemon.json",
+    );
+    const found = await ensureDaemon(dir, holds(dir));
+    expect(found).toMatchObject({ pid: holder, token: "slow" });
+    expect(alive(holder)).toBe(true);
+    expect(starts(dir)).toBeGreaterThan(1);
+  });
+
+  it("starts its own once a holder that was ending has ended, and gives that one (A6)", async () => {
+    const dir = scratch();
+    const holder = await silentHolder(dir, { OWLERY_HOLDER_MS: "1500" });
+    const found = await ensureDaemon(dir, holds(dir));
+    pids.push(found.pid);
+    expect(found.token).toBe("own");
+    // Its script took the hold, which it could not before the holder's end.
+    expect(alive(holder)).toBe(false);
+    expect(readFileSync(join(dir, "daemon.lock"), "utf8")).toBe(`${found.pid}\n`);
+  });
+
+  it("is not held up by a daemon.json an earlier daemon left, at whose port something listens that answers nothing", async () => {
+    const dir = scratch();
+    const other = createServer();
+    const port = await new Promise<number>((resolve) => other.listen(0, "127.0.0.1", () => resolve((other.address() as { port: number }).port)));
+    try {
+      names(dir, { port, token: "gone", pid: 4_000_001 });
+      await silentHolder(dir, { OWLERY_HOLDER_MS: "1500" });
+      const found = await ensureDaemon(dir, holds(dir));
+      pids.push(found.pid);
+      expect(found.token).toBe("own");
+    } finally {
+      other.close();
+    }
+  });
+
+  it.each([
+    ["names it by the id its file gives", false],
+    ["names no process where its file gives none", true],
+  ])("rejects at the end of the wait where the holder never answers, %s, not as a DaemonEnded, and signals it nothing (A7)", async (_what, unnamed) => {
+    const dir = scratch();
+    const holder = await silentHolder(dir, unnamed ? { OWLERY_HOLDER_UNNAMED: "1" } : {});
+    const waitMs = 1500;
+    const { message, ended, ms } = await refusal(dir, holds(dir), waitMs);
+    const [which, end] = unnamed ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
+    expect(message).toBe(`Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${join(dir, "daemon.log")}`);
+    expect(ended).toBe(false);
+    expect(ms).toBeGreaterThanOrEqual(waitMs);
+    expect(alive(holder)).toBe(true);
+  });
+
+  it("says that its own daemon did not start where that one took the folder from a holder that ended and answers nothing", async () => {
+    const dir = scratch();
+    await silentHolder(dir, { OWLERY_HOLDER_MS: "500" });
+    const { message, ended } = await refusal(dir, holds(dir, `writeFileSync(at("own"), String(process.pid)); setTimeout(() => {}, 30000);`), 4000);
+    pids.push(Number(readFileSync(join(dir, "own"), "utf8")));
+    expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    expect(ended).toBe(false);
+  });
+
+  it("gives the daemon that answers where the one it started ended for another reason than the hold (A8)", async () => {
+    const dir = scratch();
+    const { pid, port } = await standingIn(dir, "other");
+    const ends = script(dir, `require("node:fs").writeFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "daemon.json"), ${JSON.stringify(JSON.stringify({ port, token: "other", pid }))}); process.exit(3);`, "ends.cjs");
+    expect(await ensureDaemon(dir, ends)).toEqual({ port, token: "other", pid });
+  });
+});
+
+/**
  * Starts a script the case wrote, on the suite's own binary as Node, with
  * `dir` as its run folder, and waits until it wrote `wrote` there. Its
  * process id is noted, so the case's end kills it where it is still there.
+ * `env` is added to its environment.
  */
-async function started(dir: string, file: string, wrote: string): Promise<number> {
-  const child = spawn(process.execPath, [file], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: dir }, stdio: "ignore" });
+async function started(dir: string, file: string, wrote: string, env: NodeJS.ProcessEnv = {}): Promise<number> {
+  const child = spawn(process.execPath, [file], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: dir, ...env }, stdio: "ignore" });
   const pid = child.pid as number;
   pids.push(pid);
   await until(() => (existsSync(join(dir, wrote)) ? true : undefined), `the script's ${wrote}`);
