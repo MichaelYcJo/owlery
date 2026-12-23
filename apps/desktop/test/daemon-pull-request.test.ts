@@ -898,7 +898,7 @@ describe("the watch of an open pull request", () => {
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
-    // The daemon has the `readLists` once it answered what the same client sent after it, and gh is still asked.
+    // The daemon has taken the `readLists` once it answered what the same client sent after it, and gh is still asked.
     await settled(c);
     w.gh.answer("view", { held: true });
     w.gh.release("view");
