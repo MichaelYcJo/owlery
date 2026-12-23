@@ -47,7 +47,6 @@ export class ArchivedPullRequest {
   /** The work items read here: archived, waited for, and storing an open pull request. */
   private followed(): Held[] {
     const waited = this.uses.waitedFor();
-    if (waited.size === 0) return [];
     return this.uses.store.workItems().filter(({ item }) => item.archivedAt !== null && item.pullRequest?.state === "open" && waited.has(item.id));
   }
 
@@ -143,10 +142,5 @@ export class ArchivedPullRequest {
     this.uses.store.setWorkItem(workItemId, { pullRequest: withFailures({ ...shown, pushed, readAt: this.uses.now(), failure: null, ...commentsCarried(stored, shown.url) }, standing) });
     this.uses.settle(workItemId, standing);
     return true;
-  }
-
-  /** Forgets when a work item's pull request is due: where it leaves the lists, or its id is given to a new one. */
-  drop(workItemId: number): void {
-    this.due.delete(workItemId);
   }
 }

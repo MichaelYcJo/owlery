@@ -20,6 +20,8 @@ import { joinedWithAnd } from "./daemon-text";
 
 /** A work item of a named issue as the hold reads it: one of the repository, archived or not, whose base branch is the waiting work item's and whose `issue.md` names the issue. */
 export interface Prerequisite {
+  /** The work item's id. */
+  id: number;
   /** The issue's title as the work item's `issue.md` holds it. */
   title: string;
   archived: boolean;
@@ -41,8 +43,8 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says and the named issues that hold it, in the block's order. */
-export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; issues: number[] };
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says and the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; archived: number[] };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
 type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
@@ -168,5 +170,6 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `The build waits for the work it is built after: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
-  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" "), issues: holding.map(({ issue }) => issue) };
+  const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
+  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived };
 }

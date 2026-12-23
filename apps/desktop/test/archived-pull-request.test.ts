@@ -181,12 +181,4 @@ describe("the reads of an archived work item's pull request that a resting chain
       expect([await at.reads.adopt(at.held, OTHER_URL), at.item.pullRequest, at.gh.calls()], leave.toString()).toEqual([false, null, []]);
     }
   });
-
-  it("forget when a work item's pull request was due once it left the lists", async () => {
-    const { reads } = reading(storedAs("open"));
-    await reads.read();
-    expect(reads.next()).toBeGreaterThan(0);
-    reads.drop(1);
-    expect(reads.next()).toBe(0);
-  });
 });

@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
+import { KeptOutputs } from "../src/daemon/check-output";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -138,18 +139,23 @@ function framesAfterFirst(built: (cwd: string) => void = () => {}, after: (direc
  * creation on the route given, from the base given or the repository's own,
  * and gives the ids of the work items it made, in the issues' order; and `restart`, which closes the daemon, does what
  * `between` does, and starts another on the same run folder, with a client of
- * its own, or with none where `connected` is false.
+ * its own, or with none where `connected` is false, and with the options given
+ * over those; and `connects`, which connects a client to the last one started.
  */
 async function handing(adapter: RoleAdapter) {
   const stood = await standing(cleanups, ["Other work"], { world: otherWork, roleAdapter: adapter });
   await stood.d.close();
   const more = { roleAdapter: adapter, gh: issueGh(stood.made.base, stood.gh.gh[0]), prPollMs: 100, prRestPollMs: 100 };
-  const connect = async (connected = true) => {
-    const started = await stood.start(more);
-    if (!connected) return { d: started.d, c: at.c };
+  let started = stood as Awaited<ReturnType<typeof stood.start>>;
+  const connects = async () => {
     const c = await client(started, cleanups);
     await c.message("ready");
-    return { d: started.d, c };
+    return c;
+  };
+  const connect = async (connected = true, options: Parameters<typeof stood.start>[0] = {}) => {
+    started = await stood.start({ ...more, ...options });
+    if (!connected) return { d: started.d, c: at.c };
+    return { d: started.d, c: await connects() };
   };
   let at = { d: stood.d, c: stood.c };
   at = await connect();
@@ -167,13 +173,13 @@ async function handing(adapter: RoleAdapter) {
       return made.every((each) => each !== undefined) ? (made as number[]) : undefined;
     });
   };
-  const restart = async (between: () => void = () => {}, connected = true) => {
+  const restart = async (between: () => void = () => {}, connected = true, options: Parameters<typeof stood.start>[0] = {}) => {
     await at.d.close();
     between();
-    at = await connect(connected);
+    at = await connect(connected, options);
     return at.c;
   };
-  return { ...stood, c: () => at.c, daemon: () => at.d, handMany, restart };
+  return { ...stood, c: () => at.c, daemon: () => at.d, handMany, restart, connects };
 }
 
 /** The chain of the work item once it rests on the hold of the work it is built after with the sentence given. */
@@ -593,7 +599,7 @@ describe("a build waits for the work it is built after, and starts once that wor
 
   it("starts the build of work built after an archived work item once its pull request merges on GitHub, with its folder removed, its branch deleted, the daemon started again and no client connected, and asks GitHub of that pull request only while the build waits, writing nothing (#1884, M1, M2, M3, M5, M6)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, runDir, handMany, restart } = await handing(adapter);
+    const { c, gh, made, runDir, handMany, restart, connects } = await handing(adapter);
     const [first = 0] = await handMany("inspection", "pull-request", [FIRST.number]);
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
     await archive(c, first, true);
@@ -609,9 +615,26 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(kinds(chain)).toEqual(["frame"]);
     await until(() => (gh.calls().length >= before.calls + 2 ? true : undefined), "two reads of the archived work item's pull request");
     expect(c().workItem(second)?.chain?.state).toBe("rested");
+    // A daemon started again reads it with no client connected, once its turn of the hold found the wait, and again at once as a window connects, long before its rest wait ends.
+    await restart(() => {}, false, { prRestPollMs: 600_000 });
+    const started = gh.calls().length;
+    await until(() => (gh.calls().length > started ? true : undefined), "the read at the daemon's start");
+    await pause(500, "no second read within the rest wait");
+    expect(gh.calls()).toHaveLength(started + 1);
+    await connects();
+    await until(() => (gh.calls().length > started + 1 ? true : undefined), "the read as a window connects");
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "main", "main^{tree}").trim();
     git(made.repo, "merge", "--quiet", "--ff-only", merge);
-    await restart(() => gh.answer("view", mergedView(merge)), false);
+    // The first's pull request holds the kept text of a check that failed, which the merged head no longer lists.
+    const failed = { name: "build", head: "c".repeat(40), link: "https://github.com/owner/project/runs/build", since: NOW, output: "kept", taken: null } as const;
+    await restart(() => {
+      gh.answer("view", mergedView(merge));
+      const stored = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: object | null }[] }[] };
+      for (const item of stored.repositories.flatMap(({ workItems }) => workItems)) if (item.id === first) item.pullRequest = { ...item.pullRequest, failedChecks: [failed] };
+      write(runDir, "repositories.json", JSON.stringify(stored));
+      new KeptOutputs(runDir).keep(first, failed, "The build failed.");
+      expect(new KeptOutputs(runDir).read(first, failed)).not.toBeNull();
+    }, false);
     await until(() => (kinds(storedChain(runDir, second)).includes("build") ? true : undefined), "the build of the second, in the store");
     const after = gh.calls().length;
     await pause(500, "no read of the archived work item's pull request once the build started");
@@ -620,6 +643,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(gh.commentReads()).toHaveLength(before.comments);
     const next = await restart();
     expect(next.workItem(first)).toMatchObject({ pullRequest: { state: "merged", mergeCommit: merge } });
+    expect([next.workItem(first)?.pullRequest?.failedChecks, new KeptOutputs(runDir).read(first, failed)]).toEqual([undefined, null]);
   });
 
   it("finds the open pull request of an archived work item that stores a closed one while a build waits for it, by its pushed branch, and starts the build once that one merged, neither merging it nor writing to it though the route gave Owlery the merge; the daemon's close ends a read of it under way (#1884, M4, M5, M10)", async () => {

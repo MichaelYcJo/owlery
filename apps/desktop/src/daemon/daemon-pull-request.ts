@@ -417,10 +417,8 @@ export class PullRequestSubject {
     this.watchTimer = undefined;
     const watched = this.watched();
     if (watched.length === 0) for (const end of this.turnWaits.splice(0)) end();
-    const look = this.find.next();
-    const archived = this.archived.next();
-    if (watched.length === 0 && look === null && archived === null) return;
-    const next = Math.min(look ?? Infinity, archived ?? Infinity, ...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
+    const next = Math.min(this.find.next() ?? Infinity, this.archived.next() ?? Infinity, ...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
+    if (next === Infinity) return;
     this.watchTimer = setTimeout(() => {
       this.watchTimer = undefined;
       if (this.closed) return;
@@ -982,11 +980,10 @@ export class PullRequestSubject {
     return this.comments.setAsideComments(message);
   }
 
-  /** Removes every text kept of a work item's failed checks and comment events, its tries, and what this daemon holds of its comments reads and of when its pull request is read while it is archived: where it leaves the lists, or its id is given to a new one. */
+  /** Removes every text kept of a work item's failed checks and comment events, its tries and what this daemon holds of its comments reads: where it leaves the lists, or its id is given to a new one. */
   dropTexts(workItemId: number): void {
     this.outputs.drop(workItemId);
     this.outputTries.delete(workItemId);
-    this.archived.drop(workItemId);
     this.comments.drop(workItemId);
   }
 }

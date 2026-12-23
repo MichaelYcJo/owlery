@@ -68,7 +68,7 @@ export class PrerequisitesSubject {
   // Whether a turn is asked for and has not begun, so a write meanwhile asks for no second one.
   private queued = false;
   // The archived work items the last read of each chain's hold found it waiting for, by the id of the chain's work item, where it found any. An entry says nothing of a chain that does not rest on the hold (`waitedFor`).
-  private readonly archivedOf = new Map<number, ReadonlySet<number>>();
+  private readonly archivedOf = new Map<number, readonly number[]>();
   /** The hold's turns, one after another, each ending once its step of the queue of changes has: the daemon's close waits for the last (`daemon.ts#Daemon.close`). */
   turning: Promise<void> = Promise.resolve();
   private readonly store: PrerequisitesUses["store"];
@@ -116,8 +116,8 @@ export class PrerequisitesSubject {
    * has ended (`daemon-chain-run.ts#ChainRunSubject.runChain`).
    */
   async builtAfterAt(held: Held, inside: string, head: string): Promise<BuiltAfter> {
-    const { hold, base, archived } = await this.holdOf(held, inside, head);
-    this.keepArchived(held.item.id, archived);
+    const { hold, base } = await this.holdOf(held, inside, head);
+    this.keepArchived(held.item.id, hold);
     if (hold.waits) return { is: "waits", says: hold.says };
     const { item } = held;
     for (const commit of hold.commits) {
@@ -135,7 +135,7 @@ export class PrerequisitesSubject {
 
   /**
    * The archived work items that a chain resting on the hold waits for now, by
-   * their ids: those the last read of that chain's hold found (`holdOf`). A
+   * their ids: those the last read of that chain's hold gave (`Hold`). A
    * chain that runs, was archived or deleted, or rests on anything else waits
    * for none.
    */
@@ -146,10 +146,10 @@ export class PrerequisitesSubject {
     return waited;
   }
 
-  /** Keeps the archived work items a read of the work item's hold found it waiting for, in place of those the read before found. */
-  private keepArchived(workItemId: number, archived: readonly number[]): void {
-    if (archived.length === 0) this.archivedOf.delete(workItemId);
-    else this.archivedOf.set(workItemId, new Set(archived));
+  /** Keeps the archived work items a read of the work item's hold gave, in place of those the read before gave, and none where the hold passed or did not read. */
+  private keepArchived(workItemId: number, hold: Hold | null): void {
+    if (hold?.waits === true && hold.archived.length > 0) this.archivedOf.set(workItemId, hold.archived);
+    else this.archivedOf.delete(workItemId);
   }
 
   /**
@@ -217,28 +217,27 @@ export class PrerequisitesSubject {
    * ends the turn at its next chain, and its step then starts nothing.
    */
   private async turn(): Promise<void> {
-    const read: { id: number; resting: Chain; hold: Hold | null; archived: readonly number[] }[] = [];
+    const read: { id: number; resting: Chain; hold: Hold | null }[] = [];
     for (const held of this.resting()) {
       if (this.isClosed()) return;
       const { item } = held;
       const resting = item.chain;
       const directory = item.branch === null ? null : workItemDirectory(item.worktree, item.branch);
       if (directory === null || resting === null) continue;
-      let hold: Hold | null = null;
-      let archived: readonly number[] = [];
+      let hold: Hold | null;
       try {
-        ({ hold, archived } = await this.holdOf(held, relative(item.worktree, directory), await worktreeHead(item.worktree)));
+        hold = (await this.holdOf(held, relative(item.worktree, directory), await worktreeHead(item.worktree))).hold;
       } catch {
-        // A hold that did not read starts the chain, whose run reads it again.
+        hold = null;
       }
-      read.push({ id: item.id, resting, hold, archived });
+      read.push({ id: item.id, resting, hold });
     }
     await this.queueChange(async () => {
-      for (const { id, resting, hold, archived } of read) {
+      for (const { id, resting, hold } of read) {
         const now = this.store.workItem(id)?.item;
         // A start, a write of the chain, an archive or a delete while git was read leaves it to what moved it.
         if (now?.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
-        this.keepArchived(id, archived);
+        this.keepArchived(id, hold);
         if (hold?.waits === true) {
           if (hold.says !== resting.says) this.chainSet(id, { ...resting, says: hold.says });
           continue;
@@ -274,11 +273,9 @@ export class PrerequisitesSubject {
    * a merged pull request that names no merge commit (`Hold.unnamed`), a
    * remote's base is fetched for it (`take-base.ts#fetchForHold`) before its
    * commit is read, and a fetch that fails there leaves the base as the clone
-   * holds it and the hold as it passed. `archived` lists the archived work
-   * items of the issues that hold the build (`Hold`'s `issues`) with no merged
-   * pull request stored, each of which lets its issue pass once it merged.
+   * holds it and the hold as it passed.
    */
-  private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; base: TakenBase | null; archived: number[] }> {
+  private async holdOf({ item, repository }: Held, inside: string, head: string): Promise<{ hold: Hold; base: TakenBase | null }> {
     const plan = await fileAt(item.worktree, head, `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`);
     const issue = plan === null ? null : await fileAt(item.worktree, head, `${inside}/${ISSUE_FILE}`);
     const own = issue === null ? null : (readIssueRecord(issue)?.number ?? null);
@@ -289,28 +286,24 @@ export class PrerequisitesSubject {
       if (!(error instanceof PrerequisitesUnread)) throw error;
       throw new ChainStop(planUnreadSays(`${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, error));
     }
-    if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, base: null, archived: [] };
+    if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, base: null };
     const { baseBranch } = item;
     const ref = baseBranch === null ? null : await baseRef(repository.folder, baseBranch);
     const base: HoldBase = { name: baseBranch ?? (item.baseCommit ?? "").slice(0, 7), local: ref?.startsWith("refs/heads/") === true };
     const read = ref === null || baseBranch === null ? null : baseHoldsRead(this.fetches, repository.folder, baseBranch, ref);
     const holds = (commit: string): Promise<boolean> => read?.holds(commit) ?? Promise.resolve(false);
     const found = new Map<number, Prerequisite[]>();
-    const unmerged: { id: number; issue: number }[] = [];
     for (const other of besideOn({ item, repository }, this.store.workItems())) {
       const { issue: its, inside: within } = await this.issueOf(other);
       if (its === null || (own === null && !named.includes(its.number))) continue;
-      const prerequisite = await this.prerequisiteOf(other, its, within, holds);
-      found.set(its.number, [...(found.get(its.number) ?? []), prerequisite]);
-      if (prerequisite.archived && prerequisite.pullRequest?.state !== "merged") unmerged.push({ id: other.item.id, issue: its.number });
+      found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
     }
     const failure = read === null ? null : await read.fetchFailed();
     const hold = prerequisiteHold(named, own, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? []);
     // A pass on a merged pull request that names no merge commit takes the base as its remote holds it.
     if (!hold.waits && hold.unnamed && ref !== null && baseBranch !== null) await fetchForHold(this.fetches, repository.folder, baseBranch, ref);
     const commit = ref === null || baseBranch === null ? null : await commitNamed(repository.folder, ref);
-    const archived = hold.waits ? unmerged.filter(({ issue }) => hold.issues.includes(issue)).map(({ id }) => id) : [];
-    return { hold, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit }, archived };
+    return { hold, base: commit === null || baseBranch === null ? null : { name: baseBranch, commit } };
   }
 
   /**
@@ -362,7 +355,7 @@ export class PrerequisitesSubject {
 
   /**
    * A work item of a named issue as the hold reads it (`Prerequisite`): its
-   * issue's title, whether it is archived, its chain and its stored pull
+   * id, its issue's title, whether it is archived, its chain and its stored pull
    * request as the store holds them; whether the base holds the pull
    * request's merge commit, asked through `holds` only for one that reads
    * `merged` and names one; the issues its own plan
@@ -389,6 +382,6 @@ export class PrerequisitesSubject {
     const routing = ended ? await at(ROUTING_FILE) : null;
     const commit = merged ? pullRequest.mergeCommit : undefined;
     const baseHolds = commit !== undefined && (await holds(commit));
-    return { title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
+    return { id: item.id, title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
   }
 }
