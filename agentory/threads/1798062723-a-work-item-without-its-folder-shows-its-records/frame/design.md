@@ -18,9 +18,10 @@ Words used below. A **removed** work item is an archived work item whose folder 
 Out, with why:
 
 - **Writing a person's word on the branch without a folder.** It needs a commit made with no worktree, past the repository's hooks and the turn of the worktree's commits. The issue asks for the reading alone.
-- **What a request's other work items wait for while one member's folder is gone.** The daemon reads that member's batch in its worktree, so it counts as not framed. It does so today. The hand-back holds the text for an issue.
-- **The line that says a merged commit does not hold a reversal, for a folder gone by hand after a restart.** It is missing today, and the issue names the decisions, the questions and the steps. The hand-back holds the text.
-- **The route, the roles, the workflow and the inspection of a work item whose folder is gone, where the daemon reads the head of its branch in that time.** The daemon reads the head's facts through the work item's directory in the worktree, and each reader takes that worktree: the route, the inspection, the marks of the commits, what came back, the build's commits and the work the branch took. A reading from the branch needs the directory found at the commit and handed to each of them, so it goes to #1922. Once the worktree holds the directory again, they are read again at the same head. The sheet of the view says that the worktree is gone in place of its records.
+- **What a request's other work items wait for while one member's folder is gone.** The daemon reads that member's batch in its worktree, so it counts as not framed. It does so today. #1922 holds it.
+- **The line that says a merged commit does not hold a reversal, for a folder gone by hand after a restart.** It is missing today, and the issue names the decisions, the questions and the steps. #1922 holds it.
+- **The route, the roles, the workflow and the inspection of a work item whose folder is gone, where the daemon reads the head of its branch in that time.** The daemon reads the head's facts through the work item's directory in the worktree, and each reader takes that worktree: the route, the inspection, the marks of the commits, what came back, the build's commits and the work the branch took. A reading from the branch needs the directory found at the commit and handed to each of them, so it goes to #1922. Once the worktree holds the directory and its `.git` again, they are read again at the same head. The sheet of the view says that the worktree is gone in place of its records.
+- **What a refused change of the route says while the folder is gone.** Its commit can be refused in the system's words, and not with W1's sentence. #1922 holds it.
 - **The menu of a work item whose folder is gone by hand.** The lists do not carry that fact, and #887 names a folder the archive removed. "Open in" answers there that the folder is gone (`frame/grounding.md` F8).
 - **The worktree's path in a line's tooltip and in the restore dialog.** Neither opens the folder, and the restore puts the folder back at that path.
 
@@ -109,8 +110,8 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
 
 ## What the daemon could do beyond the issue
 
-- **Hold a request's other work items on what the branch says of the member whose folder is gone.** The committed record is held after this work, and the hold still reads the worktree. No open issue holds it, by a search of 2026-12-24. The hand-back holds its text.
-- **Say of a folder gone by hand that a merged commit does not hold a reversal, after a restart too.** The read of the branch finds the directory the line needs. No open issue holds it. The hand-back holds its text.
+- **Hold a request's other work items on what the branch says of the member whose folder is gone.** The committed record is held after this work, and the hold still reads the worktree. #1922 holds it.
+- **Say of a folder gone by hand that a merged commit does not hold a reversal, after a restart too.** The read of the branch finds the directory the line needs. #1922 holds it.
 - **Put the worktree of a folder gone by hand back at its path, from its branch, at one press.** The daemon knows the branch and the path. No open issue holds it, and #898 is about the restore's own listing. It is a new act, so it is not taken here.
 
 ## Amendment of 2026-12-24, by the orchestrator

@@ -2,8 +2,8 @@
 // holds of it (`daemon-reads.ts#ReadsSubject.readBranch`): whether how far
 // the branch stands from its base branch changed, and whether nothing else
 // changed, the count of its commits alone changed while its head stayed,
-// the branch is gone, or its head moved so the facts at the new head are
-// read. The read calls this module, which starts no process, reads no file
+// the branch is gone, or the facts at its head are read, since its head moved
+// or the caller holds none of them. The read calls this module, which starts no process, reads no file
 // and holds no state: the reads of git and the writes of what is kept stay
 // in the read.
 import type { BranchRead } from "./branch-since-base";
@@ -20,8 +20,9 @@ export interface BranchFacts {
  * `same`, the head and the count both stayed; `count`, the head stayed and
  * the count changed, so the count is kept at once; `gone`, the read found no
  * head where one was held, so what was read of the branch goes with it; and
- * `moved`, the head is another commit, so the facts at it are read, and the
- * count read at it is kept only with them.
+ * `moved`, the head is another commit than the one held, or the caller gives
+ * none as held, as where it has the facts of the same head read again, so the
+ * facts at it are read, and the count read at it is kept only with them.
  */
 export type HeadChange = { kind: "same" } | { kind: "count" } | { kind: "gone" } | { kind: "moved"; head: string };
 
