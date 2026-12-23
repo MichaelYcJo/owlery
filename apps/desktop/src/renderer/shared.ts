@@ -382,23 +382,25 @@ export function listOf(lines: readonly HTMLElement[]): HTMLElement {
   return list;
 }
 
-/** A row's parts in one button, of the class `open`, whose press calls `open`: by pointer, and by keyboard as any button. `says` is its tooltip. */
-export function opener(says: string, open: () => void, parts: readonly HTMLElement[]): HTMLElement {
+/** A row's parts in one button, of the class `open`, whose press calls `open`: by pointer, and by keyboard as any button. `says` is its tooltip, and `address` names it to the draws of its place (./keyboard). */
+export function opener(says: string, address: string, open: () => void, parts: readonly HTMLElement[]): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "open";
+  button.dataset.keyboard = address;
   button.title = says;
   button.append(...parts);
   button.addEventListener("click", open);
   return button;
 }
 
-/** "Open file", a button and not the main button, whose press calls `open`: it opens a file of a work item in the Files tab (./files-view). `says` is its tooltip. The pointer's press leaves the person's selection where it stands, since a file of the Changes tab opens at the line it starts at, and the button still takes the keyboard by Tab. */
-export function openFileButton(says: string, open: () => void): HTMLElement {
+/** "Open file", a button and not the main button, whose press calls `open`: it opens a file of a work item in the Files tab (./files-view). `says` is its tooltip. The pointer's press leaves the person's selection where it stands, since a file of the Changes tab opens at the line it starts at, and the button still takes the keyboard by Tab. `address`, where one is given, names it to the draws of its place (./keyboard). */
+export function openFileButton(says: string, open: () => void, address?: string): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quiet";
   button.textContent = OPEN_FILE;
+  if (address !== undefined) button.dataset.keyboard = address;
   button.title = says;
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", open);
@@ -452,6 +454,7 @@ function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined,
       button.setAttribute("aria-label", words);
       button.title = `Show the ${place.role}'s stages on the inspection sheet`;
       if (place.role === picked) button.setAttribute("aria-current", "true");
+      button.dataset.keyboard = `stages ${String(entry.workItem.id)} ${place.role}`;
       button.append(head, note);
       button.addEventListener("click", () => pick(place.role));
       const element = item(place.role === picked ? `place ${place.state} picked` : `place ${place.state}`, button);
@@ -543,6 +546,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
         button.className = "quiet";
         button.textContent = "Mark taken";
         button.title = "Mark this step as taken";
+        button.dataset.keyboard = `take ${String(entry.workItem.id)} ${String(line.id)}`;
         button.addEventListener("click", () => take(line.id));
         head.append(button);
       }
@@ -569,6 +573,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
         button.className = "quiet";
         button.textContent = "Reverse";
         button.title = "Reverse this decision, with a message";
+        button.dataset.keyboard = `reverse ${String(entry.workItem.id)} ${String(line.id)}`;
         button.addEventListener("click", () => reverse(line.id));
         head.append(button);
       }
@@ -581,6 +586,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
       if (late && carry) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: CARRY_OPENS });
         button.dataset.decision = String(line.id);
+        button.dataset.keyboard = `carry ${late.directory} ${String(line.id)}`;
         // Each row's press reads the same, so a screen reader hears which decision it carries.
         button.setAttribute("aria-label", `${CARRY_OPENS} decision ${String(line.id)}`);
         button.addEventListener("click", () => carry(line.id, late.directory));
@@ -601,7 +607,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
         mark.title = "New since you were last here";
       }
       const parts = [mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem, picked ?? null), part("age", line.age)];
-      return item("commit", ...(openCommit ? [opener(`Show commit ${line.hash} in the Changes tab`, () => openCommit(line.hash), parts)] : parts));
+      return item("commit", ...(openCommit ? [opener(`Show commit ${line.hash} in the Changes tab`, `commit ${String(entry.workItem.id)} ${line.hash}`, () => openCommit(line.hash), parts)] : parts));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }
@@ -609,7 +615,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
   if (files) {
     const lines = files.lines.map((line) => {
       const parts = [part("path", line.path), counts(line.counts)];
-      return item("file", ...(openFile ? [opener(`Show ${line.path} in the Changes tab, in the branch's changes`, () => openFile(line.path), parts)] : parts), ...(openInFiles ? [openFileButton(`Open ${line.path} in the Files tab`, () => openInFiles(line.path))] : []));
+      return item("file", ...(openFile ? [opener(`Show ${line.path} in the Changes tab, in the branch's changes`, `changes ${String(entry.workItem.id)} ${line.path}`, () => openFile(line.path), parts)] : parts), ...(openInFiles ? [openFileButton(`Open ${line.path} in the Files tab`, () => openInFiles(line.path), `open-file ${String(entry.workItem.id)} ${line.path}`)] : []));
     });
     parts.push(section("files", heading("Changes", part("sum", files.sum)), ...(lines.length > 0 ? [listOf(lines)] : []), ...(files.foot ? [part("hint foot", files.foot)] : [])));
   }
@@ -621,6 +627,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
       button.className = "quiet";
       button.textContent = "Run setup again";
       button.title = RUN_SETUP_SAYS;
+      button.dataset.keyboard = `run-setup ${String(entry.workItem.id)}`;
       const command = entry.workItem.setup?.command ?? null;
       button.addEventListener("click", () => runSetup(command));
       head.append(button);

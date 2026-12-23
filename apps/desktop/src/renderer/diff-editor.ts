@@ -322,6 +322,10 @@ export interface TextDrawing extends Drawing {
   scrollLineToTop(line: number): void;
   /** Marks line `line`, from 1, in place of the line the last call marked, or no line where it is null, beside the lines the drawing was drawn with marked. The mark moves with its line as the text changes, and goes where the line's text goes. While a composition is open in the drawing the mark waits for its end, and is let go where the text changed until then. */
   markLine(line: number | null): void;
+  /** The number, from 1, of the line the cursor is on where the keyboard is in the text, and null where it is not. */
+  cursorLine(): number | null;
+  /** Gives the text the keyboard, with the cursor at the start of line `line`, from 1, or of the last line of a shorter text, and scrolls nothing. It does nothing in a drawing that takes no typing, which holds no keyboard. */
+  focusLine(line: number): void;
   /** The file's whole text now, as a save would send it. */
   text(): string;
   /** Whether the drawing takes typing now. */
@@ -389,6 +393,13 @@ function textDrawingOf(view: EditorView): Omit<TextDrawing, "text" | "takesTypin
       const block = view.lineBlockAtHeight(height);
       const shown = block.bottom - height < block.height / 2 && block.to < view.state.doc.length ? view.lineBlockAt(block.to + 1) : block;
       return view.state.doc.lineAt(shown.from).number;
+    },
+    // The page's own keyboard and not the editor's `hasFocus`, which is false while another app is in front, as while a person commits there.
+    cursorLine: () => (document.activeElement === view.contentDOM ? view.state.doc.lineAt(view.state.selection.main.head).number : null),
+    focusLine(line) {
+      if (!view.state.facet(EditorView.editable)) return;
+      view.dispatch({ selection: { anchor: lineAt(line).from } });
+      view.focus();
     },
     scrollLineToTop(line) {
       // No margin, so the line's top stands at the scroller's top and is the line `lineInSight` reads there.
@@ -521,6 +532,8 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
     destroy: () => view.destroy(),
     lineInSight: () => textDrawingOf(view).lineInSight(),
     scrollLineToTop: (line) => textDrawingOf(view).scrollLineToTop(line),
+    cursorLine: () => textDrawingOf(view).cursorLine(),
+    focusLine: (line) => textDrawingOf(view).focusLine(line),
     markLine: (line) => textDrawingOf(view).markLine(line),
     drawAgain(into) {
       view = new EditorView({ parent: into, state: view.state });

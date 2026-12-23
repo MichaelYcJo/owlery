@@ -267,11 +267,15 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const REVIEW_TEXT = `${PART} li[data-event="review:401"] .comment-text`;
     await app.click(LINE);
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last day."`, "the review's text as lee first wrote it");
+    // The keyboard stands on the review's link, which the drawing of the new text replaces (#1855).
+    const link = `document.querySelector('${PART} li[data-event="review:401"] .comment-link')`;
+    await app.evaluate(`(() => { window.__held = ${link}; window.__held.focus(); })()`);
     // Lee edited the review, which moved the pull request's updatedAt and changes no field of its event.
     gh.answer("view", { out: viewed("2026-12-16T12:00:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
-    await pressRefresh(app);
+    await pressRefresh(app, "page");
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last two days."`, "the review's text as lee edited it");
+    expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === ${link}]`)).toEqual([false, true]);
     // A text written again for the second work item alone, whose file the run folder lost, has the window read no texts of the first work item, whose view it shows.
     const lost = join(runFolder, COMMENT_TEXTS_FOLDER, "2", commentFileName({ kind: "review", id: 401 }));
     rmSync(lost);
@@ -364,10 +368,13 @@ describe("what others wrote on a work item's pull request, in the built app", ()
 
   it("draws a check that concluded neutral as \"Neutral\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 neutral\" (#1383, S5, S6)", async () => {
     const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
+    // The keyboard stands on the check's row, which the drawing of its new state replaces and moves (#1855).
+    const row = `[...document.querySelectorAll("#pull-request-list button.check")].find((each) => each.querySelector(".name").textContent === "inspection")`;
+    await app.evaluate(`(() => { window.__held = ${row}; window.__held.focus(); })()`);
     gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T15:00:00Z")) as Record<string, unknown>), statusCheckRollup: [run("inspection", "NEUTRAL"), run("check", "SUCCESS")] }) });
-    await pressRefresh(app);
-    await app.click(LINE);
+    await pressRefresh(app, "page");
     await checksSay("Checks passed, 1 neutral", "the view's result counting the neutral check");
+    expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === ${row}]`)).toEqual([false, true]);
     expect(await app.evaluate(`[...document.querySelectorAll("#pull-request-list li")].map((row) => [row.querySelector(".name").textContent, row.querySelector(".words").textContent, row.className, row.querySelector("input, .quiet") !== null])`)).toEqual([
       ["inspection", "Neutral", "", false],
       ["check", "Passed", "", false],

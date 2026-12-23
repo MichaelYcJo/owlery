@@ -124,5 +124,7 @@ describe("the gate's line in the built app, under a module whose checks are the 
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
     await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === "lint ran\\n"`, "what lint printed under its line");
     expect((await drawn())?.printed).toBe("lint ran\n");
+    // The press put the keyboard on the button, and the drawing that brought the text left it on the button drawn anew (#1855).
+    expect(await app.evaluate(`document.activeElement === document.querySelector('#view-chain li.gate button[data-answer="gate:output"]')`)).toBe(true);
   });
 });

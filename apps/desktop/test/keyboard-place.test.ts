@@ -11,6 +11,9 @@
 // reads of the drafts and of the runs at the tags with files of the case's,
 // and the program `OWLERY_OPENER` names notes each address the window opens.
 // The look of the run folder holds no work item, so the summary lists each.
+// Two cases commit on the branch of the first work item, whose view they open:
+// the records of a chain that cleared it, an issue, and a file they then change
+// while it is open in the Files tab.
 // The cases share one app and run in the order they stand in: the later ones
 // archive work items through a second client of the daemon, which leaves the
 // keyboard of the window where it is.
@@ -21,8 +24,11 @@ import { keep } from "../scripts/kept-failures.mjs";
 import { WORKFLOW, workflowText } from "../src/daemon/records-place";
 import { Channel, type UpdateState } from "../src/shared/ipc";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
+import { commitClearedAfterAFix } from "./chain-roles";
+import { issueText } from "./daemon-archive-cases";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
 import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
@@ -42,8 +48,10 @@ const PUBLISH = (tag: string): string => `#inbox-lines .draft-item:has([data-dra
 const FAILED_TAG = `#inbox-lines button.failed-tag[data-run="${RUN}"]`;
 const COPY = "#inbox-lines button.copy-issue";
 const SEARCH = "#search-field";
+/** The file of the first work item's branch the view's cases open. */
+const NOTES = "notes.txt";
 
-describe("the keyboard over a draw of the lists in the built app", () => {
+describe("the keyboard over a draw of the window in the built app", () => {
   let app: BuiltApp;
   let first: ReturnType<typeof temporaryRepository>;
   let second: ReturnType<typeof temporaryRepository>;
@@ -80,6 +88,27 @@ describe("the keyboard over a draw of the lists in the built app", () => {
     app.evaluate(`(() => { const lines = document.getElementById("${of}"); lines.replaceChildren = (...nodes) => { delete lines.replaceChildren; lines.replaceChildren(...nodes); ${script} }; })()`);
   /** Types a query into the search as the window hears it, with the keyboard left alone. */
   const search = (query: string): Promise<void> => app.evaluate(`(() => { const field = document.querySelector("${SEARCH}"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
+
+  /** The lines `word 1` to `word count` of a file. */
+  const numbered = (count: number, word: string): string => Array.from({ length: count }, (_, at) => `${word} ${String(at + 1)}\n`).join("");
+  /** Commits `text` as the file `file` of the first work item's worktree. */
+  function commitText(file: string, text: string, says: string): void {
+    const worktree = join(first.root, "alpha");
+    writeFileSync(join(worktree, file), text);
+    git(worktree, "add", file);
+    git(worktree, "commit", "--quiet", "-m", says);
+  }
+  /** Commits on the first work item's branch the records of a chain that cleared it after one fix, and a file of five lines, and opens its view once the daemon read them. */
+  async function commitWork(): Promise<void> {
+    mkdirSync(join(first.root, "alpha", "agentory"));
+    commitText("agentory/README.md", `${MARKER}\n`, "chore: add the place for work records");
+    commitClearedAfterAFix(join(first.root, "alpha"), { workItem: "1795400731-alpha", branch: "owlery/alpha", base: git(first.repo, "rev-parse", "HEAD").trim() });
+    commitText("agentory/threads/1795400731-alpha/issue.md", issueText(7), "chore: add the issue");
+    commitText(NOTES, numbered(5, "note"), "docs: add notes");
+    await app.evaluate(`document.querySelector('${SIDEBAR_LINE(1)}').click()`);
+    await pressRefresh(app, "page");
+    await app.until(`document.querySelector('#view-detail [data-keyboard="open-file 1 ${NOTES}"]') && document.querySelector("#place-tabs .tab.back") && document.querySelector("#view-fact-list .fact-link")`, "the view with the changed file, the inspection sheet's tab and the issue");
+  }
 
   /** Archives a work item through a second client of the daemon, and waits for the daemon's answer. */
   async function archive(id: number): Promise<void> {
@@ -123,10 +152,11 @@ describe("the keyboard over a draw of the lists in the built app", () => {
     const opener = standIn(join(first.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
     // The login shell ends at once, so no pane of the person's starts.
     const shell = standIn(join(first.base, "shell"), "exit 0");
+    const base = git(first.repo, "rev-parse", "HEAD").trim();
     const stored = (id: number, title: string, archivedAt: number | null = null) => {
       const worktree = join(first.root, title.toLowerCase());
       git(first.repo, "worktree", "add", "--quiet", "-b", `owlery/${title.toLowerCase()}`, worktree);
-      return { id, title, branch: `owlery/${title.toLowerCase()}`, worktree, createdAt: Date.now() - HOUR, baseCommit: null, baseBranch: null, pinned: false, muted: false, groupId: null, archivedAt, chain: { state: "stopped", says: "Stopped.", stages: [], since: Date.now() - 60_000 } };
+      return { id, title, branch: `owlery/${title.toLowerCase()}`, worktree, createdAt: Date.now() - HOUR, baseCommit: base, baseBranch: "main", pinned: false, muted: false, groupId: null, archivedAt, chain: { state: "stopped", says: "Stopped.", stages: [], since: Date.now() - 60_000 } };
     };
     const repository = { name: null, icon: null, defaultBase: null, addedAt: Date.now() - HOUR, groups: [] };
     const repositories = [
@@ -316,6 +346,73 @@ describe("the keyboard over a draw of the lists in the built app", () => {
     await hold(line);
     await redraw();
     expect(await on(line)).toBe(true);
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
+  });
+
+  it("leaves the keyboard on the same control of a work item's view over a draw: the facts, the changed files and commits, the tabs, and the inspection sheet's (K6)", async () => {
+    await commitWork();
+    await app.click("#place-tabs .tab.files .label");
+    // A press of a pane's button starts a shell that ends at once, whose tab stays.
+    await app.click(`#pane-buttons button[data-kind="shell"]`);
+    await app.until(`document.querySelector("#tabs .tab .close")`, "the pane's tab");
+    const openFile = `#view-detail .files .file:has(.path) > button.quiet`;
+    for (const selector of ["#view-fact-list .fact-link", openFile, "#view-detail .files button.open", "#view-detail .commits button.open", `#view-detail .place[data-role="proofer"] button.press`, "#tabs .tab .label", "#tabs .tab .close", "#place-tabs .tab.files .label", "#place-tabs .tab.changes .label"]) {
+      await hold(selector);
+      await redraw();
+      expect(await on(selector), `the keyboard on ${selector} after the draw, and it is on ${await keyboardOn()}`).toBe(true);
+    }
+    // Enter opens the file whose button the keyboard is on, also where a commit put another file above it.
+    const file = `#view-detail [data-keyboard="open-file 1 ${NOTES}"]`;
+    await hold(file);
+    commitText("a-first.txt", "first\n", "docs: add a file above");
+    await app.until(`document.querySelector('#view-detail [data-keyboard="open-file 1 a-first.txt"]')`, "the file the commit put above");
+    await drawn();
+    await app.key(file, KEYS.Enter);
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${NOTES}"`, "the file whose button had the keyboard, open in the Files tab");
+    // A press of a place's tab draws the tabs, and leaves the keyboard on that tab.
+    await app.click("#place-tabs .tab.back .label");
+    expect(await on("#place-tabs .tab.back .label"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    await app.until(`document.querySelector("#back .finding button.open")`, "the finding's place on the inspection sheet");
+    // The sheet is drawn again as a line's record is shown and as its text comes.
+    const record = `#back .stage[data-line="round 1"] .show`;
+    const place = "#back .finding button.open";
+    await hold(place);
+    await app.evaluate(`document.querySelector(${JSON.stringify(record)}).click()`);
+    await app.until(`document.querySelector('#back .stage[data-line="round 1"] .record-text')`, "the text of round 1's record");
+    await drawn();
+    expect(await on(place), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    await hold(record);
+    await app.key(record, KEYS.Enter);
+    await app.until(`!document.querySelector('#back .stage[data-line="round 1"] .record-text')`, "round 1's record hidden again");
+    await drawn();
+    expect(await on(record), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+  });
+
+  it("leaves the keyboard on \"Open in editor\" and in the text of an open file as a commit changes that file, the cursor on the line of the same number or on the last one of a shorter text (K7, K8)", async () => {
+    const editor = "#files .file-head button[data-keyboard]";
+    const says = (text: string) => app.until(`document.querySelector("#files .cm-content")?.textContent.includes(${JSON.stringify(text)})`, `the file's text with ${text}`);
+    /** The number of the line the cursor is on where the file's text has the keyboard, and null where it has none. */
+    const cursor = (): Promise<number | null> => app.evaluate(`(() => { const text = document.querySelector("#files .cm-content"); if (document.activeElement !== text) return null; const at = getSelection().focusNode; return [...text.querySelectorAll(".cm-line")].findIndex((line) => line.contains(at)) + 1; })()`);
+    await app.evaluate(`document.querySelector('#view-detail [data-keyboard="open-file 1 ${NOTES}"]').click()`);
+    await says("note 5");
+    await hold(editor);
+    commitText(NOTES, numbered(5, "second"), "docs: change the notes");
+    await says("second 5");
+    await drawn();
+    expect(await on(editor), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    await app.click("#files .cm-line:nth-child(4)");
+    expect(await cursor()).toBe(4);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    commitText(NOTES, numbered(5, "third"), "docs: change the notes again");
+    await says("third 5");
+    await drawn();
+    expect(await cursor()).toBe(4);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    commitText(NOTES, numbered(2, "fourth"), "docs: shorten the notes");
+    await says("fourth 2");
+    await drawn();
+    expect(await cursor()).toBe(2);
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
   });
