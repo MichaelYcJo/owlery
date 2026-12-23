@@ -111,7 +111,7 @@ export class TerminalSession {
     this.proc.onExit(({ exitCode, signal }) => listener(exitCode, signal ?? 0));
   }
 
-  /** Hands the process what a person typed, in the order of the calls, through the session's own queue and not node-pty's write (`terminal-input.ts`). Once the terminal has closed it writes nothing. */
+  /** Hands the process the input the window sent, such as what a person typed, in the order of the calls, through the session's own queue and not node-pty's write (`terminal-input.ts`). Once the terminal has closed it writes nothing. */
   write(data: string): void {
     this.input.write(data);
   }
@@ -129,9 +129,11 @@ export class TerminalSession {
    * process with output left would not end.
    *
    * The byte goes through the queue of what a person typed, so it is written
-   * within this call where no key waits, and after every key that does. No key
-   * typed before the kill lands after it. Where the terminal closes before
-   * it has taken them, the keys and the byte are dropped.
+   * within this call where no key waits and the terminal is not full, and
+   * otherwise waits behind the keys that do. No key typed before the kill
+   * lands after it. Where the terminal closes before it has taken them, or a
+   * write fails for another reason than a full terminal, the keys and the
+   * byte are dropped.
    */
   kill(): void {
     this.proc.kill();

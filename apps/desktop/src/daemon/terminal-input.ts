@@ -1,5 +1,7 @@
-// What a person types into a pane, and a kill's Control-Q after it, on its way
-// to the pane's terminal (`docs/architecture.md` *Overall layout*).
+// What a pane's terminal is given, on its way there: the input the window
+// sends, such as what a person types and what the window's terminal answers a
+// program's question with, and a kill's Control-Q
+// (`docs/architecture.md` *Overall layout*).
 //
 // node-pty's own write hands the terminal's descriptor number to Node's thread
 // pool, which can write after the terminal has closed, when the number may be
@@ -8,7 +10,7 @@
 // that it is open and the write that follows.
 import { writeSync } from "node:fs";
 
-/** How long the queue waits before it tries a terminal that has just refused a write as full, in milliseconds. */
+/** How long the queue waits after the first refusal in a row of a full terminal before it tries again, in milliseconds. */
 const FIRST_WAIT_MS = 1;
 
 /** The longest the queue waits between two tries of a full terminal, in milliseconds: each refusal in a row doubles the wait up to it. */
@@ -29,7 +31,7 @@ export class TerminalInput {
 
   constructor(private readonly terminal: OpenTerminal) {}
 
-  /** Writes `data` within this call where nothing waits before it and the terminal takes it, and otherwise keeps what the terminal has not taken for later tries. */
+  /** Writes `data` within this call, as far as the terminal takes it in one write, where nothing waits before it. What is left waits for later tries, unless `try` drops it. */
   write(data: string): void {
     const bytes = Buffer.from(data);
     if (bytes.length === 0) return;
@@ -39,12 +41,16 @@ export class TerminalInput {
 
   /**
    * Makes at most one write, and schedules the next try where bytes are left:
-   * at the event loop's next turn where the terminal took some, so a long paste
-   * leaves the loop its turns, and after a wait where it was full, since a try
-   * at each turn would keep the thread at work for as long as the program
-   * reads nothing. Drops every waiting byte where the
-   * terminal has closed, and where the write fails for another reason than a
-   * full terminal, such as `EIO` where the process has gone.
+   * at the event loop's next turn where the terminal took some, so a paste it
+   * takes in parts leaves the loop its turns, and after a wait where it was
+   * full, since a try at each turn would keep the thread at work for as long
+   * as the program reads nothing. Drops every waiting byte where the terminal
+   * has closed, and where the write fails for another reason than a full
+   * terminal, such as `EIO` where the process has gone.
+   *
+   * A terminal that gathers whole lines can take one long line in a single
+   * write, which holds the thread meanwhile: a line of 1 MB held it 36 ms when
+   * measured, and node-pty's write of the same line held it 37 ms.
    */
   private try(): void {
     this.scheduled = false;
