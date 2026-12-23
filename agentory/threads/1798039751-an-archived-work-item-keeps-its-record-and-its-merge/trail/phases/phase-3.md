@@ -16,12 +16,14 @@ Taken from the row on how the start reads the earlier stores and the branches si
 
 For I3, a branch is asked by the whole name of its ref, `refs/heads/<branch>`, since a tag may bear the name of a branch that is gone.
 
-For phase 1:
+For the work item of #1884, which was cut out of this one: `branch-issue.ts#branchToAsk` holds the rule that a branch name another work item of the repository holds answers for none.
 
-- `branch-issue.ts#branchToAsk` holds the rule that a branch name another work item of the repository holds answers for none. M4 states the same rule for the look.
-- `daemon-release-close.test.ts` and `daemon-archived-issue.test.ts` hold this phase's daemon cases.
+Found in the code of phase 2 and fixed after this phase: where a store of an earlier build keeps a link at a path at which the archived commit holds a plain file, the copy failed with `EEXIST` at every start, so the store never got its record. A probe archived a work item with each of a file, a link and a folder in place of each other one, staged and not, took the copy away and compared the one a start makes with the archive's own. The link in place of a file made none, and the other shapes gave the same copy. The commit's file is now left out where the store keeps something at its path, so a file git lacks and the store keeps no longer stops the copy either. The case was seen red against the code before the fix:
 
-Found beside the work, in the code of phase 2 and left as it is: where a store of an earlier build keeps a link at a path at which the archived commit holds a plain file, the copy fails with `EEXIST` and the log says so. The store then has no record at that start or a later one, and gives its issue as before. The run of `archived-record.test.ts` prints it in the case of A6, which asks for the issue alone.
+```
+agentic red --from a10970176 --tests "node scripts/test-in-electron.mjs test/archived-record.test.ts --bail 1" src/daemon/archived-record.ts
+agentic red: red (exit 1 with the paths as a10970176 holds them, exit 0 at HEAD b4e06992e; 0 of 1 paths did not stand at a10970176, and 0 files of HEAD's were taken out; 26.5s)
+```
 
 Each new unit and each call that wires one in was broken alone: the rules of the branch, the limit and the places of the start's reads, the last named issue, a git asked at a timer's read, the start's choice of the branches it asks, and the issue the hand-over and the close take. The mutants of I6 are the last pair of `daemon-record.ts` and the last of `daemon-archive.ts`. In `apps/desktop`, each `agentic mutate <file> --timeout 1200 --replace … --tests "node scripts/test-in-electron.mjs <files> --bail 1"`:
 
