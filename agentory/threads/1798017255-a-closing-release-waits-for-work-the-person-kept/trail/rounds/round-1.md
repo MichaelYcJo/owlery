@@ -41,6 +41,12 @@ The replaced line handled one thing, a merge GitHub lists and the store lacks, f
 
 The fix pass also owes a case in `apps/desktop/test/daemon-release-left-out.test.ts` that stores the pull request closed, then has GitHub read it merged, and waits for the release's end. The docstring of `openClose` says the work items are read "as the store holds them" and needs the addition. The orchestrator owes the frame's *Scope* item 5 (its last sentence), A14, and the second row of `## Removes`.
 
+```aicd
+verdict: fixed 715b758be
+answer: The close reads a work item's pull request as merged where GitHub's list names its number merged, for each work item of the release, and the store takes that merge for one it held closed, with the merge commit GitHub names. Without the store's step the work item's row and view would go on saying closed, since the window reads the stored pull request, which nothing else reads again. The step stands before the hold is applied, so it reaches delegated work the hold leaves out too, and the window is sent the lists. The replaced line handled one thing, a merge GitHub lists and the store lacks, for delegated work: it is kept, for each work item. The list is read with `--paginate` over every state, so it has no last page that hides a merge. The cases that end in A14 hold work kept in its routing, work kept in the window, delegated work left out, and one the watch still reads open; each failed with the two source files of 2b8efaaa0. The step was first built after the hold (177fe527c), where the mutant that drops the send of the lists survived; the case on delegated work left out closes it, and each of the five mutants of the step at 715b758be failed a case. Two standing cases, one in each of the other two files, had GitHub's list name a pull request merged that the case calls open, and their lists now say what the case says. On the real path, a daemon with the person's own `gh`, held to reads, stored #1886, which it held closed, merged with its commit and named #1852 alone as closed without a merge; the sources of 2b8efaaa0 named both.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `apps/desktop/test/daemon-release-left-out.test.ts`, `apps/desktop/test/daemon-release-close.test.ts`, `apps/desktop/test/daemon-release-settle.test.ts`
+```
+
 ### 2. Owlery never merges work the person gave it once the worktree is gone, a release ships beside it, and nothing says why
 
 ```aicd
@@ -70,6 +76,12 @@ The state of a worktree that stands without a directory of the work item returns
 ```
 
 With this line, the probe's pull request held that sentence. The fix pass also owes the docstring of `mergeRead` a clause on it, and a case in `apps/desktop/test/daemon-pull-request.test.ts` on a work item whose route gives Owlery the merge and whose worktree is gone. That file stands at 978 lines of 1000, so the case may stand better beside the watch's merges in `apps/desktop/test/watch-merge.test.ts`.
+
+```aicd
+verdict: fixed 177fe527c
+answer: `mergeRead` says that the worktree's folder is gone, why Owlery does not merge the pull request, and that merging it on GitHub is left to the person, before it reads git. The wording departs from the paste-ready text: the sentence stands under a draft and under one no inspection cleared, where "Merge it on GitHub yourself" would ask for a merge that may not be ready. The condition on `mergeChosen` is left out, since the read of the watch enters `mergeRead` only where Owlery owes the merge, by the window or by the routing it last read. The two rows in `watch-merge.test.ts` hold it with the branch standing and with the branch gone, with no merge asked, and fail with the sources of 2b8efaaa0 and with the line taken out. On the real path the daemon stored the sentence under an open pull request and under an open draft, each with its worktree and its branch gone, and the sources of 2b8efaaa0 stored none. `docs/architecture.md:481` and its edition need no change: the sentence they say the pull request carries now stands.
+location: `apps/desktop/src/daemon/daemon-pull-request.ts`, `apps/desktop/test/watch-merge.test.ts`
+```
 
 ### 3. The documents say that one kind of work the person kept is not waited for, and there are others
 
@@ -109,6 +121,12 @@ It may also leave out this work:
 
 changelog.md:5, in place of "One such state is left: where the release already holds":
 The release still ships without work whose kept merge stands only in commits you pushed from another machine and Owlery's clone does not hold. Also, where the release already holds
+```
+
+```aicd
+verdict: fixed 177fe527c
+answer: Both editions, the two items of `## Rule changes`, the module's header and docstring and the changelog say by which routings the close waits, and count no states. The text departs from the paste-ready one in two ways. That one says the close does not wait for a work item with no branch yet, which is false of work whose merge the person kept in the window, so each sentence is on work the person gave Owlery in the window. It also ties the last state to a routing of the same work, and the read leaves out each routing that names another branch in a directory that already held one, so the text states that rule and gives the earlier pull request as its example. The ten items of `## Rule changes`, applied to the text of `origin/release/next`, give both editions byte for byte. The finding's `git grep`, run again, prints this record alone: its own `evidence:` line and its paste-ready text, which quote the old sentences. The link at the branch's head, which the finding lists fourth, reads as no routing, so "does not read as a routing" covers it.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/src/daemon/release-left-out.ts`, `agentory/threads/1798017255-a-closing-release-waits-for-work-the-person-kept/changelog.md`, `agentory/threads/1798017255-a-closing-release-waits-for-work-the-person-kept/frame/design.md`
 ```
 
 ## Confirmations
