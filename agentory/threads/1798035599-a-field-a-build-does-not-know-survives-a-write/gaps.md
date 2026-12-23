@@ -8,4 +8,4 @@
 
 ## Not done
 
-The stores `frame/design.md` *Out* names still drop a field they do not know, as the frame decided.
+The files that `frame/design.md` *Out* leaves to #1306, those of settings among them, can still lose a field the build does not know at a write, on the grounds given there.
