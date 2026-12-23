@@ -587,7 +587,7 @@ describe("the closing records, in the pull request check and in the daemon (#118
     expect(paths.map((path, at) => [path, taken[at]])).toEqual(owed);
   });
 
-  it("gives one answer in the check and in the daemon at a head after the cleared commit, where the broad gate's input names the records root: cleared where commits wrote and edited `pr.md`, wrote a `pr.<lang>.md` and the refused calls and noted the inspection and the gate's record below their blocks, and once one removed `pr.md`; and lapsed, naming it, at a name that only looks like a closing record (S5, S6, S7)", async () => {
+  it("gives one answer in the check and in the daemon at a head after the cleared commit, where the broad gate's input names the records root: cleared where commits wrote and edited `pr.md`, wrote a `pr.<lang>.md` and the refused calls and noted the inspection and the gate's record below their blocks, and once one removed `pr.md`; and lapsed, naming it, at a name that only looks like a closing record, within the gate's input and out of it (S5, S6, S7)", async () => {
     const made = await declaredWork.copy(cleanups);
     const noted = (path: string, note: string): string => `${git(made.repo, "show", `HEAD:${path}`)}\n${note}\n`;
     const said: [string, string][] = [];
@@ -597,8 +597,11 @@ describe("the closing records, in the pull request check and in the daemon (#118
     said.push([checkSays(made), await daemonSays(made)]);
     committed(made.repo, { [`${WORK}/pr.md`]: null }, "chore: remove the report");
     said.push([checkSays(made), await daemonSays(made)]);
-    committed(made.repo, { [`${WORK}/PR.md`]: "Report\n" }, "chore: write a report elsewhere");
+    // The broad gate's input names the records root, so `pr.md` at the repository's top lapses the inspection alone, and `PR.md` in the work item's directory the gate's run too.
+    committed(made.repo, { "pr.md": "Report\n" }, "chore: write a report at the top");
     said.push([checkSays(made), await daemonSays(made)]);
-    expect(said).toEqual([["cleared", "cleared"], ["cleared", "cleared"], [`${WORK}/PR.md`, `${WORK}/PR.md`]]);
+    committed(made.repo, { [`${WORK}/PR.md`]: "Report\n" }, "chore: write a report under another name");
+    said.push([checkSays(made), await daemonSays(made)]);
+    expect(said).toEqual([["cleared", "cleared"], ["cleared", "cleared"], ["pr.md", "pr.md"], [`${WORK}/PR.md`, `${WORK}/PR.md`]]);
   });
 });
