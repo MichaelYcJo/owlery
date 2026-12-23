@@ -7,7 +7,7 @@
 // the next opening from what the daemon then sent, and a value that does not
 // read is refused in the dialog with nothing kept. One start of the app
 // serves every case, so the cases run in the order they stand in.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -90,9 +90,12 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     );
     expect(await app.evaluate<string>(`document.querySelector("#app-settings-budgets > h3").textContent`)).toBe("Budgets");
     expect(await app.evaluate<string>(`document.getElementById("app-settings-budgets-says").textContent`)).toContain("A pane's stages are held by no budget.");
-    // A Save that changed no field sends nothing. The daemon wrote the values it read at its start, and the file as the person left it stands where the status line says.
+    // A Save that changed no field sends nothing, so the daemon does not write the file again: each write puts a new file in its place. The daemon wrote the values it read at its start, and the file as the person left it stands where the status line says.
+    const inode = (): number => statSync(join(app.userData, "run", BUDGETS_FILE)).ino;
+    const before = inode();
     await save();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect(inode()).toBe(before);
     expect(file()).toEqual(READ);
     const kept = readdirSync(join(app.userData, "run")).filter((name) => name.startsWith("budgets-unread-"));
     expect(kept.map((name) => JSON.parse(readFileSync(join(app.userData, "run", name), "utf8")))).toEqual([FILE]);
