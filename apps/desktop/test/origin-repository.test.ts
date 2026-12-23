@@ -145,6 +145,15 @@ describe("the repository of an `origin` that SSH reads", () => {
     expect(calls()).toEqual([]);
   });
 
+  it("blocks the draft with git's words, and runs no gh, where git cannot make the folder a repository, which would leave git to find one above it", async () => {
+    const bin = join((await made.copy(cleanups)).base, "bin");
+    mkdirSync(bin);
+    standIn(join(bin, "git"), "echo 'no repository here' >&2\nexit 1");
+    const { drafted, calls } = await kept({ PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` });
+    expect((await drafted()).blocked).toBe("Owlery could not read git@work:owner/project.git, the repository this checkout's remote `origin` names, so it cannot carry the decision there: git init exited with code 1: no repository here.");
+    expect(calls()).toEqual([]);
+  });
+
   it("is removed as the daemon closes, while the gh in it still runs", async () => {
     const { folder, d, c, folders, left } = await kept();
     writeFileSync(join(folder, "hold"), "");
