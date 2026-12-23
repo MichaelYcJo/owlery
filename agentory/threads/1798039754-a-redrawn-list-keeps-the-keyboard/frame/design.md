@@ -60,45 +60,25 @@ The work changes no flow a user follows: each control does what it did, and stil
 ## Rule changes
 
 - add
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  to: **The keyboard outlasts a draw: where a draw replaces the control that has the keyboard, the same control of the new drawing takes it.** A draw puts new elements in place of the old ones, and Chromium sends the keys to the page once the element that had them is gone. So each draw that replaces controls goes through `apps/desktop/src/renderer/keyboard.ts`, and each control carries an address of its own, which names what it does and what it acts on, and never its position or its words. An Enter then acts on the work item, the draft or the file the person chose, also where rows moved. Where the control is gone, no other control takes the keyboard, since the next Enter would act on something the person did not choose. A list's line is the exception: the line the list selects in its place takes it, as Enter opens that one already. The summary's main control, the settle's "Close" and the usage panel take it in their own places. The Changes tab does not follow this rule yet (#962, #1301). On 2026-12-24 a probe drew the lists once with the keyboard on a row of the sidebar and of the inbox, and it stood on the page each time, as the cases that lost their Enter and their F10 under load had said (#1538, #1855).
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  to: **키보드는 목록을 다시 그려도 제자리에 있습니다. 그리기가 키보드가 있던 버튼이나 줄을 새것으로 바꾸면, 새로 그린 같은 버튼이나 줄이 키보드를 받습니다.** 그리기는 있던 요소를 새 요소로 바꾸고, Chromium은 키를 받던 요소가 사라지면 그 뒤의 키를 페이지에 보냅니다. 그래서 사이드바의 저장소들과 상태 줄, 인박스와 기록과 보관 화면의 줄들, 요약 화면을 그리는 일은 `apps/desktop/src/renderer/keyboard.ts`를 거치고, 이 그리기가 놓는 버튼과 줄은 저마다 자기 주소를 답니다. 주소는 그것이 하는 일과 그 대상을 적으며, 위치나 화면의 글자는 적지 않습니다. 그래서 줄이 움직여도 거기서 누른 Enter는 사람이 고른 작업이나 초안이나 실패한 테스트에 작용합니다. 키보드를 돌려줄 때는 아무것도 스크롤하지 않고, 어떤 줄도 선택하지 않고, 없던 테두리를 보이지 않고, 그사이 키보드를 받은 다른 요소에서 빼앗지 않습니다. 그 버튼이 사라졌으면 다른 버튼이 키보드를 받지 않습니다. 받으면 다음 Enter가 사람이 고르지 않은 것을 누르기 때문이며, 그 뒤의 키는 키보드가 어느 버튼에도 없을 때 하는 일을 합니다. 목록의 줄만은 다릅니다. 목록이 그 자리에서 대신 고른 줄이 키보드를 받는데, Enter가 이미 그 줄을 열기 때문입니다. 요약 화면에서는 주 버튼이 받습니다. 창의 다른 부분은 아직 이 모듈을 거치지 않으며(#1855), Changes 탭도 그렇습니다(#962, #1301). 2026-12-24에 사이드바의 줄과 인박스의 줄에 키보드를 두고 목록을 한 번 그려 보았더니 매번 키보드가 페이지로 갔고, 부하 아래에서 Enter와 F10을 잃은 테스트들이 적은 것과 같았습니다(#1538, #1855).
     check: apps/desktop/test/keyboard-place.test.ts
 - add
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  to: **키보드는 그리기보다 오래 갑니다. 그리기가 키보드가 있던 버튼이나 줄을 새것으로 바꾸면, 새로 그린 같은 버튼이나 줄이 키보드를 받습니다.** 그리기는 있던 요소를 새 요소로 바꾸고, Chromium은 키를 받던 요소가 사라지면 그 뒤의 키를 페이지에 보냅니다. 그래서 누를 수 있는 것을 새것으로 바꾸는 그리기는 모두 `apps/desktop/src/renderer/keyboard.ts`를 거치고, 누를 수 있는 것마다 자기 주소를 답니다. 주소는 그것이 하는 일과 그 대상을 적으며, 목록에서의 위치나 화면의 글자는 적지 않습니다. 그래서 줄이 움직여도 Enter는 사람이 고른 작업이나 초안이나 파일에 작용합니다. 그 버튼이 사라졌으면 다른 버튼이 키보드를 받지 않습니다. 받으면 다음 Enter가 사람이 고르지 않은 것에 작용하기 때문입니다. 목록의 줄만은 다릅니다. 목록이 그 자리에서 대신 고른 줄이 키보드를 받는데, Enter가 이미 그 줄을 열기 때문입니다. 요약 화면의 주 버튼과 정리 대화상자의 "Close"와 사용량 패널은 각자의 자리에서 키보드를 받습니다. Changes 탭은 아직 이 규칙을 따르지 않습니다(#962, #1301). 2026-12-24에 사이드바의 줄과 인박스의 줄에 키보드를 두고 목록을 한 번 그려 보았더니 매번 키보드가 페이지로 갔고, 부하 아래에서 Enter와 F10을 잃은 테스트들이 적은 것과 같았습니다(#1538, #1855).
+  file: docs/architecture.md
+  section: Screen framework: Electron
+  to: **The keyboard outlasts a draw of the lists: where a draw replaces the control that has the keyboard, the same control of the new drawing takes it.** A draw puts new elements in place of the old ones, and Chromium sends the keys to the page once the element that had them is gone. So the draws of the sidebar's repositories, of its status line, of the lines of the inbox, the history and the archived screen, and of the summary go through `apps/desktop/src/renderer/keyboard.ts`, and each control they put in the page carries an address of its own, which names what it does and what it acts on, and never its position or its words. An Enter on it then acts on the work item, the draft or the failing case the person chose, also where rows moved. The give-back scrolls nothing, selects no line, shows no ring that did not stand, and takes the keyboard from no element that has it by then. Where the control is gone, no other control takes the keyboard, since the next Enter would press something the person did not choose, and the keys then do what they do with the keyboard on no control. A list's line is the exception: the line the list selects in its place takes it, as Enter opens that one already. On the summary the main control takes it. The window's other places do not go through that module yet (#1855), the Changes tab among them (#962, #1301). On 2026-12-24 a probe drew the lists once with the keyboard on a row of the sidebar and of the inbox, and it stood on the page each time, as the cases that lost their Enter and their F10 under load had said (#1538, #1855).
     check: apps/desktop/test/keyboard-place.test.ts
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: the usage panel, the Accounts dialog and the Machine dialog. It then draws each of them once, after the click has reached the element that was pressed.
-  to: the usage panel, the Accounts dialog and the Machine dialog. It then draws each of them once, after the click has reached the element that was pressed. The dialog "Open a release" waits so for each answer of the daemon it draws, too: on 2026-12-24 a press held on a row's button across the answer that lists the milestones sent no click (#1538).
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts
-  to: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: 버튼을 떼면 클릭이 눌렀던 요소에 간 뒤에 그 부분마다 한 번씩 그립니다.
-  to: 버튼을 떼면 클릭이 눌렀던 요소에 간 뒤에 그 부분마다 한 번씩 그립니다. "Open a release" 대화상자는 데몬의 답을 그릴 때도 이렇게 기다립니다. 2026-12-24에 마일스톤을 나열하는 답을 사이에 두고 줄의 버튼을 누르고 있었더니 클릭이 오지 않았습니다(#1538).
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts
-  to: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts
-- change
-  file: docs/testing.md
-  section: Waits
-  from: The raw input stays for a press whose fact is the page as it stands.
-  to: An element that only holds the one aimed at is another element here, unless the check itself read such a holder at the point, as it does for an element that takes no pointer. Until #1855 a press meant for a field and landing on the form around it counted as landed, so the field never had the keyboard and the text typed after it was not sent. The raw input stays for a press whose fact is the page as it stands.
 - change
   file: docs/testing.ko.md
   section: 기다림
-  from: 날 입력은 페이지가 서 있는 그대로 누르는 것이 사실인 테스트에만 남습니다.
-  to: 겨냥한 요소를 담고 있을 뿐인 요소도 여기서는 다른 요소입니다. 다만 포인터를 받지 않는 요소처럼, 확인할 때 이미 그 점에서 담고 있는 요소를 읽었다면 그 요소에 떨어진 누르기는 제대로 떨어진 것으로 봅니다. #1855 전에는 입력란을 겨냥한 누르기가 그 둘레의 폼에 떨어져도 제대로 떨어진 것으로 세어, 입력란이 키보드를 받지 못하고 뒤이어 친 글자가 보내지지 않았습니다. 날 입력은 페이지가 서 있는 그대로 누르는 것이 사실인 테스트에만 남습니다.
+  from: **`BuiltApp`이 요소의 한 점을 누를 때는 한가운데를 누를 때처럼 기다리되 그 점에서 요소를 읽고, `pointerdown`이 다른 요소에 떨어진 누르기는 창의 캡처 단계 아래에 있는 페이지의 어떤 리스너에도 닿지 않고 클릭도 일으키지 않은 채, 요소가 다시 설 때 다시 보냅니다.** 상자에서 읽은 점을 그 자리에 무엇이 있는지 보지 않고 누르면 레이아웃이 움직였을 때 다른 곳에 떨어졌고(#560, #663), 2026-12-06에 호스팅 러너는 하네스가 버튼을 확인한 뒤 누르기 전에 그 자리를 다시 그려, 누르기가 버튼 자리에 새로 그린 문단에 떨어졌습니다(#970).
+  to: **`BuiltApp`이 요소의 한 점을 누를 때는 한가운데를 누를 때처럼 기다리되 그 점에서 요소를 읽고, `pointerdown`이 다른 요소에 떨어진 누르기는 창의 캡처 단계 아래에 있는 페이지의 어떤 리스너에도 닿지 않고 클릭도 일으키지 않은 채, 요소가 다시 설 때 다시 보냅니다.** 상자에서 읽은 점을 그 자리에 무엇이 있는지 보지 않고 누르면 레이아웃이 움직였을 때 다른 곳에 떨어졌고(#560, #663), 2026-12-06에 호스팅 러너는 하네스가 버튼을 확인한 뒤 누르기 전에 그 자리를 다시 그려, 누르기가 버튼 자리에 새로 그린 문단에 떨어졌습니다(#970). 겨냥한 요소를 담고 있을 뿐인 요소도 여기서는 다른 요소입니다. 다만 겨냥한 요소가 포인터를 받지 않을 때처럼, 확인할 때 그 점에서 읽은 요소가 바로 그 담고 있는 요소였다면 제대로 떨어진 것으로 봅니다. #1855 전에는 입력란을 겨냥한 누르기가 그 둘레의 폼에 떨어져도 제대로 떨어진 것으로 세어, 입력란이 키보드를 받지 못하고 뒤이어 칠 글자가 보내지지 않았습니다.
+- change
+  file: docs/testing.md
+  section: Waits
+  from: **A press of `BuiltApp` at a point of its element waits as a press at its middle waits, with the element read at that point, and a press whose `pointerdown` lands on another element reaches no listener of the page under the window's capture phase, raises no click, and is sent again once its element stands.** A press read from a box and sent with no check of what stood there landed elsewhere when the layout moved (#560, #663), and on 2026-12-06 the hosted runner drew a place again between the harness's check of a button and its press, so the press landed on the paragraph drawn in the button's place (#970).
+  to: **A press of `BuiltApp` at a point of its element waits as a press at its middle waits, with the element read at that point, and a press whose `pointerdown` lands on another element reaches no listener of the page under the window's capture phase, raises no click, and is sent again once its element stands.** A press read from a box and sent with no check of what stood there landed elsewhere when the layout moved (#560, #663), and on 2026-12-06 the hosted runner drew a place again between the harness's check of a button and its press, so the press landed on the paragraph drawn in the button's place (#970). An element that only holds the one aimed at is another element here too, unless it is the one the check itself read at the point, as where the element aimed at takes no pointer. Until #1855 a press meant for a field and landing on the form around it counted as landed, so the field did not take the keyboard and the text typed after it was not sent.
 
 ## Removes
 
