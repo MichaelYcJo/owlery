@@ -3,7 +3,7 @@
 // (`src/daemon/daemon-reads.ts`): the inspection the head holds and the
 // commit that lapsed it, what came back on a way back, the work the branch took from another work item's
 // branch, the records of the back of an inspection, and the inspection a
-// second daemon on the same run folder reads again after a restart. Every
+// second daemon on the same run folder reads again after a restart, also while the worktree's folder is gone. Every
 // daemon runs
 // on the fake adapter, on a temporary repository, and no case starts an
 // agent. The head a route that takes no inspection gives as reviewed stands,
@@ -12,18 +12,18 @@
 // and each text of the back's records cut as a client is sent it, by a call,
 // in `records-sent.test.ts`.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { branchOf, git } from "./repositories";
 import { clean, commitInspection, roles, roundRecord } from "./chain-roles";
-import { STATE_MS } from "./waits";
+import { STATE_MS, until } from "./waits";
 import { client as chainClient, stageWorld, standing } from "./chain-run";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { type HandedCheck, batchRecordText } from "../src/daemon/comment-batch";
-import { cleanups, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
+import { cleanups, heldGit, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
 import { baseNames } from "./test-runner-merge-cases";
 import { world } from "./worlds";
 
@@ -342,5 +342,71 @@ describe("the inspection after a restart of the daemon", () => {
     const c = await chainClient(await stood.start(), cleanups);
     await c.message("ready", () => true, STATE_MS);
     expect(await c.until(inspections(c), STATE_MS)).toEqual(before);
+  });
+
+  it("does not send the inspection, the route and the roles while the worktree's folder is gone, sends the hotfix prefix of the base all the same, and sends the first three as before once the worktree stands again at the same head", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
+    const a = stood.workItems[0]!;
+    const branch = "hotfix/cleared-work";
+    git(a.worktree, "branch", "-m", branch);
+    commitInspection(a.worktree, { workItem: "1795396353-cleared-work", branch, base: a.baseCommit });
+    await stood.d.close();
+    const file = join(stood.runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { branch: string }[] }[] };
+    stored.repositories[0]!.workItems[0]!.branch = branch;
+    writeFileSync(file, JSON.stringify(stored));
+    const facts = async (c: typeof stood.c) => {
+      expect(await c.asked({ type: "readLists", requestId: 1 })).toMatchObject({ type: "done" });
+      const { inspection, route, roles, hotfix } = c.workItem(a.id)!;
+      return { inspection: inspection?.state, route: route?.route, roles, hotfix };
+    };
+    const first = await stood.start();
+    const before = await facts(await chainClient(first, cleanups));
+    expect(before).toMatchObject({ inspection: "cleared", route: "whole", roles: { planning: expect.any(String) }, hotfix: { prefix: "hotfix/" } });
+    await first.d.close();
+
+    rmSync(a.worktree, { recursive: true });
+    const c = await chainClient(await stood.start(), cleanups);
+    expect(await facts(c)).toEqual({ inspection: undefined, route: undefined, roles: null, hotfix: before.hotfix });
+    git(stood.made.repo, "worktree", "prune");
+    git(stood.made.repo, "worktree", "add", "--quiet", a.worktree, branch);
+    c.messages.length = 0;
+    expect(await facts(c)).toEqual(before);
+  });
+
+  it("sends the inspection at the next read where the worktree's folder went or came back while the head was read", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
+    const a = workItems[0]!;
+    /** Reads the lists while git is held at a command that `when` tests, and does `meanwhile`. */
+    const readWhile = async (when: string, meanwhile: () => void) => {
+      const apart = mkdtempSync(join(made.base, "held-"));
+      const held = heldGit(apart, when);
+      const read = c.asked({ type: "readLists", requestId: 1 });
+      await until(() => (held.waiting() ? true : undefined), "the read of the head to reach git");
+      meanwhile();
+      held.release();
+      expect(await read).toMatchObject({ type: "done" });
+      c.messages.length = 0;
+    };
+    const state = async () => {
+      expect(await c.asked({ type: "readLists", requestId: 2 })).toMatchObject({ type: "done" });
+      const { inspection } = c.workItem(a.id)!;
+      c.messages.length = 0;
+      return inspection?.state;
+    };
+    const back = (): void => {
+      git(made.repo, "worktree", "prune");
+      git(made.repo, "worktree", "add", "--quiet", a.worktree, branchOf(a));
+    };
+    commitInspection(a.worktree, { workItem: "1795396354-cleared-work", branch: branchOf(a), base: a.baseCommit });
+    await readWhile('case "$*" in *inspection.md*) true ;; *) false ;; esac', () => rmSync(a.worktree, { recursive: true }));
+    back();
+    expect(await state()).toBe("cleared");
+
+    writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(a.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
+    rmSync(a.worktree, { recursive: true });
+    await readWhile('[ "$1" = log ]', back);
+    expect(await state()).toBe("lapsed");
   });
 });

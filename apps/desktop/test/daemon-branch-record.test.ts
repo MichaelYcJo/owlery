@@ -4,7 +4,7 @@
 // B10 and W1 to W3): what its branch holds, once the pass read the branch and after the
 // daemon starts again, after a folder that was read half removed, at a head the
 // branch moved to, and once the folder came back; what stays where the branch
-// does not answer; the times of its blocks; and what a person's word on such a
+// does not answer; the times of its blocks; what the inspection sheet's requests answer; and what a person's word on such a
 // work item is refused with. Every daemon runs on a
 // temporary repository with git real. What a commit of a branch says is
 // `branch-record.test.ts`'s, how often git is asked is
@@ -196,6 +196,18 @@ describe("the records of a work item whose folder is gone by hand", () => {
     const beside = await s.start();
     expect(saying(await readNow(beside.c, s.id))).toEqual([]);
     expect(said()).toHaveLength(3);
+  });
+
+  it("are named by neither request of the inspection sheet, which both say that the worktree is gone, whether a person or an archive removed the folder", async () => {
+    const s = await working(committed);
+    const refusal = { type: "error", message: `The worktree ${s.worktree} is gone, so Owlery cannot read the records of its stages.` };
+    const asked = async (): Promise<unknown[]> => [await answerTo(s.c, { type: "readBackRecords", workItemId: s.id }), await answerTo(s.c, { type: "readRecordFile", workItemId: s.id, path: "trail/rounds/round-1.md" })];
+    rmSync(s.worktree, { recursive: true });
+    expect(await asked()).toMatchObject([refusal, refusal]);
+    git(s.repo, "worktree", "prune");
+    git(s.repo, "worktree", "add", "--quiet", s.worktree, s.branch);
+    expect(await archiveRemoving(s.c, s.id)).toMatchObject({ type: "done" });
+    expect(await asked()).toMatchObject([refusal, refusal]);
   });
 
   it("stay as last read while an archived work item whose archive kept the folder is listed, and are the branch's in the first lists after a restart (B8)", async () => {
