@@ -8,14 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForwardWindow } from "../src/main/forward";
-import { type InstanceLock, type Open, refusedSays, singleInstance, startsAgain } from "../src/main/single-instance";
+import { type InstanceLock, type Open, refusedSays, singleInstance } from "../src/main/single-instance";
 import { removeFolder } from "./remove-folder";
 
 const PERSON: Open = { background: false };
 const FORWARD = ["show", "focus", "activate"];
 
 /** The app's hold over a lock and a window that note each call made of them, in order. `opens` hands the app an open as Electron does, through its listener of the lock. */
-function running({ background = false, minimized = false, windows = 1, given = true, ready = Promise.resolve() as Promise<unknown> } = {}) {
+function running({ background = false, minimized = false, windows = 1, given = true } = {}) {
   const calls: string[] = [];
   const win = (name: string): ForwardWindow => ({
     isMinimized: () => minimized,
@@ -38,7 +38,6 @@ function running({ background = false, minimized = false, windows = 1, given = t
     },
     {
       background,
-      ready: () => ready,
       window: () => left,
       makeWindow: () => {
         calls.push("make");
@@ -49,7 +48,7 @@ function running({ background = false, minimized = false, windows = 1, given = t
     },
   );
   const opens = async (open: unknown): Promise<void> => heard?.({}, ["owlery"], "/", open);
-  return { calls, instance, opens, closed: () => (left = null), made: () => (left = win("")) };
+  return { calls, instance, opens, closed: () => (left = null) };
 }
 
 describe("an app that starts", () => {
@@ -59,31 +58,6 @@ describe("an app that starts", () => {
       expect(instance.take()).toBe(given);
       expect(calls).toEqual([`take {"background":${background}}`]);
     }
-  });
-});
-
-describe("a start that was given the lock", () => {
-  it.each([true, false])("starts itself again where it waited for a frozen app, with what it was started with, in the background %s, and does so once (B8)", (background) => {
-    const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh", OWLERY_OPENER: "/opener" };
-    // Electron waits 20 s, and a person may end the frozen app sooner.
-    expect(startsAgain(1000, { ...env }, background)).toBe(true);
-    expect(startsAgain(20_008, env, background)).toBe(true);
-    expect(env).toEqual({ SHELL: "/bin/sh", OWLERY_OPENER: "/opener", OWLERY_STARTED_AGAIN: "1", ...(background ? { OWLERY_BACKGROUND: "1" } : {}) });
-    // The start it made takes the background's switch out before it asks for the lock.
-    delete env.OWLERY_BACKGROUND;
-    expect(startsAgain(20_008, env, background)).toBe(false);
-    expect(env).toEqual({ SHELL: "/bin/sh", OWLERY_OPENER: "/opener" });
-  });
-
-  it("goes on where the lock came sooner, on a busy machine too, and hands the daemon no word of an earlier start", () => {
-    for (const waited of [0, 25, 999]) {
-      const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh" };
-      expect(startsAgain(waited, env, true)).toBe(false);
-      expect(env).toEqual({ SHELL: "/bin/sh" });
-    }
-    const again: NodeJS.ProcessEnv = { OWLERY_STARTED_AGAIN: "1" };
-    expect(startsAgain(1, again, false)).toBe(false);
-    expect(again).toEqual({});
   });
 });
 
@@ -176,18 +150,6 @@ describe("an app opened again", () => {
     expect(calls).toEqual(["make", "new show", "new focus", "activate"]);
   });
 
-  it("waits for the window of an app that is still starting, and makes no second one (B2)", async () => {
-    let start = (): void => undefined;
-    const { calls, opens, made } = running({ windows: 0, ready: new Promise<void>((resolve) => (start = resolve)) });
-    const opened = opens(PERSON);
-    await Promise.resolve();
-    expect(calls).toEqual([]);
-    made();
-    start();
-    await opened;
-    expect(calls).toEqual(FORWARD);
-  });
-
   it("brings nothing forward for a start in the background, nor in an app started in the background, whose window may be gone (B3)", async () => {
     const person = running();
     await person.opens({ background: true });
@@ -207,15 +169,12 @@ describe("an app opened again", () => {
 });
 
 describe("an app that quits", () => {
-  it.each(["quits", "quitsIntoUpdate"] as const)("lets the lock go as it begins, at %s, and from then on an open that reached it makes and shows no window (B7)", async (begins) => {
+  it.each(["quits", "quitsIntoUpdate"] as const)("lets the lock go as it begins, at %s, and from then on an open it hears makes and shows no window (B7)", async (begins) => {
     const { calls, instance, opens, closed } = running();
     expect(instance.quitting()).toBe(false);
-    // The open is read before the quit begins, and goes on after it.
-    const before = opens(PERSON);
     instance[begins]();
     expect(instance.quitting()).toBe(true);
     closed();
-    await before;
     await opens(PERSON);
     expect(calls).toEqual(["release"]);
   });

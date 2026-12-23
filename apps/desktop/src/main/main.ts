@@ -22,7 +22,7 @@ import { staysOnPage } from "./navigation";
 import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Openers } from "./openers";
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
-import { refusedSays, singleInstance, startsAgain } from "./single-instance";
+import { refusedSays, singleInstance } from "./single-instance";
 import { chooseFolderDialog, pickFolder } from "./pick-folder";
 import { updateCourse } from "./update";
 import { updateSource, updatesItself } from "./update-source";
@@ -55,41 +55,23 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // "Check for Updates…", tells the window what it found, on the person's
 // word downloads it and checks the downloaded app's signature and
 // notarization, and on the person's second word quits into it, leaving the
-// daemon running. It takes the app's lock on its user data folder before it
-// sets anything else up, exits where the lock is not given, with a dialog
-// where a person opened it and no running app answers, starts itself again
-// where it got the lock from an app that was frozen, and brings the
-// window forward where a person opened the app again.
+// daemon running. It asks for the app's lock on its user data folder once
+// Electron is ready and before it writes a file, answers the window or makes
+// one, exits where the lock is not given, with a dialog where a person opened
+// it and no running app answers, and brings the window forward where a person
+// opened the app again.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
 // A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
 // The variable leaves the environment here, so the daemon and the panes' processes start without it.
 const background = takeBackground(process.env);
-// The app's hold on its user data folder, and whether the app is quitting (./single-instance). `whenReady`'s callback at the end of this file, which makes the window, was given to it before any `ready` below asks, so it has run by the time the answer comes.
+// The app's hold on its user data folder, and whether the app is quitting (./single-instance). `whenReady`'s callback at the end of this file asks for the lock and makes the window in one turn, so no open is heard between the two.
 const instance = singleInstance(app, {
   background,
-  ready: () => app.whenReady(),
   window: () => BrowserWindow.getAllWindows()[0] ?? null,
   makeWindow: () => createWindow(),
   activate: () => app.focus({ steal: true }),
 });
-// An app that is not given the lock asks whether a running one has it, says what it found and ends. The app can be ready before that, so `whenReady`'s callback, which writes the run folder, answers the window and makes it, does nothing in such an app.
-const asked = performance.now();
-const refused = !instance.take();
-const waited = performance.now() - asked;
-if (refused) {
-  void refusedSays(userData, process.pid, background)
-    .then((said) => {
-      process.stderr.write(`${said.line}\n`);
-      // Electron goes on once the person closed the dialog.
-      if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
-    })
-    .finally(() => app.exit(0));
-} else if (startsAgain(waited, process.env, background)) {
-  // The next start has this one's arguments and environment, `OWLERY_OPENER` among them, which is read below. Before the app is ready the exit ends the process here.
-  app.relaunch();
-  app.exit(0);
-}
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
 // Who opens a link's address: that program, nobody in the background, and the system's opener otherwise (./links).
@@ -283,7 +265,18 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
-  if (refused) return;
+  // The lock is asked for here and no sooner: an app that asks before it is ready, reaches another app and is then given the lock, because that one was frozen or ended just then, never becomes ready (probed 2026-12-24 on Electron 45.3.3). Nothing above this line writes a file, starts a process or makes a window, so an app that is refused has touched nothing of the running one. Nothing is awaited between `ready` and the lock either: an app that waited a second there wrote into the running app's caches, and one that made a session there into its page's storage.
+  if (!instance.take()) {
+    // The app asks whether a running one has the lock, says what it found and ends.
+    void refusedSays(userData, process.pid, background)
+      .then((said) => {
+        process.stderr.write(`${said.line}\n`);
+        // Electron goes on once the person closed the dialog.
+        if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
+      })
+      .finally(() => app.exit(0));
+    return;
+  }
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     try {

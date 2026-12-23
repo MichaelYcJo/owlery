@@ -1,8 +1,9 @@
 // One app on a user data folder. An app that starts takes Electron's
-// single-instance lock, which stands in the user data folder, so two apps
-// on two folders know nothing of each other, unless one folder is a copy made
-// while an app ran on the other: the copy holds that app's lock, and a start
-// on it reaches that app while it runs. An app that is not given the lock exits. Where a
+// single-instance lock once Electron is ready. The lock stands in the user data
+// folder, so two apps on two folders know nothing of each other, unless one
+// folder is a copy made while an app ran on the other: the copy holds that
+// app's lock, and a start on it reaches that app while it runs. An app that is
+// not given the lock exits. Where a
 // running app has it, Electron hands that one the open, and it brings its
 // window forward. Electron answers the same where it could make no lock, as
 // in a folder nothing can be written into, and then the app says so before it
@@ -21,7 +22,7 @@ export interface Open {
 
 /** The part of Electron's `app` that takes the lock, lets it go and says that another app asked for it. */
 export interface InstanceLock {
-  /** Takes the lock, or answers false where it was not given. Where a running app has it, Electron hands `open` to that one, and kills it where its main process answers nothing for 20 s and gives the lock here (`startsAgain`). */
+  /** Takes the lock, or answers false where it was not given. Where a running app has it, Electron hands `open` to that one, and kills it where its main process answers nothing, and gives the lock here. It waits 20 s for that answer, and begins that wait anew when a helper process of this app ends, as the one for the network does after 15 s, since the call holds this app's main thread. So a frozen app was replaced after 35 s (probed 2026-12-24 on Electron 45.3.3). */
   requestSingleInstanceLock(open: Open): boolean;
   releaseSingleInstanceLock(): void;
   /** Hears each app that was refused the lock this one has. Electron gives what that app handed over as the fourth argument. */
@@ -32,8 +33,6 @@ export interface InstanceLock {
 export interface RunningApp {
   /** Whether this app was started in the background. */
   background: boolean;
-  /** Settles once the app is ready and has made its first window. */
-  ready(): Promise<unknown>;
   /** The window, shown or not, or null where none is left. */
   window(): ForwardWindow | null;
   makeWindow(): ForwardWindow;
@@ -43,7 +42,7 @@ export interface RunningApp {
 
 /** The app's hold on its user data folder, from its start to its quit. */
 export interface SingleInstance {
-  /** Asks for the lock. Where it answers false the app exits and sets nothing up. */
+  /** Asks for the lock, once Electron is ready (./main says why). Where it answers false the app exits and sets nothing up. */
   take(): boolean;
   /** The app begins to quit. */
   quits(): void;
@@ -63,14 +62,12 @@ function inBackground(open: unknown): boolean {
 /**
  * It listens for opens from the moment it is made. An open shows the window
  * in front, restored where it was minimized, shown where a close hid it and
- * made anew where none is left. An open that waits on the running app's start
- * shows the window that start makes. Nothing is shown for an open made in the
+ * made anew where none is left. Nothing is shown for an open made in the
  * background, nor in an app started there.
  *
  * The lock is let go as the quit begins and not at the process's end, so an
  * app opened while this one ends is not refused and starts whole. An open
- * that arrived just before and is read after makes no window in an app that
- * is going. A restart into an update that failed leaves the app running, so
+ * heard once the quit has begun makes no window in an app that is going. A restart into an update that failed leaves the app running, so
  * it asks for the lock again, unless the app has begun to quit since. "Quit
  * Owlery Completely…" stops the daemon first and begins the quit after it
  * (./daemon-control), so until the daemon has stopped the app has the lock and
@@ -81,10 +78,8 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
   let updating = false;
   const quitting = (): boolean => quit || updating;
   const take = (): boolean => lock.requestSingleInstanceLock({ background: app.background });
-  lock.on("second-instance", async (_event, _argv, _folder, open) => {
-    if (app.background || inBackground(open)) return;
-    await app.ready();
-    if (quitting()) return;
+  lock.on("second-instance", (_event, _argv, _folder, open) => {
+    if (app.background || inBackground(open) || quitting()) return;
     comeForward(app.window() ?? app.makeWindow(), false, () => app.activate());
   });
   return {
@@ -104,44 +99,6 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
     },
     quitting,
   };
-}
-
-/**
- * How long a start waits for the lock before it starts again once it has it, in
- * milliseconds. An ordinary start has the lock within 4 ms, and had it within
- * 25 ms while 40 started at once at a load of 72. A start that found the
- * running app frozen has it after 20 s, when Electron has killed that app, or
- * sooner where a person ended that app meanwhile (probed 2026-12-24).
- */
-const LONG_WAIT_MS = 1000;
-/** The variable that tells a start that the app started it again itself. */
-const STARTED_AGAIN = "OWLERY_STARTED_AGAIN";
-
-/**
- * Whether an app that was given the lock starts itself again, from how long
- * the lock took. A start that waited while the running app was frozen has the
- * lock once that one ended, and then never becomes ready: it would make no
- * window, and each later start would be refused (probed 2026-12-24 on Electron
- * 45.3.3). The app it starts gets the lock at once and becomes ready.
- *
- * The same probe found that state after a wait of a few milliseconds too, where
- * the running app let the lock go or ended just as it was asked. A wait that
- * short is an ordinary one, and nothing here answers it.
- *
- * It starts itself again once: the start it makes finds `STARTED_AGAIN` in its
- * environment, and goes on however long its own wait was. The variable leaves
- * `env` here, so the daemon and the panes' processes start without it. Where
- * the answer is yes, `env` is what the next start is given, so the switch of a
- * start in the background, which the app took out of it (./background), is put
- * back.
- */
-export function startsAgain(waitedMs: number, env: NodeJS.ProcessEnv, background: boolean): boolean {
-  const startedAgain = env[STARTED_AGAIN] !== undefined;
-  delete env[STARTED_AGAIN];
-  if (startedAgain || waitedMs < LONG_WAIT_MS) return false;
-  env[STARTED_AGAIN] = "1";
-  if (background) env.OWLERY_BACKGROUND = "1";
-  return true;
 }
 
 /**

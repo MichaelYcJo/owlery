@@ -2,14 +2,14 @@
 // One app on a user data folder, with the built app: a second start on the
 // folder of a running one, a start on another folder, a start after a kill,
 // a start while the running one quits, a start on a folder that gives no
-// lock, a start where the running app's lock lost its link, and the lock
-// around a restart into an update that failed, and a start that waited on a
-// frozen app. Every app starts in the
-// background on a folder of the case's own, so no case reaches the app a
-// person has open. What the running app does with an open of a person's
+// lock, a start where the running app's lock lost its link, the lock around
+// a restart into an update that failed, and the two starts that reach another
+// app and are then given the lock: beside a frozen app, and beside one that
+// lets the lock go just then. Every app starts in the background on a folder
+// of the case's own, so no case reaches the app a person has open. What the running app does with an open of a person's
 // stands in `single-instance.test.ts`.
-import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -129,40 +129,59 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     process.kill(quitting.pid, "SIGKILL");
   });
 
-  it("starts itself again, in the background as it was started, where it got the lock from a frozen app that ended while it waited, and opens its window (B8)", async () => {
-    const { folder, env } = ground();
-    const frozen = await started(folder, env);
-    const daemon = frozen.daemonPid();
-    process.kill(frozen.pid, "SIGSTOP");
+  /** Starts an app beside the one that has the folder's lock, and answers its process, its window's count once it has one, and its end where it ended first. */
+  function beside(folder: string, env: Record<string, string>): { pid: number; ended: () => boolean; pages: () => Promise<number> } {
     const startEnv: NodeJS.ProcessEnv = { ...process.env, ...env, CLAUDE_CONFIG_DIR: join(folder, "claude"), OWLERY_BACKGROUND: "1" };
     delete startEnv.ELECTRON_RUN_AS_NODE;
-    const waits = spawn(process.execPath, [runApp(), "--remote-debugging-port=0", `--user-data-dir=${folder}`], { cwd: runApp(), env: startEnv, stdio: "ignore" });
-    pids.push(waits.pid as number);
-    let code: number | null | undefined;
-    waits.once("exit", (ended) => (code = ended));
-    // Electron ends a frozen app after 20 s. The case ends it sooner, as a person can, once the start has waited well past the bound.
-    await new Promise((resolve) => setTimeout(resolve, 4000));
-    expect(code).toBeUndefined();
-    process.kill(frozen.pid, "SIGKILL");
-    // The process that has the lock, as Electron's link names it.
-    const again = await until(() => {
-      const holder = Number(/-(\d+)$/.exec(existsSync(join(folder, "SingletonSocket")) ? readlinkSync(join(folder, "SingletonLock")) : "")?.[1]);
-      return alive(holder) && ![frozen.pid, waits.pid].includes(holder) ? holder : undefined;
-    }, "the app the waiting start started");
-    pids.push(again);
-    expect(code).toBe(0);
-    expect(execFileSync("/bin/ps", ["-Eww", "-o", "command=", "-p", String(again)], { encoding: "utf8" })).toContain(" OWLERY_BACKGROUND=1");
-    const pages = async (): Promise<number | undefined> => {
+    // The first app wrote its own port there.
+    unlinkSync(join(folder, "DevToolsActivePort"));
+    const start = spawn(process.execPath, [runApp(), "--remote-debugging-port=0", `--user-data-dir=${folder}`], { cwd: runApp(), env: startEnv, stdio: "ignore" });
+    const pid = start.pid as number;
+    pids.push(pid);
+    let ended = false;
+    start.once("exit", () => (ended = true));
+    const open = async (): Promise<number | undefined> => {
+      if (ended) throw new Error("the start beside the first app ended with no window");
       try {
         const port = readFileSync(join(folder, "DevToolsActivePort"), "utf8").split("\n")[0];
-        const open = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string }[];
-        return open.filter(({ type }) => type === "page").length || undefined;
+        const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string }[];
+        return targets.filter(({ type }) => type === "page").length || undefined;
       } catch {
         return undefined;
       }
     };
-    expect(await until(pages, "the window of the app that started again")).toBe(1);
+    return { pid, ended: () => ended, pages: () => until(open, "the window of the start beside the first app") };
+  }
+  const holder = (folder: string): number => Number(/-(\d+)$/.exec(readlinkSync(join(folder, "SingletonLock")))?.[1]);
+
+  it("opens its window where a frozen app has the lock and ends while the start waits, and attaches to the daemon that lived on (B8)", async () => {
+    const { folder, env } = ground();
+    const frozen = await started(folder, env);
+    const daemon = frozen.daemonPid();
+    process.kill(frozen.pid, "SIGSTOP");
+    const waits = beside(folder, env);
+    // Electron ends a frozen app after 35 s here. The case ends it sooner, as a person can, once the start waits.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    expect(waits.ended()).toBe(false);
+    expect(holder(folder)).toBe(frozen.pid);
+    process.kill(frozen.pid, "SIGKILL");
+    expect(await waits.pages()).toBe(1);
+    expect(holder(folder)).toBe(waits.pid);
     expect(frozen.daemonPid()).toBe(daemon);
+    expect(listening(folder)).toBe(1);
+  });
+
+  it("opens its window where the running app lets the lock go and ends just as the start reaches it (B7)", async () => {
+    const { folder, env } = ground();
+    const leaving = await started(folder, env);
+    const daemon = leaving.daemonPid();
+    // The app ends as it hears the open and before Electron answers it, so the start has reached it and is given the lock then, every time.
+    await leaving.evaluateMain("(electron.app.on('second-instance', () => { electron.app.releaseSingleInstanceLock(); electron.app.exit(0); }), true)");
+    const next = beside(folder, env);
+    expect(await next.pages()).toBe(1);
+    expect(await untilGone([leaving.pid], STATE_MS)).toEqual([]);
+    expect(holder(folder)).toBe(next.pid);
+    expect(leaving.daemonPid()).toBe(daemon);
     expect(listening(folder)).toBe(1);
   });
 

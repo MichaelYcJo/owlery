@@ -4,7 +4,7 @@
 flowchart TD
     open["Open Owlery"] --> lock{"Does an Owlery already run on this folder?"}
     lock -->|"Yes, and it answers"| front["Its window comes to the front, and the one you opened closes"]
-    lock -->|"Yes, and it answers nothing for 20 seconds"| replaced["The frozen one is ended, and the one you opened starts itself again"]
+    lock -->|"Yes, and it is frozen"| replaced["After about 35 seconds the frozen one is ended, and the one you opened goes on"]
     lock -->|"Yes, and Quit Owlery Completely is stopping its background process"| leaving["The one you opened closes, and none is left once the first has quit"]
     leaving --> open
     lock -->|"No"| window["The window opens"]
