@@ -9,12 +9,12 @@ One draw stands behind the five symptoms. Each time the Changes tab reads its li
 In:
 
 1. **A read again of the source in front keeps what stands** (`apps/desktop/src/renderer/diff-view.ts`), for a read that a move of the work item, "Refresh" or an answered act asks for (A1 to A5). The files that stand stay until the new list is answered. The new list then takes files out, puts files in, and draws a file's head again where what the head says changed. The lines of each file drawn at that moment are asked for again, and drawn again where they differ. The bar's elements that take the keyboard stay in the page.
-2. **Where the person stands in the list is a subject of its own**, in `apps/desktop/src/renderer/changes-place.ts`: what is at the top of the view before a draw, and the scroll that puts it back there after the draw (A6 to A8, and from phase 2 A9).
-3. **The staging controls over a read again** (`apps/desktop/src/renderer/stage-controls.ts`): where the keyboard goes is read at the draw that takes the control away, and not at the ask, so no place is carried from one read to the next (A10, A11). A control's mark of an act on its way goes at the act's answer, since the control may now outlive the answer (A12).
+2. **Where the person stands in the list is a subject of its own**, in `apps/desktop/src/renderer/changes-place.ts`: what is at the top of the view before a draw, and the scroll that puts it back there after the draw (A6 to A8, and from phase 2 A9). The draw of a file's lines is one of those draws, and the editor measures it at once (`HunksDrawing.measure` of `apps/desktop/src/renderer/diff-editor.ts`), since the browser does not hold the file under the bar in sight. A pressed file is put under the bar by a second function of the module, `standAt` (A14).
+3. **The staging controls over a read again** (`apps/desktop/src/renderer/stage-controls.ts`): where the keyboard goes is read at the draw that takes the control away, and not at the ask, so no place is carried from one read to the next (A10, A11). A control's mark of an act on its way goes once its file was read again after the act's answer, since the control may now outlive the answer, and a second press of a double click would send the act again (A12).
 4. **A list that was refused is read again where the daemon's reason that holds the work item changed since the ask** (`WorkItem.handHeld`), so a folder that came back is read with no press (A13). `changesKey` in `apps/desktop/src/renderer/view/diff.ts` stays as it is.
 5. **A press's place survives a read again that comes before its list is drawn** (A14).
 6. **The line at the top of the view, and the line whose comment control has the keyboard, are found again in a file that is drawn again** (`apps/desktop/src/renderer/diff-editor.ts`, with item 2's module) (A9, A15).
-7. **A scroll does not take the keyboard from the comment gutter for good** (#958) (`apps/desktop/src/renderer/diff-editor.ts`, and `apps/desktop/src/renderer/diff-view.ts` for a file whose drawing was let go) (A16 to A18).
+7. **A scroll does not take the keyboard from the comment gutter for good** (#958) (`apps/desktop/src/renderer/drawn-keyboard.ts`, `apps/desktop/src/renderer/diff-editor.ts`, and `apps/desktop/src/renderer/diff-view.ts` for a file whose drawing was let go) (A16 to A18). The same keeper holds the keyboard of a hunk's staging control, over a scroll and in a file so long that its new drawing does not draw that hunk yet (A19).
 8. **A read of a work item's branch that began earlier writes nothing over one that began later** (`apps/desktop/src/daemon/daemon-reads.ts`) (B1, B2). This is the empty reading #962 asks about (`frame/grounding.md` F8 to F10).
 9. **The comments and cases that state the old draw**: the head comments of `apps/desktop/src/renderer/diff-view.ts` and `apps/desktop/src/renderer/stage-controls.ts`, the comment on `readBranchNow` in `apps/desktop/src/daemon/daemon-reads.ts`, and the cases that wait for a new bar in `apps/desktop/test/diff-view.test.ts` and `apps/desktop/test/line-comments-view.test.ts`, or for a control's mark to go at "Refresh" in `apps/desktop/test/hand-git-view.test.ts`.
 
@@ -25,7 +25,6 @@ Out:
 - The place of a list that a refusal replaced. The files are gone from the page, and the list drawn after the refusal opens at its top.
 - The exact height of a file that was never drawn (#1000): `frame/plan.md` *Alternatives considered*, and Q1.
 - A selection of text inside a file whose diff changed. Its lines are new ones.
-- The button "Stage hunk" on a hunk's row that a scroll takes out of the drawn lines. It loses the keyboard by the same drawing of the editor, and #958 asks for the gutter alone. The report gives its text as an issue.
 - The dialogs that a role session's streamed text draws again, which a comment of #962 names. They stand outside this tab.
 - The edited file and the file tree, which #1910 repairs.
 
@@ -53,6 +52,7 @@ Out:
 | A16 a long scroll and back (#958) | Given the keyboard on a line's comment control, when a scroll takes the line out of the drawn lines and brings it back, then its control has the keyboard. The same holds where the whole file went out of the screen and its drawing was let go | a built-app case for each |
 | A17 the person left | Given A16's line out of the page, when the person presses the pointer anywhere in the window or gives another element the keyboard, and the line comes back, then the gutter takes no keyboard | a built-app case |
 | A18 a press on the page | Given the keyboard on a drawn control, when the person presses a part of the page that takes no keyboard, then the keyboard stays on the page through a later drawing of the lines, as today | the case of #65 in `apps/desktop/test/line-comments-view.test.ts` |
+| A19 a hunk's staging control | Given the keyboard on a hunk's staging control, when a scroll takes its row out of the drawn lines and brings it back, then the control has the keyboard. When its act is answered in a file of many hunks, then the control of the hunk now at its place has it | a built-app case |
 | B1 two reads cross | Given a slow read of a branch that began before a commit, and a read that began after it and ended first, when the slow one ends, then the daemon still holds the newer reading and tells no client the older one | a `process` case that orders the two reads |
 | B2 the branch is gone | Given a held reading, when the latest read finds no branch, then the reading goes, as today | the same file |
 
@@ -64,7 +64,7 @@ The work changes no flow a user follows: every control does what it did, at the 
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | `apps/desktop/src/renderer/changes-place.ts` exports one function that runs a given draw of the list and leaves the person where they stood. Everything in the tab that changes the height of what stands above the view in a list that stands goes through it | phase 2, which adds the line to it |
+| H1 | `apps/desktop/src/renderer/changes-place.ts` exports `keepPlace`, which runs a given draw of the list and leaves the person where they stood. Everything in the tab that changes the height of what stands above the view in a list that stands goes through it | phase 2, which adds the line to it |
 
 No message between the window and the daemon changes, and nothing stored does.
 
@@ -101,6 +101,27 @@ No message between the window and the daemon changes, and nothing stored does.
   from: Changes 탭은 아직 이 모듈을 거치지 않습니다(#962, #1301).
   to: Changes 탭은 diff가 바뀌지 않은 파일의 요소를 그대로 두고, 파일을 다시 그릴 때는 자기 규칙으로 키보드를 돌려줍니다. 줄의 코멘트 버튼은 그 줄을 따라가고, 스테이징 버튼은 그 파일의 버튼들 사이에서 있던 자리를 따라갑니다(#962, #1301).
 
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: It is greyed only while its own act is on its way.
+  to: It is greyed only while its own act is on its way and, after the answer, until the tab has read its file again, so the second press of a double click does not send the act again.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: or the commit bar's field where no file is left. | While its act is on its way. |
+  to: or the commit bar's field where no file is left. A hunk's control that a scroll takes out of the drawn lines takes the keyboard back as a line's comment control does. | While its act is on its way and, after the answer, until its file is read again. |
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 자기 일이 가는 동안에만 흐려집니다.
+  to: 자기 일이 가는 동안, 그리고 답이 온 뒤에는 탭이 그 파일을 다시 읽을 때까지만 흐려집니다. 그래서 더블 클릭의 두 번째 누름이 같은 일을 다시 보내지 않습니다.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 남은 파일이 없으면 커밋 막대의 칸이 받습니다. | 자기 일이 가는 동안. |
+  to: 남은 파일이 없으면 커밋 막대의 칸이 받습니다. 스크롤이 그려지는 줄 밖으로 내보낸 hunk의 단추는 줄의 코멘트 버튼처럼 키보드를 도로 받습니다. | 자기 일이 가는 동안, 그리고 답이 온 뒤 그 파일을 다시 읽을 때까지. |
+
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
@@ -108,12 +129,14 @@ No message between the window and the daemon changes, and nothing stored does.
 | the scroll kept in pixels from the ask to the draw | `apps/desktop/src/renderer/diff-view.ts#askList` | *Scope* item 2 |
 | the place of the staging control kept from the ask to the draw | `apps/desktop/src/renderer/diff-view.ts#askList` | *Scope* item 3, which reads it at the draw |
 | the case's reads that the scroll in pixels is the same after a read again | `apps/desktop/test/diff-view.test.ts`, the case "reads its source again when the branch's head moves and at a press of Refresh, and keeps the person's scroll" | The case stays and reads the first file in sight and its distance to the top of the view (A6). Its counts of the reads stay |
-| the wait for a control with no mark after "Refresh" while its act is on its way | `apps/desktop/test/hand-git-view.test.ts`, the case "reads the index once the daemon has answered a stage" | An unchanged file's control now keeps its mark. The case changes the file before "Refresh", so its head is drawn again, and still holds that the read of the index waits for the answer |
+| the wait for a control with no mark after "Refresh" while its act is on its way | `apps/desktop/test/hand-git-view.test.ts`, the case "reads the index once the daemon has answered a stage" | An unchanged file's control now keeps its mark. The case opens its source anew through the chooser, since a head that says something new keeps its buttons, and still holds that the read of the index waits for the answer |
 
 ## What the daemon could do beyond the issue
 
 - **Name each file's content in the list.** Git's list already prints the two blob names of a file, and the daemon drops them. With them the window would ask again only for the files that changed. Not taken: a read again asks for the few files near the screen, as today, and nobody measured that cost as felt. No open issue holds it.
 - **Count the rows of each file's diff**, so the window holds a file's exact height before it draws it. Not taken, for the cost in Q1.
 - **Mark the files that changed since the person last looked.** #913 holds it.
+
+Amended 2026-12-24 by the orchestrator: *Scope* items 2, 3 and 7 with the row "Stage hunk" taken from *Out*, A19, H1, the four last changes of `## Rule changes`, and the second case of `## Removes`, each by what the build found (`trail/phases/`).
 
 Framed 2026-12-24 by framer, before the build.
