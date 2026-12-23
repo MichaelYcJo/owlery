@@ -12,7 +12,7 @@ Issues #1084 and #1271: a second Owlery could open beside the first and show the
 ## What to know
 
 - **To open another version, quit the running Owlery first.** Otherwise you see the running one's window.
-- **An Owlery you open once another has begun to quit starts as usual.** One you open just before that can close by itself, and none is left once the first has quit. Open it again then. "Quit Owlery Completely…" first stops the background process, for which it waits up to 5 seconds, and begins to quit once that has stopped. Until then the running Owlery takes each open.
+- **An Owlery you open once another has begun to quit starts as usual.** One you open before that can close by itself, and it does not start again by itself once the first has quit. Open it again then. "Quit Owlery Completely…" begins to quit only once the background process has stopped, for which it waits up to 5 seconds, so this can happen to one you open during that wait too.
 - **An Owlery that is frozen is replaced.** Where the running app answers nothing, the second one ends it after about 35 seconds and opens in its place. The background process and its sessions keep running.
 - **An Owlery without this change can still run beside this one.** Neither it nor its background process knows of the other. Quit it before you open this version.
 - **Owlery needs a folder it can write into, on a disk that takes file locks, as the Mac's own does.** Where Owlery cannot take its own lock in the folder and no running Owlery answers, no window opens, and a dialog names the folder and says what to check. Where the background process cannot take its lock, it does not start, and the window says why.

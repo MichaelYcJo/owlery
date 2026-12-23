@@ -104,7 +104,7 @@ const held = chooseClipboard(background, {
 });
 // The folder a pasted image is written into, in the system's temporary folder, which on macOS is the person's own.
 const pastedFolder = join(tmpdir(), "owlery-pasted");
-// From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app, and an app opened on the same folder starts whole. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
+// From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app, and lets the lock go, so an app opened on the same folder meanwhile is not refused by this one. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
 app.on("before-quit", () => instance.quits());
 // Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
