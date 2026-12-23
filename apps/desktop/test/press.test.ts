@@ -321,8 +321,13 @@ describe("holdMenus", () => {
     press.release();
     later.run();
     expect(drawn).toEqual([]);
+    // A press that begins as the menu closes keeps the draw until its own release.
     open = false;
+    press.press();
     timers.run();
+    expect(drawn).toEqual([]);
+    press.release();
+    later.run();
     expect(drawn).toEqual(["answer"]);
   });
 });

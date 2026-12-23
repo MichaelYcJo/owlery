@@ -27,7 +27,7 @@ import { codeNodes, part, request, send, withCode } from "./shared";
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine } from "./view/workflow-edit";
 
-/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
+/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
 interface Reading {
   workItemId: number;
   path: string;
@@ -36,6 +36,7 @@ interface Reading {
   words: string | null;
   choices: HTMLElement;
   chosen: string | null;
+  disabled: boolean;
   drawing: TextDrawing | null;
   read: DraftRead | null;
   asked: { requestId: number; text: string } | null;
@@ -83,14 +84,10 @@ function drawMark(current: Reading): void {
   drawing.markLine(read === null ? null : refusedLine(current.path, read.text, read.answer.refusal));
 }
 
-/** Writes the value a person chose in a menu over the one the text holds there now, and draws the menus again from the text, so a menu whose value the text no longer holds goes back to what the text says. */
+/** Writes the value a person chose in a menu over the one the text holds there now, and nothing where the text no longer holds one there or takes no typing: the draw that follows each change of either puts the menu back to what the text says, since what the menus last drew is what they show no more. */
 function choose(names: readonly string[], value: string): void {
-  const current = reading;
-  if (current === null || current.drawing === null) return;
-  current.drawing.rewrite((text) => valueSpan(text, names), JSON.stringify(value), () => {
-    current.chosen = null;
-    fileDraws.draw(() => drawChoices(current));
-  });
+  if (reading !== null) reading.chosen = null;
+  reading?.drawing?.rewrite((text) => valueSpan(text, names), JSON.stringify(value));
 }
 
 /** Makes the menu of a value of the text, in the form of a field. ⌘ and Ctrl with a key do in it what they do in the drawing, as ⌘Z after a choice and ⌘S. */
@@ -166,6 +163,7 @@ function drawChoices(current: Reading): void {
   const chosen = JSON.stringify([shown, disabled]);
   if (current.chosen === chosen) return;
   current.chosen = chosen;
+  current.disabled = disabled;
   keepingLines(current, () => putChoices(current, shown, disabled));
 }
 
@@ -190,7 +188,7 @@ export function hostReading(head: HTMLElement, workItemId: number, path: string,
     element.className = "draft-reading";
     const choices = document.createElement("div");
     choices.className = "draft-choices";
-    reading = { workItemId, path, named, element, words: null, choices, chosen: null, drawing, read: null, asked: null, again: false, pause: null };
+    reading = { workItemId, path, named, element, words: null, choices, chosen: null, disabled: false, drawing, read: null, asked: null, again: false, pause: null };
   }
   reading.drawing = drawing;
   head.append(reading.element, reading.choices);
@@ -200,10 +198,13 @@ export function hostReading(head: HTMLElement, workItemId: number, path: string,
   ask(reading);
 }
 
-/** Draws the menus again where the drawing turned read-only or back, as at each draw of the tab. */
+/** Draws the menus again where the drawing turned read-only or back since they were drawn, and leaves a text being typed to the pause in the typing. */
 export function holdChoices(): void {
   const current = reading;
-  if (current !== null) fileDraws.draw(() => drawChoices(current));
+  if (current === null) return;
+  fileDraws.draw(() => {
+    if (current.drawing?.takesTyping() === current.disabled) drawChoices(current);
+  });
 }
 
 /** Lets go of the drawing the reading is of, as the tab lets its file go: no pause runs out and no answer is drawn until the file is drawn again. */

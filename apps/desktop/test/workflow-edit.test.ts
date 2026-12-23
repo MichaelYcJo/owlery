@@ -130,18 +130,21 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   const says = (sentence: string, refused: boolean): Promise<void> =>
     app.until(`document.querySelector("${READING}")?.textContent === ${JSON.stringify(sentence)} && document.querySelector("${READING}").getAttribute("aria-busy") === "false" && document.querySelector("${READING}").classList.contains("refused") === ${String(refused)}`, `the head saying ${JSON.stringify(sentence)}`);
 
-  /** Waits until the line `text` is marked. An editor drawn anew draws the lines below its first few only once it has measured its place. */
-  const marks = (text: string): Promise<void> => app.until(`[...document.querySelectorAll("${MARKED}")].some((each) => each.textContent === ${JSON.stringify(text)})`, `the line ${JSON.stringify(text)} marked`);
+  /** Brings a line of the drawing in sight that `found`, the page's expression, finds: the editor draws the lines near its own screen alone, so its scroller goes down by half its height, and back to the top at the end, until it is drawn. */
+  const scrollTo = (found: string, what: string): Promise<true> =>
+    until(async () => {
+      if (await app.evaluate<boolean>(`Boolean(${found})`)) return true;
+      await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? scroller.scrollTop + scroller.clientHeight / 2 : 0; })()`);
+      return undefined;
+    }, what);
+
+  /** Waits until the line `text` is marked, wherever in the text it stands. */
+  const marks = (text: string): Promise<true> => scrollTo(`[...document.querySelectorAll("${MARKED}")].some((each) => each.textContent === ${JSON.stringify(text)})`, `the line ${JSON.stringify(text)} marked`);
 
   /** Puts the caret before the last quote of the round's model, as a person clicks the line and presses End and the left arrow. */
   const caretInModel = async (model = MODEL): Promise<void> => {
     const at = `[...document.querySelector("${CONTENT}").children].findIndex((each) => each.textContent === ${JSON.stringify(model)})`;
-    // The editor draws the lines near its own screen alone, so its scroller is brought to the line first.
-    await until(async () => {
-      if ((await app.evaluate<number>(at)) >= 0) return true;
-      await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? scroller.scrollTop + scroller.clientHeight / 2 : 0; })()`);
-      return undefined;
-    }, "the line of the round's model drawn");
+    await scrollTo(`${at} >= 0`, "the line of the round's model drawn");
     await app.evaluate(`document.querySelector("${CONTENT}").children[${at}].scrollIntoView({ block: "center" })`);
     await app.until(`${at} >= 0`, "the line of the round's model in sight");
     await app.click(`${CONTENT} > :nth-child(${String((await app.evaluate<number>(at)) + 1)})`);
@@ -175,9 +178,9 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   /** Chooses a value in a menu as an option pressed in it does, the keyboard left where it is. */
   const choose = (menu: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.querySelector(${JSON.stringify(menu)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
-  /** The drawing's caret as its line's text and its place in it, and the scroll of the lines. */
-  const caret = (): Promise<{ line: string | null; at: number; scroll: number }> =>
-    app.evaluate(`(() => { const { anchorNode, anchorOffset } = getSelection(); const line = anchorNode?.parentElement?.closest(".cm-line") ?? null; const before = document.createRange(); if (line !== null) { before.selectNodeContents(line); before.setEnd(anchorNode, anchorOffset); } return { line: line?.textContent ?? null, at: before.toString().length, scroll: document.querySelector("#files .cm-scroller").scrollTop }; })()`);
+  /** The drawing's caret as its line's text and its place in it, where that line stands on the screen, and the scroll of the lines. */
+  const caret = (): Promise<{ line: string | null; at: number; top: number; scroll: number }> =>
+    app.evaluate(`(() => { const { anchorNode, anchorOffset } = getSelection(); const line = anchorNode?.parentElement?.closest(".cm-line") ?? null; const before = document.createRange(); if (line !== null) { before.selectNodeContents(line); before.setEnd(anchorNode, anchorOffset); } return { line: line?.textContent ?? null, at: before.toString().length, top: Math.round(line?.getBoundingClientRect().top ?? -1), scroll: document.querySelector("#files .cm-scroller").scrollTop }; })()`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -371,12 +374,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await viewFiles();
     await says(sentence, true);
     // The kept text is drawn at the file's top, so the marked line may stand out of sight, where the editor draws no line.
-    await app.evaluate(`document.querySelector("#files .cm-scroller").scrollTop = document.querySelector("#files .cm-scroller").scrollHeight`);
-    await until(async () => {
-      if ((await shown()).marked.length > 0) return true;
-      await app.evaluate(`document.querySelector("#files .cm-scroller").scrollTop -= 200`);
-      return undefined;
-    }, "the marked line in sight");
+    await marks('      "model": "sonnetx"');
     expect(await shown()).toEqual(refusedShown);
     await app.click(CONTENT);
     await undoAll();
@@ -440,7 +438,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     const before = readFileSync(join(item.worktree, TEAM), "utf8");
     expect(before).toContain('"model": "sonnetx"');
     await menuShows(ROUND_MODEL, "sonnetx (not offered)");
-    await caretInModel();
+    await caretInModel('      "model": "sonnetx"');
     const stands = await caret();
     // From the drawing the keyboard goes back through the menus, in the order of the rows.
     const passed: string[] = [];
@@ -479,22 +477,35 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await open(TEAM);
     await caretInModel('      "model": "haiku"');
     await app.type(CONTENT, "x");
+    const sentence = await refusal(readFileSync(join(item.worktree, TEAM), "utf8").replace('"haiku"', '"haikux"'));
+    await says(sentence, true);
     await menuShows(ROUND_MODEL, "haikux (not offered)");
     const stands = await caret();
     await choose(BUILD_MODEL, "fable");
-    await says(await refusal(readFileSync(join(item.worktree, TEAM), "utf8").replace('"haiku"', '"haikux"')), true);
+    await says(sentence, true);
     await menuShows(BUILD_MODEL, "fable");
     expect(await caret()).toEqual(stands);
     await choose(ROUND_MODEL, "opus");
     await says(READS, false);
     // The caret stood inside the value written over, before its last quote.
-    expect(await caret()).toEqual({ ...stands, line: '      "model": "opus"', at: '      "model": "opus'.length });
+    // The lines stay where they stand on the screen as the shorter sentence leaves them more room.
+    const after = await caret();
+    expect({ line: after.line, at: after.at }).toEqual({ line: '      "model": "opus"', at: '      "model": "opus'.length });
+    expect(Math.abs(after.top - stands.top)).toBeLessThanOrEqual(1);
     await app.key(CONTENT, UNDO);
     await menuShows(ROUND_MODEL, "haikux (not offered)");
     await menuShows(BUILD_MODEL, "fable");
     await app.key(CONTENT, UNDO);
     await menuShows(BUILD_MODEL, "opus");
     await menuShows(ROUND_MODEL, "haikux (not offered)");
+    // A menu stands on through the pause in the typing, and a choice in it writes nothing into a text that by then holds no JSON.
+    const text = `document.querySelector("${CONTENT}").textContent`;
+    const [typed, chosen] = await app.evaluate<[string, string]>(`(async () => { const later = () => new Promise((done) => setTimeout(done, 20)); document.execCommand("insertText", false, '"'); await later(); const typed = ${text}; const menu = document.querySelector(${JSON.stringify(BUILD_MODEL)}); menu.value = "fable"; menu.dispatchEvent(new Event("change")); await later(); return [typed, ${text}]; })()`);
+    expect(typed).toContain('"haikux""');
+    expect(chosen).toBe(typed);
+    // The text back as it was before the pause runs out, the menu goes back to it too.
+    await app.key(CONTENT, UNDO);
+    await menuShows(BUILD_MODEL, "opus");
     await app.type(CONTENT, '"');
     await app.until(`document.querySelectorAll("#files .draft-choices select").length === 0 && document.querySelector("#files .draft-choices").textContent.endsWith("once the text holds JSON.")`, "the sentence in the menus' place");
     await undoAll();
@@ -519,8 +530,9 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await open(TEAM);
     await says(READS, false);
     await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); document.querySelector(${JSON.stringify(INSPECTOR)}).kept = true; })()`);
-    const standing = `(() => { const menu = document.querySelector(${JSON.stringify(INSPECTOR)}); return { kept: menu.kept === true, open: menu.matches(":open"), offers: [...menu.options].map((each) => each.value), keyboard: document.activeElement === menu }; })()`;
+    const standing = `(() => { const menu = document.querySelector(${JSON.stringify(INSPECTOR)}); return { kept: menu.kept === true, open: menu.matches(":open"), offers: [...menu.options].map((each) => each.value), keyboard: menu.contains(document.activeElement) }; })()`;
     const before = { kept: true, open: true, offers: ["owl-chain", "fresh"], keyboard: true };
+    // The open menu gives the keyboard to its chosen option, and gives it back as it closes.
     // The page's socket is heard from its next message on, which "Refresh" sends.
     await holdAsks();
     await releaseAsks();
@@ -546,6 +558,20 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(await app.evaluate(standing)).toEqual({ kept: true, open: false, offers: ["owl-chain", "fresh", "other"], keyboard: true });
     await menuShows(INSPECTOR, "fresh");
     await says(READS.replace("owl-chain", "fresh"), false);
+    // A session that takes the work item while a menu stands open leaves it open, and a choice in it writes nothing.
+    await app.click(INSPECTOR);
+    await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).matches(":open")`, "the menu open again");
+    feed("UserPromptSubmit");
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only");
+    expect(await app.evaluate(`document.querySelector(${JSON.stringify(INSPECTOR)}).matches(":open:enabled")`)).toBe(true);
+    await app.key(":focus", KEYS.ArrowDown);
+    await app.key(":focus", KEYS.Enter);
+    await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).disabled`, "the menu disabled");
+    await menuShows(INSPECTOR, "fresh");
+    expect(await app.evaluate(`document.querySelector("${CONTENT}").textContent.includes('"other"')`)).toBe(false);
+    feed("Stop");
+    await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).disabled === false`, "the menu taking a choice again");
+    await app.evaluate(`document.querySelector(${JSON.stringify(INSPECTOR)}).focus()`);
     await app.evaluate(`document.getElementById("in-page").remove()`);
     await app.key(INSPECTOR, UNDO);
     await app.until(`document.querySelector("${UNSAVED}") === null`, "the choice undone");

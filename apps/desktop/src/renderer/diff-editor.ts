@@ -326,8 +326,8 @@ export interface TextDrawing extends Drawing {
   text(): string;
   /** Whether the drawing takes typing now. */
   takesTyping(): boolean;
-  /** Writes `insert`, which holds no line break, over the span `at` finds in the text the drawing holds, its lines joined by `\n`, as one step the history undoes alone, then calls `then`. The caret and the selection stay where they stand in the text, and what is in sight stays. Nothing is written where `at` finds none and where the drawing takes no typing. A composition open in the drawing ends first, its syllable in the text, as `EditableDrawing#afterComposition` ends one. */
-  rewrite(at: (text: string) => { from: number; to: number } | null, insert: string, then: () => void): void;
+  /** Writes `insert`, which holds no line break, over the span `at` finds in the text the drawing holds, its lines joined by `\n`, as one step the history undoes alone. The caret and the selection stay where they stand in the text, and what is in sight stays. Nothing is written where `at` finds none and where the drawing takes no typing. A composition open in the drawing ends first, its syllable in the text, as `EditableDrawing#afterComposition` ends one. */
+  rewrite(at: (text: string) => { from: number; to: number } | null, insert: string): void;
   /** Runs what the drawing's keyboard does at a key pressed outside its text, as ⌘Z, and answers whether it does anything there. */
   key(event: KeyboardEvent): boolean;
 }
@@ -375,7 +375,7 @@ export function drawText(parent: HTMLElement, text: string, marked: { first: num
   // The newline that ends a file's last line starts no line of its own.
   const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text, extensions: READ_ONLY });
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, lineNumbers(), EditorView.decorations.of(linesMarked(state, marked)), markedLine] }) });
-  return { ...textDrawingOf(view), text: () => text, takesTyping: () => false, rewrite: (_at, _insert, then) => then(), key: () => false };
+  return { ...textDrawingOf(view), text: () => text, takesTyping: () => false, rewrite: () => undefined, key: () => false };
 }
 
 /** The text drawing of a view whose editor scrolls its own lines. */
@@ -527,11 +527,10 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
     },
     afterComposition,
     takesTyping: () => editable,
-    rewrite(at, insert, then) {
+    rewrite(at, insert) {
       afterComposition(() => {
         const span = editable ? at(view.state.doc.toString()) : null;
         if (span !== null) writeOver(span, insert);
-        then();
       });
     },
     key: (event) => runScopeHandlers(view, event, "editor"),

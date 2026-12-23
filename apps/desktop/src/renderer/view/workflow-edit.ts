@@ -105,7 +105,7 @@ function menusOf(text: string, names: readonly string[], held: Readonly<Record<s
   const lacks: string[] = [];
   for (const { part, label, options } of parts) {
     const at = [...names, part];
-    const span = Object.hasOwn(held, part) ? valueSpan(text, at) : null;
+    const span = valueSpan(text, at);
     if (span === null) {
       lacks.push(`\`${part}\``);
       continue;
