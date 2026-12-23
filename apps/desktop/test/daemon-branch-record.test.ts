@@ -1,23 +1,25 @@
 // layer: daemon
 // The records of a work item whose folder a person removed by hand, as the
-// lists a client is sent carry them (#1902, `frame/design.md` B1 to B5, B7, B8
-// and B10): what its branch holds, once the pass read the branch and after the
+// lists a client is sent carry them (#1902, `frame/design.md` B1 to B5, B7, B8,
+// B10 and W1 to W3): what its branch holds, once the pass read the branch and after the
 // daemon starts again, after a folder that was read half removed, at a head the
 // branch moved to, and once the folder came back; what stays where the branch
-// does not answer; and the times of its blocks. Every daemon runs on a
+// does not answer; the times of its blocks; and what a person's word on such a
+// work item is refused with. Every daemon runs on a
 // temporary repository with git real. What a commit of a branch says is
 // `branch-record.test.ts`'s, how often git is asked is
 // `daemon-archived-issue.test.ts`'s, and a folder an archive removed is
 // `daemon-archived-record.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
+import { withBatchQuestion, withDecision, withNoBatch, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answerTo, issueNamed, issueText } from "./daemon-archive-cases";
-import { DIRECTORY, decided, newest, recordOf, working } from "./daemon-record-cases";
-import { type Client, NONE_RUNNING, cleanups, heldGit, itemOf, logged } from "./daemon-run";
+import { DIRECTORY, STANDS_READ, decided, newest, recordOf, wordsOn, working } from "./daemon-record-cases";
+import { type Client, NONE_RUNNING, bytesIn, cleanups, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -119,7 +121,10 @@ describe("the records of a work item whose folder is gone by hand", () => {
     rmSync(s.worktree, { recursive: true });
     expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
     decidedOnBranch(s.repo, s.base, s.branch, "Leave the watch out.");
+    const log = logged();
     expect(await readNow(s.c, s.id)).toMatchObject({ decisions: [{ says: "Leave the watch out." }], questions: [], steps: [], recorded: { framed: true, rounds: 1 }, issue: issueNamed(7) });
+    // The branch's other reads at the new head log no failure for the folder that is gone.
+    expect(log).toEqual([]);
     onBranch(s.repo, s.base, s.branch, (other) => rmSync(join(other, DIRECTORY), { recursive: true }));
     expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the watch out."]);
     git(s.repo, "update-ref", `refs/heads/${s.branch}`, `${s.branch}~1`);
@@ -204,5 +209,100 @@ describe("the records of a work item whose folder is gone by hand", () => {
     const { ready } = await s.start();
     expect(itemOf(ready, s.id)?.archivedAt).toEqual(expect.any(Number));
     expect(recordOf(itemOf(ready, s.id))).toMatchObject({ ...listed(30), decisions: [{ says: "Leave the phone out." }] });
+  });
+});
+
+describe("a person's word on a work item whose folder is gone by hand", () => {
+  /** What refuses a word on a work item whose folder is gone. */
+  const goneSays = (worktree: string) => ({ type: "error", message: `Nothing was written into the work item, since its folder ${worktree} is gone. Once its worktree stands there again on its branch, send again what was not written.` });
+
+  it("is refused for a reversal, an answer and a step marked taken with a sentence that names the folder, before the daemon read the lists again and after, with no folder made and no commit; is refused with why where a folder or a worktree on another branch stands at the path; and is taken once the worktree stands there on its branch (W1)", async () => {
+    const s = await working(committed);
+    const { repo, id, worktree, branch, c } = s;
+    expect(await readNow(c, id)).toMatchObject(listed(10));
+    const refs = (): string => git(repo, "for-each-ref", "--format=%(refname) %(objectname)");
+    const before = refs();
+    /** The answer to each of the three words. */
+    const said = async (): Promise<unknown[]> => {
+      const answers: unknown[] = [];
+      for (const word of wordsOn(id)) answers.push(await answerTo(c, word));
+      return answers;
+    };
+    const each = (answer: object): unknown[] => wordsOn(id).map(() => expect.objectContaining(answer) as unknown);
+    rmSync(worktree, { recursive: true });
+    expect(await said()).toEqual(each(goneSays(worktree)));
+    expect(await readNow(c, id)).toMatchObject(listed(10));
+    expect(await said()).toEqual(each(goneSays(worktree)));
+    expect([existsSync(worktree), refs()]).toEqual([false, before]);
+
+    mkdirSync(worktree);
+    expect(await said()).toEqual(each({ type: "error", message: expect.stringMatching(/^Nothing was written: .*not a git repository/s) as unknown }));
+    expect([readdirSync(worktree), refs()]).toEqual([[], before]);
+    rmSync(worktree, { recursive: true });
+    git(repo, "worktree", "prune");
+    git(repo, "worktree", "add", "--quiet", "-b", "another", worktree, branch);
+    expect(await said()).toEqual(each({ type: "error", message: `Nothing was written: the worktree is not on the branch ${branch}. Send it again once the worktree is on its branch and nothing is under way in it.` }));
+    expect(git(worktree, "status", "--porcelain")).toBe("");
+    git(worktree, "checkout", "--quiet", branch);
+    expect(await said()).toEqual(each({ type: "done" }));
+    expect(itemOf(newest(c), id)).toMatchObject({ decisions: [{ state: "reversed" }], questions: [{ answer: "Yes." }], steps: [{ state: "taken" }] });
+  });
+
+  it("is refused so where the folder goes after git said where the worktree stands and before the daemon took that (W3)", async () => {
+    const s = await working(committed);
+    const held = heldGit(s.base, STANDS_READ, true);
+    const pressed = answerTo(s.c, wordsOn(s.id)[0]!);
+    await until(() => (held.waiting() ? true : undefined), "git to have said where the worktree stands");
+    rmSync(s.worktree, { recursive: true });
+    held.release();
+    expect(await pressed).toMatchObject(goneSays(s.worktree));
+    expect(existsSync(s.worktree)).toBe(false);
+  });
+
+  const stored = storedWorlds(["Gone", "Beside"]);
+  /** Two work items of request 1 whose branches hold their records, each with one open question of the batch, number 1, or, for the first, a batch with none where `asks` is false. */
+  const handed = async (asks: boolean) => {
+    const given = await withStoredWorkItems(stored(["Gone", "Beside"]), { commitPollMs: 60_000 });
+    const [gone, beside] = given.workItems as [WorkItem, WorkItem];
+    const directories = [withDirectory(gone, "1-gone"), withDirectory(beside, "2-beside")] as const;
+    for (const [at, directory] of directories.entries()) writeFileSync(join(directory, RECORD_FILE), asks || at === 1 ? withBatchQuestion("", { asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer" }) : withNoBatch("", "The framer left no question."));
+    for (const { worktree } of [gone, beside]) {
+      git(worktree, "add", "--all");
+      git(worktree, "commit", "--quiet", "-m", "records");
+    }
+    const { c } = await handedOver(given, [[gone.id, beside.id]], { commitPollMs: 60_000 });
+    const answers = [beside, ...(asks ? [gone] : [])].map(({ id }) => ({ workItemId: id, questionId: 1, answer: "No." }));
+    return { c, gone, beside: directories[1], repo: given.made.repo, base: given.made.base, press: () => answerTo(c, { type: "answerBatch", request: 1, answers }) };
+  };
+
+  it.each([
+    ["the answer names", true],
+    ["asks nothing", false],
+  ])("is refused so for a request's batch with a work item whose folder is gone that %s, with no answer of the request written; as still being framed where a plain folder stands there; and is taken once the worktree stands there on its branch (W2)", async (_which, asks) => {
+    const { c, gone, beside, repo, press } = await handed(asks);
+    const before = bytesIn(beside);
+    rmSync(gone.worktree, { recursive: true });
+    expect(await press()).toMatchObject(goneSays(gone.worktree));
+    expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" });
+    expect(await press()).toMatchObject(goneSays(gone.worktree));
+    mkdirSync(gone.worktree);
+    expect(await press()).toMatchObject({ type: "error", message: "The request's batch is not ready: Gone is still being framed." });
+    expect([bytesIn(beside), readdirSync(gone.worktree)]).toEqual([before, []]);
+    rmSync(gone.worktree, { recursive: true });
+    git(repo, "worktree", "prune");
+    git(repo, "worktree", "add", "--quiet", gone.worktree, String(gone.branch));
+    expect(await press()).toMatchObject({ type: "done" });
+  });
+
+  it("is refused so for a batch where the folder goes after git said where the worktree stands and before the daemon took that, with no answer of the request written (W3)", async () => {
+    const { gone, beside, base, press } = await handed(true);
+    const before = bytesIn(beside);
+    const held = heldGit(base, `${STANDS_READ} && [ . -ef '${gone.worktree}' ]`, true);
+    const pressed = press();
+    await until(() => (held.waiting() ? true : undefined), "git to have said where the worktree stands");
+    rmSync(gone.worktree, { recursive: true });
+    held.release();
+    expect(await pressed).toMatchObject(goneSays(gone.worktree));
+    expect(bytesIn(beside)).toEqual(before);
   });
 });

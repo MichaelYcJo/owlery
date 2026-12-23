@@ -25,7 +25,7 @@ import { STORE_RECORD } from "../src/daemon/worktree-archive";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answerTo, archivePlanOf, archiveRemoving, issueNamed, issueText, restorePlanOf } from "./daemon-archive-cases";
-import { DIRECTORY, decided, newest, recordOf, working } from "./daemon-record-cases";
+import { DIRECTORY, STANDS_READ, decided, newest, recordOf, wordsOn, working } from "./daemon-record-cases";
 import { NONE_RUNNING, NO_RECORD, bytesIn, cleanups, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -38,25 +38,17 @@ function dropped(repo: string, branch: string): void {
   git(repo, "gc", "--quiet", "--prune=now");
 }
 
-/** The test `heldGit` is given to hold the read of where a worktree stands before a person's word is written (`worktree-stands.ts#standsAt`). */
-const STANDS_READ = '[ "$1" = rev-parse ] && [ "$2" = --git-path ] && case "$*" in *--symbolic-full-name*) true ;; *) false ;; esac';
-
 /** What a person's word is refused with while an archive of its work item runs (`daemon-wiring-word.ts`). */
 const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written.";
 
 /** The test `heldGit` is given to hold an archive that removes the folder after its store holds the folder's files and before the store is whole (`worktree-archive.ts#keepInStore`). */
 const COPYING = '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac';
 
-/** A record with a decision, 1, a question that parks, 2, and a step, 3, and a person's word on each. */
+/** A record with a decision, 1, a question that parks, 2, and a step, 3, which `wordsOn` names. */
 const threeWords = (directory: string): void => {
   const asked = withQuestion(withDecision("", decided("Leave the phone out.")), { asks: "May it push?", grounds: "A push needs the person's approval." });
   writeFileSync(join(directory, RECORD_FILE), withStep(asked, { does: "Buy the name.", how: "At the registrar.", grounds: "docs/name.md.", by: "the framer" }));
 };
-const wordsOn = (workItemId: number) => [
-  { type: "reverseDecision", workItemId, decisionId: 1, message: "Keep it." },
-  { type: "answerQuestions", workItemId, answers: [{ questionId: 2, answer: "Yes." }] },
-  { type: "markStepTaken", workItemId, stepId: 3 },
-];
 
 describe("the records of a work item whose folder an archive removed", () => {
   it("are the same in the lists before and after a restart, once git dropped the archived commit, and over a store an earlier build wrote, whose copy a start makes once: each decision, question and step, committed or not, with its time, each unread line, what the records say of the chain, and the reversal the merged commit does not hold (R1, R2, R5)", async () => {
