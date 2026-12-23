@@ -134,19 +134,23 @@ describe("the issue of an earlier build's store", () => {
     expect(await numbers(store(partly), store(partly, {}, { branch: "owlery/lost" }))).toEqual([7, null]);
   });
 
-  it("is none for each store whose read the limit cut, which ends a git that does not answer, and the log says how many", async () => {
+  it("is none for each store whose read the limit cut, which ends a git that does not answer, at the read of the commit and at the question whether a branch stands, and the log says how many", async () => {
     const said = logged();
-    // Git does not answer until the release, which the case makes only once the read ended.
-    const held = heldGit(made.base, '[ "$3" = ls-tree ]');
-    const given = [store(whole), store(whole, directory("1-work", BRANCH, 9))];
-    try {
-      expect(await archivedIssues(given, 300)).toEqual([null, null]);
-      expect(held.waiting()).toBe(true);
-    } finally {
-      held.release();
-      rmSync(join(made.base, "held-bin"), { recursive: true, force: true });
+    const renamed = { branch: "owlery/renamed", head: BRANCH };
+    const given = [store(whole, {}, renamed), store(whole, directory("1-work", BRANCH, 9), renamed)];
+    for (const command of ["ls-tree", "show-ref"]) {
+      const base = join(made.base, `held-${command}`);
+      mkdirSync(base);
+      // Git does not answer until the release, which the case makes only once the read ended.
+      const held = heldGit(base, `[ "$3" = ${command} ]`);
+      try {
+        expect(await archivedIssues(given, 2_000)).toEqual([null, null]);
+        expect(held.waiting()).toBe(true);
+      } finally {
+        held.release();
+      }
     }
-    expect(said).toEqual(["the issues of 2 archived work items were not read in 300 ms, so those work items name none until a later start of the daemon reads them"]);
+    expect(said).toEqual(Array.from({ length: 2 }, () => "the issues of 2 archived work items were not read in 2000 ms, so those work items name none until a later start of the daemon reads them"));
     expect(await numbers(...given)).toEqual([7, 9]);
   });
 
@@ -162,7 +166,10 @@ describe("the issue of an earlier build's store", () => {
       expect((await archivedIssues([...hanging, kept], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), 9]);
       expect((await archivedIssues([...hanging, ...nowhere], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), ...nowhere.map((_, number) => 20 + number)]);
       // The daemon's thread waits while a process enters the folder it is started in, so none is started in the repository's.
-      expect(new Set(readFileSync(join(other.base, "started-in"), "utf8").trim().split("\n"))).toEqual(new Set([realpathSync(process.cwd())]));
+      const startedIn = readFileSync(join(other.base, "started-in"), "utf8").trim().split("\n");
+      expect(new Set(startedIn)).toEqual(new Set([realpathSync(process.cwd())]));
+      // The first read had two repositories, whose shares are eight each, and the second more than are read at once, whose shares are one each.
+      expect(startedIn.length).toBeLessThanOrEqual(8 + 1);
     } finally {
       held.release();
       other.remove();

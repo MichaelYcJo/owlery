@@ -565,8 +565,13 @@ describe("a build waits for the work it is built after, and starts once that wor
     const folder = join(made.base, "again");
     git(made.repo, "worktree", "add", "--quiet", folder, branch);
     write(folder, "agentory/threads/1795388700-first-work/issue.md", issueText(9));
+    write(folder, "agentory/threads/1795388700-first-work/frame/plan.md", planNaming("#8"));
     git(folder, "commit", "--quiet", "-am", "docs: the records of #9");
     git(made.repo, "worktree", "remove", "--force", folder);
+    await restart();
+    // The plan there is built after the second's #8, and makes no ring with it: it is not the first's.
+    expect(await c().startChain(second)).toBe("done");
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request; Owlery holds no work item for #9 on `main`.");
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "main", "main^{tree}").trim();
     git(made.repo, "merge", "--quiet", "--ff-only", merge);
     await restart(() => mergedStored(runDir, first, merge));
