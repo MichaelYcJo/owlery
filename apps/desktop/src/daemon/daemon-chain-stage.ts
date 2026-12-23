@@ -1,7 +1,7 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, held before it lists the
 // stage where its account is near its usage limit, but for a ruling and a
-// stage of a run a person's "Start now" started, and told apart where the
+// stage of a run a person's "Start now" has read no hold, and told apart where the
 // limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
@@ -51,7 +51,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
-import { type Hold, type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
+import { type Hold, type HeldAccount, type PastHold, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
 /** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and, from the round records, the decision that the rounds are not converging, the `follow-up` of a settlement and the weighing of a round whose `should` findings leave nothing to judge (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
@@ -92,8 +92,8 @@ export interface ChainStageUses {
 }
 
 export class ChainStageSubject {
-  /** The work items whose running chain a person's "Start now" started, whose stages read no hold on the usage limit until that run ends (`daemon-usage-hold.ts#UsageHoldSubject.startPastHold`, `daemon-chain-run.ts#ChainRunSubject.runChain`). */
-  readonly pastHold = new Set<number>();
+  /** The work items a person's "Start now" lets past the hold on the usage limit, each with why (`usage-hold.ts#PastHold`): no stage of the run the press starts reads the hold (`daemon-usage-hold.ts#UsageHoldSubject.startPastHold`), nor one of the run after it where `usage-hold.ts#pastHoldAfter` keeps the press for it at the run's end (`daemon-chain-run.ts#ChainRunSubject.runChain`). It stands in memory alone. */
+  readonly pastHold = new Map<number, PastHold>();
   private readonly store: ChainStageUses["store"];
   private readonly chainStaged: ChainStageUses["chainStaged"];
   private readonly closes: ChainStageUses["closes"];
@@ -206,7 +206,7 @@ export class ChainStageSubject {
    * and the time every such value has reset, so the chain rests on it. A
    * ruling reads no hold, since the questions it rules on stand in memory
    * alone, and neither does any stage of a run a person's "Start now"
-   * started (`pastHold`). Last, the session's launch reads the budgets:
+   * lets past it (`pastHold`). Last, the session's launch reads the budgets:
    * where the work item has nothing left of its budget, it starts no session
    * and lists no stage, and throws a `StageStopped` whose sentence names the
    * stage, the work item's budget and what the work item spent
@@ -240,7 +240,7 @@ export class ChainStageSubject {
     // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
-    // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" began is read past it too.
+    // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" lets past it is read past it too (`pastHold`).
     const hold = kind === "ruling" || this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
     if (hold !== null) throw new UsageHeld(hold.says, hold.resumesAt);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.

@@ -17,6 +17,7 @@ import { type Ask, type StageRefusals, asksOf, blocksOf } from "./chain/answers"
 import { type StagePrompt, TAKES_NO_UNMERGED_WORK, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, MERGES_FOLDER, mergeFile, mergeNumber, mergePassSubject } from "./chain/record-names";
 import { ChainStop, listedWords } from "./chain/says";
+import { inFolder } from "./chain/step";
 import { fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
 import { RECORD_FILE } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -28,6 +29,12 @@ import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from
 import type { TakenBase } from "./take-base";
 import { git, gitIn } from "./worktree-git";
 import { underWay } from "./worktree-stands";
+
+/** A merge of the base the chain's run left under way in the worktree: the branch's head before it, whole (`take-base.ts#mergeBase`), and each path the worktree held uncommitted before it began (`commit-reads.ts#uncommittedPaths`), such as a file a pass the usage limit ended wrote, or one the person did. */
+export interface LeftMerge {
+  onto: string;
+  drafts: readonly string[];
+}
 
 /** A merge the chain handed to the crafter: the base and the commit of it that was merged, the branch's head before the merge, whole, the number its record takes, and each path git left in conflict, in git's order. */
 export interface HandedMerge {
@@ -69,7 +76,10 @@ function sideLines(side: PathSides, commit: string): string[] {
  * The prompt of the pass on a merge (A2 of #920): the base, the commit that
  * was merged and the head it was merged into, the work item's own directory
  * and its record of decisions, and where the daemon's chain gives one the
- * sentence the chain's last pass stopped with (`prompts.ts#stoppedLine`).
+ * sentence the chain's last pass stopped with (`prompts.ts#stoppedLine`), and
+ * each path given in `drafts`, as one an earlier stage or the person may have
+ * left and no party has read: to commit where it belongs to the merge, to undo
+ * where it is plainly a stage's draft, and otherwise to leave and name (#1738).
  * Then each path in conflict with each commit of the base's side that changed
  * it, by its whole id and its subject, and the work items' directories those
  * commits changed with the commit they are read at, or that the base's side
@@ -85,7 +95,7 @@ function sideLines(side: PathSides, commit: string): string[] {
  * that makes no merge (`record-blocks.ts#NO_MERGE_BLOCK`), with what Owlery
  * does after each. The agent is given nothing after what a window shows.
  */
-export function mergePrompt(given: { worktree: string; directory: string; merge: HandedMerge; sides: readonly PathSides[]; stopped?: string | null }): StagePrompt {
+export function mergePrompt(given: { worktree: string; directory: string; merge: HandedMerge; sides: readonly PathSides[]; drafts: readonly string[]; stopped?: string | null }): StagePrompt {
   const { merge } = given;
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = `${given.directory}/${MERGES_FOLDER.split("\\").join("/")}/${mergeFile(merge.number)}`;
@@ -97,6 +107,7 @@ export function mergePrompt(given: { worktree: string; directory: string; merge:
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
     "",
+    ...(given.drafts.length === 0 ? [] : ["These paths outside the work item's own directory held a change no commit holds before this merge began. An earlier stage of this chain may have left them, and so may the person, and no party has read them. Read each. Commit the change where it belongs to this merge, in the merge commit or in a commit after it, and undo it where it is plainly a stage's draft you do not keep. Leave any other as it stands, delete no file you cannot tell is a stage's, and name it in your final message: the chain then stops on it for the person.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     "Each path git left in conflict, with each commit of the base's side that changed it since the branch last shared a commit with the base, the oldest first:",
     "",
     ...given.sides.flatMap((side) => sideLines(side, merge.base.commit)),
@@ -131,11 +142,14 @@ export function mergePrompt(given: { worktree: string; directory: string; merge:
  * (`merge-sides.ts#unmergedPaths`), the number the head before the merge
  * gives the next merge record (`nextMergeNumber`), and the two sides of each
  * path (`merge-sides.ts#mergeSides`), the folder that holds the work items'
- * directories being the one that holds the work item's. It throws a
+ * directories being the one that holds the work item's. The prompt names each
+ * path outside the work item's directory that the worktree held uncommitted
+ * before the merge began, in the order of their names: the chain stops on such
+ * a path and on none inside the directory. It throws a
  * `ChainStop` where no merge stands under way in the worktree, or where none
  * of its paths is unmerged, with nothing changed.
  */
-export async function mergeStage(place: Pick<Place, "worktree" | "directory">, base: TakenBase, onto: string, stopped: string | null = null): Promise<{ prompt: StagePrompt; merge: HandedMerge }> {
+export async function mergeStage(place: Pick<Place, "worktree" | "directory">, base: TakenBase, { onto, drafts }: LeftMerge, stopped: string | null = null): Promise<{ prompt: StagePrompt; merge: HandedMerge }> {
   const { worktree } = place;
   const directory = directoryOf(place);
   if ((await underWay(worktree)) !== "a merge") throw new ChainStop(`no merge of \`${base.name}\` stands under way in the worktree to hand to the crafter`);
@@ -143,7 +157,7 @@ export async function mergeStage(place: Pick<Place, "worktree" | "directory">, b
   if (paths.length === 0) throw new ChainStop(`the merge of \`${base.name}\` under way in the worktree leaves no path in conflict to hand to the crafter`);
   const merge: HandedMerge = { base, onto, number: await nextMergeNumber(worktree, directory, onto), paths };
   const sides = await mergeSides(worktree, onto, base.commit, paths, posix.dirname(directory));
-  return { prompt: mergePrompt({ worktree, directory, merge, sides, stopped }), merge };
+  return { prompt: mergePrompt({ worktree, directory, merge, sides, drafts: drafts.filter((path) => !inFolder(path, directory)).sort(), stopped }), merge };
 }
 
 /**
@@ -178,7 +192,7 @@ export function noMergeOf(answer: string): string | null {
 /** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. */
 export type MergeJudgment =
   | { case: "rewritten"; says: string }
-  | { case: "under way"; says: string }
+  | { case: "under way"; refused: boolean; says: string }
   | { case: "no merge"; made: string[]; says: string }
   | { case: "loose"; says: string }
   | { case: "no account"; merged: string; says: string }
@@ -192,7 +206,12 @@ export type MergeJudgment =
  * 1. `rewritten`: the worktree's head does not hold the head before the
  *    merge, and nothing is changed.
  * 2. `under way`: a merge stands under way, and it is taken back with
- *    `git merge --abort`.
+ *    `git merge --abort`, after a refresh of the index, so a file whose
+ *    content did not change is not read as edited. `refused` is whether git
+ *    refused that over what the worktree holds, such as a file edited after
+ *    it was staged, read from the line git ends such a refusal with; it is
+ *    false where the merge was taken back, and where git failed for another
+ *    reason, such as a lock another git held (#1738).
  * 3. `no merge`: the head's first-parent line after the head before the
  *    merge holds no commit whose first parent is that head and whose second
  *    is the base's commit; each commit on that line stays, and is named.
@@ -215,9 +234,11 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, merge.onto))) return { case: "rewritten", says: said(`the branch's head ${short(head)} no longer holds ${short(merge.onto)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`) };
   if ((await underWay(worktree)) === "a merge") {
-    const back = await gitIn(worktree, ["merge", "--abort"]);
+    await gitIn(worktree, ["update-index", "-q", "--refresh"]);
+    const back = await gitIn(worktree, ["merge", "--abort"], { LC_ALL: "C" });
+    const refused = back.failed && back.said.includes("fatal: Could not reset index file to revision");
     const taken = back.failed ? `Owlery could not take it back: ${back.said.split("\n")[0] ?? ""}` : "Owlery took it back";
-    return { case: "under way", says: said(`the merge was still under way, and ${taken}${because}`) };
+    return { case: "under way", refused, says: said(`the merge was still under way, and ${taken}${because}`) };
   }
   const line = (await git(worktree, ["rev-list", "--first-parent", "--parents", `${merge.onto}..${head}`])).split("\n").filter((each) => each !== "");
   const found = line.map((each) => each.split(" ")).find(([, first, second, third]) => first === merge.onto && second === merge.base.commit && third === undefined);

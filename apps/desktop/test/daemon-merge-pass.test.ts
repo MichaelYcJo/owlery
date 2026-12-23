@@ -16,24 +16,24 @@
 // `gh` (`chain-run.ts#ghStandIn`), on a copy of a world whose work item cleared
 // on that route with its merge given to Owlery, its base a branch of a bare
 // remote (`merge-pass-world.ts`). What the bring-up owes from values stands in `base-bring-up.test.ts`,
-// a merge that is not handed over in `daemon-bring-up.test.ts`, and the pass's
-// stage on a repository in `merge-pass-stages.test.ts`.
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+// a merge that is not handed over in `daemon-bring-up.test.ts`, the pass's
+// stage on a repository in `merge-pass-stages.test.ts`, and a merge that goes
+// back to the crafter after a usage limit in `daemon-merge-pass-limit.test.ts`.
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays } from "../src/daemon/base-bring-up";
 import { MERGES_LINE } from "../src/daemon/chain/prompts";
 import { BUILT_BY_TRAILER, mergePassSubject } from "../src/daemon/chain/record-names";
-import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE } from "./bring-up-world";
-import { type CrafterWork, askBlock, clean, roles } from "./chain-roles";
+import { type CrafterWork, askBlock } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
-import { BASE_GREETING, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, movedIntoConflict, unmerged } from "./merge-pass-world";
+import { type ConflictingWork, MEETING_CASE, RESETS, conflictingWork, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, nearLimit, resolves, unmerged } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -42,51 +42,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The case the merge pass adds where the two works meet, from the worktree's top, and its name. */
-const MEETING = "meeting.txt";
-const MEETING_CASE = `${MEETING} greets both ways`;
-
 const handedWork = world(handedCleared);
 
-/** Two hours after the daemon's clock, when the 5-hour window of the case on the usage limit resets. */
-const RESETS = NOW + 2 * 3_600_000;
-
-/** The account block the crafter hands back for merge 1, of `feature.txt` and the case where the two works meet. */
-const ACCOUNT = ["```aicd", "account: 1", "resolved: feature.txt", "how: keeps the branch's greeting and the base's after it", `case: ${MEETING_CASE}`, "```", ""].join("\n");
-
-/** The crafter's pass that resolves the conflict in `feature.txt` with both greetings, adds the case where the two works meet, concludes the merge with `git commit --no-edit`, and hands back its account. */
-function resolves(cwd: string): string {
-  writeFileSync(join(cwd, "feature.txt"), `A greeting\n${BASE_GREETING}`);
-  writeFileSync(join(cwd, MEETING), "Both greetings stand.\n");
-  git(cwd, "add", "--", "feature.txt", MEETING);
-  git(cwd, "commit", "--quiet", "--no-edit");
-  return ACCOUNT;
-}
-
-/**
- * The world's work item moved into conflict with its base
- * (`merge-pass-world.ts#movedIntoConflict`), on a copy whose daemon's
- * crafter works as `crafter` does on the merge pass's prompt, and whose
- * proofer finds nothing, with no daemon running; `stored` changes what else
- * the store holds of the work item, and `wrap` the role adapter. `crafted`
- * holds each prompt the crafter was given, and `proofed` each a proofer was.
- */
-async function conflicting(crafter: CrafterWork, stored: (item: Record<string, unknown>) => Record<string, unknown> = (item) => item, wrap: (adapter: RoleAdapter) => RoleAdapter = (adapter) => adapter) {
-  const crafted: string[] = [];
-  const proofed: string[] = [];
-  const roleAdapter = roles({
-    proofer: (given, prompt) => {
-      proofed.push(prompt);
-      return clean(given);
-    },
-    crafter: (cwd, prompt) => {
-      crafted.push(prompt);
-      return crafter(cwd, prompt);
-    },
-  });
-  const w = await movedIntoConflict(cleanups, handedWork, wrap(roleAdapter), { stored });
-  return { ...w, crafted, proofed };
-}
+/** The world's work item in conflict with its base, on a copy of the file's world (`merge-pass-world.ts#conflictingWork`). */
+const conflicting = (crafter: CrafterWork, given: ConflictingWork = {}) => conflictingWork(cleanups, handedWork, crafter, given);
 
 describe("a merge of the base that git cannot finish, handed to the crafter", () => {
   it("starts the chain on the conflict, leaves the merge under way for the crafter's pass as a fix pass of round 1 with no ref moved and nothing pushed, records the merge the pass made with the session's trailer, reads it in a verifying round, names the session in the inspection, and pushes the merged head (A1, A3, A4, A5)", async () => {
@@ -159,8 +118,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const failing = fakeAdapter({ fail: "result" });
     const w = await conflicting(
       () => undefined,
-      (item) => item,
-      (inner) => ({ ...inner, start: (options, listener) => (mergesPrompt(options.prompt) ? failing.start(options, listener) : inner.start(options, listener)) }),
+      { wrap: (inner) => ({ ...inner, start: (options, listener) => (mergesPrompt(options.prompt) ? failing.start(options, listener) : inner.start(options, listener)) }) },
     );
     const c = await w.start();
     const stopped = await c.chain(w.a.id, "stopped");
@@ -171,8 +129,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
 
   it("takes back the merge it left under way and rests the chain on the usage limit, with nothing pushed and no session started, where the hold holds the merge pass's stage (A7)", async () => {
     const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined));
-    // System default's 5-hour window at 95%, which holds under the default threshold of 90%, as a session hands it over (`daemon-usage-hold.test.ts#nearAccounts`).
-    writeFileSync(join(w.runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits: [{ status: "ok", used: 0.95, resetsAt: RESETS, window: "five_hour", at: NOW - 60_000 }] }));
+    nearLimit(w.runDir);
     const c = await w.start();
     // The chain is read once it stops or rests, so a hold the pass turned into a stop fails on the state and not on a wait's bound.
     const chain = await c.until(() => {
@@ -184,7 +141,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
   });
 
   it("takes back, at the next daemon's start, the merge a daemon that ended during the pass left under way, and hands the merge over again (A8)", async () => {
-    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined), (item) => ({ ...item, chain: { state: "running", says: "Owlery is reading the records.", stages: [], since: NOW } }));
+    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined), { stored: (item) => ({ ...item, chain: { state: "running", says: "Owlery is reading the records.", stages: [], since: NOW } }) });
     git(w.made.repo, "fetch", "--quiet", "origin");
     expect(await mergeBase(w.a.worktree, w.a.branch, { name: STORED_BASE, commit: w.moved }, [w.trailer], {}, "leaves")).toBe(w.at);
     expect(mergeUnderWay(w.a.worktree)).toBe(true);
@@ -196,7 +153,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
   });
 
   it("takes back no merge a person started under way: the chain stops on it, and its merge, its message and the head stand (A8)", async () => {
-    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined), (item) => ({ ...item, chain: { state: "running", says: "Owlery is reading the records.", stages: [], since: NOW } }));
+    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined), { stored: (item) => ({ ...item, chain: { state: "running", says: "Owlery is reading the records.", stages: [], since: NOW } }) });
     git(w.made.repo, "fetch", "--quiet", "origin");
     expect(() => git(w.a.worktree, "merge", "--no-edit", STORED_BASE)).toThrow();
     const message = readFileSync(resolve(w.a.worktree, git(w.a.worktree, "rev-parse", "--git-path", "MERGE_MSG").trim()), "utf8");

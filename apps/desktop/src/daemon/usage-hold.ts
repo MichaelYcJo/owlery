@@ -5,7 +5,8 @@
 // rests with, and whether a stage whose session ended other than finished,
 // and that no person, no time limit and no budget stopped, ended at that
 // limit, with the clause and the sentence such an end is said in, and what a
-// chain that rests on the hold owes when the hold is read again. It reads no
+// chain that rests on the hold owes when the hold is read again, whether a
+// stored chain rests on it, and how long a person's "Start now" lasts. It reads no
 // file and starts nothing: the chain's stage
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`) reads the values, the
 // threshold and the clock, and throws the rest (`UsageHeld`), which the
@@ -93,6 +94,26 @@ export function heldAgain(resting: Pick<Chain, "says" | "resumesAt" | "stages">,
   const limitEnded = resting.stages.at(-1)?.reached === "usage";
   if (hold.resumesAt === resting.resumesAt && (limitEnded || hold.says === resting.says)) return null;
   return { says: hold.says, resumesAt: hold.resumesAt };
+}
+
+/** Whether a stored chain rests on its account's usage limit: before a stage a value held, or after a stage that ended at the limit. A chain the limit stopped, since the agent named no reset time, does not. */
+export function restsOnLimit(chain: Pick<Chain, "state" | "waits"> | null | undefined): boolean {
+  return chain?.state === "rested" && chain.waits === "usage";
+}
+
+/** Why a run of a chain reads no hold: a person's "Start now" started it (`press`), or it is the run `pastHoldAfter` keeps the press for (`next`). */
+export type PastHold = "press" | "next";
+
+/**
+ * What a person's "Start now" still gives a chain once one of its runs has
+ * ended (H2 of #1738), where `past` is what that run held of it, if
+ * anything: the next run too, where the press started this one, it started
+ * no session (`sessions`) and it came to rest at the end of its route
+ * (`atEnd`, `Chain.atEnd`), as one whose records owe nothing until the watch
+ * hands a merge of the base over; and nothing otherwise.
+ */
+export function pastHoldAfter(past: PastHold | undefined, ran: { sessions: boolean; atEnd: boolean }): PastHold | null {
+  return past === "press" && !ran.sessions && ran.atEnd ? "next" : null;
 }
 
 /** A value that holds, in words: its window as the usage panel names it (`windowWords`), and its share where the agent gave one, or that its limit is reached. */
