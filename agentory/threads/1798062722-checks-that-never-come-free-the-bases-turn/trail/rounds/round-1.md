@@ -194,6 +194,11 @@ Added to H1, before "Any other read of the holder starts the count again.":
 A read whose merge is held on the base's tip counts for nothing, since the bring-up follows it in the same turn of the base, and takes the turn anew or frees it.
 ```
 
+```aicd
+verdict: fixed b4603011e
+answer: The build stands and the frame changed. H1 says that a read whose merge is held on the base's tip counts for nothing, and names the read that starts the count again, one that finds the checks running or counts as one. H2 says that an unanswered read leaves the row standing, that a read which finds no check and no unended run ends it, and that it holds whether or not another work item asked. S10 says that the work item no longer holds the turn.
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks. A holder in conflict with no check has the merge of the base handed over (`apps/desktop/src/daemon/chain/pull-request.ts:187`), and the other states end by the two reads or the six hours, read in the code with the daemon cases that hold each.
