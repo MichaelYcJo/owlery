@@ -101,31 +101,46 @@ describe("the daemon's writes of one repository's config", () => {
 });
 
 describe("a turn of a repository's config", () => {
-  it("lets the next one run after one that failed, whose caller gets its error (T3)", async () => {
+  /** A turn asked for in the repository, whether what it runs has begun, and its end or failure, which the case gives. */
+  function turn(repo: string) {
+    const act = { began: false, end: (): void => undefined, fail: (_: Error): void => undefined };
+    const done = inConfigTurn(repo, () => {
+      act.began = true;
+      return new Promise<void>((resolve, reject) => Object.assign(act, { end: resolve, fail: reject }));
+    });
+    return Object.assign(act, { done, begins: () => until(() => (act.began ? true : undefined), "the turn's own begin") });
+  }
+
+  it("begins once the one before it has ended, one that failed too, whose caller gets its error, and holds the next while it runs (T3)", async () => {
     const { repo } = repository();
-    git(repo, "branch", "--quiet", "taken");
-    git(repo, "branch", "--quiet", "old");
-    const [failed, next] = await Promise.allSettled([renameBranch(repo, "old", "taken"), inConfigTurn(repo, () => Promise.resolve("ran"))]);
-    expect(failed).toMatchObject({ status: "rejected", reason: { message: "fatal: a branch named 'taken' already exists" } });
-    expect(next).toEqual({ status: "fulfilled", value: "ran" });
+    const first = turn(repo);
+    await first.begins();
+    const second = turn(repo);
+    await pause(300, "the second does not begin while the first runs");
+    expect(second.began).toBe(false);
+    first.fail(new Error("git's words"));
+    await expect(first.done).rejects.toThrow("git's words");
+    await second.begins();
+    const third = turn(repo);
+    await pause(300, "the third does not begin while the second runs");
+    expect(third.began).toBe(false);
+    second.end();
+    await third.begins();
+    third.end();
+    await Promise.all([second.done, third.done]);
   });
 
   it("holds back no turn of another repository (T4)", async () => {
     const [one, other] = [repository("one"), repository("other")];
-    let end = (): void => undefined;
-    let began = false;
-    const first = inConfigTurn(one.repo, () => {
-      began = true;
-      return new Promise<void>((resolve) => (end = resolve));
-    });
-    await until(() => (began ? true : undefined), "the first repository's turn");
+    const first = turn(one.repo);
+    await first.begins();
     expect(await inConfigTurn(other.repo, () => Promise.resolve("ran"))).toBe("ran");
-    end();
-    await first;
+    first.end();
+    await first.done;
   });
 
-  it("runs in a folder git names no repository for, and gives git's words (H1)", async () => {
+  it("runs in a folder git names no repository for (H1)", async () => {
     const { base } = repository();
-    await expect(renameBranch(base, "old", "new")).rejects.toThrow("not a git repository");
+    expect(await inConfigTurn(base, () => Promise.resolve("ran"))).toBe("ran");
   });
 });
