@@ -32,6 +32,11 @@ apps/desktop/test/daemon-bring-up.test.ts:448, in place of "GitHub's word on the
 GitHub's word on the merge, which decides nothing here since the check passed, tells
 ```
 
+```aicd
+verdict: fixed d96d6e03a
+answer: Both editions say that the press reads neither field, and that Owlery's own merge reads from them only whether the pull request conflicts, where GitHub does not list a check that merge needs. The proposed words said "lists no check", which reads as an empty list, and S2 has other checks listed. The case's comment takes the proposed words. The evidence command still prints `docs/architecture.md:529`, which speaks of the fast checks and stays. A search of `docs` and `apps/desktop/src` for `mergeable`, `mergeState` and "merge state" found no other sentence that states the old fact. The items of `frame/design.md` *Rule changes* are the orchestrator's.
+```
+
 ### 2. A pull request that nobody waits behind says that the turn went on to the others that wait for it
 
 ```aicd
@@ -53,6 +58,12 @@ export function passedOverSays(base: string, why: PassedWhy): string {
 ```
 
 The fix owes the same words to the text at `apps/desktop/test/base-bring-up.test.ts:155` and `:156`. The two cases that look for "went on" (`apps/desktop/test/daemon-stage-turn.test.ts:254` and `:355`) assert that it is absent, so they would pass for nothing: they should look for "no longer holds that turn". S10 of `frame/design.md`, `changelog.md:10` and `pr.md:9` say that the turn went on, and take the new words too.
+
+```aicd
+verdict: fixed d96d6e03a
+answer: The sentence changed and H2 did not. A lone holder that gives its turn up loses nothing, and a condition on who waits would keep the turn from a work item that comes to wait later for one more read. The sentence now says that this work item no longer holds the turn, and why. The proposed "Another work item that waits can take the turn" was left out, since it is false while a third work item holds the turn. The case that opens "is said to hold the turn no longer" has one work item of the base and pins the whole text. It and the text's case are red with `base-bring-up.ts` at 1ff419b8c. The two cases that look for the sentence's absence look for "no longer holds that turn", and each is red with its guard broken. `changelog.md` and both editions take the new fact. S10 of `frame/design.md` and `pr.md` are handed to the orchestrator as a patch.
+location: `apps/desktop/test/base-turn-reads.test.ts`, `apps/desktop/src/daemon/base-bring-up.ts`, `apps/desktop/test/base-bring-up.test.ts`, `apps/desktop/test/daemon-stage-turn.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
 
 ### 3. The rule leaves out a read that ends the passed-over sentence, and a run that has listed no check
 
@@ -83,6 +94,11 @@ docs/architecture.ko.md, in place of "또는 머지가 더는 Owlery의 일이 �
 ```
 
 The `to` of each edition's item in `frame/design.md` *Rule changes* quotes these sentences and takes the same words.
+
+```aicd
+verdict: fixed d96d6e03a
+answer: Both editions name a merge that cannot be judged from the clone among the ends of the sentence, and say that where no check is listed, an unended workflow run and a list of runs Owlery could not read count as a check that runs. The list of ends was read from `clears`, `heldAfter` and `takes` of `daemon-bring-up.ts`, which gave one more: another pull request in place of the one passed over. The sentence that opens the two rules said only that the checks do not come, and now names both rules. The items of `frame/design.md` *Rule changes* are the orchestrator's.
+```
 
 ### 4. Comments that list who frees a turn, what is read and what `held` holds do not name the addition
 
@@ -126,6 +142,12 @@ facts.ts, held, after "or why its merge did not go through,":
 and after it, or alone, that its base's turn passed the work item over,
 ```
 
+```aicd
+verdict: fixed d96d6e03a
+answer: Each comment named takes the addition. `TurnHolder.read` also names another work item's stage, where `ahead` passes null. A search of `apps/desktop/src` for `BringUpSubject`, `BaseTurns`, `TurnRead`, the two files' names and `held` found one more, the comment on `PullRequestUses.bringUp`, which left out a call GitHub did not answer and the sentence after the hold. That search is a sample, and what it does not reach is a comment that names none of these. The comments on `mergeRead` in `daemon-pull-request.ts` repeated the text of `TurnRead` and now cite it, so the file stands at 989 lines. Of the evidence command's words, "its checks do not come" and `PullRequest.held` still print, each now with the addition beside it, and so do the first two lines of the comments on `TurnHolder` and `BaseTurns`, whose next lines hold it.
+location: `apps/desktop/src/daemon/daemon-pull-request.ts`, `apps/desktop/src/daemon/base-bring-up.ts`, `apps/desktop/src/daemon/daemon-bring-up.ts`, `apps/desktop/src/shared/protocol-github.ts`, `apps/desktop/src/renderer/view/facts.ts`
+```
+
 ### 5. No case fails where the holder's reads that ask GitHub for the merge count nothing, or ask for the runs of another commit
 
 ```aicd
@@ -148,6 +170,12 @@ The two edits below, in cases that stand, made both breaks fail and pass at the 
 
 // At the end of the case "is kept while a workflow run of the holder's head that listed no check has not ended":
     expect(s.gh.calls()).toContain(`${basename(s.a.worktree)} api repos/{owner}/{repo}/actions/runs?head_sha=${s.at.a}&per_page=100`);
+```
+
+```aicd
+verdict: fixed d96d6e03a
+answer: Both edits are in. The case of S1 and H1 leaves the pull request conflicting after the merged head is pushed, so its later reads go through the second call of `onRead`. The case of S5 asks that the call for the runs names the holder's head. The two breaks the finding names are red, 2 of 2, each on the case written for it: the first fails on the missing sentence at the second read, the second on the missing call.
+location: `apps/desktop/test/daemon-stage-turn.test.ts`
 ```
 
 ### 6. H1 counts a read that the build and the rule text do not count
