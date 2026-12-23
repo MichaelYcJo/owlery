@@ -23,7 +23,8 @@ import type { ReadyWorktree } from "../shared/protocol-repository";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type MadeFrom, filesNow, madeFromNow, sameMadeFrom } from "./ready-made-from";
 import { type ReadySetupEnd, type ReadyStart, runReadySetup } from "./ready-setup-run";
-import { type Keeping, readKeepings, writeKeepings } from "./ready-worktrees-file";
+import { type Keeping, ReadyFile } from "./ready-worktrees-file";
+import type { SetAside } from "./state-file";
 import type { RepositoryStore } from "./repositories";
 import type { TurnGiver } from "./turn-socket";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -160,6 +161,7 @@ interface Running {
 type Copied = Pick<WorktreeSetup, "copied" | "copiedCount" | "failedCopies" | "failure">;
 
 export class ReadyKeeper {
+  private readonly file: ReadyFile;
   private readonly keepings: Map<string, Keeping>;
   private readonly runs = new Map<string, Running>();
   /** The last step of each repository, which the next waits for, so the steps of one repository run one after another. */
@@ -172,9 +174,14 @@ export class ReadyKeeper {
   private closed = false;
 
   constructor(private readonly options: ReadyOptions, private readonly uses: ReadyUses) {
-    const file = readKeepings(options.runDir);
-    this.keepings = file.keepings;
-    this.leaving = file.leaving;
+    this.file = new ReadyFile(options.runDir, options.now);
+    this.keepings = this.file.keepings;
+    this.leaving = this.file.leaving;
+  }
+
+  /** What became of a `ready-worktrees.json` the keeper could not read whole as it was built (`ready-worktrees-file.ts#ReadyFile.setAside`). */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The repository's ready worktree as a client is sent it, or null where keeping is off. */
@@ -394,7 +401,7 @@ export class ReadyKeeper {
   /** Writes the file, and tells no client: what changed is no part of the lists. A write that fails is logged, and the keeper holds its state in memory. */
   private written(): void {
     try {
-      writeKeepings(this.options.runDir, this.keepings, this.leaving);
+      this.file.write();
     } catch (error) {
       console.error(`the ready worktrees were not written: ${error instanceof Error ? error.message : String(error)}`);
     }

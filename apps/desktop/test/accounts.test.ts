@@ -1,14 +1,15 @@
 // layer: logic
 // The accounts a person keeps (`src/daemon/accounts.ts#AccountStore`), and
 // the account a new session takes (`src/shared/protocol-accounts.ts#accountFor`).
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountStore } from "../src/daemon/accounts";
 import { accountFor, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { cleanups, contents, folder, handedFolder, SYSTEM_DEFAULT } from "./accounts-cases";
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -170,6 +171,55 @@ describe("AccountStore", () => {
       expect(read.listed()).toEqual([SYSTEM_DEFAULT]);
       expect(read.defaultId()).toBe(SYSTEM_DEFAULT_ID);
     }
+  });
+
+  it("goes on from the next id a file it cannot read states, at the start that kept the file aside and at the one after it, and from the first id where that file states none (A10)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const now = () => Date.UTC(2026, 11, 23, 9, 5, 7);
+    const account = { id: 4, name: "Work", adapter: "claude", folder: 7, made: false };
+    const unread = { nextId: 5, defaultId: 4, accounts: [account] };
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    writeFileSync(file, JSON.stringify(unread));
+    expect(new AccountStore(runDir, now).listed()).toEqual([SYSTEM_DEFAULT]);
+    // The first start wrote the id, so the next one goes on from it with nothing added meanwhile.
+    const next = new AccountStore(runDir, now);
+    expect(next.setAside()).toBeNull();
+    expect([next.addHanded("Home", handedFolder(), "claude").id, next.beginMade().id]).toEqual([5, 6]);
+    expect(JSON.parse(readFileSync(join(runDir, "accounts-unread-20261223T090507Z.json"), "utf8"))).toEqual(unread);
+    for (const nextId of [undefined, "5", 0, 2.5, 1e300]) {
+      const none = folder();
+      writeFileSync(join(none, "accounts.json"), JSON.stringify({ ...unread, nextId }));
+      const store = new AccountStore(none, now);
+      expect(existsSync(join(none, "accounts.json")), String(nextId)).toBe(false);
+      expect(store.addHanded("Home", handedFolder(), "claude").id, String(nextId)).toBe(1);
+    }
+  });
+
+  it("leaves out a usage value, a word and a noted folder it does not read, and moves no file for them", () => {
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    const text = JSON.stringify({ nextId: 2, defaultId: 0, later: 1, accounts: [{ id: 1, name: "Work", adapter: "claude", folder: handedFolder(), made: false, signedIn: "yes", loginEndsAt: "later", limits: [1], history: 4, keyed: 2 }], adding: ["x"], systemLimits: {}, systemHistory: [1], systemKeyed: "no" });
+    writeFileSync(file, text);
+    const store = new AccountStore(runDir);
+    expect(store.account(1)).toMatchObject({ signedIn: null, loginEndsAt: null, limits: [], history: [], keyed: null });
+    expect([store.setAside(), store.adding(), readdirSync(runDir), readFileSync(file, "utf8")]).toEqual([null, [], ["accounts.json"], text]);
+  });
+
+  it("makes no folder for an account, with a sentence that says why, where it could not move a file it cannot read, and adds one handed over by its folder for as long as it lives (A7)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    writeFileSync(file, "{ not json");
+    chmodSync(runDir, 0o500);
+    const store = new AccountStore(runDir);
+    // The folder takes a write again, so what makes nothing below is the store and not the folder.
+    chmodSync(runDir, 0o700);
+    expect(() => store.beginMade()).toThrow(`Owlery makes no folder for an account now: it could not read its list of accounts at ${file}, nor move it aside, so no file would name the folder once the daemon stops. An account whose folder you hand over is kept until then.`);
+    expect(readdirSync(runDir)).toEqual(["accounts.json"]);
+    expect(store.addHanded("Home", handedFolder(), "claude").id).toBe(1);
+    expect(store.listed().map((account) => account.name)).toEqual(["System default", "Home"]);
+    expect(readFileSync(file, "utf8")).toBe("{ not json");
   });
 
   it("reads an account as made only where its folder is the one the store makes for its id, so a removal of an account the file calls made with another folder leaves that folder", () => {

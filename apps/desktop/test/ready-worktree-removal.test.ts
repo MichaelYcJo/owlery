@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { READY_PREFIX, READY_REASON, unlistedSays, unreadSays } from "../src/daemon/ready-worktree";
-import { readKeepings, writeKeepings } from "../src/daemon/ready-worktrees-file";
+import { readKeepings, writeKeepings } from "./ready-file";
 import { COMMAND, keeperCases, linked, reaches, startOf } from "./ready-keeper";
 import { git } from "./repositories";
 import { until } from "./waits";

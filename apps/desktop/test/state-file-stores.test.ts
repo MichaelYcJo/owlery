@@ -1,0 +1,231 @@
+// layer: logic
+// What each store of the person's settings and of the accounts does with a
+// file of its own it does not read (`src/daemon/state-file.ts` holds the acts
+// they share, and `state-file.test.ts` its cases): which files it finds
+// unread, what it starts with, what it says, and the file it writes after. What
+// a store holds of a file that reads stands in the store's own cases.
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { AccountStore } from "../src/daemon/accounts";
+import { BUDGETS_FILE, BudgetsStore } from "../src/daemon/budgets";
+import { KeepAwakeStore } from "../src/daemon/keep-awake";
+import { LimitsStore } from "../src/daemon/machine";
+import { type Keeping, READY_FILE, ReadyFile } from "../src/daemon/ready-worktrees-file";
+import { STAGE_MODELS_FILE, StageModelsStore } from "../src/daemon/stage-models";
+import { STAGE_RANGES_FILE, StageRangesStore } from "../src/daemon/stage-ranges";
+import type { SetAside } from "../src/daemon/state-file";
+import { partialOf } from "../src/daemon/whole-file";
+import { type Budget, noBudgets } from "../src/shared/budgets";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
+import { removeFolder } from "./remove-folder";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** A run folder of the case's own, and what the console's error stream was told while the case ran. */
+function started(): { runDir: string; said: string[] } {
+  const runDir = mkdtempSync(join(tmpdir(), "owlery-state-stores-"));
+  cleanups.push(() => {
+    chmodSync(runDir, 0o700);
+    removeFolder(runDir);
+  });
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...parts: unknown[]) => void said.push(parts.join(" "));
+  cleanups.push(() => {
+    console.error = error;
+  });
+  return { runDir, said };
+}
+
+const now = (): number => Date.UTC(2026, 11, 23, 9, 5, 7);
+
+/** A store as the cases below read it: what it holds, what became of its file, and a change that has it write. */
+interface Held {
+  held: () => unknown;
+  aside: () => SetAside | null;
+  change: () => void;
+}
+
+/** One store's file: its name, the store on a run folder, the files it refuses whole, those it reads and so leaves alone, a file it reads in part with what it then holds, and its words. */
+interface Row {
+  file: string;
+  start: (runDir: string) => Held;
+  refuses: unknown[];
+  reads: unknown[];
+  part?: { json: unknown; held: unknown };
+  /** What was not read, what the store started with where it took nothing, what is not kept where the file could not be moved, and what the text says after. */
+  words: { what: string; did: string; lost: string; after?: string };
+}
+
+const budgets = (stages: Record<string, Budget>, workItem: Budget = { tokens: null, usd: null }) => ({ stages: { ...noBudgets().stages, ...stages }, workItem });
+const setOf = <T>(get: (stage: (typeof ROLE_STAGES)[number]["stage"]) => T | null) => Object.fromEntries(ROLE_STAGES.flatMap(({ stage }) => (get(stage) === null ? [] : [[stage, get(stage)]])));
+const KEEPING: Keeping = { command: null, state: "waiting", why: null, since: 1, made: null, worktree: null, kilobytes: null, taking: null };
+const ACCOUNT = { id: 1, name: "Work", adapter: "claude", folder: "/r/work", made: false };
+
+const ROWS: Row[] = [
+  {
+    file: "accounts.json",
+    start: (runDir) => {
+      const store = new AccountStore(runDir, now);
+      return { held: () => store.listed().map(({ name, keyed }) => [name, keyed]), aside: () => store.setAside(), change: () => void store.setKeyed(0, store.listed()[0]?.keyed !== true) };
+    },
+    refuses: [[], { defaultId: 0, accounts: [] }, { nextId: "2", defaultId: 1, accounts: [ACCOUNT] }, { accounts: [ACCOUNT, { ...ACCOUNT, id: 2, folder: 7 }], defaultId: 1 }],
+    reads: [{ nextId: 2, defaultId: 0, accounts: [ACCOUNT] }, { nextId: 1, defaultId: 0, accounts: [], later: true }],
+    words: { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts", after: " A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account." },
+  },
+  {
+    file: BUDGETS_FILE,
+    start: (runDir) => {
+      const store = new BudgetsStore(runDir, now);
+      return { held: () => store.get(), aside: () => store.setAside(), change: () => store.set(budgets({ build: { tokens: (store.get().stages.build.tokens ?? 0) + 1, usd: null } })) };
+    },
+    refuses: [[1], 5],
+    reads: [{}, { stages: { round: { tokens: 5 } } }, { stages: { gate: { tokens: "x" } }, workItem: { tokens: null, usd: 2, per: "day" }, later: 1 }],
+    part: { json: { stages: { round: { tokens: 5, usd: null }, build: { tokens: 0.5, usd: 3 } } }, held: budgets({ round: { tokens: 5, usd: null }, build: { tokens: null, usd: 3 } }) },
+    words: { what: "the budgets you set", did: "started with none", lost: "no change to the budgets" },
+  },
+  {
+    file: "limits.json",
+    start: (runDir) => {
+      const store = new LimitsStore(runDir, now);
+      return { held: () => store.get(), aside: () => store.setAside(), change: () => store.set({ agents: (store.get().agents ?? 0) + 1 }) };
+    },
+    refuses: [[3], "3"],
+    reads: [{}, { agents: 3 }, { panes: 2, later: "x" }],
+    part: { json: { agents: 3, panes: 1000 }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } },
+    words: { what: "the limits you set for this machine", did: "started with none", lost: "no change to the limits" },
+  },
+  {
+    file: STAGE_MODELS_FILE,
+    start: (runDir) => {
+      const store = new StageModelsStore(runDir, now);
+      return { held: () => setOf((stage) => store.get(stage)), aside: () => store.setAside(), change: () => store.set("build", store.get("build") === "haiku" ? "opus" : "haiku") };
+    },
+    refuses: [["round"], 7],
+    reads: [{}, { round: "sonnet" }, { review: "gpt", round: "opus" }],
+    part: { json: { round: "sonnet", inspection: "gpt" }, held: { round: "sonnet" } },
+    words: { what: "the default models you set for the stages", did: "started with none", lost: "no change to the default models" },
+  },
+  {
+    file: STAGE_RANGES_FILE,
+    start: (runDir) => {
+      const store = new StageRangesStore(runDir, now);
+      return { held: () => setOf((stage) => store.get(stage)), aside: () => store.setAside(), change: () => store.set("build", { lowest: store.get("build")?.lowest === "haiku" ? "opus" : "haiku", highest: null }) };
+    },
+    refuses: [["round"], 7],
+    reads: [{}, { round: { lowest: "sonnet" } }, { review: 4, round: { highest: "opus", later: 1 } }],
+    part: { json: { round: { lowest: "sonnet" }, inspection: { lowest: "gpt" } }, held: { round: { lowest: "sonnet", highest: null } } },
+    words: { what: "the model ranges you set for the stages", did: "started with none", lost: "no change to the model ranges" },
+  },
+  {
+    file: "keep-awake.json",
+    start: (runDir) => {
+      const store = new KeepAwakeStore(runDir, now);
+      return { held: () => store.get(), aside: () => store.setAside(), change: () => store.set(store.get() === "never" ? "always" : "never") };
+    },
+    refuses: [{ choice: "sometimes" }, {}, []],
+    reads: [{ choice: "always" }, { choice: "never", later: 1 }],
+    words: { what: "your choice of when to keep the Mac awake", did: 'started with "While an agent works"', lost: "no change to that choice" },
+  },
+  {
+    file: READY_FILE,
+    start: (runDir) => {
+      const file = new ReadyFile(runDir, now);
+      return {
+        held: () => ({ keepings: Object.fromEntries(file.keepings), leaving: Object.fromEntries(file.leaving) }),
+        aside: () => file.setAside(),
+        change: () => {
+          file.leaving.set(`/w/${String(file.leaving.size)}`, "/r/new");
+          file.write();
+        },
+      };
+    },
+    refuses: [[], "x"],
+    reads: [{}, { repositories: { "/r/one": KEEPING } }, { repositories: {}, leaving: { "/w/x": "/r/one" }, later: 1 }],
+    part: { json: { repositories: { "/r/one": KEEPING, "/r/two": { ...KEEPING, state: "asleep" } }, leaving: { "/w/x": "/r/one", "/w/y": 4 } }, held: { keepings: { "/r/one": KEEPING }, leaving: { "/w/x": "/r/one" } } },
+    words: { what: "its list of the repositories that keep a worktree ready", did: "started with none", lost: "no change to that list" },
+  },
+];
+
+describe.each(ROWS.map((row) => [row.file, row] as const))("the store of `%s`", (name, { start, refuses, reads, part, words }) => {
+  const kept = name.replace(".json", "-unread-20261223T090507Z.json");
+  const moved = (runDir: string, partly = false): string =>
+    `Owlery could not read ${partly ? "all of " : ""}${words.what}, so it kept the file as ${join(runDir, kept)} and ${partly ? "started with those it could read" : words.did}. Nothing in that file was changed.${words.after ?? ""}`;
+  const unmoved = (runDir: string, partly = false): string =>
+    `Owlery could not read ${partly ? "all of " : ""}${words.what} at ${join(runDir, name)}, nor move it aside. The file stays as it is, and ${words.lost} is kept once the daemon stops.${words.after ?? ""}`;
+
+  it("keeps aside a file it refuses whole, starts as on no file, writes a new one at the next change, and reads that one at the next start, saying nothing (A2, A3, A11, A12)", () => {
+    const none = start(started().runDir).held();
+    for (const [text, mode] of [["{ not json", 0o600], ["{}", 0o000], ...refuses.map((json) => [JSON.stringify(json), 0o600] as const)] as const) {
+      const { runDir, said } = started();
+      const file = join(runDir, name);
+      writeFileSync(file, text, { mode });
+      const store = start(runDir);
+      expect([store.held(), store.aside()], text).toEqual([none, { refused: file, keptAs: join(runDir, kept), partly: false, says: moved(runDir) }]);
+      expect(said, text).toEqual([moved(runDir)]);
+      expect(readdirSync(runDir), text).toEqual([kept]);
+      // A daemon that ended here leaves the kept file alone, which the next start reads as no file.
+      expect([start(runDir).aside(), said.length], text).toEqual([null, 1]);
+      store.change();
+      expect(readdirSync(runDir).sort(), text).toEqual([kept, name].sort());
+      const next = start(runDir);
+      expect([next.held(), next.aside(), said.length], text).toEqual([store.held(), null, 1]);
+      chmodSync(join(runDir, kept), 0o600);
+      expect(readFileSync(join(runDir, kept), "utf8")).toBe(text);
+    }
+  });
+
+  it("leaves a file alone that reads, one with a field or a key it does not know among them (A5)", () => {
+    for (const json of reads) {
+      const { runDir, said } = started();
+      const text = JSON.stringify(json);
+      writeFileSync(join(runDir, name), text);
+      expect(start(runDir).aside(), text).toBeNull();
+      expect([readdirSync(runDir), readFileSync(join(runDir, name), "utf8"), said]).toEqual([[name], text, []]);
+    }
+  });
+
+  // A store that takes nothing of a file it refuses has no such case.
+  if (part !== undefined) it("keeps aside whole a file it reads in part, holds that part, and writes it at once, or at the next change where that write fails (A4, A13)", () => {
+    const { runDir, said } = started();
+    const text = JSON.stringify(part.json);
+    writeFileSync(join(runDir, name), text);
+    const store = start(runDir);
+    expect([store.held(), store.aside()?.says, said]).toEqual([part.held, moved(runDir, true), [moved(runDir, true)]]);
+    expect(readFileSync(join(runDir, kept), "utf8")).toBe(text);
+    const next = start(runDir);
+    expect([next.held(), next.aside()]).toEqual([part.held, null]);
+    const failing = started().runDir;
+    writeFileSync(join(failing, name), text);
+    // A folder stands at the name of the partial file, so the first write fails.
+    mkdirSync(partialOf(join(failing, name)));
+    const held = start(failing);
+    expect([held.held(), readdirSync(failing).includes(name)]).toEqual([part.held, false]);
+    removeFolder(partialOf(join(failing, name)));
+    held.change();
+    expect(start(failing).held()).toEqual(held.held());
+  });
+
+  it("leaves a file it cannot move as it stands, keeps a change in memory alone, and says so (A6)", () => {
+    for (const [text, partly] of [["{ not json", false], ...(part === undefined ? [] : [[JSON.stringify(part.json), true] as const])] as const) {
+      const { runDir, said } = started();
+      const file = join(runDir, name);
+      writeFileSync(file, text);
+      chmodSync(runDir, 0o500);
+      const store = start(runDir);
+      expect(store.aside()).toEqual({ refused: file, keptAs: null, partly, says: unmoved(runDir, partly) });
+      expect([said.length, said[0]?.startsWith(`${unmoved(runDir, partly)} The move failed: EACCES`)]).toEqual([1, true]);
+      // The folder takes a write again, so a write that was tried would go over the file.
+      chmodSync(runDir, 0o700);
+      const before = store.held();
+      store.change();
+      expect(store.held()).not.toEqual(before);
+      expect([readdirSync(runDir), readFileSync(file, "utf8")]).toEqual([[name], text]);
+    }
+  });
+});

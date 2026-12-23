@@ -36,8 +36,21 @@ export function wireClients(root: Wiring): void {
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseMilestones: parts.releaseMilestones,
-    // Each store read its file as an earlier builder built it, and what became of the file does not change after. The status line says the repositories first.
-    storeNotice: storeNoticeOf([parts.store.setAside(), parts.releases.releases.setAside(), parts.comments.setAside(), parts.resume.setAside(), ...parts.unsavedEdits.setAside()]),
+    // Each store read its file as an earlier builder built it, and what became of the file does not change after. The status line says the repositories first and the accounts second.
+    storeNotice: storeNoticeOf([
+      parts.store.setAside(),
+      parts.accounts.setAside(),
+      parts.releases.releases.setAside(),
+      parts.comments.setAside(),
+      parts.resume.setAside(),
+      ...parts.unsavedEdits.setAside(),
+      parts.budgets.store.setAside(),
+      parts.machine.setAsides().limits,
+      parts.stageModels.setAside(),
+      parts.stageRanges.setAside(),
+      parts.machine.setAsides().keepAwake,
+      parts.ready.setAside(),
+    ]),
     releases: parts.releases,
     releaseClose: parts.releaseClose,
   });

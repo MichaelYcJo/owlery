@@ -148,30 +148,40 @@ describe("repositories", () => {
     expect((await (await client(url)).message("ready")).storeNotice).toBe(notice);
   });
 
-  it("says in one text of `ready` each file it could not read at its start, the repositories first, and says nothing once a later start reads the new files", async () => {
+  it("says in one text of `ready` each file it could not read at its start, the repositories first and the accounts second, and says nothing once a later start reads the new files", async () => {
     const { base, root } = repository();
     const runDir = join(base, "run");
     mkdirSync(join(runDir, "unsaved-edits"), { recursive: true });
-    const names = ["repositories", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9"];
-    for (const name of names) writeFileSync(join(runDir, `${name}.json`), "{ not json");
+    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees"];
+    // One file of settings reads in part, and what it reads holds.
+    const texts = names.map((name) => (name === "stage-models" ? JSON.stringify({ round: "sonnet", inspection: "later" }) : "{ not json"));
+    names.forEach((name, at) => writeFileSync(join(runDir, `${name}.json`), texts[at]!));
     const options = { runDir, worktreesRoot: root, now: () => Date.UTC(2026, 10, 26, 12, 30, 5) };
     const { daemon: first, url } = await daemon(options);
-    const { storeNotice } = await (await client(url)).message("ready");
+    const { storeNotice, stageModels } = await (await client(url)).message("ready");
+    expect(stageModels?.stages.flatMap(({ pair, personal }) => (personal === null ? [] : [[pair.stage, personal]]))).toEqual([["round", "sonnet"]]);
     const kept = names.map((name) => join(runDir, `${name}-unread-20261126T123005Z.json`));
     const sentence = (what: string, at: number, started = "none"): string => `Owlery could not read ${what}, so it kept the file as ${kept[at]!} and started with ${started}. Nothing in that file was changed.`;
     expect(storeNotice).toBe([
       sentence("its list of repositories", 0),
-      sentence("its list of releases", 1),
-      sentence("its list of pending comments", 2),
-      sentence("its list of the panes whose conversations can be resumed", 3),
-      sentence("the unsaved edit of work item 7", 4, "no unsaved edit of it"),
-      sentence("the unsaved edit of work item 9", 5, "no unsaved edit of it"),
+      `${sentence("its list of accounts", 1, "System default alone")} A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`,
+      sentence("its list of releases", 2),
+      sentence("its list of pending comments", 3),
+      sentence("its list of the panes whose conversations can be resumed", 4),
+      sentence("the unsaved edit of work item 7", 5, "no unsaved edit of it"),
+      sentence("the unsaved edit of work item 9", 6, "no unsaved edit of it"),
+      sentence("the budgets you set", 7),
+      sentence("the limits you set for this machine", 8),
+      sentence("all of the default models you set for the stages", 9, "those it could read"),
+      sentence("the model ranges you set for the stages", 10),
+      sentence("your choice of when to keep the Mac awake", 11, '"While an agent works"'),
+      sentence("its list of the repositories that keep a worktree ready", 12),
     ].join(" "));
-    for (const path of kept) expect(readFileSync(path, "utf8")).toBe("{ not json");
+    expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
     await first.close();
     const { url: again } = await daemon(options);
     expect((await (await client(again)).message("ready")).storeNotice).toBeUndefined();
-    for (const path of kept) expect(readFileSync(path, "utf8")).toBe("{ not json");
+    expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
   });
 
   it("adds a repository it keeps no second time: the second add is answered, and no inbox follows it", async () => {

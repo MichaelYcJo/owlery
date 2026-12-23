@@ -1,9 +1,9 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import { forecastsOf } from "./usage-forecast";
 import { type HistoryValue, inHistory, withValue } from "./usage-history";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
 const FILE = "accounts.json";
 
@@ -68,8 +68,26 @@ const historyOf = (value: unknown): HistoryValue[] => limitsOf(value).filter(inH
 /** A word on a billed cost a file holds, and null for a file of a build before it and for a value that is no boolean. */
 const keyedOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
-function isStored(value: unknown): value is Omit<Stored, "systemLimits" | "systemHistory" | "adding" | "systemKeyed"> & { systemLimits?: unknown; systemHistory?: unknown; adding?: unknown; systemKeyed?: unknown } {
+/** A file the store reads: what came after the first build of the accounts may be absent, and is read entry by entry. */
+type StoredFile = Omit<Stored, "systemLimits" | "systemHistory" | "adding" | "systemKeyed"> & { systemLimits?: unknown; systemHistory?: unknown; adding?: unknown; systemKeyed?: unknown };
+
+function isStored(value: unknown): value is StoredFile {
   return isRecord(value) && Number.isInteger(value.nextId) && Number.isInteger(value.defaultId) && Array.isArray(value.accounts) && value.accounts.every(isStoredAccount);
+}
+
+/** The store's reading of its file: the file whole, or the file as unread where one of its accounts, its next id or its default does not read, with the next id alone taken where the file states one above System default's id. */
+function storedRead(json: unknown): Taken<{ whole: StoredFile | null; nextId: number }> {
+  if (isStored(json)) return { taken: { whole: json, nextId: json.nextId }, unread: false };
+  const nextId = isRecord(json) ? json.nextId : undefined;
+  return { taken: typeof nextId === "number" && Number.isSafeInteger(nextId) && nextId > SYSTEM_DEFAULT_ID ? { whole: null, nextId } : null, unread: true };
+}
+
+/** What the store says of an `accounts.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts" };
+
+/** The text of an unread `accounts.json`: the file's own, and what became of the settings that named one of its accounts, which `daemon-accounts.ts#AccountsSubject` clears as it is built. */
+function unreadSays(refused: Refused): string {
+  return `${asideSays(WORDS, refused)} A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`;
 }
 
 /** Whether anything stands at a path, a link that leads nowhere among it. */
@@ -101,7 +119,11 @@ function realOf(folder: string): string {
  * default until another is named. An id is never given twice, and a file
  * whose next id stands at or below an id it holds is read as one past the
  * highest. A default that names no account the file holds is read as System
- * default, and a file that is no store as no account. An account the file
+ * default. A file that is no store, or holds an account that does not read,
+ * is kept aside at the store's start or, where it cannot be moved, never
+ * written over (`state-file.ts#StateFile`), the store starts with System
+ * default alone and goes on from the next id that file states, where
+ * it states one, and `setAside()` answers what became of it. An account the file
  * calls made is read as one handed over where its folder is not the one the
  * store makes for its id, `accounts/<id>` of the run directory, so a removal
  * deletes no folder the store did not make. A folder the store makes before
@@ -116,21 +138,21 @@ function realOf(folder: string): string {
  * no run directory, the store is kept in memory alone and makes no folder.
  */
 export class AccountStore {
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
   private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null };
   // What is told of each change the store writes (`onWrite`), in the order given.
   private readonly told: (() => void)[] = [];
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
+  constructor(private readonly runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    const read = this.file.start(storedRead, unreadSays, now);
+    if (read === null) return;
+    const value = read.whole;
+    if (value === null) {
+      this.stored.nextId = read.nextId;
+      this.file.renew(() => JSON.stringify(this.stored));
       return;
     }
-    if (!isStored(value)) return;
     // A file of a build before sign-in holds no word on a login, and reads as one the agent has said nothing of.
     // A file of a build before usage holds no limit value, and reads as one no session handed any over to.
     // A file of a build before the word on a billed cost holds none, and reads as one no turn reported a usage to.
@@ -152,6 +174,11 @@ export class AccountStore {
       systemHistory: historyOf(value.systemHistory),
       systemKeyed: keyedOf(value.systemKeyed),
     };
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** Every account but System default, in the order they were added. */
@@ -234,8 +261,8 @@ export class AccountStore {
 
   /** The empty folder of the run folder a refresh of usage runs in, made readable by the user alone where it does not stand. It throws, with a sentence a person reads, where the store keeps no run folder. */
   refreshFolder(): string {
-    if (this.file === undefined) throw new Error("This daemon keeps no run folder to run a refresh in.");
-    const folder = join(dirname(this.file), MADE_FOLDERS, REFRESH_FOLDER);
+    if (this.runDir === undefined) throw new Error("This daemon keeps no run folder to run a refresh in.");
+    const folder = join(this.runDir, MADE_FOLDERS, REFRESH_FOLDER);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     return folder;
   }
@@ -264,8 +291,8 @@ export class AccountStore {
     const holder = this.stored.accounts.find((account) => realOf(account.folder) === real);
     if (holder) throw new Error(`The folder ${folder} is already the account "${holder.name}".`);
     // The store removes what stands in its folder of made folders, where an add's sign-in ends with no login and where a made account is removed, so no folder there is handed over.
-    if (this.file !== undefined) {
-      const made = realOf(join(dirname(this.file), MADE_FOLDERS));
+    if (this.runDir !== undefined) {
+      const made = realOf(join(this.runDir, MADE_FOLDERS));
       if (real === made || real.startsWith(`${made}${sep}`)) throw new Error(`The folder ${folder} is the folder Owlery makes its accounts' folders in, or stands inside it, so it is not handed over.`);
     }
     return path;
@@ -294,7 +321,8 @@ export class AccountStore {
    * the folder `makeFolder` makes, notes its id under `adding`, and answers
    * with the id and the folder. Neither is an account's until `keepMade`
    * keeps the folder as one. It throws, with a sentence a person reads and
-   * nothing made, where the store keeps no run folder to make the folder in.
+   * nothing made, where the store keeps no run folder to make the folder in,
+   * and where it could not move an `accounts.json` it could not read.
    */
   beginMade(): { id: number; folder: string } {
     const made = this.makeFolder();
@@ -396,11 +424,15 @@ export class AccountStore {
    * whose folder stands already, as one a lost `accounts.json` left, is
    * passed over, so no account takes a folder it did not make. It writes
    * nothing to `accounts.json`, and throws, with a sentence a person reads
-   * and nothing made, where the store keeps no run folder.
+   * and nothing made, where the store keeps no run folder, and where it could
+   * not move an `accounts.json` it could not read, since no file would name
+   * the folder once the daemon stops.
    */
   private makeFolder(): { id: number; folder: string } {
-    if (this.file === undefined) throw new Error("This daemon keeps no run folder to make an account's folder in.");
-    const holder = join(dirname(this.file), MADE_FOLDERS);
+    if (this.runDir === undefined) throw new Error("This daemon keeps no run folder to make an account's folder in.");
+    const aside = this.file.setAside();
+    if (aside !== null && aside.keptAs === null) throw new Error(`Owlery makes no folder for an account now: it could not read its list of accounts at ${aside.refused}, nor move it aside, so no file would name the folder once the daemon stops. An account whose folder you hand over is kept until then.`);
+    const holder = join(this.runDir, MADE_FOLDERS);
     mkdirSync(holder, { recursive: true, mode: 0o700 });
     let id = this.stored.nextId;
     while (stands(join(holder, String(id)))) id += 1;
@@ -412,8 +444,8 @@ export class AccountStore {
 
   /** The folder the store makes for an id, `accounts/<id>` of the run folder. It throws where the store keeps no run folder, which then notes no id. */
   private madeAt(id: number): string {
-    if (this.file === undefined) throw new Error("This daemon keeps no run folder to make an account's folder in.");
-    return join(dirname(this.file), MADE_FOLDERS, String(id));
+    if (this.runDir === undefined) throw new Error("This daemon keeps no run folder to make an account's folder in.");
+    return join(this.runDir, MADE_FOLDERS, String(id));
   }
 
   /** Throws, with a sentence, for an id `adding` does not note. */
@@ -437,7 +469,6 @@ export class AccountStore {
 
   private write(): void {
     for (const tell of this.told) tell();
-    if (this.file === undefined) return;
-    writeWholeFile(this.file, JSON.stringify(this.stored));
+    this.file.write(JSON.stringify(this.stored));
   }
 }

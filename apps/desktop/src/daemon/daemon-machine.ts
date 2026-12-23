@@ -14,6 +14,7 @@ import { agentsKey } from "./agent-queue";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
+import type { SetAside } from "./state-file";
 import { LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT, loadTimerMove } from "./machine-turns";
 import type { RepositoryStore } from "./repositories";
 import { type HeavyRunTaken, type TurnGiver, turnGiver } from "./turn-socket";
@@ -142,8 +143,8 @@ export class MachineSubject {
     this.worktreeNamed = uses.worktreeNamed;
     this.readyWorktrees = uses.readyWorktrees;
     this.leftWorktrees = uses.leftWorktrees;
-    this.keepAwake = new KeepAwakeStore(options.runDir);
-    this.limits = new LimitsStore(options.runDir);
+    this.keepAwake = new KeepAwakeStore(options.runDir, options.now);
+    this.limits = new LimitsStore(options.runDir, options.now);
     this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
     // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
     if (this.memory) this.measureTimer = setInterval(() => void this.measureAgents(), options.measureMs ?? MEASURE_MS).unref();
@@ -164,6 +165,11 @@ export class MachineSubject {
   /** Whether the daemon closed (`MachineUses.isClosed`). */
   private get closed(): boolean {
     return this.isClosed();
+  }
+
+  /** What became of the file of the caps and of the file of keep-awake's choice where the stores could not read them at the daemon's start (`machine.ts#LimitsStore.setAside`, `keep-awake.ts#KeepAwakeStore.setAside`). */
+  setAsides(): { limits: SetAside | null; keepAwake: SetAside | null } {
+    return { limits: this.limits.setAside(), keepAwake: this.keepAwake.setAside() };
   }
 
   /**

@@ -41,8 +41,8 @@ import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
-import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
-import { StageRangesStore } from "./stage-ranges";
+import { type RouteModels, type Rung, modelFor, modelRecord, personalDefaults, stagesInForce } from "./stage-models";
+import { personalRanges } from "./stage-ranges";
 import { type OpenStage, openStagesOf, stagesOpen } from "./judged-models";
 import { BROAD_GATE_CHECK, type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
@@ -109,7 +109,7 @@ function handed(context: CommandContext, workflow: Workflow, workItem: string, s
   const rulesFile = join(folder, rulesFileName(role));
   writeWholeFile(promptFile, promptText(prompt));
   writeWholeFile(rulesFile, rulesText(context.bundleDir, stage, "pane"));
-  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage), new StageRangesStore(runFolder(context)).get(role.stage));
+  const { model, from } = modelFor(stage, routed, personalDefaults(runFolder(context))(role.stage), personalRanges(runFolder(context))(role.stage));
   return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
@@ -371,10 +371,9 @@ function listsHere(context: CommandContext): Lists {
  * the daemon's chain gives them (`daemon-route.ts#RouteSubject.routeModelsOf`).
  */
 async function routeModelsHere(context: CommandContext, worktree: string, workflow: Workflow): Promise<RouteModels> {
-  const store = new StageModelsStore(runFolder(context));
-  const ranges = new StageRangesStore(runFolder(context));
+  const ranges = personalRanges(runFolder(context));
   const repo = await repositoryOf(worktree);
-  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), open: stagesOpen((stage) => ranges.get(stage), workflow), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
+  return { stages: stagesInForce(workflow, new Map(), personalDefaults(runFolder(context)), ranges), open: stagesOpen(ranges, workflow), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
 }
 
 /** The file of a work item's folder of the run folder that holds the stages the last route prompt `owed` wrote listed as open to a choice of a model, or null where it listed no model. */
@@ -396,8 +395,7 @@ async function openHere(context: CommandContext, at: Here & { directory: string 
   } catch {
     // No `owed` of this build wrote the listing.
   }
-  const ranges = new StageRangesStore(runFolder(context));
-  return openStagesOf(written) ?? stagesOpen((stage) => ranges.get(stage), workflow);
+  return openStagesOf(written) ?? stagesOpen(personalRanges(runFolder(context)), workflow);
 }
 
 /**

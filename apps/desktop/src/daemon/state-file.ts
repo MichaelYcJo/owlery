@@ -52,6 +52,11 @@ export function asideSays({ what, did, lost }: AsideWords, { refused, keptAs }: 
     : `Owlery could not read ${what}, so it kept the file as ${keptAs} and ${did}. Nothing in that file was changed.`;
 }
 
+/** The text of an unread file of settings, of which a store takes each value it reads: `what` with "all of" before it where a part was taken, and what the daemon started with, those it could read or none. */
+export function settingsSays({ what, lost }: Pick<AsideWords, "what" | "lost">, refused: Refused): string {
+  return asideSays({ what: refused.partly ? `all of ${what}` : what, did: refused.partly ? "started with those it could read" : "started with none", lost }, refused);
+}
+
 /** What `ready` says of the files that were unread at the daemon's start, in the order given and joined by one space, or null where none was. A store that read its file or found none gives null. */
 export function storeNoticeOf(asides: readonly (SetAside | null)[]): string | null {
   const says = asides.flatMap((aside) => (aside === null ? [] : [aside.says]));

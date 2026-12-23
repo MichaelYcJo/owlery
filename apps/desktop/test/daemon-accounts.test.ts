@@ -216,6 +216,23 @@ describe("the daemon's accounts", () => {
     expect(stored[0].workItems[0].accountId).toBeNull();
   });
 
+  it("starts a repository and a work item set to an account under System default where it cannot read `accounts.json`, as the text in `ready` says, and keeps the file (A1)", async () => {
+    const first = await daemon();
+    await first.c.request({ type: "addAccount", folder: handedFolder("Work") });
+    const { repositoryId, workItemId } = await workItemIn(first.c);
+    await first.c.request({ type: "setRepository", id: repositoryId, accountId: 1 });
+    await first.c.request({ type: "setWorkItem", id: workItemId, accountId: 1 });
+    await first.c.request({ type: "setDefaultAccount", id: 1 });
+    await first.d.close();
+    writeFileSync(join(first.runDir, "accounts.json"), "{ not json");
+    const { ready, d, c } = await daemon({ runDir: first.runDir });
+    const kept = readdirSync(first.runDir).filter((name) => name.startsWith("accounts-unread-"));
+    expect(kept.map((name) => readFileSync(join(first.runDir, name), "utf8"))).toEqual(["{ not json"]);
+    expect(ready.storeNotice).toBe(`Owlery could not read its list of accounts, so it kept the file as ${join(first.runDir, kept[0]!)} and started with System default alone. Nothing in that file was changed. A repository or a work item that was set to one of those accounts is no longer set to it, and runs under System default until you choose another account.`);
+    expect([ready.accounts?.map(({ id }) => id), ready.defaultAccountId, ready.repositories[0]?.accountId, ready.workItems[0]?.accountId]).toEqual([[SYSTEM_DEFAULT_ID], SYSTEM_DEFAULT_ID, null, null]);
+    expect((await ended(d, c, workItemId)).accountId).toBe(SYSTEM_DEFAULT_ID);
+  });
+
   it("removes an account handed over by its folder without signing it out, and leaves the folder and every file in it (the removing half of scenario 7)", async () => {
     const { cli, calls } = authStandIn();
     const { d, c } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => ownFolder()) }) });

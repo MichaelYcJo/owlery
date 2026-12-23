@@ -8,6 +8,7 @@ import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { capRefusal } from "../shared/machine";
 import type { Cap, MachineReading } from "../shared/protocol-machine";
+import { type SetAside, StateFile, type Taken, settingsSays } from "./state-file";
 import { writeWholeFile } from "./whole-file";
 
 const FILE = "limits.json";
@@ -180,6 +181,19 @@ function givenReading(text: string): MachineReading {
   return { memoryBytes: amount("memoryBytes"), cores: whole("cores"), performanceCores: whole("performanceCores"), load: amount("load", 0), disk: { freeBytes: amount("freeBytes"), totalBytes: amount("totalBytes") } };
 }
 
+/** The reading of `limits.json`: each cap whose value `setCaps` would take, and the file as unread where it is no object, or where a cap's key holds a value it would refuse (`shared/machine.ts#capRefusal`). */
+function capsRead(json: unknown): Taken<Partial<Record<Cap, number>>> {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return { taken: null, unread: true };
+  const taken: Partial<Record<Cap, number>> = {};
+  let unread = false;
+  for (const cap of CAPS) {
+    const set = (json as Record<string, unknown>)[cap];
+    if (capRefusal(cap, set) === null) taken[cap] = set as number;
+    else if (set !== undefined) unread = true;
+  }
+  return { taken, unread };
+}
+
 /**
  * The caps a person set. Like the choice of keep-awake they are the daemon's
  * state: they live in `limits.json` in the run directory, one key for each
@@ -188,29 +202,25 @@ function givenReading(text: string): MachineReading {
  * usage limit at which runs are held under `usageHold`, readable by
  * the user alone, and are
  * read at start, so they outlive the daemon. A key that is absent, or holds a
- * value `setCaps` would refuse, is a cap that follows its proposal. Given no
- * run directory, the caps are kept in memory alone.
+ * value `setCaps` would refuse, is a cap that follows its proposal. A file
+ * that holds such a value, and one that holds no object, is kept aside at the
+ * store's start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became of it.
+ * Given no run directory, the caps are kept in memory alone.
  */
 export class LimitsStore {
   private readonly caps: Record<Cap, number | null> = { agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null };
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // No person has set a cap here, or the file is not ours.
-      return;
-    }
-    // A value that is no object holds no cap.
-    const stored = Object(value) as Record<string, unknown>;
-    for (const cap of CAPS) {
-      const set = stored[cap];
-      if (capRefusal(cap, set) === null) this.caps[cap] = set as number;
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    Object.assign(this.caps, this.file.start(capsRead, (refused) => settingsSays({ what: "the limits you set for this machine", lost: "no change to the limits" }, refused), now));
+    this.file.renew(() => this.text());
+  }
+
+  /** What became of a file the store could not read whole at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   get(): Record<Cap, number | null> {
@@ -220,8 +230,12 @@ export class LimitsStore {
   /** Sets the caps named, null returning one to its proposal. They are held before they are written, so a write that throws leaves the daemon with them in memory. */
   set(changes: Partial<Record<Cap, number | null>>): void {
     for (const cap of CAPS) if (changes[cap] !== undefined) this.caps[cap] = changes[cap];
-    if (this.file === undefined) return;
-    writeWholeFile(this.file, JSON.stringify(Object.fromEntries(CAPS.flatMap((cap) => (this.caps[cap] === null ? [] : [[cap, this.caps[cap]]])))));
+    this.file.write(this.text());
+  }
+
+  /** The caps as the file holds them, each that is set. */
+  private text(): string {
+    return JSON.stringify(Object.fromEntries(CAPS.flatMap((cap) => (this.caps[cap] === null ? [] : [[cap, this.caps[cap]]]))));
   }
 }
 
