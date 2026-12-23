@@ -113,7 +113,7 @@ export class CarrySubject {
     void read().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: textOf(error) }));
   }
 
-  /** Carries a decision at a client's `carryDecision`, in the queue, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise, which carries `mayStand` where GitHub may hold the issue. */
+  /** Carries a decision at a client's `carryDecision`, in the queue, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise, which carries `mayStand` where GitHub holds an issue of the decision, or may. */
   carryDecision(socket: WebSocket, message: Extract<ClientMessage, { type: "carryDecision" }>): void {
     const { requestId } = message;
     const own: Waiting = { key: JSON.stringify([message.id, message.directory, message.decision]), refused: null };
@@ -122,7 +122,7 @@ export class CarrySubject {
       try {
         this.uses.send(socket, { type: "carried", requestId, ...(await this.carry(message, own)) });
       } catch (error) {
-        // The mark of an issue GitHub may hold, which the window says again at each opening of its dialog.
+        // The mark of an issue GitHub holds, or may, which the window says again at each opening of its dialog.
         const mayStand = error instanceof Error && "mayStand" in error && error.mayStand === true;
         this.uses.send(socket, { type: "error", requestId, message: textOf(error), ...(mayStand ? { mayStand } : {}) });
       }
@@ -149,7 +149,7 @@ export class CarrySubject {
       await writeCarried(folder, carry, number, bounds);
     } catch (error) {
       unwritten = textOf(error);
-      if (!("issue" in to)) this.refuseBehind(own, `the first opened issue #${String(number)}, ${url}, and its commit was not made. Carry to #${String(number)}.`, false);
+      if (!("issue" in to)) this.refuseBehind(own, `the first opened issue #${String(number)}, ${url}, and its commit was not made. Carry to #${String(number)}.`, true);
     }
     return { issue: number, title, url, unwritten };
   }
@@ -165,7 +165,7 @@ export class CarrySubject {
     }
   }
 
-  /** Has every carry of the same decision that waits behind this one open no issue, and say how this one ended, with the mark of an issue GitHub may hold. */
+  /** Has every carry of the same decision that waits behind this one open no issue, and say how this one ended, with the mark of an issue GitHub holds, or may. */
   private refuseBehind(own: Waiting, ended: string, mayStand: boolean): void {
     for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = Object.assign(new Error(`Another carry of this decision ran first, so this one opened no issue: ${ended}`), { mayStand });
   }

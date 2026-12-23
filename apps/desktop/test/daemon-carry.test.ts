@@ -87,7 +87,7 @@ const drafted = async (c: Connected, requestId: number): Promise<CarryDraft> => 
 };
 const carried = (c: Connected, requestId: number) => c.message("carried", (m) => m.requestId === requestId);
 const refused = async (c: Connected, requestId: number): Promise<string> => (await c.message("error", (m) => m.requestId === requestId)).message;
-/** The marks of the refusals of those requests: whether each says that GitHub may hold the issue. */
+/** The marks of the refusals of those requests: whether each says that GitHub holds an issue of the decision, or may. */
 const marks = (c: Connected, ...requestIds: number[]): (true | undefined)[] => requestIds.map((id) => c.messages.flatMap((m) => (m.type === "error" && m.requestId === id ? [m] : []))[0]?.mayStand);
 
 describe("the carry of a reversed decision", () => {
@@ -259,7 +259,7 @@ describe("the carry of a reversed decision", () => {
     expect([opened().length, head() === commit]).toEqual([1, false]);
   });
 
-  it("opens no second issue for a carry that waited behind one whose issue was opened and not written, or may stand, and tells it of the first, and opens one for another decision that waited there (A8, A9)", async () => {
+  it("opens no second issue for a carry that waited behind one whose issue was opened and not written, or may stand, tells it of the first with the mark that has the window say so again, and opens one for another decision that waited there (A8, A9)", async () => {
     const { repo, gh, c, head, stands, press: pressAt, opened } = await kept();
     const record = `${RECORD}\n${RECORD.slice(RECORD.indexOf(F), RECORD.indexOf(`${F}\n\n`)).replace("decision: 1", "decision: 3")}${F}\n`;
     writeFileSync(join(repo, PATH), record);
@@ -287,7 +287,7 @@ describe("the carry of a reversed decision", () => {
     const unanswered = await refused(c, 5);
     expect(unanswered).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
     expect([await refused(c, 6), opened().length]).toEqual([`${first}${unanswered}`, 3]);
-    expect(marks(c, 3, 4, 5, 6)).toEqual([undefined, undefined, true, true]);
+    expect(marks(c, 3, 4, 5, 6)).toEqual([true, true, true, true]);
   });
 
   it("runs gh with the environment of the person's login shell (A3)", async () => {

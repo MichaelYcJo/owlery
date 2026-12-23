@@ -10,7 +10,7 @@ Issue #139: "Settle the records…" in a repository's menu keeps the directory o
 - **Owlery checks the main checkout before it reaches GitHub.** Where the commit could not be made, for example because the record has a change you have not committed or the checkout moved since the draft was read, the dialog says why and no issue is opened.
 - **While the carry is under way, the dialog says so.** Closing the dialog does not stop the carry. Owlery says there or in the dialog of the settle how it ended.
 - **Where the issue was opened and the commit failed, the dialog names the issue and fills in its number.** The next press carries to that issue and opens no second one.
-- **Where GitHub may hold an issue that `gh` gave no address of, the dialog says so each time you open it for that decision.** Read the repository's issues before you press again, and carry to the number if the issue stands there.
+- **Where GitHub may hold an issue that `gh` gave no address of, the dialog says so each time you open it for that decision.** Read the repository's issues before you press again, and carry to the number if the issue stands there. A dialog in another window, whose carry waited behind one that opened the issue and made no commit, names that issue each time in the same way.
 - **What you typed is kept.** You can close the dialog, put right what it named and open it again with your text in it. The text goes once the decision is carried or the window loads again.
 
 One case is not covered. If Owlery's daemon ends between the opening of the issue and the commit, nothing in the window says that the issue exists. Carry the decision again with that issue's number.
