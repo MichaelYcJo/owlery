@@ -3,7 +3,7 @@
 Issue #1861: a command that printed and ended at once could leave its pane with nothing of what it printed, as a shell's "command not found" under zsh.
 
 - **A pane keeps what a command printed, however soon the command ends.** The message of a command that fails at once stands in the pane before the line that says the process exited, also where the machine is busy.
-- **A pane closed while its output is stopped still ends.** Closing or archiving a pane you stopped with Control-S, or changing its account, resumes the output as it ends the process.
-- **A command that ends by itself while its output is stopped keeps its pane open** until you press a key, which shows the rest and the exit line.
+- **A pane closed while its output is stopped ends as other panes do.** Closing or archiving a pane you stopped with Control-S, or changing its account, resumes the output, so that the stop does not hold the process at its end.
+- **A command that ends by itself while its output is stopped, with more to show, keeps its pane open** until you press a key, which shows the rest and the exit line.
 
 Where the background process is of an older version, its panes lose output as before until it is replaced.

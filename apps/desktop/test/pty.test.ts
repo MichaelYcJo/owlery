@@ -1,6 +1,6 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, open, openSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -116,10 +116,12 @@ describe("TerminalSession", () => {
     rmSync(folder, { recursive: true });
   });
 
-  it("ends a process whose output a person stopped with Control-S when it is killed", async () => {
+  it("ends a process whose output a person stopped with Control-S when it is killed, with the resume written within kill() itself", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
     const go = join(folder, "go");
     const printed = join(folder, "printed");
+    const fifo = join(folder, "fifo");
+    execFileSync("/usr/bin/mkfifo", [fifo]);
     const script = 'print ready; while [[ ! -e "$1" ]]; do sleep 0.01; done; print more; : > "$2"; exec sleep 30';
     const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", script, "zsh", go, printed], cwd: process.cwd(), cols: 80, rows: 24 });
     let out = "";
@@ -133,13 +135,46 @@ describe("TerminalSession", () => {
       writeFileSync(go, "");
       await until(() => (existsSync(printed) ? true : undefined), "the process's second print");
       expect(out).not.toContain("more");
-      session.kill();
-      await until(() => (exited ? true : undefined), "the stopped session's exit");
+      // An open of a fifo that nobody writes to holds a thread of Node's pool until a writer comes, so work handed to the pool waits. A resume left to the pool could run after the descriptor closed, when its number is another file's.
+      const threads = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
+      const held = Array.from({ length: threads }, () => new Promise<void>((resolve) => open(fifo, "r", (_error, fd) => (closeSync(fd), resolve()))));
+      try {
+        session.kill();
+        await until(() => (exited ? true : undefined), "the stopped session's exit while the pool is held");
+      } finally {
+        const writer = openSync(fifo, "w");
+        await Promise.all(held);
+        closeSync(writer);
+      }
     } finally {
-      // Control-Q resumes the output, so a process the kill left waiting ends here.
-      session.write("\x11");
+      // A case that failed midway leaves the process looping or stopped: Control-Q resumes it, and the kill ends it.
+      if (!exited) {
+        session.write("\x11");
+        session.kill();
+      }
+      rmSync(folder, { recursive: true });
     }
-    rmSync(folder, { recursive: true });
+  });
+
+  it("writes nothing when a session that has ended is killed, though another file has taken its descriptor's number", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", "exit 0"], cwd: process.cwd(), cols: 80, rows: 24 });
+    const { fd } = session["proc"] as unknown as { fd: number };
+    await new Promise<void>((resolve) => session.onExit(() => resolve()));
+    // Each open takes the lowest free number, so the opens reach the number the terminal had.
+    const files: { path: string; fd: number }[] = [];
+    try {
+      do {
+        const path = join(folder, String(files.length));
+        files.push({ path, fd: openSync(path, "w") });
+      } while (files.every((file) => file.fd < fd));
+      expect(files.map((file) => file.fd)).toContain(fd);
+      session.kill();
+      expect(files.filter((file) => statSync(file.path).size > 0)).toEqual([]);
+    } finally {
+      for (const file of files) closeSync(file.fd);
+      rmSync(folder, { recursive: true });
+    }
   });
 
   it("leaves no pseudo-terminal open in this process once its processes have ended, by themselves or by kill()", async () => {
