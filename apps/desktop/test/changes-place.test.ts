@@ -13,7 +13,7 @@
 // does not know, which the daemon refuses.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -61,6 +61,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
   const file = (path: string): string => `#changes [data-path="${path}"]`;
   const find = (selector: string): string => `document.querySelector(${JSON.stringify(selector)})`;
   const control = (path: string, line: number): string => `${file(path)} .line-comment-add[data-new="${String(line)}"]`;
+  const staging = (path: string): string => `${file(path)} .file-head button[data-index-act]`;
   const MESSAGE = "#changes .commit-bar textarea";
   const COMPOSER = "#changes .line-comment-composer textarea";
 
@@ -134,9 +135,6 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
   /** Whether the element `watch` noted stands in the page with the keyboard, and how often it lost it. */
   const watched = (): Promise<{ keyboard: boolean; lost: number }> => app.evaluate(`({ keyboard: window.__stood.isConnected && document.activeElement === window.__stood, lost: window.__lost })`);
 
-  /** The path of the file whose own staging control has the keyboard, or what has it. */
-  const stagingKeyboard = (): Promise<string> => app.evaluate(`document.activeElement.matches("#changes .file-head button[data-index-act]") ? document.activeElement.closest(".diff-file").dataset.path : document.activeElement.tagName`);
-
   beforeAll(async () => {
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
@@ -177,6 +175,12 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+
+  // A case that failed while it held reads back leaves none held for the next.
+  afterEach(async () => {
+    await app.evaluate(`window.__tap.unknown = null`);
+    await letGo();
+  });
 
   it("keeps the keyboard, the selection and the elements of a file a commit did not change, and draws the new lines of the one it did, with the comment being written in it (#962, A1 and A3)", async () => {
     await app.until(`${find(control("e.txt", 3))}`, "the controls of e.txt's lines");
@@ -290,40 +294,44 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await standsAt("i.txt", 0);
   });
 
-  it("gives the keyboard to the next file's staging control though another read started before the one after the act was answered, sends no act twice meanwhile, and leaves a control whose act was refused with the keyboard and pressable (#952, A11 and A12)", async () => {
+  it("gives the keyboard to the next file's staging control though another read started before the one after the act was answered (#952, A11)", async () => {
     for (const path of ["m.txt", "o.txt", "q.txt"]) writeFileSync(join(item.worktree, path), lines(path, 3));
     await show("unstaged");
-    const staging = (path: string): string => `${file(path)} .file-head button[data-index-act]`;
     await app.evaluate(`${find(staging("m.txt"))}.focus()`);
     await hold();
     await app.key(staging("m.txt"), { ...KEYS.Enter, down: "keyDown" });
     await heldBack(1);
-    // The act was answered and the read after it waits, so the pressed control still stands for a file that was staged, and a press of it sends nothing.
-    expect(await app.evaluate(`${find(staging("m.txt"))}.getAttribute("aria-disabled")`)).toBe("true");
     await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
     await heldBack(2);
     await letGo();
     await read();
     expect(git(item.worktree, "diff", "--cached", "--name-only")).toBe("m.txt\n");
-    expect(await stagingKeyboard()).toBe("o.txt");
+    expect(await app.evaluate(`document.activeElement === ${find(staging("o.txt"))}`)).toBe(true);
+  });
 
-    await app.evaluate(`window.__tap.unknown = { type: "changeIndex", path: "o.txt" }`);
+  it("keeps the mark of a control whose act was done until its file is read again, so no second press acts meanwhile, and leaves one whose act was refused with the keyboard and pressable (A12)", async () => {
+    for (const path of ["o.txt", "q.txt"]) writeFileSync(join(item.worktree, path), lines(path, 3));
+    await show("unstaged");
+    const enter = (path: string): Promise<void> => app.key(staging(path), { ...KEYS.Enter, down: "keyDown" });
+    await app.evaluate(`(() => { window.__tap.unknown = { type: "changeIndex", path: "o.txt" }; ${find(staging("o.txt"))}.focus(); })()`);
     await watch(staging("o.txt"));
-    await app.key(staging("o.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await enter("o.txt");
     await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar");
     await read();
     expect(await watched()).toEqual({ keyboard: true, lost: 0 });
-    await app.key(staging("o.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await enter("o.txt");
     await app.until(`!${find(file("o.txt"))}`, "o.txt staged by the second press");
-    expect(git(item.worktree, "diff", "--cached", "--name-only")).toBe("m.txt\no.txt\n");
-    // A file that stays in the list after its act was done, since another hand changed it meanwhile, can be pressed again once it is read.
+    // The act on q.txt was done and the read after it waits, so its control still stands and holds its mark. Another hand changes the file, which so stays in the list, and once it is read its control can be pressed again.
     await hold();
-    await app.key(staging("q.txt"), { ...KEYS.Enter, down: "keyDown" });
+    await app.evaluate(`${find(staging("q.txt"))}.focus()`);
+    await enter("q.txt");
     await heldBack(1);
+    const marked = (): Promise<[boolean, boolean]> => app.evaluate(`(() => { const control = ${find(staging("q.txt"))}; return [control.hasAttribute("aria-disabled"), document.activeElement === control]; })()`);
+    expect(await marked()).toEqual([true, true]);
     writeFileSync(join(item.worktree, "q.txt"), lines("q.txt", 3, "q, changed meanwhile"));
     await letGo();
     await read();
-    expect(await watched().then(() => app.evaluate(`[${find(staging("q.txt"))}.hasAttribute("aria-disabled"), document.activeElement === ${find(staging("q.txt"))}]`))).toEqual([false, true]);
+    expect(await marked()).toEqual([false, true]);
     git(item.worktree, "reset", "--quiet");
     for (const path of ["m.txt", "o.txt", "q.txt"]) rmSync(join(item.worktree, path));
     await show("branch");
