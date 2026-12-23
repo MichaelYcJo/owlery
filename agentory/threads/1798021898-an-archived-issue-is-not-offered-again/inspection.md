@@ -1,6 +1,6 @@
 # Inspection: 1798021898-an-archived-issue-is-not-offered-again
 
-`<run>` is `node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the audited commit. Each break was made in that clone alone and restored.
+`<run>` is `node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the audited commit. Each break was made in that clone alone and restored. The rows whose source or item names 08449bead are the second audit's, and the others the first's, at c07c3875b.
 
 ## Claims re-run
 
@@ -13,6 +13,7 @@
 | The lists take the store's issue at the start, after an archive and after a removal in part | `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/trail/phases/phase-1.md:50` | `<run> test/daemon-archived-issue.test.ts test/daemon-archive.test.ts -t issue`, with the guard of `takeStoredIssue` turned round | holds: 4 of 5 failed; the fifth reads the manifest alone |
 | Each item of `## Rule changes` says what the diff of `docs/` did, in both editions | `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/trail/rounds/round-2.md` *Confirmations* | a script that applies the eight items to both editions at 633f055f8 and compares them with HEAD | holds: each `from` stands once and in the section its item names, and both results equal HEAD's text |
 | After a restart with the branch gone, the line of a build that waits says that the work item was archived without a merged pull request, or the build goes on | `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md:7` | the case of A10 in `test/daemon-prerequisites.test.ts`, copied, with the merge commit left out of the local `main` | does not hold: the build waits, and its line reads "#7 (First work) merged as 384f80e, which the local branch `main` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again." |
+| After a restart with the branch gone, the build goes on where the pull request was read as merged and the base holds its merge; where the base does not hold it yet the line says so, and where no merge was read the line says that the work item was archived without a merged pull request | `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md:7` at 08449bead | `<run> test/daemon-prerequisites.test.ts -t "says, after a restart, that the first was archived"`, beside a copy of that case with the merge commit left out of the local `main` | holds: the case passed on its two outcomes, and the copy's line read "#7 (First work) merged as 748f12d, which the local branch `main` does not hold" |
 
 ## The change against the issue
 
@@ -21,14 +22,18 @@
 | A work item archived with its folder removed counts toward its release, as one whose folder stands does, so its issue offers no "Hand over" | `keepInStore` of `worktree-archive.ts` writes the issue, `ArchiveSubject.recover` and `archivedIssues` read an earlier build's store before the daemon listens, and `takeStoredIssue` and `workItemsOf` hand it to the lists and to the refusal | holds |
 | A case holds the release's row for such a work item | `apps/desktop/test/daemon-archived-issue.test.ts`, which hands the lists to `releaseIssues` before and after a restart, with the branch deleted, and sends the press | holds |
 | `docs/architecture.md` *Code runs the order, the orchestrator judges* and its Korean edition no longer name the exception | the paragraph on the milestone's issues in both editions; no file outside `agentory/threads/` states the exception | holds |
+| The release note of the change, read whole at 08449bead | `changelog.md` against `archived-issue.ts`, `daemon-archive.ts`, `daemon-releases.ts`, `daemon-prerequisites.ts` and `prerequisite-hold.ts` | holds: no sentence of it is contradicted |
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/frame/design.md` *User scenarios & acceptance*, A10: the hold "otherwise says that the work item was archived" | where the pull request is stored as merged and the base does not hold its merge commit, the hold says so (`prerequisite-hold.ts#heldSays`, the standing `unheld`) |
+No note.
 
 ```aicd
 target: c07c3875b31f8a37918a520ffd2b48fee858089e against 633f055f8c603888901fa2b5a7b668c569629387
 Verdict: withheld reason: `changelog.md:7` says that after a restart with the branch gone the line of a waiting build says the work item was archived without a merged pull request, or the build goes on; where Owlery had read that pull request as merged and the base does not hold its merge, as with a local base branch nobody brought up to date, the build waits and its line says that the work merged and the base does not hold it yet (`prerequisite-hold.ts#heldSays`), so the release note is false in that state
+```
+
+```aicd
+target: 08449bead6b701fc95d8cd9b6a18695101a50138 against 633f055f8c603888901fa2b5a7b668c569629387
+Verdict: cleared
 ```
