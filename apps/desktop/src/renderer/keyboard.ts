@@ -1,9 +1,9 @@
 // The keyboard over a draw. A draw puts new elements in place of the ones
 // that stand, and Chromium sends the keys to the page once the element that
 // had them is gone, so a person's next Enter or F10 did not reach the control
-// they had chosen (#1538, #1855). `keepKeyboard` runs a draw and gives the keyboard back to the same
-// control of the new drawing, which it finds by the address the drawer wrote
-// on each control as `data-keyboard`. An address names what the control does
+// they had chosen (#1538, #1855). `keepKeyboard` runs a draw and gives the
+// keyboard back to the same control of the new drawing, which it finds by the
+// address the drawer wrote on each control as `data-keyboard`. An address names what the control does
 // and what it acts on, by what the daemon or git names it by: a work item's
 // or a repository's id, a tag, a path, an address of GitHub's. It holds no
 // position in a list, no age and no words the window shows, and no two
