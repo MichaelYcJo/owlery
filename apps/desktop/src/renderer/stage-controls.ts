@@ -8,12 +8,12 @@
 // said in the tab's bar until the next act of the work item is pressed or
 // answered. A pressed control waits with `aria-disabled` while its act is on
 // its way, so it keeps the keyboard, and it can outlive the answer, since the
-// tab keeps what stands while it reads its list again. A refusal takes the
-// mark away at once, and after an act that was done the mark goes once the
-// tab has read the control's file again (`letMarksGo`), so a second press of
-// a double click does not send the act again. A draw that takes a control
-// away reads where it stood right before (`keyboardPlace`), and
-// `giveListKeyboard` and `giveFileKeyboard` give the keyboard on right after.
+// tab keeps what stands while it reads its list again. So its mark goes once
+// the tab has read the control's file again after the answer (`letMarksGo`),
+// and the second press of a double click does not send the act again. A draw
+// that takes a control away reads where it stood right before
+// (`keyboardPlace`), and `giveListKeyboard` and `giveFileKeyboard` give the
+// keyboard on right after.
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
@@ -79,18 +79,17 @@ export function takeIndexChanged(message: { requestId: number }): boolean {
   return true;
 }
 
-/** Takes the daemon's refusal of a control's act, which the tab's bar then says, and answers whether the request was a control's: the control can be pressed again, and the tab's source is read again, so a file that changed since the read shows as it stands. */
+/** Takes the daemon's refusal of a control's act, which the tab's bar then says, and answers whether the request was a control's: the tab's source is read again, so a file that changed since the read shows as it stands. */
 export function takeIndexRefusal(requestId: number, said: string): boolean {
   const sent = pending.get(requestId);
   if (sent === undefined) return false;
   pending.delete(requestId);
-  sent.control.removeAttribute("aria-disabled");
   refused = { workItemId: sent.workItemId, said };
   sent.readAgain();
   return true;
 }
 
-/** Lets the marks of a file's controls go whose act was answered, once the tab has read the file again. */
+/** Lets the marks of a file's controls go whose act was answered, a refusal among the answers, once the tab has read the file again. */
 export function letMarksGo(file: HTMLElement): void {
   const waiting = new Set([...pending.values()].map(({ control }) => control));
   for (const control of file.querySelectorAll<HTMLElement>("button[data-index-act][aria-disabled]")) if (!waiting.has(control)) control.removeAttribute("aria-disabled");

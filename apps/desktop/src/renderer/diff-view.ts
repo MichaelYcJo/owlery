@@ -13,9 +13,9 @@
 // the list is read again where the daemon's reason that holds the work item
 // changed since. Another source, a press of a file, of a commit or of a
 // comment's place, and the way back from a finding's file draw the tab from
-// nothing. It lets everything go when the tab leaves the front. In place of a source it shows
-// a finding's file where a place of the inspection sheet opened one
-// (./finding-view), and it opens the source `branch` at the place of a
+// nothing. It lets everything go when the tab leaves the front. In place of a
+// source it shows a finding's file where a place of the inspection sheet
+// opened one (./finding-view), and it opens the source `branch` at the place of a
 // comment on the pull request's diff that the view's pull request section
 // pressed (./pull-request-comments), its lines marked where they still stand
 // where the comment was written. What it says is ./view/diff, and a file's lines are drawn
@@ -405,8 +405,8 @@ function placeAsked(requestId: number): FilePlace | undefined {
 /**
  * Has a file's place show what the daemon answered of its lines, which
  * `draw` draws in the emptied place, giving the drawing of lines it made, or
- * null where it drew none. Where the place shows the same already,
- * its drawing stays, with the keyboard, the selection and the comments in it.
+ * null where it drew none. Where the place shows the same already, its
+ * drawing stays, with the keyboard, the selection and the comments in it.
  * Where a staging control in the drawing held the keyboard, the file's
  * control now at its place takes it.
  */

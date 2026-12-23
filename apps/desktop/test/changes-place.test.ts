@@ -28,6 +28,12 @@ const lines = (name: string, count: number, first = `${name} 1`): string => `${[
 /** The page's script that wraps its socket's `send`, as the head comment says. */
 const TAP = `(() => {
   const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
+  // The editor watches its size from its start until it is let go, so an editor taken out of the page and not let go is counted here.
+  tap.sized = new Set();
+  window.ResizeObserver = class extends ResizeObserver {
+    observe(...of) { tap.sized.add(this); super.observe(...of); }
+    disconnect() { tap.sized.delete(this); super.disconnect(); }
+  };
   const heard = new WeakSet();
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
@@ -130,6 +136,9 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
   const inSight = (): Promise<[string, number]> =>
     app.evaluate(`(() => { const edge = document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom; const first = [...document.querySelectorAll("#changes .diff-file")].find((each) => each.getBoundingClientRect().bottom > edge + 1); return [first.dataset.path, first.getBoundingClientRect().top - edge]; })()`);
 
+  /** How many parts of the page watch their size beyond the editors that stand in it: one more for each editor that left the page and was not let go. */
+  const leftOver = (): Promise<number> => app.evaluate(`window.__tap.sized.size - document.querySelectorAll(".cm-editor").length`);
+
   /** Notes, in the page, the element `selector` finds and each time it loses the keyboard. */
   const watch = (selector: string): Promise<unknown> => app.evaluate(`(() => { window.__stood = ${find(selector)}; window.__lost = 0; window.__stood.addEventListener("focusout", () => { window.__lost += 1; }); })()`);
   /** Whether the element `watch` noted stands in the page with the keyboard, and how often it lost it. */
@@ -191,6 +200,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(selected).toBe("5\ne 6".slice(0, selected.length));
     const head = (path: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll('${file("X")} .file-head > *')].map((each) => each.textContent)`.replace("X", path));
     expect([await head("b.txt"), await head("c.txt")]).toEqual([["b.txt", "Modified", "+1 −1", "Open file"], ["c.txt", "Added", "+6 −0", "Open file"]]);
+    const before = await leftOver();
     commit({ "b.txt": null, "c.txt": lines("c", 7, "c, changed") });
     await read();
     expect([await head("b.txt"), await head("c.txt")]).toEqual([["b.txt", "Deleted", "+0 −2"], ["c.txt", "Added", "+7 −0", "Open file"]]);
@@ -199,6 +209,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await app.evaluate(`window.__parts.map((each) => each.isConnected && document.getElementById("changes").contains(each))`)).toEqual([true, true, true, true]);
     const drawn = (): Promise<[number, string]> => app.evaluate(`(() => { const c = ${find(file("c.txt"))}; return [c.querySelectorAll(".cm-editor").length, c.querySelector('.cm-line[data-new="1"]').textContent]; })()`);
     expect(await drawn()).toEqual([1, "c, changed"]);
+    expect(await leftOver()).toBe(before);
 
     // A comment being written in the file the next commit changes stands in the new drawing with its words, its caret and the keyboard.
     await app.click(control("c.txt", 6));
@@ -230,7 +241,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
 
   it("stands and takes presses while a read again is on its way, draws nothing from a read that a later one replaced, and says a file's refusal in that file's place (A2 and A5)", async () => {
     const paths = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((each) => each.dataset.path)`);
-    const before = await paths();
+    const [before, others] = [await paths(), await leftOver()];
     await hold();
     commit({ "d.txt": lines("d", 4) });
     await heldBack(1);
@@ -257,6 +268,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await app.until(`${find(`${file("e.txt")} .cm-editor`)} && !${find(`${file("e.txt")} .file-refused`)}`, "e.txt's lines after the next read");
     commit({ "d.txt": null, "f.txt": null });
     await read();
+    expect(await leftOver()).toBe(others);
   });
 
   it("leaves the file in sight where it stood as files are added and removed above it, puts the next one at the top where it goes itself, and stays at the list's start where it was not scrolled (#961, A6 to A8)", async () => {
@@ -278,7 +290,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await scrollInto("k.txt", 200);
     commit({ "k.txt": null });
     await read();
-    expect((await inSight())[0]).toBe("i.txt");
+    await standsAt("i.txt", 0);
 
     await app.evaluate(`document.getElementById("changes").scrollTop = 0`);
     commit({ "a.txt": lines("a", 3), "g.txt": lines("g", 60), "k.txt": lines("k", 60) });
@@ -314,7 +326,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await app.evaluate(`document.activeElement === ${find(staging("o.txt"))}`)).toBe(true);
   });
 
-  it("keeps the mark of a control whose act was done until its file is read again, so no second press acts meanwhile, and leaves one whose act was refused with the keyboard and pressable (A12)", async () => {
+  it("leaves a control whose act was refused with the keyboard and pressable, and keeps the mark of a pressed one until its act was answered and its file read again, so no second press acts meanwhile (A12)", async () => {
     for (const path of ["o.txt", "q.txt"]) writeFileSync(join(item.worktree, path), lines(path, 3));
     await show("unstaged");
     const enter = (path: string): Promise<void> => app.key(staging(path), { ...KEYS.Enter, down: "keyDown" });
