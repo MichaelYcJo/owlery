@@ -32,12 +32,12 @@ What follows the wait decides. A wait before an act of the case, or before a rea
 | # | File and case | What the wait stood for | The state it waits on instead | Harm | Delay |
 |---|---|---|---|---|---|
 | 1 | `daemon-drafts.test.ts`, "reads again each repository whose last read…" | nothing: the longer wait after it holds the claim | the wait goes, and the count of calls is taken directly before the wait that stays | none | none |
-| 2 | `daemon-drafts.test.ts`, "reads on the timer only while a client is connected…" | the read under way at the leaving ends | the daemon holds no client, and then the last read its drafts subject queued has ended | F | the stand-in for `gh` answers 1 s late |
+| 2 | `daemon-drafts.test.ts`, "reads on the timer only while a client is connected…" | the read under way at the leaving ends | the daemon holds no client, and then the last read its drafts subject queued has ended | F | each call of the stand-in for `gh` notes itself 0.4 s late |
 | 3 | `daemon-drafts.test.ts`, "stops the timed reads of a repository that was removed…" | the read under way at the removal ends | after the removal's `done`, the last read the drafts subject queued has ended | F | as 2 |
-| 4 | `daemon-release-milestones.test.ts`, "reads each open release again on the timer…" | the read under way at the leaving ends | as 2, of the subject of the releases' milestones | F | as 2 |
+| 4 | `daemon-release-milestones.test.ts`, "reads each open release again on the timer…" | the read under way at the leaving ends | as 2, of the subject of the releases' milestones | F | as 2, and the daemon takes the client's leaving 1 s late |
 | 5 | `daemon-failing-cases.test.ts`, "lists the kept folders on the timer only while…" | more than two timed listings | more than two listings are arranged | F | each listing of the daemon takes 1 s longer |
 | 6 | `daemon-inbox-reads.test.ts`, "reads git again for a `readLists`…" | the daemon has the `readLists` | `settled` of `daemon-run.ts`, sent after it by the same client | P | the daemon handles each message 1 s late, in order |
-| 7 | `daemon-pull-request.test.ts`, "reads the pull request again after the read under way…" | the daemon has the `readLists` | as 6 | P | as 6 |
+| 7 | `daemon-pull-request.test.ts`, "reads the pull request again after the read under way…" | the daemon has the `readLists` | as 6 | F | as 6 |
 | 8 | `daemon-pull-request.test.ts`, "stores a read of the pull request whose call of gh spans…" | the hello's read is stored, and no other read follows | the store holds that read's own mark, the draft or the failure; then a fixed wait of 500 ms for a further read, which stands as an absence | F | the hello's call of `gh` takes 5 s |
 | 9 | `daemon-line-comments.test.ts`, "commits a send that waits in the worktree's turn…" | the send has queued behind the word's commit | the daemon's queue of the worktree's commits holds another tail than it held before the send's read was let go | F | the batch's commit asks for its turn 1 s late |
 | 10 | `daemon-machine-awake.test.ts`, "holds under `always` with no session…" | the first ask to exit | one ask has come; then a fixed wait of 300 ms for a second, which stands as an absence | F | an idle limit of 1 s |
@@ -135,7 +135,7 @@ The work changes no flow a user follows: it changes cases, helpers and two editi
 |---|---|---|
 | The first of two fixed waits in a row | `apps/desktop/test/daemon-drafts.test.ts`, the case "reads again each repository whose last read that succeeded gave a permission that pushes every interval…" | Nothing is under way there: the case has already read the store of the timed read that is the last. The longer wait after it holds the claim |
 
-No case is removed, and no assertion of a case is.
+No case is removed. One assertion goes: the case of row 39 asserted that its race did not give `"still running"`, and the wait on the state fails in its place.
 
 ## What the daemon could do beyond the issue
 
