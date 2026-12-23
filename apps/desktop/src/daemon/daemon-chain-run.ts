@@ -480,7 +480,7 @@ export class ChainRunSubject {
         this.machine.settleHold();
         this.checkIdle();
         this.reads.readBranchNow(workItemId);
-        // The watch passes over a work item while its chain runs, whose turns and stages read its pull request for a merge alone.
+        // The watch passes over a work item while its chain runs: its turns and stages read the stored pull request for a merge (`merged-meanwhile.ts`), and its pull request stage stores the one it sent.
         this.pullRequest.scheduleWatch();
         // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
         if (request !== null) this.chainStart.startRequest(request);
