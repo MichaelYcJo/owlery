@@ -19,6 +19,7 @@ import { type Stats, existsSync, lstatSync, readFileSync, readdirSync } from "no
 import { constants as files } from "node:fs";
 import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { WorkItemIssue } from "../shared/protocol-github";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
@@ -56,6 +57,12 @@ export interface StagedEntry {
  * the index's entries that differ from the commit, `intentToAdd` the paths
  * the index held as intent-to-add entries, which `git status` marks ` A` and
  * `staged` holds none of, and `leftOut` the ignored folders it did not keep.
+ * `issue` is the issue the `issue.md` of the work item's directory named at
+ * the archive, or null where the worktree named none. A manifest an earlier
+ * build wrote has no such field, and one whose field is neither null nor an
+ * issue is read as one that has none: `archived-issue.ts` reads the issue of
+ * such a store. A daemon of an earlier build passes over the field, so the
+ * version stays 1.
  */
 export interface Manifest {
   version: 1;
@@ -70,6 +77,7 @@ export interface Manifest {
   intentToAdd: string[];
   leftOut: string[];
   bundle: boolean;
+  issue?: WorkItemIssue | null;
 }
 
 /** What `readArchive` read: the plan a person reads, but whether the chain runs, which the daemon adds, and what the store is kept from. */
@@ -285,10 +293,10 @@ async function copyPath(source: string, target: string): Promise<void> {
  * each object the index staged under `staged/`, a bundle of the commits of
  * the worktree's `HEAD` and of its branch that no other local branch, no
  * remote's branch and no tag holds, where there is one, and the manifest
- * last, written whole by a rename. Nothing of the worktree is changed. A
+ * last, with the work item's issue as the caller read it, written whole by a rename. Nothing of the worktree is changed. A
  * store whose keeping fails is removed, and the failure is thrown.
  */
-export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number }): Promise<Manifest> {
+export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number; issue: WorkItemIssue | null }): Promise<Manifest> {
   if (read.head === null) throw new Error("The worktree's HEAD names no commit, so the archive keeps the folder.");
   if (existsSync(store)) throw new Error(`A store of work item ${String(about.id)} stands already at ${store}.`);
   const { worktree, head, paths } = read;
@@ -308,7 +316,7 @@ export async function keepInStore(store: string, read: ArchiveRead, keep: readon
     const not = ["--not", ...(head.branch === null ? [] : [`--exclude=${head.branch}`]), "--branches", "--remotes", "--tags"];
     const count = Number((await git(worktree, ["rev-list", "--count", ...tips, ...not])).trim());
     if (count > 0) await git(worktree, ["bundle", "create", "--quiet", join(store, BUNDLE), ...tips, ...not]);
-    const manifest: Manifest = { version: 1, id: about.id, repo: about.repo, worktree, head, archivedAt: about.at, kept: { changed: paths.changed, untracked: paths.untracked, ignored }, deleted: paths.deleted, staged: paths.staged, intentToAdd: paths.intentToAdd, leftOut, bundle: count > 0 };
+    const manifest: Manifest = { version: 1, id: about.id, repo: about.repo, worktree, head, archivedAt: about.at, kept: { changed: paths.changed, untracked: paths.untracked, ignored }, deleted: paths.deleted, staged: paths.staged, intentToAdd: paths.intentToAdd, leftOut, bundle: count > 0, issue: about.issue };
     await writeFile(join(store, `${MANIFEST}.new`), JSON.stringify(manifest), { mode: 0o600 });
     await rename(join(store, `${MANIFEST}.new`), join(store, MANIFEST));
     return manifest;
@@ -366,13 +374,21 @@ export async function removeStore(store: string): Promise<void> {
   await rm(store, { recursive: true, force: true });
 }
 
+/** The issue a manifest's field `issue` names, null where it says the worktree named none, or undefined where the field is missing or holds anything else, as in an earlier build's manifest. */
+function issueField(value: unknown): WorkItemIssue | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const { number, title, url } = value as Partial<Record<keyof WorkItemIssue, unknown>>;
+  return typeof number === "number" && typeof title === "string" && typeof url === "string" ? { number, title, url } : undefined;
+}
+
 /** The manifest of a store, or null where it holds none, or one that does not read as this build's. */
 export function readManifest(store: string): Manifest | null {
   try {
     const value = JSON.parse(readFileSync(join(store, MANIFEST), "utf8")) as Partial<Manifest> | null;
     if (value === null || typeof value !== "object" || value.version !== 1 || typeof value.id !== "number" || typeof value.repo !== "string" || typeof value.worktree !== "string" || typeof value.head?.commit !== "string" || typeof value.archivedAt !== "number" || !value.kept || !Array.isArray(value.deleted) || !Array.isArray(value.staged) || !Array.isArray(value.leftOut)) return null;
     // A manifest written before the store kept intent-to-add entries names none.
-    return { ...value, intentToAdd: Array.isArray(value.intentToAdd) ? value.intentToAdd : [] } as Manifest;
+    return { ...value, intentToAdd: Array.isArray(value.intentToAdd) ? value.intentToAdd : [], issue: issueField(value.issue) } as Manifest;
   } catch {
     return null;
   }

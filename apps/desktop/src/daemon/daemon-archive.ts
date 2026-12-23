@@ -54,7 +54,7 @@ export interface ArchiveUses {
   /** The acts of other subjects the archive calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
-  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  record: Pick<RecordSubject, "readRecord" | "flushTimes" | "worktreeIssue">;
   turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -267,7 +267,7 @@ export class ArchiveSubject {
    * leave out (`archive-delete.ts#archivePlanChecked`); it ends the
    * sessions, and refuses where a pane's process outlives the wait; it reads
    * the plan once more and refuses in the same ways; it keeps the work in the
-   * store, and removes the folder last, which frees the work item's block for
+   * store, with the issue the worktree names then, and removes the folder last, which frees the work item's block for
    * another work item.
    */
   private async removing(held: Held, running: Running, removal: Removal): Promise<void> {
@@ -285,7 +285,7 @@ export class ArchiveSubject {
     await this.turns.written(worktree);
     const plan = await read();
     if (store === null) throw new Error(plan.removable ?? ARCHIVE_CHANGED);
-    const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)() });
+    const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)(), issue: this.record.worktreeIssue(held) });
     // The path is held for the restore from the moment the store stands.
     this.stores.set(id, manifest);
     try {

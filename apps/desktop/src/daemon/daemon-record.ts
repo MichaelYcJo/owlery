@@ -195,17 +195,7 @@ export class RecordSubject {
         record = { cannotRead: error instanceof Error ? error.message : String(error) };
       }
     }
-    let issue: WorkItemIssue | null = null;
-    let issueUnread: string | null = null;
-    if (directory !== null) {
-      try {
-        const text = repositoryFileText(join(directory, ISSUE_FILE));
-        issue = text === null ? null : readIssueRecord(text);
-        if (text !== null && issue === null) issueUnread = "its reader refuses it";
-      } catch (error) {
-        issueUnread = error instanceof Error ? error.message : String(error);
-      }
-    }
+    const { issue, unread: issueUnread } = this.issueIn(directory);
     const since = this.times.since(item.id, timedBlocks(record), (this.options.now ?? Date.now)());
     const read = recordSent({ record, issue, routeUnread: this.routeUnreadOf(directory), recorded: readChainRecords(directory), since });
     const before = this.recordsRead.get(item.id);
@@ -213,6 +203,23 @@ export class RecordSubject {
     const changed = JSON.stringify(read) !== JSON.stringify(before ?? NO_RECORD);
     if (changed && issueUnread !== null) console.error(`the issue's record of work item ${String(item.id)} names no issue: ${issueUnread}`);
     return changed;
+  }
+
+  /** The issue the `issue.md` of the work item's directory names in its worktree, committed or not, or null where no directory is the work item's, or its `issue.md` is missing or does not read: what an archive that removes the folder writes into its store. */
+  worktreeIssue({ item }: Held): WorkItemIssue | null {
+    return this.issueIn(workItemDirectory(item.worktree, item.branch)).issue;
+  }
+
+  /** The issue the `issue.md` of a work item's directory names, with why it names none where the file stands and its reader refuses it or it cannot be read. */
+  private issueIn(directory: string | null): { issue: WorkItemIssue | null; unread: string | null } {
+    if (directory === null) return { issue: null, unread: null };
+    try {
+      const text = repositoryFileText(join(directory, ISSUE_FILE));
+      const issue = text === null ? null : readIssueRecord(text);
+      return { issue, unread: text !== null && issue === null ? "its reader refuses it" : null };
+    } catch (error) {
+      return { issue: null, unread: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   /** Writes the times of the records where a read or a drop changed them. The store holds a change in memory before it writes it, so where the write throws the log says so, and the daemon goes on with what it holds. */
