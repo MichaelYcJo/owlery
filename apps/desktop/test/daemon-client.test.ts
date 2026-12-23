@@ -216,7 +216,7 @@ describe("ensureDaemon on a run folder another daemon holds", () => {
     const holder = await silentHolder(dir, unnamed ? { OWLERY_HOLDER_UNNAMED: "1" } : {});
     const waitMs = 1500;
     const { message, ended, ms } = await refusal(dir, holds(dir), waitMs);
-    const [which, end] = unnamed ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} in Activity Monitor`];
+    const [which, end] = unnamed ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
     expect(message).toBe(`Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${join(dir, "daemon.log")}`);
     expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);

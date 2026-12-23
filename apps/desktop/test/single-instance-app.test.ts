@@ -1,16 +1,16 @@
 // layer: app
 // One app on a user data folder, with the built app: a second start on the
 // folder of a running one, a start on another folder, a start after a kill,
-// and a start while the running one quits. Every app starts in the
+// a start while the running one quits, a start on a folder that gives no
+// lock, and the lock around a restart into an update that failed. Every app starts in the
 // background on a folder of the case's own, so no case reaches the app a
 // person has open. What the running app does with an open of a person's
 // stands in `single-instance.test.ts`.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { refusedSays } from "../src/main/single-instance";
 import { alive, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
@@ -46,6 +46,19 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     return app;
   }
   const opens = (app: BuiltApp): Promise<unknown[]> => app.evaluateMain("globalThis.opens");
+  /** Starts the app on a folder that gives it no lock, and answers how it ended and what it wrote to its standard error. */
+  async function refused(folder: string, env: Record<string, string>): Promise<{ pid: number; end: { code: number | null; signal: string | null }; said: string }> {
+    const startEnv: NodeJS.ProcessEnv = { ...process.env, ...env, CLAUDE_CONFIG_DIR: join(folder, "claude"), OWLERY_BACKGROUND: "1" };
+    delete startEnv.ELECTRON_RUN_AS_NODE;
+    const start = spawn(process.execPath, [runApp(), `--user-data-dir=${folder}`], { cwd: runApp(), env: startEnv, stdio: ["ignore", "ignore", "pipe"] });
+    const pid = start.pid as number;
+    pids.push(pid);
+    let said = "";
+    start.stderr.on("data", (chunk: Buffer) => (said += chunk.toString("utf8")));
+    let end: { code: number | null; signal: string | null } | undefined;
+    start.once("close", (code, signal) => (end = { code, signal }));
+    return { pid, end: await until(() => end, "the end of the start that was refused the lock"), said };
+  }
   const listening = (folder: string): number => readFileSync(join(folder, "run", "daemon.log"), "utf8").split("\n").filter((line) => line.includes(" listening on ")).length;
 
   it("hands the open to the running app and exits, with no window and no daemon of its own, and reaches no app on another folder (B1, B3, B4)", async () => {
@@ -58,16 +71,9 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     const daemon = app.daemonPid();
     const discovery = readFileSync(join(one.folder, "run", "daemon.json"), "utf8");
 
-    const env: NodeJS.ProcessEnv = { ...process.env, ...one.env, CLAUDE_CONFIG_DIR: join(one.folder, "claude"), OWLERY_BACKGROUND: "1" };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const second = spawn(process.execPath, [runApp(), `--user-data-dir=${one.folder}`], { cwd: runApp(), env, stdio: ["ignore", "ignore", "pipe"] });
-    pids.push(second.pid as number);
-    let said = "";
-    second.stderr.on("data", (chunk: Buffer) => (said += chunk.toString("utf8")));
-    let end: { code: number | null; signal: string | null } | undefined;
-    second.once("close", (code, signal) => (end = { code, signal }));
-    expect(await until(() => end, "the end of the second start")).toEqual({ code: 0, signal: null });
-    expect(said).toContain(`${refusedSays(one.folder, second.pid as number)}\n`);
+    const second = await refused(one.folder, one.env);
+    expect(second.end).toEqual({ code: 0, signal: null });
+    expect(second.said).toContain(`so process ${second.pid} opens no window of its own.`);
 
     expect(await until(async () => ((await opens(app)).length > 0 ? opens(app) : undefined), "the open the second start handed over")).toEqual([{ background: true }]);
     expect(await app.pages()).toHaveLength(1);
@@ -105,5 +111,31 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     expect(await next.pages()).toHaveLength(1);
     expect(next.daemonPid()).toBe(quitting.daemonPid());
     process.kill(quitting.pid, "SIGKILL");
+  });
+
+  it("ends on a folder it cannot write into, with no daemon, and says that no running app has the lock (B10)", async () => {
+    const { folder, env } = ground();
+    chmodSync(folder, 0o500);
+    try {
+      const { end, said } = await refused(folder, env);
+      expect(end).toEqual({ code: 0, signal: null });
+      // In the background the words of the dialog stand on the standard error alone.
+      expect(said).toContain(`Owlery could not take its lock on the folder ${folder}, and found no running Owlery of yours that has it.`);
+      expect(existsSync(join(folder, "run"))).toBe(false);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  });
+
+  it("lets the lock go as Electron's updater says that the restart into an update begins, and has it again once the restart answers that the app goes on (B7, B11)", async () => {
+    const { folder, env } = ground();
+    const app = await started(folder, env);
+    const holds = (): Promise<boolean> => app.evaluateMain<boolean>("electron.app.hasSingleInstanceLock()");
+    expect(await holds()).toBe(true);
+    // No update is under way, so the updater's word is said here in its place, and nothing quits.
+    await app.evaluateMain("electron.autoUpdater.emit('before-quit-for-update')");
+    expect(await holds()).toBe(false);
+    expect(await app.evaluate("window.owlery.restartUpdate()")).toBeNull();
+    expect(await holds()).toBe(true);
   });
 });

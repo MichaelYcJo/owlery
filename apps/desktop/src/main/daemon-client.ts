@@ -178,9 +178,9 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
   throw new Error(`the daemon did not start; see ${logFile}`);
 }
 
-/** What the window shows where a daemon holds the run folder and did not answer within the app's wait. Ending it is the person's act, and where the hold's file gives no process id, a restart of the Mac ends it. */
+/** What the window shows where a daemon holds the run folder and did not answer within the app's wait. Ending it is the person's act, by "Force Quit", since a process that stands still does not read the signal of a plain quit, and where the hold's file gives no process id, a restart of the Mac ends it. */
 function silentSays(holder: number | undefined, logFile: string): string {
-  const [which, end] = holder === undefined ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} in Activity Monitor`];
+  const [which, end] = holder === undefined ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
   return `Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${logFile}`;
 }
 

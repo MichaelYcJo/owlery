@@ -56,7 +56,8 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // word downloads it and checks the downloaded app's signature and
 // notarization, and on the person's second word quits into it, leaving the
 // daemon running. It takes the app's lock on its user data folder before it
-// sets anything else up, exits where the lock is not given, and brings the
+// sets anything else up, exits where the lock is not given, with a dialog
+// where a person opened it and no running app has the lock, and brings the
 // window forward where a person opened the app again.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
@@ -72,11 +73,13 @@ const instance = singleInstance(app, {
   activate: () => app.focus({ steal: true }),
 });
 if (!instance.take()) {
-  process.stderr.write(`${refusedSays(userData, process.pid)}\n`);
+  const said = refusedSays(userData, process.pid, background);
+  process.stderr.write(`${said.line}\n`);
+  // Electron shows this dialog before the app is ready too, and goes on once the person closed it.
+  if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
   // Before the app is ready the exit ends the process here, so nothing below runs.
   app.exit(0);
 }
-app.on("second-instance", (_event, _argv, _folder, open: unknown) => void instance.opened(open));
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
 // Who opens a link's address: that program, nobody in the background, and the system's opener otherwise (./links).
@@ -335,10 +338,8 @@ app.whenReady().then(() => {
     instance.stays();
     return answer;
   });
-  // Electron's updater closes the windows before `before-quit` at a restart into an update, and says so here first, so a window's close then closes it and the app quits. Only a build that can update itself hands Electron's updater anything.
-  if (updates) {
-    autoUpdater.on("before-quit-for-update", () => instance.quitsIntoUpdate());
-  }
+  // Electron's updater closes the windows before `before-quit` at a restart into an update, and says so here first, so a window's close then closes it and the app quits. Only a build that can update itself hands Electron's updater anything, so in any other the updater says nothing here.
+  autoUpdater.on("before-quit-for-update", () => instance.quitsIntoUpdate());
   // A packaged app is given no image, and the Dock shows its bundle's icon file (./dock-image).
   const dockIcon = dockImage(app.isPackaged, __dirname);
   if (process.platform === "darwin" && dockIcon !== null) {
