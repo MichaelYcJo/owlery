@@ -189,9 +189,13 @@ export async function startEditor(repository: ReturnType<typeof temporaryReposit
  * Gives the file its empty first line on disk and has the Files tab read it
  * again, so the next item starts in a fresh document. It returns once the
  * read's answer drew the head again, since a read's answer that comes while
- * an item is typed would draw the text over the composition.
+ * an item is typed would draw the text over the composition. The keyboard
+ * leaves the text before the read, since the Files tab keeps the cursor's
+ * line over a read while the text has the keyboard (#1855), and an item
+ * starts on the first line, not on the one the item before it ended on.
  */
 export async function freshFile({ app, file }: Place): Promise<void> {
+  await app.evaluate(`void document.activeElement?.blur()`);
   writeFileSync(file, fileOf(""));
   await app.evaluate(`document.querySelector("#files .file-head").dataset.before = ""`);
   await app.evaluate(`document.querySelector(${JSON.stringify(REFRESH)}).click()`);

@@ -23,7 +23,7 @@ export type RecordBlocks = Pick<DecisionRecord, "decisions" | "questions" | "noB
 /** A work item's record as the subject read it: what the reader gave, or why the record that stands cannot be read. */
 export type RecordTaken = RecordBlocks | { cannotRead: string };
 
-/** The record of a work item whose worktree holds no directory of its own, or whose directory holds no record. */
+/** The record of a work item with no directory of its own, in its worktree or in the store of an archive that removed it, or whose directory holds no record. */
 export const NO_BLOCKS: RecordBlocks = { decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] };
 
 /** What the daemon read of a work item's records, as `recordSent` takes it. */

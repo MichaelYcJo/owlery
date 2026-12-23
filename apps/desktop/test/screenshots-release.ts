@@ -200,7 +200,7 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         // The dialog scrolled to the open release that kept its planned number: its row says the daemon's sentence of why the orchestrator gave none, with the line it quotes as code, and offers no field, since Owlery holds the release's merge.
         await opened(inbox, REMOTE_FOLDER);
         await app.until(
-          `(() => { const sentences = ${ROW_SENTENCES}; return sentences.length === ${String(RELEASE_ROWS.length)} && sentences[3].startsWith(${JSON.stringify(RELEASE_ROWS[3])}) && sentences[3].endsWith(${JSON.stringify(KEPT_SAYS)}) && document.querySelector('#release-releases input[data-word="${String(KEPT_RELEASE_ID)}"]') === null && document.getElementById("release-word-${String(KEPT_RELEASE_ID)}") === null; })()`,
+          `(() => { const sentences = ${ROW_SENTENCES}; return sentences.length === ${String(RELEASE_ROWS.length)} && sentences[3].startsWith(${JSON.stringify(RELEASE_ROWS[3])}) && sentences[3].endsWith(${JSON.stringify(KEPT_SAYS)}) && document.getElementById("release-word-${String(KEPT_RELEASE_ID)}") === null; })()`,
           "the open release's row with the sentence of why it kept its planned number, and no field of the word",
         );
         await toRow(3);

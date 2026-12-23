@@ -11,6 +11,7 @@
 // setting does. What it says is ./view/adoptions's `adoptionsDialog`.
 import type { AdoptionPlan, Adoptions, PublishMark, SharedSearch, SourceListing, SourceUsers } from "../shared/protocol-adoption";
 import { byId, codeNodes, request, send, withCode } from "./shared";
+import { keepKeyboard } from "./keyboard";
 import { adoptionsDialog, asksCount, type AdoptionsState, type Answered, type EntryOffer, type MarkedLine, type SharedEntry } from "./view/adoptions";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { drawWhereChanged } from "./dialog-lists";
@@ -50,10 +51,18 @@ function entryPart(entry: SharedEntry): HTMLLIElement {
   if (entry.offer !== null) {
     const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet offer", textContent: entry.offer.label });
     button.dataset.offer = String(offers.length);
+    // The offer's index says where it stands, and moves with the lists, so the keyboard keeps to what the offer names (./keyboard).
+    button.dataset.keyboard = entry.offer.offer === "list" ? `list ${entry.offer.address}` : JSON.stringify([entry.offer.offer, entry.offer.address, entry.offer.kind, entry.offer.name]);
     offers.push(entry.offer);
     item.append(button);
   }
   return item;
+}
+
+/** Draws one of the dialog's lists of entries, with the keyboard on the offer it was on (./keyboard). Each list is a place of its own, since two of them can offer the same. */
+function drawEntries(id: string, entries: readonly SharedEntry[]): void {
+  const list = byId(id);
+  keepKeyboard(list, () => list.replaceChildren(...entries.map(entryPart)));
 }
 
 /** A file's marked lines, each in a part of its own whose class names its mark. */
@@ -100,17 +109,17 @@ export function showAdoptions(): void {
     offers = [];
     byId("adoptions-copies-head").textContent = words.copies.head;
     say("adoptions-copies-says", words.copies.says);
-    byId("adoptions-copies-list").replaceChildren(...words.copies.entries.map(entryPart));
+    drawEntries("adoptions-copies-list", words.copies.entries);
     say("adoptions-search-says", words.search.says);
     say("adoptions-search-refused", words.search.refused);
-    byId("adoptions-found").replaceChildren(...words.search.entries.map(entryPart));
+    drawEntries("adoptions-found", words.search.entries);
     say("adoptions-read", words.source.read);
     say("adoptions-refused", words.source.refused);
-    byId("adoptions-listed").replaceChildren(...words.source.entries.map(entryPart));
+    drawEntries("adoptions-listed", words.source.entries);
     byId("adoptions-own-head").textContent = words.own.head;
     say("adoptions-own-address", words.own.address);
     say("adoptions-own-says", words.own.says);
-    byId("adoptions-own-list").replaceChildren(...words.own.entries.map(entryPart));
+    drawEntries("adoptions-own-list", words.own.entries);
   }
   byId("adoptions-words-name").textContent = words.search.label;
   wordsField.placeholder = words.search.placeholder;

@@ -4,6 +4,7 @@
 // repository. Each is a copy of the page's `list-screen` template.
 import { draftsPart } from "./drafts";
 import { failingPart } from "./failing-cases";
+import { keepKeyboard } from "./keyboard";
 import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
@@ -69,6 +70,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
   let displayedGroups: number[][] = [];
   let selected: number | undefined;
+  // Whether a draw of the lines runs, whose give-back of the keyboard to a line is no act of the person's and selects nothing.
+  let drawing = false;
 
   piece("preview-mark").replaceWith(previewMark);
   piece("preview-keys").replaceChildren(...keyHints(name, mac).map((keys) => part("key", keys)));
@@ -151,6 +154,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     button.className = "line";
     button.title = workItem.worktree;
     button.dataset.workItem = String(workItem.id);
+    button.dataset.keyboard = `work-item ${String(workItem.id)}`;
     const first = part("first", "");
     // The issue's number, then a pin and a mute, each stand after the title.
     // The account stands after the age where the work item's, or a running session's, is another than the one its repository gives.
@@ -185,7 +189,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     button.addEventListener("click", () => (name === "archived" ? select(workItem.id) : actions.openView(workItem.id)));
     // The keyboard's place on a line is the selection, so the preview shows the line a person tabbed to.
     button.addEventListener("focus", () => {
-      if (selected !== workItem.id) select(workItem.id);
+      if (!drawing && selected !== workItem.id) select(workItem.id);
     });
     const item = document.createElement("li");
     item.append(button);
@@ -198,7 +202,18 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     return list;
   }
 
+  /** Draws the screen and keeps the keyboard where it was in the lines. Where the line that had it is gone, the line selected in its place takes it, and where another control is gone, nothing does (./keyboard). */
   function show(): void {
+    const onLine = lines.contains(document.activeElement) && document.activeElement?.closest("button.line") !== null;
+    drawing = true;
+    try {
+      keepKeyboard(lines, draw, () => (onLine && selected !== undefined ? lineButton(selected) : null));
+    } finally {
+      drawing = false;
+    }
+  }
+
+  function draw(): void {
     // The screen's own work items, and of them the ones the search and the filter leave. The filter leaves every archived one.
     const all = own();
     const shown = matchWorkItems(all, held.query, name === "archived" ? "all" : held.filter);

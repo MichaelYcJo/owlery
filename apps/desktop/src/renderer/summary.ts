@@ -1,5 +1,6 @@
 // The summary screen: what changed since the person last looked, in one
 // sentence and one line per changed work item, with no terminal on it.
+import { keepKeyboard } from "./keyboard";
 import { byId, changes, held, part, markPlace, stateIcon } from "./shared";
 import { placeShown } from "./view/inspection";
 import { summaryControls, summaryHead } from "./view/summary";
@@ -28,6 +29,8 @@ export function initSummary(given: SummaryActions): void {
   actions = given;
   main.addEventListener("click", () => open(summaryControls(changes()).main.opens));
   second.addEventListener("click", () => actions.openInbox());
+  // The second control can go at a draw, and the address has the main control take the keyboard then.
+  second.dataset.keyboard = "open-inbox";
 }
 
 /** Presses the main control, as Enter does on the summary screen. */
@@ -46,14 +49,11 @@ export function showSummary(): void {
  * Draws the summary screen in front again, as the lists change under it,
  * and leaves the keyboard where it was: on the line of the same work item
  * where it was on a line, which the drawing replaced. Where that line or
- * the control it was on is gone, the keyboard goes to the main control.
+ * the control it was on is gone, the keyboard goes to the main control
+ * (./keyboard).
  */
 export function redrawSummary(): void {
-  const on = document.activeElement;
-  const line = on instanceof HTMLElement && lines.contains(on) ? on.closest<HTMLElement>("button[data-work-item]")?.dataset.workItem : undefined;
-  draw();
-  if (line !== undefined) (lines.querySelector<HTMLElement>(`button[data-work-item="${line}"]`) ?? main).focus();
-  else if (on instanceof HTMLElement && screen.contains(on) && document.activeElement !== on) main.focus();
+  keepKeyboard(screen, draw, () => main);
 }
 
 /**
@@ -72,6 +72,7 @@ function draw(): void {
     ...changed.map(({ workItem, line, sentence }) => {
       const button = document.createElement("button");
       button.dataset.workItem = String(workItem.id);
+      button.dataset.keyboard = `work-item ${String(workItem.id)}`;
       // The age is of the state the sentence opens with, as the pane carries it now, or of the park for a work item parked with questions. The inspection is the work item's as the lists now give it.
       button.append(stateIcon(line.state), part("title", line.title), part("change", sentence), part("age", ageOf(line.since, Date.now())), markPlace("line", placeShown(workItem)));
       button.addEventListener("click", () => actions.openView(workItem.id));

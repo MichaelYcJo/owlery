@@ -29,7 +29,7 @@ import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
-  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead });
+  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId) });
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -147,7 +147,7 @@ export function wireWorkItems(root: Wiring): void {
     takenPath: (folder) => parts.archive.holdsPath(folder),
     folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
   });
-  parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given), milestoneShown: (release) => parts.releaseMilestones.shown(release), storedIssue: (workItemId) => parts.archive.storedIssueOf(workItemId), readMilestoneNow: (id) => void parts.releaseMilestones.readNow(id) });
+  parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given), milestoneShown: (release) => parts.releaseMilestones.shown(release), issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held), readMilestoneNow: (id) => void parts.releaseMilestones.readNow(id) });
   parts.releaseMilestones = new ReleaseMilestonesSubject(options, { store: parts.store, releases: () => parts.releases.releases.releases(), clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.releaseProposal = new ReleaseProposalSubject({ store: parts.store, ledger: parts.ledger, releases: () => parts.releases.releases.releases(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), roleSessions: parts.roleSessions, send: (socket, message) => parts.clientsSubject.send(socket, message) });
   parts.reads = new ReadsSubject(options, {

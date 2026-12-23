@@ -21,15 +21,25 @@
 // (#1699, `frame/design.md` R2 to R4), it draws the field and the press of
 // "Take this number" in the release's row, sends the word, and shows its
 // refusal under the field; a word the daemon took is answered by the lists
-// alone. What it says and sends is ./view/release's and
+// alone. An answer the dialog waits for is taken once a press of the mouse in
+// the window ended (./press), so it replaces no button before the press's
+// click. The refusal of a request the dialog keeps no wait on, such as the
+// answer on who merges, is the status line's to say at once, and the dialog
+// draws nothing for it. A draw keeps the keyboard on the control or in the
+// field it was on, where that still stands and is not off (./keyboard). What
+// it says and sends is ./view/release's and
 // ./view/release-proposal's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { ReleaseProposal } from "../shared/protocol-release-proposal";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
+import { refusalSays } from "./view/connection";
 import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
+import { keepKeyboard } from "./keyboard";
+import type { DrawHold } from "./press";
+import { tell } from "./sidebar";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
 import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
 import { askedIssues, asked, connectionClosed, picksChanged, pickLine, proposalFailed, proposalSays, proposalTaken, proposePress, withdrawn } from "./view/release-proposal";
@@ -59,6 +69,7 @@ let setupRequest: number | undefined;
 let handing: number | undefined;
 // The requests whose answers the dialog lets go without a word: each ask it withdrew, which the daemon answers with the sentence of its withdrawal, or with the proposal where the answer crossed the withdrawal, and each withdrawal, which it answers with `done`, or with an `error` where the ask had ended.
 const letGo = new Set<number>();
+let hold: Pick<DrawHold, "draw">;
 
 /** The folder of the repository the dialog is open on, or nothing where the window's lists no longer hold it. */
 const folder = (): string | undefined => repositoryOf(repositoryId)?.folder;
@@ -81,6 +92,12 @@ function say(id: string, text: string): void {
   place.hidden = text === "";
 }
 
+/** Draws one of the dialog's lists, with the keyboard on the control or in the field of it that it was on, and what the person typed there selected as it was (./keyboard). */
+function drawKept(id: string, rows: readonly HTMLElement[]): void {
+  const list = byId(id);
+  keepKeyboard(list, () => list.replaceChildren(...rows));
+}
+
 /**
  * Draws the dialog from what it holds, in the words of ./view/release: the
  * repository's releases with "Continue" on each that stopped, and its plan
@@ -101,86 +118,85 @@ export function showRelease(): void {
     dialog = { ...dialog, releases, plan: null };
     askPlan();
   }
-  // A redraw makes each row anew, so the field of a word the keyboard's focus is in takes the focus and the selection back once drawn, and the person's typing goes on in it.
-  const focused = document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.word !== undefined ? { word: document.activeElement.dataset.word, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd } : null;
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");
   const rows = releaseRows(held.releases, repository.folder, dialog, repository.drafts);
   byId("release-releases").hidden = rows.length === 0;
-  byId("release-releases").replaceChildren(
-    ...rows.map((row) => {
-      const item = document.createElement("li");
-      // The release's sentence draws each code span, of a fence of one backtick or more, in the fixed-width face without its fence, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
-      const sentence = withCode("sentence", row.says);
-      if (row.planned !== "") sentence.append(` ${row.planned}`);
-      item.append(sentence);
-      if (row.word !== null) drawWord(item, row, row.word);
-      if (row.continues) {
-        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
-        button.disabled = waiting(RELEASE);
-        button.addEventListener("click", () => {
-          const plan = planOf(dialog);
-          if (row.sends && plan !== null && !("error" in plan)) {
-            // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
-            ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
-          } else {
-            // The first press asks the plan of the release's version, where the dialog holds another version's or one the daemon refused, so the row shows the setup before a press runs it.
-            versionField.value = row.version;
-            dialog = { ...dialog, version: row.version };
-            askPlan();
-          }
-          showRelease();
-        });
-        item.append(button);
-      }
-      // A closed release whose build waits as a draft on GitHub offers two presses: one opens the draft's page in the browser and publishes nothing (#1261), and "Publish…" closes this dialog and opens the one that publishes the draft, as the inbox's row of the draft does (#1259).
-      if (row.draft !== null) {
-        const address = row.draft;
-        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: RELEASE_DRAFT_OPENS, title: DRAFT_OPENS });
-        button.addEventListener("click", () => void window.owlery.openLink(address));
-        item.append(button);
-        const target = publishTargetOf(repository, address);
-        if (target !== null) {
-          const publish = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: PUBLISH_OPENS });
-          publish.addEventListener("click", () => {
-            releaseDialogElement.close();
-            openPublishDraft(target);
-          });
-          item.append(publish);
+  const drawnRows = rows.map((row) => {
+    const item = document.createElement("li");
+    // The release's sentence draws each code span, of a fence of one backtick or more, in the fixed-width face without its fence, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
+    const sentence = withCode("sentence", row.says);
+    if (row.planned !== "") sentence.append(` ${row.planned}`);
+    item.append(sentence);
+    if (row.word !== null) drawWord(item, row, row.word);
+    if (row.continues) {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
+      // The press that runs the setup is another one than the press that reads it, so an Enter pressed again as the plan comes runs no setup the person has not read.
+      button.dataset.keyboard = `${row.sends ? "continue" : "plan-continue"} ${String(row.id)}`;
+      button.disabled = waiting(RELEASE);
+      button.addEventListener("click", () => {
+        const plan = planOf(dialog);
+        if (row.sends && plan !== null && !("error" in plan)) {
+          // The continue runs the setup command the row showed, as the press that opens a release runs the one the plan showed (`daemon-panes.ts#shownCommand`).
+          ask(RELEASE, (requestId) => (presses.add(requestId), { type: "continueRelease", requestId, release: row.id, setupCommand: plan.setupCommand }));
+        } else {
+          // The first press asks the plan of the release's version, where the dialog holds another version's or one the daemon refused, so the row shows the setup before a press runs it.
+          versionField.value = row.version;
+          dialog = { ...dialog, version: row.version };
+          askPlan();
         }
-      }
-      // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
-      item.classList.toggle("asks", row.asks.length > 0);
-      for (const { value, label } of row.asks) {
-        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: label });
-        button.addEventListener("click", () => {
-          send({ type: "answerReleaseMerge", requestId: request(), release: row.id, releaseMerge: value, words: label });
+        showRelease();
+      });
+      item.append(button);
+    }
+    // A closed release whose build waits as a draft on GitHub offers two presses: one opens the draft's page in the browser and publishes nothing (#1261), and "Publish…" closes this dialog and opens the one that publishes the draft, as the inbox's row of the draft does (#1259).
+    if (row.draft !== null) {
+      const address = row.draft;
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: RELEASE_DRAFT_OPENS, title: DRAFT_OPENS });
+      button.dataset.keyboard = `open-draft ${address}`;
+      button.addEventListener("click", () => void window.owlery.openLink(address));
+      item.append(button);
+      const target = publishTargetOf(repository, address);
+      if (target !== null) {
+        const publish = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: PUBLISH_OPENS });
+        publish.dataset.keyboard = `publish ${address}`;
+        publish.addEventListener("click", () => {
+          releaseDialogElement.close();
+          openPublishDraft(target);
         });
-        item.append(button);
+        item.append(publish);
       }
-      // An open release whose milestone the daemon read names its issues under its sentence (#1238). Where a line offers "Hand over", the plan of the release's version is asked once at this opening, for the setup a hand-over runs, which the row shows before a press sends (W1).
-      const release = held.releases.find((kept) => kept.id === row.id);
-      const issues = release === undefined ? null : releaseIssues(release, held.releases, [...held.workItems, ...held.archived]);
-      if (issues !== null) {
-        if (setupRequest === undefined && issues.lines.some((line) => line.handsOver)) askSetup(row.version);
-        drawIssues(item, row, issues);
-      }
-      return item;
-    }),
-  );
-  const field = focused === null ? null : document.querySelector<HTMLInputElement>(`#release-releases input[data-word="${focused.word}"]`);
-  if (field !== null && focused !== null) {
-    field.focus();
-    field.setSelectionRange(focused.start, focused.end);
-  }
+    }
+    // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
+    item.classList.toggle("asks", row.asks.length > 0);
+    for (const { value, label } of row.asks) {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: label });
+      button.dataset.keyboard = `merges ${String(row.id)} ${value}`;
+      button.addEventListener("click", () => {
+        send({ type: "answerReleaseMerge", requestId: request(), release: row.id, releaseMerge: value, words: label });
+      });
+      item.append(button);
+    }
+    // An open release whose milestone the daemon read names its issues under its sentence (#1238). Where a line offers "Hand over", the plan of the release's version is asked once at this opening, for the setup a hand-over runs, which the row shows before a press sends (W1).
+    const release = held.releases.find((kept) => kept.id === row.id);
+    const issues = release === undefined ? null : releaseIssues(release, held.releases, [...held.workItems, ...held.archived]);
+    if (issues !== null) {
+      if (setupRequest === undefined && issues.lines.some((line) => line.handsOver)) askSetup(row.version);
+      drawIssues(item, row, issues);
+    }
+    return item;
+  });
+  drawKept("release-releases", drawnRows);
   fill(milestoneMenu, milestoneOptions(dialog.milestones), String(dialog.shown ?? ""));
   milestoneMenu.disabled = dialog.milestones.state !== "listed" || dialog.milestones.entries.length === 0;
   say("release-milestones-says", listSays(dialog.milestones, { none: "The repository holds no open milestone.", cut: "The menu holds the first 100 open milestones. More may stand on GitHub." }));
   const shownIssues = dialog.shown === null ? undefined : dialog.issues.get(dialog.shown);
   say("release-issues-says", dialog.shown === null ? "" : listSays(shownIssues, { none: "The milestone holds no open issue.", cut: "The list holds the milestone's first 100 open issues. More may stand on GitHub." }));
-  byId("release-issues").replaceChildren(
-    ...issueRows(dialog).map(({ number, title, picked }) => {
+  drawKept(
+    "release-issues",
+    issueRows(dialog).map(({ number, title, picked }) => {
       const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: picked });
+      box.dataset.keyboard = `pick ${String(number)}`;
       box.addEventListener("change", () => {
         // Picking an issue or letting one go withdraws an ask that runs, whose answer would name other issues than the dialog holds.
         const change = picksChanged(dialog, toggled(dialog.picks, { number, title }));
@@ -196,8 +212,9 @@ export function showRelease(): void {
       return item;
     }),
   );
-  byId("release-picks").replaceChildren(
-    ...dialog.picks.map((pick, index) => {
+  drawKept(
+    "release-picks",
+    dialog.picks.map((pick, index) => {
       const item = document.createElement("li");
       const named = Object.assign(document.createElement("div"), { className: "pick" });
       named.append(Object.assign(document.createElement("span"), { textContent: `#${String(pick.number)} ${pick.title}` }));
@@ -207,6 +224,7 @@ export function showRelease(): void {
       item.append(named);
       if (index > 0) {
         const up = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: "Earlier" });
+        up.dataset.keyboard = `earlier ${String(pick.number)}`;
         up.addEventListener("click", () => {
           dialog = { ...dialog, picks: earlier(dialog.picks, index) };
           showRelease();
@@ -253,6 +271,7 @@ function drawIssues(item: HTMLLIElement, row: { id: number; version: string }, i
         entry.append(Object.assign(document.createElement("span"), { textContent: line.says }));
         if (line.handsOver) {
           const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: HAND_OVER });
+          button.dataset.keyboard = `hand-over ${String(row.id)} ${String(line.number)}`;
           button.disabled = handing !== undefined || takeOnOf(dialog, row.id, line.number) === null;
           button.addEventListener("click", () => handOver(row.id, line.number));
           entry.append(button);
@@ -279,7 +298,7 @@ function drawWord(item: HTMLLIElement, row: { id: number; version: string }, wor
   item.classList.add("word");
   const id = String(row.id);
   const field = Object.assign(document.createElement("input"), { id: `release-word-${id}`, value: word.value, spellcheck: false, autocomplete: "off" });
-  field.dataset.word = id;
+  field.dataset.keyboard = `word ${id}`;
   field.setAttribute("aria-label", `The number release ${row.version} takes`);
   field.addEventListener("input", () => {
     dialog = wordTyped(dialog, row.id, field.value);
@@ -290,6 +309,7 @@ function drawWord(item: HTMLLIElement, row: { id: number; version: string }, wor
     pressWord(row);
   });
   const press = Object.assign(document.createElement("button"), { id: `release-word-press-${id}`, type: "button", className: "quiet", textContent: TAKE_NUMBER, disabled: word.off });
+  press.dataset.keyboard = `take-number ${id}`;
   press.addEventListener("click", () => pressWord(row));
   const line = Object.assign(document.createElement("span"), { className: "row" });
   line.append(field, press);
@@ -332,11 +352,13 @@ function handOver(release: number, issue: number): void {
   showRelease();
 }
 
-/** Takes the daemon's `done` where it answers the press of "Hand over": the lists that came before it hold the issue's work item, so the row, drawn again, offers no "Hand over" for it, and the others send again (W3). It answers whether the `done` was the press's. */
+/** Takes the daemon's `done` where it answers the press of "Hand over": the lists that came before it hold the issue's work item, so the row, drawn again, offers no "Hand over" for it, and the others send again (W3). They do once a press held in the window ended. It answers whether the `done` was the press's. */
 export function takeHandOverDone(requestId: number): boolean {
   if (handing === undefined || requestId !== handing) return false;
-  handing = undefined;
-  if (releaseDialogElement.open) showRelease();
+  hold.draw(() => {
+    if (requestId === handing) handing = undefined;
+    if (releaseDialogElement.open) showRelease();
+  });
   return true;
 }
 
@@ -388,11 +410,13 @@ function takeProposal(message: ReleaseProposal): boolean {
   return true;
 }
 
-/** Ends the dialog's ask that runs where the window's connection to the daemon closed: the dialog says that the proposal did not arrive (A7). */
+/** Ends the dialog's ask that runs where the window's connection to the daemon closed: the dialog says that the proposal did not arrive (A7). A press held in the window ends first, as for an answer. */
 export function releaseConnectionClosed(): void {
-  // No answer comes to a press of a word either, so each such press is on again (#1699).
-  dialog = wordsUnanswered(connectionClosed(dialog));
-  if (releaseDialogElement.open) showRelease();
+  hold.draw(() => {
+    // No answer comes to a press of a word either, so each such press is on again (#1699).
+    dialog = wordsUnanswered(connectionClosed(dialog));
+    if (releaseDialogElement.open) showRelease();
+  });
 }
 
 /** Shows the milestone of that number, and asks for its open issues where the dialog has not asked at this opening. */
@@ -421,8 +445,15 @@ function askPlan(): void {
   }, PLAN_WAIT_MS);
 }
 
+/** Takes a message of the daemon that answers the dialog, once a press held in the window ended: what the person pressed then acts on the dialog as it stood under the press, and runs no plan and moves no pick the person has not seen (`takeAnswer`). */
+export function takeRelease(message: ServerMessage): void {
+  hold.draw(() => {
+    takeAnswer(message);
+  });
+}
+
 /** Takes the daemon's answer to one of the dialog's lists or its plan, to its ask for a proposal, or to a press of it, and answers whether the message was one. */
-export function takeRelease(message: ServerMessage): boolean {
+function takeAnswer(message: ServerMessage): boolean {
   if (message.type === "milestones" && message.requestId === milestonesRequest) {
     dialog = { ...dialog, milestones: { state: "listed", entries: message.milestones, cut: message.cut } };
     const [first] = message.milestones;
@@ -456,8 +487,26 @@ export function takeRelease(message: ServerMessage): boolean {
   return false;
 }
 
-/** Takes the refusal of one of the dialog's lists, its plan or its ask for a proposal, said in its place, or of an ask it withdrew or a withdrawal, said nowhere, and answers whether it was one. A refused press is the dialog's error's to show (./dialog, `answered`). */
+/** Takes the refusal of a request the dialog waits on, once a press held in the window ended, as `takeRelease` takes an answer, and answers whether it was one. */
 export function takeReleaseRefusal(refusal: { requestId?: number; message: string; unknown?: true }): boolean {
+  const { requestId } = refusal;
+  if (requestId === undefined) return false;
+  const pressed = presses.has(requestId);
+  const waited = [milestonesRequest, planRequest, setupRequest, handing].includes(requestId) || issuesRequests.has(requestId) || letGo.has(requestId);
+  if (!pressed && !waited && wordRefused(dialog, { ...refusal, requestId }) === null && proposalFailed(dialog, refusal) === null) return false;
+  hold.draw(() => {
+    // The refusal of a press is the dialog's error's to show, and the status line's where the dialog closed since, with the window's own sentence where the daemon does not know the press.
+    const said = refusalSays(refusal);
+    if (takeRefusal(refusal) || !pressed) return;
+    // The row's press was drawn off while the daemon had it, so the dialog is drawn again with its refusal.
+    if (answered(requestId, said)) showRelease();
+    else tell(said);
+  });
+  return true;
+}
+
+/** Takes the refusal of one of the dialog's lists, its plan or its ask for a proposal, said in its place, or of an ask it withdrew or a withdrawal, said nowhere, and answers whether it was one. */
+function takeRefusal(refusal: { requestId?: number; message: string; unknown?: true }): boolean {
   const { requestId } = refusal;
   if (requestId === undefined) return false;
   if (requestId === milestonesRequest) {
@@ -508,8 +557,9 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   return false;
 }
 
-/** Wires the dialog's fields and buttons. */
-export function initRelease(): void {
+/** Wires the dialog's fields and buttons, with the window's hold. */
+export function initRelease(draws: Pick<DrawHold, "draw">): void {
+  hold = draws;
   byId("release-cancel").addEventListener("click", () => releaseDialogElement.close());
   // Whatever closes the dialog, "Cancel", the Escape key, a release that opened or a repository the window no longer lists, withdraws its ask that runs (A3).
   releaseDialogElement.addEventListener("close", withdrawAsk);
