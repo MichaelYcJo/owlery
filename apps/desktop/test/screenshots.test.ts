@@ -335,6 +335,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   for (const drawn of drawingCases(asked)) {
     it(drawn.title, async () => {
       mkdirSync(folder, { recursive: true });
+      // The system draws a scrollbar over the page and fades it, or beside the page and keeps it, by the pointing device the machine has, and the page can read neither the fade nor its end. So the page draws none in a shot, as it stands once the fade is over. A terminal's scrollbar is the page's own, which the wait for the page at rest reads.
+      await app.cdp("Emulation.setScrollbarsHidden", { hidden: true });
       for (const shot of drawn.shots) {
         await choose("theme", shot.theme);
         await choose("appearance", shot.appearance);
