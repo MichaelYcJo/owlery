@@ -18,6 +18,7 @@ import type { Daemon } from "../src/daemon/daemon";
 import type { RoleSessionsSubject } from "../src/daemon/daemon-role-sessions";
 import type { MachineReader } from "../src/daemon/machine";
 import { LAST_WRITE_MS, RESUMED_INSPECTION_LINE, resumedRoundLine } from "../src/daemon/session-resume";
+import { noBudgets } from "../src/shared/budgets";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { clean, fixes, givenInspection, givenRound, type Roles, roles, roundRecord, runSection } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
@@ -105,6 +106,33 @@ describe("a verifying round and an inspection that go on from the stage before t
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ resume }) => resume?.conversation)).toEqual([undefined, "round-1", undefined]);
     expect(rounds(adapter)[2]!.prompt).not.toContain(resumedRoundLine(1));
+  });
+
+  it("enters round 2, gone on with round 1's conversation and stopped at its budget in tokens, with its own part of what the conversation's log says, and stops the chain once that entry stands (S9, S12 of #141)", async () => {
+    const login = loginKeeping("round-1");
+    // The log holds the whole conversation: round 1's turn, and three calls of round 2's.
+    const whole: Usage = { ...USED, costUsd: 0.65, models: [{ ...USED.models[0]!, inputTokens: 40, outputTokens: 8, cacheReadTokens: 4000, cacheWriteTokens: 160, costUsd: 0.65 }] };
+    const asked: unknown[] = [];
+    const call = { usage: USED, cacheMs: HOUR, costUsd: 0.25 };
+    const adapter = reviewed(login, {}, {
+      calls: (prompt, role) => (role?.role !== "proofer" ? [] : givenRound(prompt).round === 1 ? [call] : [call, call, call]),
+      logged: (...given) => {
+        asked.push(given);
+        return { of: "conversation", usage: whole };
+      },
+    });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id } = workItems[0]!;
+    const none = noBudgets();
+    expect(await c.asked({ type: "setBudgets", requestId: 1, budgets: { ...none, stages: { ...none.stages, round: { tokens: 3000, usd: null } } } })).toMatchObject({ type: "done" });
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "stopped");
+    expect((await entriesOf(c, id)).map(({ state, stopped, session, resumed, usage }) => ({ state, stopped, session, resumed, usage }))).toEqual([
+      { state: "finished", stopped: null, session: "round-1", resumed: null, usage: USED },
+      { state: "failed", stopped: "limit", session: "round-1", resumed: "round-1", usage: { ...whole, costUsd: 0.4, models: [{ ...whole.models[0]!, inputTokens: 30, outputTokens: 6, cacheReadTokens: 3000, cacheWriteTokens: 120, costUsd: 0.4 }] } },
+    ]);
+    // The log is read once, for the stage that ended with no result, under the login's folder.
+    expect(asked).toEqual([[login, "round-1", true]]);
   });
 
   it("starts round 2 on a new conversation where the account's folder keeps round 1's no more, and through an adapter that names no rules before a start (S12)", async () => {

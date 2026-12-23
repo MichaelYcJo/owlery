@@ -10,6 +10,7 @@
 // names.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { GUESS_COUNTED_WORDS } from "../shared/guessed-cost";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { CHAIN_STAGES, ROLE_STAGES, type RoleStage, SETTLER } from "../shared/protocol-roles";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
@@ -159,6 +160,8 @@ export interface ModelLine {
   meanCostUsd: number | null;
   /** Whether a cost the mean counts was converted at API prices. */
   converted: boolean;
+  /** Whether a cost the mean counts is a guess, an amount the agent held no price for. */
+  guessed: boolean;
   /** The work items every round entry of which names the model. */
   workItems?: number;
   /** The mean of their highest round, to two places, or null where no work item is counted. */
@@ -200,6 +203,7 @@ export function modelRecord(entries: readonly LedgerEntry[], outcomes: readonly 
         stopped: ran.filter((entry) => entry.state === "failed" || entry.stopped !== null).length,
         meanCostUsd: costed.length === 0 ? null : placed(costed.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) / costed.length, 4),
         converted: costed.some(({ converted }) => converted),
+        guessed: costed.some(({ guessed }) => guessed === true),
       };
       if (stage !== "round") return line;
       const highest = [...new Set(ran.map(({ workItemId }) => workItemId))]
@@ -223,10 +227,10 @@ export interface RouteModels {
 /** A cost in US dollars, as a line of the record says it. */
 const dollars = (value: number): string => `$${value.toFixed(2)}`;
 
-/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds, and where some cleared, how many cleared, their mean rounds and how many took more than that mean. */
+/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost and that it counts a guess where it does, and for the round, the work items that ran every round on the model and their mean rounds, and where some cleared, how many cleared, their mean rounds and how many took more than that mean. */
 export function recordSays(line: ModelLine): string {
   const runs = `${String(line.runs)} ${line.runs === 1 ? "run" : "runs"}, ${String(line.stopped)} failed or stopped`;
-  const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}`;
+  const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}${line.guessed ? ` ${GUESS_COUNTED_WORDS}` : ""}`;
   const counted = line.workItems ?? 0;
   const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
   const { cleared } = line;

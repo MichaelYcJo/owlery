@@ -12,9 +12,10 @@
 // `chain-handover-cut.test.ts` and `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { LEDGER_STAGES, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutPid } from "../src/daemon/chain-restart";
+import { LEDGER_STAGES, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
 import type { Chain, ChainStage, ChainStageKind } from "../src/shared/protocol-chain";
-import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { LoggedUsage } from "../src/daemon/adapters/adapter";
+import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const STARTED = NOW - 60_000;
@@ -25,6 +26,11 @@ const chain = (state: Chain["state"], stages: ChainStage[] = [stage("round")], e
 const ITEM = { workItemId: 7, repo: "/repo", branch: "owlery/cut" };
 /** An entry of the ledger for a stage of the kind and round given, started when given. */
 const entry = (kind: ChainStageKind, round: number, startedAt: number): LedgerEntry => ({ workItemId: 7, repo: "/repo", branch: "owlery/cut", stage: { role: "crafter", stage: "fix-pass" }, chain: { kind, round }, startedAt, endedAt: startedAt + 1, state: "failed", stopped: "daemon", usage: null });
+/** The session the cut stage stored, and what a log says of `tokens` tokens and that cost, or none. */
+const SESSION = { id: "s-1", account: { id: 3, name: "Work" } };
+const usage = (tokens: number, costUsd: number | null): Usage => ({ costUsd, converted: true, models: [{ model: "owl-1", inputTokens: tokens, outputTokens: tokens, cacheReadTokens: tokens, cacheWriteTokens: tokens, costUsd }] });
+/** A read of the log that must not be asked. */
+const noLog = (): Promise<LoggedUsage | null> => Promise.reject(new Error("no log is read"));
 
 describe("whether a chain that rests starts again", () => {
   it("starts a parked chain again from a park, and no chain in another state", () => {
@@ -85,41 +91,68 @@ describe("what a stage the daemon's end cut is owed", () => {
     expect(asked).toEqual([[4321, STARTED], [4321, STARTED]]);
   });
 
-  it("writes a failed entry stopped by the daemon with no usage, ending at the daemon's time where the process was ended and at its start where none was", () => {
+  it("writes a failed entry stopped by the daemon with no usage for a stage that stored no session, and reads no log, ending at the daemon's time where the process was ended and at its start where none was (S16 of #141)", async () => {
     let read = 0;
+    let logs = 0;
     const now = () => (read++, NOW);
-    const written = (ended: boolean) => cutEntry(CUT, ITEM, { entries: () => [], ended, now });
+    const logged = () => (logs++, noLog());
+    const written = (ended: boolean) => cutEntry(CUT, ITEM, { entries: () => [], ended, now, logged });
     const base = { workItemId: 7, repo: "/repo", branch: "owlery/cut", stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 }, startedAt: STARTED, state: "failed", stopped: "daemon", usage: null, account: null, model: null };
-    expect(written(true)).toEqual({ ...base, endedAt: NOW });
+    expect(await written(true)).toEqual({ ...base, endedAt: NOW });
     expect(read).toBe(1);
-    expect(written(false)).toEqual({ ...base, endedAt: STARTED });
+    expect(await written(false)).toEqual({ ...base, endedAt: STARTED });
     expect(read).toBe(1);
-    expect(cutEntry({ ...CUT, kind: "gate" }, ITEM, { entries: () => [], ended: false, now })?.stage).toEqual({ role: null, stage: "gate" });
+    expect((await cutEntry({ ...CUT, kind: "gate" }, ITEM, { entries: () => [], ended: false, now, logged }))?.stage).toEqual({ role: null, stage: "gate" });
+    expect(logs).toBe(0);
   });
 
-  it("writes none where the ledger holds an entry of the stage's kind, round and start, or where its kind is the pull request's, and reads the ledger whatever the kind", () => {
+  it("names the session and the account the stage stored and holds what the session's log says it used, a total or the calls of a process that was killed, with the time the process was ended and not the read's (S15 of #141)", async () => {
+    const asked: unknown[] = [];
+    let clock = NOW;
+    const written = (says: LoggedUsage | null, session = { ...SESSION, account: SESSION.account as typeof SESSION.account | null }) =>
+      cutEntry({ ...CUT, session }, ITEM, { entries: () => [entry("round", 1, STARTED - 9)], ended: true, now: () => clock, logged: (of) => (asked.push(of), (clock += 5000), Promise.resolve(says)) });
+    expect(await written({ of: "conversation", usage: { ...usage(4, 0.4), guessed: true } })).toMatchObject({ session: "s-1", account: SESSION.account, resumed: null, usage: { ...usage(4, 0.4), guessed: true }, endedAt: NOW, state: "failed", stopped: "daemon" });
+    expect(await written({ of: "calls", usage: usage(2, null) }, { ...SESSION, account: null })).toMatchObject({ session: "s-1", account: null, usage: usage(2, null) });
+    expect(asked).toEqual([SESSION, { ...SESSION, account: null }]);
+  });
+
+  it("names the session and holds no usage where its log gives nothing or its read fails (S15 of #141)", async () => {
+    for (const logged of [() => Promise.resolve(null), noLog]) expect(await cutEntry({ ...CUT, session: SESSION }, ITEM, { entries: () => [], ended: true, now: () => NOW, logged })).toMatchObject({ session: "s-1", account: SESSION.account, usage: null });
+  });
+
+  it("holds the stage's own part of a conversation an earlier entry of the work item names, and names that conversation as the one it went on with (S15 of #141)", async () => {
+    const held = [{ ...entry("round", 1, STARTED - 20), session: "s-1", usage: usage(3, 0.3) }, { ...entry("build", 1, STARTED - 10), session: "s-2", usage: usage(1, 0.1) }];
+    const written = (says: LoggedUsage) => cutEntry({ ...CUT, session: SESSION }, ITEM, { entries: () => held, ended: true, now: () => NOW, logged: () => Promise.resolve(says) });
+    expect(await written({ of: "conversation", usage: usage(5, 0.5) })).toMatchObject({ resumed: "s-1", usage: usage(2, 0.2) });
+    // The calls after the newest total are the stage's own.
+    expect(await written({ of: "calls", usage: usage(2, null) })).toMatchObject({ resumed: "s-1", usage: usage(2, null) });
+  });
+
+  it("writes none where the ledger holds an entry of the stage's kind, round and start, or where its kind is the pull request's, and reads the ledger whatever the kind", async () => {
     let read = 0;
     const entries = (held: LedgerEntry[]) => () => (read++, held);
-    const ended = { ended: true, now: () => NOW };
-    expect(cutEntry(CUT, ITEM, { entries: entries([entry("fix-pass", 1, STARTED)]), ...ended })).toBeNull();
-    expect(cutEntry(CUT, ITEM, { entries: entries([entry("round", 1, STARTED), entry("fix-pass", 2, STARTED), entry("fix-pass", 1, STARTED + 5)]), ...ended })).not.toBeNull();
-    expect(cutEntry({ ...CUT, kind: "pull-request" }, ITEM, { entries: entries([]), ...ended })).toBeNull();
+    const ended = { ended: true, now: () => NOW, logged: noLog };
+    expect(await cutEntry(CUT, ITEM, { entries: entries([entry("fix-pass", 1, STARTED)]), ...ended })).toBeNull();
+    expect(await cutEntry(CUT, ITEM, { entries: entries([entry("round", 1, STARTED), entry("fix-pass", 2, STARTED), entry("fix-pass", 1, STARTED + 5)]), ...ended })).not.toBeNull();
+    expect(await cutEntry({ ...CUT, kind: "pull-request" }, ITEM, { entries: entries([]), ...ended })).toBeNull();
     expect(read).toBe(3);
     expect(LEDGER_STAGES["pull-request"]).toBeUndefined();
   });
 
-  it("gives the chain with the cut stage holding no process id, and no write where the stage stored none or no chain stands", () => {
+  it("gives the chain with the cut stage holding no process id and no session, and no write where the stage stored neither or no chain stands", () => {
     const bare = (cut: ChainStage): ChainStage => {
-      const { pid: _pid, ...rest } = cut;
+      const { pid: _pid, session: _session, ...rest } = cut;
       return rest;
     };
     const first = stage("round");
     const now = chain("stopped", [first, CUT]);
     const { pid: _pid, ...withoutPid } = CUT;
-    expect(withoutCutPid(now, CUT, bare)).toEqual({ ...now, stages: [first, withoutPid] });
+    expect(withoutCutLive(now, CUT, bare)).toEqual({ ...now, stages: [first, withoutPid] });
+    const named = { ...withoutPid, session: SESSION } as ChainStage;
+    expect(withoutCutLive(chain("stopped", [first, named]), named, bare)).toEqual({ ...now, stages: [first, withoutPid] });
     // The stage is found by itself, not by an equal copy.
-    expect(withoutCutPid(chain("stopped", [first, { ...CUT }]), CUT, bare)?.stages[1]).toHaveProperty("pid", 4321);
-    expect(withoutCutPid(now, withoutPid as ChainStage, bare)).toBeNull();
-    expect([withoutCutPid(null, CUT, bare), withoutCutPid(undefined, CUT, bare)]).toEqual([null, null]);
+    expect(withoutCutLive(chain("stopped", [first, { ...CUT }]), CUT, bare)?.stages[1]).toHaveProperty("pid", 4321);
+    expect(withoutCutLive(now, withoutPid as ChainStage, bare)).toBeNull();
+    expect([withoutCutLive(null, CUT, bare), withoutCutLive(undefined, CUT, bare)]).toEqual([null, null]);
   });
 });

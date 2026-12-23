@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf, stagesInForce } from "../src/daemon/stage-models";
+import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, recordSays, stageModelsOf, stagesInForce } from "../src/daemon/stage-models";
 import { loadWorkflow } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
@@ -229,10 +229,10 @@ describe("the record of the models the stages ran on", () => {
     ];
     expect(modelRecord(entries)).toEqual({
       record: [
-        { stage: "round", model: "opus", runs: 4, stopped: 0, meanCostUsd: 0.7, converted: true, workItems: 2, meanRounds: 1.5 },
-        { stage: "round", model: "sonnet", runs: 3, stopped: 0, meanCostUsd: 0.25, converted: true, workItems: 1, meanRounds: 3 },
-        { stage: "fix-pass", model: "opus", runs: 2, stopped: 1, meanCostUsd: 0.3, converted: true },
-        { stage: "fix-pass", model: "sonnet", runs: 1, stopped: 1, meanCostUsd: null, converted: false },
+        { stage: "round", model: "opus", runs: 4, stopped: 0, meanCostUsd: 0.7, converted: true, guessed: false, workItems: 2, meanRounds: 1.5 },
+        { stage: "round", model: "sonnet", runs: 3, stopped: 0, meanCostUsd: 0.25, converted: true, guessed: false, workItems: 1, meanRounds: 3 },
+        { stage: "fix-pass", model: "opus", runs: 2, stopped: 1, meanCostUsd: 0.3, converted: true, guessed: false },
+        { stage: "fix-pass", model: "sonnet", runs: 1, stopped: 1, meanCostUsd: null, converted: false, guessed: false },
       ],
       unnamed: 1,
     });
@@ -250,11 +250,21 @@ describe("the record of the models the stages ran on", () => {
     expect(modelRecord(entries).record.some((line) => "cleared" in line)).toBe(false);
   });
 
+  it("says on a line whose mean counts a cost that is a guess that it does, and on no other line (S7 of #141)", () => {
+    const guess: Partial<LedgerEntry> = { usage: { costUsd: 0.6, converted: true, guessed: true, models: [] } };
+    const { record } = modelRecord([ran(1, PROOFER, 1, "opus", 0.2), ran(1, PROOFER, 2, "opus", 0.6, guess), ran(1, CRAFTER, 1, "opus", 0.1), ran(2, CRAFTER, 1, "sonnet", 0.6, { usage: { costUsd: 0.6, converted: false, guessed: true, models: [] } })]);
+    expect(record.map((line) => [line.guessed, recordSays(line)])).toEqual([
+      [true, "`round` on `opus`: 2 runs, 0 failed or stopped, a mean cost of $0.40, converted at API prices (a guess counted in it); 1 work item ran every round on it, 2 rounds on average"],
+      [false, "`fix-pass` on `opus`: 1 run, 0 failed or stopped, a mean cost of $0.10, converted at API prices"],
+      [true, "`fix-pass` on `sonnet`: 1 run, 0 failed or stopped, a mean cost of $0.60 (a guess counted in it)"],
+    ]);
+  });
+
   it("is empty for a ledger with no entry, and gives a round line no mean of rounds where no work item ran every round on its model", () => {
     expect(modelRecord([])).toEqual({ record: [], unnamed: 0 });
     expect(modelRecord([ran(1, PROOFER, 1, "opus", 0.5), ran(1, PROOFER, 2, "sonnet", 0.5)]).record).toEqual([
-      { stage: "round", model: "opus", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
-      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
+      { stage: "round", model: "opus", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, guessed: false, workItems: 0, meanRounds: null },
+      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, guessed: false, workItems: 0, meanRounds: null },
     ]);
   });
 });

@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, eventsForLine, INITIALIZE_LINE, type OpenCalls, PERMISSION_CUT_MARK, PERMISSION_TEXT_CHARS, promptLine, roleCheck, sessionOf } from "../src/daemon/adapters/claude";
 import { agentOf } from "../src/daemon/adapters/claude-roles";
+import { composeBack, costText } from "../src/shared/inspection-sheet";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -390,6 +392,29 @@ describe("the output stream, as one real run printed it", () => {
     // A model's tokens with no cost of the turn, and a cost with no model.
     expect(eventsForLine('{"type":"result","modelUsage":{}}')).toEqual([{ type: "result", text: "", isError: false, usage: { costUsd: null, converted: true, models: [] } }]);
     expect(eventsForLine('{"type":"result","total_cost_usd":0}')).toEqual([{ type: "result", text: "", isError: false, usage: { costUsd: 0, converted: true, models: [] } }]);
+  });
+
+  it("marks the cost of a turn as a guess where the CLI names `unknown` as a model's price table, on the line Claude Code 2.1.356 printed for a model it does not know, and the sheet composed from it says so on the stage's line and in the sum (S1 of #141)", () => {
+    // The line of a run against the suite's stand-in model on 2026-12-23, launched on a model of an invented name; its ids and its time are replaced.
+    const line = readFileSync(join(__dirname, "fixtures", "claude-unpriced-result.jsonl"), "utf8").trimEnd();
+    const [event] = eventsForLine(line);
+    const usage = event?.type === "result" ? event.usage : null;
+    expect(usage).toEqual({ costUsd: 0.058807399999999996, converted: true, guessed: true, models: [{ model: "owl-unknown", inputTokens: 2000, outputTokens: 1, cacheReadTokens: 11617, cacheWriteTokens: 6058, costUsd: 0.058807399999999996 }] });
+    const entry: LedgerEntry = { workItemId: 1, repo: "/repos/project", branch: "feat/x", stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round: 1 }, startedAt: 0, endedAt: 60_000, state: "finished", stopped: null, usage };
+    const back = composeBack({ head: "a".repeat(40), record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] }, [entry], 0);
+    expect(back.rounds[0]?.stages.map(({ cost }) => costText(cost))).toEqual(["$0.06 converted (a guess)"]);
+    expect(back.sums).toEqual(["The chain's stages cost $0.06 converted (a guess)."]);
+  });
+
+  it("marks a turn on two models as a guess where one of them has no known price, and none where every model names another price table or none, or where the turn reported no cost (S1 of #141)", () => {
+    const guessed = (costs: Record<string, unknown>, total: number | null = 1): unknown => {
+      const [event] = eventsForLine(JSON.stringify({ type: "result", is_error: false, total_cost_usd: total, modelUsage: costs }));
+      return event?.type === "result" ? [event.usage !== null, event.usage !== null && "guessed" in event.usage ? event.usage.guessed : "absent"] : null;
+    };
+    expect(guessed({ "owl-large": { costUSD: 0.5, costBasis: "list" }, "owl-new": { costUSD: 0.5, costBasis: "unknown" } })).toEqual([true, true]);
+    expect(guessed({ "owl-large": { costUSD: 0.5, costBasis: "list" }, "owl-small": { costUSD: 0.5, costBasis: "contract" } })).toEqual([true, "absent"]);
+    expect(guessed({ "owl-large": { costUSD: 1 }, "owl-odd": 7 })).toEqual([true, "absent"]);
+    expect(guessed({ "owl-new": { costBasis: "unknown" } }, null)).toEqual([true, "absent"]);
   });
 
   it("maps a result of the subtype the CLI prints at its dollar cap with `budget` set, an error as any, and a result of any other subtype, an error among them, with no `budget` (S14)", () => {

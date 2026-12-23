@@ -368,9 +368,9 @@ describe("a judgment's prompt", () => {
     // The inspection's range of one model lists no inspection.
     const open = [{ stage: "frame", range: { lowest: "sonnet", highest: null } }, { stage: "round", range: { lowest: "sonnet", highest: "opus" } }, { stage: "fix-pass", range: null }] as const;
     const record = [
-      { stage: "round", model: "opus", runs: 7, stopped: 1, meanCostUsd: 0.84, converted: true, workItems: 3, meanRounds: 2.33, cleared: { workItems: 1, meanRounds: 5, above: 0 } },
-      { stage: "round", model: "sonnet", runs: 4, stopped: 0, meanCostUsd: null, converted: false, workItems: 0, meanRounds: null, cleared: { workItems: 3, meanRounds: 2.33, above: 1 } },
-      { stage: "round", model: "haiku", runs: 1, stopped: 0, meanCostUsd: null, converted: false, workItems: 1, meanRounds: 2 },
+      { stage: "round", model: "opus", runs: 7, stopped: 1, meanCostUsd: 0.84, converted: true, guessed: false, workItems: 3, meanRounds: 2.33, cleared: { workItems: 1, meanRounds: 5, above: 0 } },
+      { stage: "round", model: "sonnet", runs: 4, stopped: 0, meanCostUsd: null, converted: false, guessed: false, workItems: 0, meanRounds: null, cleared: { workItems: 3, meanRounds: 2.33, above: 1 } },
+      { stage: "round", model: "haiku", runs: 1, stopped: 0, meanCostUsd: null, converted: false, guessed: false, workItems: 1, meanRounds: 2 },
     ] as const;
     const shown = routePrompt({ ...built, models: { stages, open, record, unnamed: 4 } }).shown;
     const from = shown.indexOf("Owlery applies with no question");
@@ -482,6 +482,15 @@ describe("a judgment's prompt", () => {
     const many = Array.from({ length: ROUTE_HISTORY_ITEMS + 2 }, (_, index) => entry(index + 10, "round", 1, index, 0.1));
     expect(routeHistory(many, "/repos/owlery", 0)).toHaveLength(ROUTE_HISTORY_ITEMS);
     expect(routeHistory(many, "/repos/owlery", 0)[0]).toBe(`owlery/item-${String(ROUTE_HISTORY_ITEMS + 11)}: 1 review round; rounds, fix passes and judgments $0.10; broad gate and inspection $0.00`);
+  });
+
+  it("says how much of each cost is a guess after its billing, and nothing of a guess where a set holds none (S7 of #141)", () => {
+    const guess = (converted: boolean, costUsd: number): Partial<LedgerEntry> => ({ usage: { costUsd, converted, guessed: true, models: [] } });
+    const entries = [entry(1, "round", 1, 10, 3.8, { usage: { costUsd: 3.8, converted: true, models: [] } }), entry(1, "fix-pass", 1, 11, 0.3, guess(true, 0.3)), entry(1, "inspection", 1, 12, 0.4, guess(false, 0.4)), entry(2, "round", 1, 5, 0.5)];
+    expect(routeHistory(entries, "/repos/owlery", 3)).toEqual([
+      "owlery/item-1: 1 review round; rounds, fix passes and judgments $4.10, converted at API prices ($0.30 of it a guess); broad gate and inspection $0.40 (a guess)",
+      "owlery/item-2: 1 review round; rounds, fix passes and judgments $0.50; broad gate and inspection $0.00",
+    ]);
   });
 
   it("says that no cost was reported for a set of an agent's stages none of which reported one, as a pane's stages are, where it said $0.00, and gives the sum where one reported, and $0.00 for a set with no agent's stage, a broad gate's alone among them (issue #418)", () => {

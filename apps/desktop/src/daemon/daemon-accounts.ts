@@ -12,9 +12,10 @@ import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NA
 import type { HeadlessInfo, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Usage } from "../shared/protocol-ledger";
-import type { AccountLogins, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
+import type { AccountLogins, LoggedUsage, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
 import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "./account-requests";
 import type { AccountStore, StoredAccount } from "./accounts";
+import { accountUnit } from "./budget-hold";
 import type { RepositoryStore } from "./repositories";
 
 /** How long a refresh of an account's usage may run, from its start, before the daemon stops it, where the options name no time. */
@@ -181,6 +182,26 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
   foldersOf(accountId: number | null): { accountDir: string | null; configDir: string | null } {
     const accountDir = accountId === null ? null : (this.accounts.account(accountId)?.folder ?? null);
     return { accountDir, configDir: accountDir ?? this.options.roleAdapter.defaultLoginFolder?.() ?? null };
+  }
+
+  /**
+   * What the agent's own log says a conversation used that ran under the
+   * account given, or under the agent's default login where it is null
+   * (`RoleAdapter.loggedUsage`). A log names no login, so the usage is marked
+   * as `converted` says, and where that is left out as the account's latest
+   * turn was billed, and as converted where the account had none. The
+   * adapter's look for its agent is waited for where the default login's
+   * folder is not known yet, as in a daemon that has just started. Null where
+   * the daemon keeps the account no more, whose log then stands in no folder
+   * it can name, where no folder is known, and where the log gives nothing.
+   */
+  async loggedUsage(accountId: number | null, conversation: string, converted?: boolean): Promise<LoggedUsage | null> {
+    const { roleAdapter } = this.options;
+    const own = accountId !== null && accountId !== SYSTEM_DEFAULT_ID;
+    if (own && this.accounts.account(accountId) === undefined) return null;
+    if (!own && (roleAdapter.defaultLoginFolder?.() ?? null) === null) await roleAdapter.notice();
+    const { configDir } = this.foldersOf(accountId);
+    return configDir === null ? null : ((await roleAdapter.loggedUsage?.(configDir, conversation, converted ?? accountUnit(this.accounts.listed(), accountId) !== "usd")) ?? null);
   }
 
   /** The account of an id and the adapter's part of accounts, for a request that signs the account in or reads its login. It throws, with a sentence, for System default, an id the daemon keeps no account under, and an adapter that signs no account in. */

@@ -24,7 +24,7 @@ import { ChainStop, StageStopped, runningSays, stoppedSays } from "./chain/says"
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
 import { chainBranch } from "./daemon-chain-branch";
-import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
+import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
@@ -243,13 +243,16 @@ export class ChainStageSubject {
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
-    // Once the session's process has started, the stage holds its id, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    const holdsPid = (run: { pid?: number } | undefined): void => {
+    // Once the session's process has started, the stage holds its id, and once the session has named itself, its session, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
+    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session">): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
-      if (run?.pid === undefined || !chain?.stages.includes(was)) return;
-      working = { ...was, pid: run.pid };
+      if (!chain?.stages.includes(was)) return;
+      working = { ...was, ...live };
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
+    };
+    const holdsPid = (run: { pid?: number } | undefined): void => {
+      if (run?.pid !== undefined) holds({ pid: run.pid });
     };
     let session: HeadlessSession;
     try {
@@ -268,6 +271,7 @@ export class ChainStageSubject {
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     void session.started.then(holdsPid);
+    void session.naming.then((id) => holds({ session: { id, account: session.account } }));
     await Promise.race([session.ended, this.closes]);
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
@@ -299,7 +303,7 @@ export class ChainStageSubject {
       }
     }
     const listed = working;
-    const ended = stageEnded(withoutPid(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");
+    const ended = stageEnded(withoutLive(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {

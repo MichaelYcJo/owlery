@@ -635,8 +635,9 @@ function listedRounds(back: Back): number {
  * stands them before the rounds, then the rounds' stages and those after
  * them, and no line of a stage the records alone name, which ran outside
  * the daemon and has no cost, then the
- * sums with the sentences on a converted cost and on the limit used, the sessions outside the
- * chain, the refused calls and the lines not read. It holds no inspection
+ * sums with the sentences on a converted cost, on a cost that is a guess,
+ * on a stopped stage's cost and on the limit used, the
+ * sessions outside the chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
  * names the round's record. Every line it writes opens with `#`, `-` or `|`,
@@ -660,7 +661,7 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
   }
   const stages = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
-  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted]), ...(back.limitUsed === null ? [] : [back.limitUsed])];
+  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted]), ...(back.guessed === null ? [] : [back.guessed]), ...(back.stopped === null ? [] : [back.stopped]), ...(back.limitUsed === null ? [] : [back.limitUsed])];
   if (sums.length > 0) blocks.push(sums.join(" "));
   if (back.outside !== null) blocks.push(back.outside);
   if (back.refused.length > 0) blocks.push(back.refused.map((line) => `- ${line}`).join("\n"));

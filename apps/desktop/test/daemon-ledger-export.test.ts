@@ -266,7 +266,7 @@ describe("an export under way when the daemon closes", () => {
     const entries = [stage({ id: greeting.id, repo: built.made.repo, branch: greeting.branch }, "round", 1, 10, 0.28)];
     let closed = false;
     const sent: ServerMessage[] = [];
-    const subject = new LedgerExportSubject({ store: { repository: () => repository }, ledger: { readRepository: () => ({ entries, unread: 0 }) }, isClosed: () => closed, send: (_socket, message) => sent.push(message) });
+    const subject = new LedgerExportSubject({ store: { repository: () => repository }, ledger: { settled: () => undefined, readRepository: () => ({ entries, unread: 0 }) }, isClosed: () => closed, send: (_socket, message) => sent.push(message) });
     const held = heldGit(cleanups, built.base, `[ "$1" = ls-tree ] && case "$*" in *"${GREETING}/trail/rounds/"*) true ;; *) false ;; esac`);
     subject.exportLedger({} as WebSocket, { type: "exportLedger", requestId: 1, repoId: 1 });
     await until(() => (held.waiting() ? true : undefined), "the export's read of the greeting's round records");

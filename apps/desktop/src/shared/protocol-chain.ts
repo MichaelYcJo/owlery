@@ -61,6 +61,8 @@ export interface ChainStage {
   gate: GateRun | null;
   /** The id of the stage's process while the stage works: its session's agent, or its gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
   pid?: number;
+  /** The stage's session as the ledger names it, while the stage works: its own id, and the id and the name of the account it was launched under, or null for one launched under none. Set once the session has named itself and kept where the daemon ended while the stage worked, as `pid` is, so the next daemon reads what the session used from its log (`daemon/chain-restart.ts#cutEntry`), and absent at every other time, for a gate and a pull request stage, and in a stage an earlier build stored. */
+  session?: { id: string; account: { id: number; name: string } | null };
   /** The limit the stage's session ended at, where it ended at one, and absent otherwise. `usage`: the usage limit of the account the stage ran under (`daemon/usage-hold.ts#limitEnd`), which no failure of the stage's work is: the stage is `failed`, its `failure` the clause that names the account and the time its limit resets, and the next build or fix pass takes its draft. A later limit takes a value beside `usage`. A daemon or a window of an earlier build drops the field, and reads such a stage as a failed one. */
   reached?: "usage";
 }

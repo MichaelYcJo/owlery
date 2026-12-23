@@ -19,7 +19,7 @@ import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
-import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
+import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
@@ -85,7 +85,7 @@ export interface GateUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, which holds an entry for each run of a check that ended. */
-  ledger: Pick<Ledger, "add">;
+  ledger: Pick<Ledger, "add" | "addLater">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the gate calls, by the name the root holds each subject under. */
@@ -438,9 +438,14 @@ export class GateSubject {
       const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakMemory: memory.stop() });
       clearTimeout(gate.limit);
       const endedAt = now();
-      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null, head: owed.head, session: null, given: null });
+      /** Enters the run in the ledger. A daemon that closed since the command started reads the ledger again right before the append (`ledger.ts#Ledger.addLater`), since the next daemon may have entered the run meanwhile. One that has not closed is the only writer. */
+      const enter = async (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): Promise<void> => {
+        const entry: LedgerEntry = { workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null, head: owed.head, session: null, given: null };
+        if (this.closed) await this.ledger.addLater(item.id, Promise.resolve(entry));
+        else this.ledger.add(entry);
+      };
       if (this.closed) {
-        enter("failed", "daemon");
+        await enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
       }
       const stoppedAtEnd = gate.stopped;
@@ -463,7 +468,7 @@ export class GateSubject {
       };
       if (this.closed) {
         logEnded();
-        enter("failed", "daemon");
+        await enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
       }
       const { left } = reading;
@@ -486,8 +491,9 @@ export class GateSubject {
       if (failure !== null) failure = withLeftClause(failure, left);
       // The stage also keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
       const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
-      const done = gateEnded(withoutPid(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
-      enter(done.state, done.stopped);
+      const done = gateEnded(withoutLive(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
+      // The daemon may have closed while the run's record was committed.
+      await enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       if (failure === null || kept === null) return null;
