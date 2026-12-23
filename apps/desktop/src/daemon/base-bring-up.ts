@@ -78,11 +78,12 @@ export function behindSays(base: string, ahead: string): string {
 
 /**
  * What a read of the watch found of the merge of the work item that holds a
- * base's turn, in its turn of that base (`daemon-pull-request.ts#PullRequestSubject.mergeRead`):
- * `given`, whether the routing at the branch's head and the person's choice
- * in the window still give Owlery the merge into that base; and where they
- * do, `cleared`, whether the inspection is cleared at the head, and `checks`,
- * the checks GitHub gave for the pull request.
+ * base's turn (`daemon-pull-request.ts#PullRequestSubject.mergeRead`):
+ * `given`, whether the read could judge the merge and found that the routing
+ * at the branch's head and the person's choice in the window still give
+ * Owlery the merge into that base; and where it did, `cleared`, whether the
+ * inspection is cleared at the head, and `checks`, the checks GitHub gave for
+ * the pull request.
  */
 export type TurnRead = { given: false } | { given: true; cleared: boolean; checks: PullRequest["checks"] };
 
@@ -107,11 +108,12 @@ export interface TurnHolder {
  * Whether the work item that holds a base's turn has freed it (H4): it is
  * archived or deleted, its chain stopped, its pull request reads merged or
  * closed, or the person's choice no longer gives Owlery its merge; or the
- * read given found that its routing or that choice no longer gives Owlery the
- * merge, that the inspection is not cleared at its head, that a check failed,
- * or that the checks passed, so the read merges it or holds it. A chain that
- * runs keeps the turn, and so does a read that found the checks still running
- * or none listed yet. A holder whose read holds the merge on the base's tip
+ * read given could not judge its merge, or found that its routing or that
+ * choice no longer gives Owlery the merge, that the inspection is not cleared
+ * at its head, that a check failed, or that the checks passed, so the read
+ * merges it or holds it. A chain that runs keeps the turn, and so does a read
+ * that could judge the merge and found the inspection cleared and the checks
+ * still running or none listed yet. A holder whose read holds the merge on the base's tip
  * again frees the turn in that read's turn of the base, and takes it back
  * there where the bring-up starts its chain again
  * (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work item takes it

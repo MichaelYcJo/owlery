@@ -94,7 +94,7 @@ describe("the turn of a base, which one work item holds at a time (H4)", () => {
     expect([holder({ pullRequest: "merged" }), holder({ pullRequest: "closed" }), holder({ pullRequest: null }), holder({ chain: "stopped" }), holder({ stands: false }), holder({ chosen: false })].map(turnFreed)).toEqual([true, true, true, true, true, true]);
   });
 
-  it("is freed at a read that found the routing or the choice no longer giving Owlery the merge, the inspection not cleared at the head, a check failed, or the checks passed, so the read merges it or holds it (A12)", () => {
+  it("is freed at a read that found the routing or the choice no longer giving Owlery the merge or could not judge it, the inspection not cleared at the head, a check failed, or the checks passed, so the read merges it or holds it (A12)", () => {
     expect([{ given: false as const }, { ...waits, cleared: false }, { ...waits, checks: "failed" as const }, { ...waits, checks: "passed" as const }].map((read) => turnFreed(holder({ read })))).toEqual([true, true, true, true]);
   });
 
