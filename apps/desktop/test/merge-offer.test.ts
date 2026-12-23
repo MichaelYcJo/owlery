@@ -32,6 +32,12 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ pullRequest: older }))).toEqual({ is: "cleared", github: null });
   });
 
+  it("offers the merge of a cleared head whose check inspection failed on GitHub, which its base may not require, since the press is the person's own merge (#1542 S11)", () => {
+    const failed: PullRequest = { ...OPEN, checks: "failed", list: [{ name: "inspection", state: "failed", link: null }], listCount: 1, inspectionCheck: { state: "failed", link: null } };
+    expect(mergeOffer(item({ branchHead: OPEN.head, pullRequest: failed }))).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(item({ branchHead: OPEN.head, pullRequest: { ...failed, mergeState: { mergeable: "MERGEABLE", status: "BLOCKED" } } }))).toEqual({ is: "cleared", github: "blocked" });
+  });
+
   it("refuses a cleared head while the chain stands stopped where its pull request stage failed, with the sentence that names the retry, whether the pull request's head is its pushed commit or the watch rewrote the body since, and on a hotfix branch too (S1, S2, S4)", () => {
     expect(mergeOffer(item({ chain: STOPPED }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
     expect(STAGE_STOPPED_SAYS).toContain('"Retry pull request"');

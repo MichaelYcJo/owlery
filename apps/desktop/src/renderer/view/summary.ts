@@ -8,6 +8,7 @@ import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { cameBackSays, handMadeLapse } from "./came-back";
 import { decisionsOf } from "./decisions";
+import { APART_CHANGE, inspectionApart } from "./inspection-apart";
 import { CLEARED_LINE, INSPECTION_LAPSED } from "./inspection-words";
 import { lineSession } from "../../shared/line-state";
 import { inboxGroups, inboxLine, type InboxLine, inboxSummary, stateCounted } from "./line";
@@ -27,7 +28,7 @@ export interface Change {
   sentence: string;
   /** How many decisions made without asking the work item holds that the look does not hold for it. */
   decided: number;
-  /** Whether its inspection cleared or lapsed since the look (`inspectionSinceLook`), or null where neither. */
+  /** The inspection the summary counts and orders the change by: whether it cleared or lapsed since the look (`inspectionSinceLook`), or null where neither, and where it cleared and GitHub's check `inspection` failed at that head of an open pull request (`inspection-apart.ts#inspectionApart`), since the work item's line says what stands open then. */
   inspectionSince: InspectionSince | null;
 }
 
@@ -69,7 +70,8 @@ export function inspectionSinceLook(before: WorkItem | undefined, workItem: Work
  * The words a change's sentence opens with where its inspection cleared or
  * lapsed: the cleared commit in short and how many review rounds the work
  * item's directory holds, the count left out where the daemon sent none or
- * it is 0, followed, where what came back from the pull request names that
+ * it is 0, followed, where GitHub's check `inspection` failed at that head of an open pull request, by
+ * the sentence that says so (`inspection-apart.ts#APART_CHANGE`), and, where what came back from the pull request names that
  * cleared commit, by what came back (`came-back.ts#cameBackSays`, #72 W8); or
  * "Inspection lapsed." and the inspection's own sentence as the daemon sent
  * it.
@@ -78,7 +80,8 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
   const inspection = workItem.inspection as Inspection;
   if (since === "lapsed") return inspection.why ? `${INSPECTION_LAPSED}. ${inspection.why}` : `${INSPECTION_LAPSED}.`;
   const rounds = workItem.recorded?.rounds ?? 0;
-  const cleared = rounds > 0 ? `Cleared at ${shortCommit(inspection.commit)} after ${counted(rounds, "review round", "review rounds")}.` : `Cleared at ${shortCommit(inspection.commit)}.`;
+  const at = rounds > 0 ? `Cleared at ${shortCommit(inspection.commit)} after ${counted(rounds, "review round", "review rounds")}.` : `Cleared at ${shortCommit(inspection.commit)}.`;
+  const cleared = inspectionApart(workItem) === null ? at : `${at} ${APART_CHANGE}`;
   const back = workItem.cameBack ?? null;
   return back !== null && back.cleared === inspection.commit ? `${cleared} ${cameBackSays(back)}.` : cleared;
 }
@@ -124,7 +127,7 @@ function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[]
     if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
   }
   if (decided > 0) said.push(madeWithoutAsking(decided));
-  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince }, differs };
+  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince: inspectionSince === "cleared" && inspectionApart(workItem) !== null ? null : inspectionSince }, differs };
 }
 
 /**
@@ -170,8 +173,9 @@ function ruleOnly({ state: _state, ...workItem }: WorkItem): WorkItem {
 /**
  * Changes in the order the summary lists them: the work items whose inspection was
  * given since the look, then the ones whose inspection lapsed, each in the order
- * given, which is the daemon's, then the others in the order of the inbox's
- * groups.
+ * given, which is the daemon's, then the others, a cleared one whose check
+ * failed on GitHub at an open pull request's head among them (`Change.inspectionSince`), in the order of the
+ * inbox's groups.
  */
 function summaryOrder(changes: readonly Change[]): Change[] {
   return [...changes.filter((change) => change.inspectionSince === "cleared"), ...changes.filter((change) => change.inspectionSince === "lapsed"), ...inboxGroups(changes.filter((change) => change.inspectionSince === null)).flatMap((group) => group.entries)];
@@ -232,7 +236,7 @@ const SUMMARY_COUNTS: readonly LineIs[] = ["cleared", "lapsed", "waiting", "work
 /**
  * The summary screen's sentence: each changed work item counted once, as
  * cleared or as an inspection lapsed where its inspection did so since the
- * look, and otherwise by its present state, one count for each state in the
+ * look (`Change.inspectionSince`), and otherwise by its present state, one count for each state in the
  * order of `SUMMARY_COUNTS`, in the words of the inbox's sentence, as in "2
  * cleared, 1 inspection lapsed, 1 needs you"; or how many changed where none
  * of them is so counted. A line asleep is not counted. The decisions made

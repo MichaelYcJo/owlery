@@ -58,7 +58,7 @@ const batchOpen = byId<HTMLButtonElement>("batch-open");
 const inspectionHead = byId("view-inspection-head");
 const inspectionWhy = byId("view-inspection-why");
 // The inspection's place at the view's foot is made once, and drawn again for each work item the view shows.
-const viewMark = markPlace("view", null, null);
+const viewMark = markPlace("view", inspectionShown(null));
 const inspectionSays = byId("inspection-says");
 const pullRequestSection = byId("view-pull-request");
 const pullRequestList = byId("pull-request-list");
@@ -310,9 +310,8 @@ function sendAnswers(): void {
  * chain, where its chain rests on that limit (./usage-hold).
  */
 export function showInspection(workItem: WorkItem): void {
-  const untaken = untakenSays(workItem);
-  drawMark(viewMark, workItem.inspection, untaken);
-  const shown = inspectionShown(workItem.inspection, untaken);
+  const shown = inspectionShown(workItem.inspection, untakenSays(workItem));
+  drawMark(viewMark, shown);
   inspectionHead.textContent = shown.words;
   // The daemon's sentence and GitHub's title are plain text, never markup. A cleared inspection leaves the line empty, and the check's sentence stands there where the two answers part.
   inspectionWhy.textContent = shown.why === "" ? (inspectionApartSays(workItem) ?? "") : shown.why;

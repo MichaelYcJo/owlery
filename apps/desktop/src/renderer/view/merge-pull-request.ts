@@ -7,12 +7,14 @@
 // `pushed` and a branch whose head is not the pull request's head on GitHub
 // among them, and "Archive" once the pull request
 // merged (`../../shared/merge-offer.ts#mergeOffer`), with what GitHub says of
-// the merge and the daemon's refusal of a press. Like every module of this
+// the merge, the check `inspection` that failed at a cleared head, and the
+// daemon's refusal of a press. Like every module of this
 // folder, it draws nothing: `../merge-pull-request.ts` draws it.
 import { authorsSaid, changesRequested } from "../../shared/changes-requested";
 import { type GitHubSays, mergeOffer } from "../../shared/merge-offer";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
+import { mergeApartSays } from "./inspection-apart";
 
 /** What the button does at a press: merge the pull request, or open the archive as the work item's menu's "Archive" does. */
 export type MergeAct = "merge" | "archive";
@@ -64,7 +66,11 @@ export function hotfixMergedSays(count: number): string {
  * the commit Owlery last sent with the body, and is the branch's head, and
  * whose named check passed there where the base names one, it reads "Merge",
  * and its sentence says that it merges the pull request into its base, where the stored pull request names one,
- * through the person's `gh`, then what GitHub says of the merge. On a hotfix
+ * through the person's `gh`, then, where GitHub's check `inspection` failed at
+ * that head, that it failed, with its title (`inspection-apart.ts#mergeApartSays`),
+ * then what GitHub says of the merge. The button stays pressable over that
+ * check too: the press is the person's own merge, and GitHub refuses it where
+ * the base's rules require the check. On a hotfix
  * branch without a cleared inspection the sentence says that it merges
  * without one because of the branch's prefix where the pull request's head is
  * the branch's head, and how many pull requests
@@ -94,6 +100,7 @@ export function mergeShown(workItem: WorkItem, press: MergePress, hotfixMerges =
   const github = githubSentence(offer.github, pullRequest.base);
   const how = offer.is === "hotfix" ? ` without a cleared inspection, since the branch's name starts with the hotfix prefix \`${offer.prefix}\`. ${hotfixMergedSays(hotfixMerges)}` : ", at the head where the inspection is cleared.";
   const over = mergesOverSays(changesRequested(pullRequest.comments ?? []));
-  const says = `Merges pull request ${number}${into} through your gh${how}${github === "" ? "" : ` ${github}`}${over === "" ? "" : ` ${over}`}`;
+  const merges = `Merges pull request ${number}${into} through your gh${how}`;
+  const says = [merges, mergeApartSays(workItem) ?? "", github, over].filter((sentence) => sentence !== "").join(" ");
   return { act: "merge", label: press.pressing ? "Merging…" : "Merge", disabled: press.pressing, says, refused, wayBack: offer.is === "hotfix" };
 }

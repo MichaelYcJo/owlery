@@ -8,7 +8,6 @@ import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
 import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
-import type { Inspection } from "../shared/protocol-chain";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
 import type { Budgets } from "../shared/budgets";
 import type { StageModels } from "../shared/stage-models";
@@ -18,8 +17,8 @@ import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
 import { CARRY_OPENS } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
-import { codeParts, litBy, untakenSays } from "./view/inspection";
-import { inspectionShown } from "./view/inspection-words";
+import { codeParts, litBy, placeShown } from "./view/inspection";
+import { type InspectionShown, inspectionShown } from "./view/inspection-words";
 import { tookUnmerged } from "../shared/line-state";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
@@ -198,28 +197,26 @@ export function titleClass(workItemId: number): string {
 }
 
 /**
- * The inspection's place for a work item's inspection (./view/inspection-words, `inspectionShown`): on a line
+ * The inspection's place as `shown` gives it, a work item's (./view/inspection, `placeShown`) or an inspection's alone (./view/inspection-words, `inspectionShown`): on a line
  * the small mark, which a commit's row also carries before the mark of the
  * verdict the inspection names (`commitTail`), and in the preview and at the
  * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
  * where it holds at the branch's head, the inspection parted in two where a
  * later commit lapsed it, and nothing where the work item holds no
- * inspection and `untaken` gives the words of its route, which takes none
- * (./view/inspection, `untakenSays`). The place says its words to a pointer and to a
+ * inspection and its route takes none (`untaken`). The place says its words to a pointer and to a
  * screen reader.
  */
-export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
+export function markPlace(where: "line" | "preview" | "view", shown: InspectionShown): HTMLElement {
   const place = document.createElement("span");
   place.className = where === "line" ? "mark" : where === "preview" ? "mark drawn" : "mark drawn large";
   place.setAttribute("role", "img");
-  drawMark(place, inspection, untaken);
+  drawMark(place, shown);
   return place;
 }
 
-/** Draws an inspection's place again for another inspection, as the preview and the view's foot do for each work item they show. */
-export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined, untaken: string | null): void {
-  const shown = inspectionShown(inspection, untaken);
+/** Draws an inspection's place again as `shown` gives it, as the preview and the view's foot do for each work item they show. */
+export function drawMark(place: HTMLElement, shown: InspectionShown): void {
   place.dataset.inspection = shown.state;
   place.setAttribute("aria-label", shown.words);
   place.title = shown.words;
@@ -354,7 +351,7 @@ function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): 
   const tail = part("tail", "");
   for (const mark of line.marks) {
     const element = part(`commit-mark ${mark.by}${litBy(mark.by, picked) ? " lit" : ""}`, "");
-    if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
+    if (mark.inspection) element.append(markPlace("line", inspectionShown(workItem.inspection)));
     element.append(mark.words);
     element.setAttribute("role", "img");
     element.setAttribute("aria-label", mark.says);
@@ -440,7 +437,7 @@ function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined,
   line.className = "places";
   line.append(
     ...places.map((place, index) => {
-      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
+      const after = place.role === "inspector" ? [markPlace("line", placeShown(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
       const words = placeWords(place, now);
       const head = row(iconOf(place.state, words), part("name", place.name), ...after);
       const note = part("note", place.note);
