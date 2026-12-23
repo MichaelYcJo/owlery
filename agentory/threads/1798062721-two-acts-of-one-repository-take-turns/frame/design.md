@@ -8,7 +8,7 @@ Two names are used below. **The worktree's turn** is the queue the daemon keeps 
 
 In:
 
-1. **A turn for a repository's `config` file (#1569).** A new module, `apps/desktop/src/daemon/config-turns.ts`, holds one turn for each repository. The daemon's four writers of that file take it: the upstream a push records (`apps/desktop/src/daemon/github.ts`), the making of a local branch that tracks a remote's and its removal where the creation fails (`apps/desktop/src/daemon/worktrees.ts`), the rename of a branch (the same file), and the removal of a branch (`apps/desktop/src/daemon/worktree-loss.ts`). Results T1 to T4.
+1. **A turn for a repository's `config` file (#1569).** A new module, `apps/desktop/src/daemon/config-turns.ts`, holds one turn for each repository. The daemon's four writers of that file take it: the upstream a push records (`apps/desktop/src/daemon/github.ts`), the making of a local branch that tracks a remote's and its removal where the creation fails (`apps/desktop/src/daemon/worktrees.ts`), the rename of a branch (the same file), and the removal of a branch (`apps/desktop/src/daemon/worktree-loss.ts`). A push whose upstream the file names already writes nothing: the daemon reads the two keys of the upstream first, and writes one only where the file does not hold it. Results T1 to T5.
 2. **A person's press that opens the pull request takes the worktree's turn (#967)**, in `apps/desktop/src/daemon/daemon-open-pull-request.ts` and its wiring, `apps/desktop/src/daemon/daemon-wiring-pull-request.ts`. A chain's start takes that turn already. Results P1 to P5.
 3. **The pass counts the request's own try of a route change as a try under way (#987)**, in `apps/desktop/src/daemon/daemon-route.ts`. Results R1 to R3.
 4. **A case for #956, and no code.** The tree closes both windows of #956 already (`frame/grounding.md` F5, F6). What is missing is a case for a send that arrives while a chain's start makes its checks. Result C1.
@@ -18,7 +18,7 @@ In:
 Out:
 
 - **#193, the owl chain's command in a pane.** That command is another process, and every turn here lives in the daemon's memory. This work leaves #193 whole. What it can build on: the worktree's turn is the one place in the daemon where acts of one worktree meet, now with the press among them, and the press still refuses while a pane's stage stands. A pane's stage that begins during a press is not held by the press.
-- **A git that another process runs**, such as the person's in a terminal, and that holds the lock of `config`. The daemon's write then fails as it does today, with git's words.
+- **A git that another process runs**, such as the person's in a terminal, and that holds the lock of `config` while the daemon has something to write there. That write then goes as it does today: an upstream, a rename and the making of a tracking branch fail with git's words, and a removal takes the branch and leaves its section in the file.
 - **The stage's push beside a push of the Changes tab on one worktree.** `docs/architecture.md` *Overall layout* lets that push run while the chain runs. Only their writes of the upstream take turns now.
 - **The other failure #1569's last comment names**, a push into a bare repository on the same disk that could not write an object. 720 rounds of a probe did not produce it, so what produces it is not shown (`frame/grounding.md` F4).
 - **Two fetches of one clone that meet**, which #1664 holds.
@@ -31,6 +31,7 @@ Out:
 | T2 a branch renamed beside a push | Given a push of one work item that writes its upstream, when another work item's branch is renamed, or made to track a remote's branch, in the same repository, then that command runs after the write and ends well | a case for each on real git, with T1's stand-in |
 | T3 a write that fails | Given a write of the config that fails, when the next one waits for the turn, then the next one runs, and the first one's caller gets git's words as today | a case of the module |
 | T4 two repositories | Given two repositories, when each has a write of its config, then neither waits for the other | a case of the module |
+| T5 an upstream that stands | Given a branch whose upstream the config names already, when it is pushed again while another git holds the config's lock, then the push ends well and writes nothing there | a case on real git in `apps/desktop/test/pull-request.test.ts`, red with the read taken out |
 | P1 a start during a press | Given a press of "Open pull request" that has not ended, when a chain of the same work item is started, then no chain is stored running until the press has ended, and the start then makes its checks | a daemon case that holds the press at `gh pr create`, red today |
 | P2 one pull request | Given P1 with a route that opens the pull request, once the press has opened it and the chain has rested, then one push and one `gh pr create` were made, and the chain says that the pull request is open | the same case, by the calls `gh` and `git` got |
 | P3 a press during a start | Given a chain's start that makes its checks, when the press comes, then the press waits for the start, and is refused with today's sentence where the chain runs | a daemon case that holds the start's checks |
@@ -66,8 +67,18 @@ The work changes no flow a user follows: no control, no sentence and no order of
 - add
   file: docs/architecture.md
   section: Overall layout
-  to: - **The daemon's own writes of a repository's git `config` run one at a time for each repository.** The worktrees of a repository share that file, and git takes its lock without waiting, so of two writes at once the second fails. The daemon writes it where a push records the branch's upstream, and where it makes a local branch that tracks a remote's, renames a branch or removes one. The turn orders the daemon's own commands. A git that another process runs can hold the lock too, and the daemon's write then fails with git's words.
+  to: - **The daemon's own writes of the git `config` a repository's worktrees share run one at a time for each repository.** Git takes that file's lock without waiting, so a write that begins while another holds the lock does not happen. The daemon writes the file where it makes a local branch that tracks a remote's, renames a branch or removes one, and after a push where the file does not name the pushed branch as the upstream yet. A push whose upstream the file names already only reads it, and a read takes no lock. The turn orders the daemon's own commands. A git that another process runs can hold the lock too. The daemon's write of an upstream, its rename and its making of a tracking branch then fail with git's words, and at a removal git removes the branch and leaves its section in the file.
     check: apps/desktop/test/config-turns.test.ts
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: and writes that branch as the local branch's upstream, as the stage does.
+  to: and writes that branch as the local branch's upstream where the repository's `config` does not name it yet, as the stage does.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: It writes that branch as the local branch's upstream, and lists,
+  to: It writes that branch as the local branch's upstream where the repository's `config` does not name it yet, and lists,
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -86,8 +97,18 @@ The work changes no flow a user follows: no control, no sentence and no order of
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
-  to: - **저장소의 git `config`에 데몬이 쓰는 일은 저장소마다 한 번에 하나씩 돕니다.** 한 저장소의 워크트리들은 이 파일을 함께 쓰고, git은 그 잠금을 기다리지 않고 잡으므로, 동시에 두 번 쓰면 나중 것이 실패합니다. 데몬은 푸시한 브랜치의 upstream을 적을 때, 리모트의 브랜치를 따르는 로컬 브랜치를 만들 때, 브랜치의 이름을 바꾸거나 브랜치를 지울 때 이 파일을 씁니다. 이 차례는 데몬이 돌리는 명령끼리의 순서입니다. 다른 프로세스가 돌리는 git도 잠금을 잡을 수 있고, 그때 데몬의 쓰기는 git의 말과 함께 실패합니다.
+  to: - **한 저장소의 워크트리들이 함께 쓰는 git `config`에 데몬이 쓰는 일은 저장소마다 한 번에 하나씩 돕니다.** git은 이 파일의 잠금을 기다리지 않고 잡으므로, 다른 쓰기가 잠금을 잡고 있는 동안 시작한 쓰기는 반영되지 않습니다. 데몬은 리모트의 브랜치를 따르는 로컬 브랜치를 만들 때, 브랜치의 이름을 바꾸거나 브랜치를 지울 때, 그리고 푸시한 뒤 그 브랜치가 아직 upstream으로 적혀 있지 않을 때 이 파일에 씁니다. upstream이 이미 적혀 있으면 푸시는 파일을 읽기만 하고, 읽기는 잠금을 잡지 않습니다. 이 차례는 데몬이 돌리는 명령끼리의 순서입니다. 다른 프로세스가 돌리는 git도 잠금을 잡을 수 있습니다. 그때 upstream을 적는 일, 이름을 바꾸는 일, 리모트를 따르는 브랜치를 만드는 일은 git의 말과 함께 실패하고, 브랜치를 지우는 일은 브랜치만 지우고 파일에 그 브랜치의 항목을 남깁니다.
     check: apps/desktop/test/config-turns.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: 푸시한 뒤에는 PR 단계처럼 그 브랜치를 로컬 브랜치의 upstream으로 적고,
+  to: 푸시한 뒤에는 PR 단계처럼, 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고,
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 그 브랜치를 로컬 브랜치의 upstream으로 적고,
+  to: 데몬은 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고,
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -104,7 +125,6 @@ The work changes no flow a user follows: no control, no sentence and no order of
 None of these is in scope.
 
 - **Say that a chain's start waits for the press.** A start asked for during a press shows nothing until the press has ended. No open issue holds it, and the hand-back gives its text.
-- **Write no upstream that the config holds already.** A second push of a branch would then take no lock at all, and would meet no git outside the daemon. No open issue holds it, and the hand-back gives its text.
 - **Order the daemon with a pane's chain command.** #193 holds it.
 
 Framed 2026-12-24 by framer, before the build.
