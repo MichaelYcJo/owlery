@@ -5,7 +5,7 @@
 // changes a copy of one temporary repository, never Owlery's own. What the
 // close does with the answer, the renamed branch and the branch that holds
 // other work's routings among it, stands in `daemon-release-left-out.test.ts`.
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { mayLeaveOut } from "../src/daemon/release-left-out";
@@ -59,6 +59,7 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
   it.each<[string, (at: { repo: string; worktree: string }) => void]>([
     ["its worktree's records hold a plain file and a directory with no routing", ({ worktree }) => write(worktree, `${T}/notes.txt`, "a note\n")],
     ["its own commits added a routing that declares no route", ({ worktree }) => commit(worktree, `${T}/3-own/routing.md`, "# Routing: not written yet\n")],
+    ["its worktree shows only routings the release holds, one of them changed there and not committed", ({ worktree }) => write(worktree, `${T}/1-other/routing.md`, `${kept("feat/other")}\nA note.\n`)],
   ])("may, where no routing of its own reads and %s", async (_, change) => {
     expect(await answer(change)).toBe(true);
   });
@@ -84,6 +85,15 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
         git(worktree, "branch", "--quiet", "--force", WORK);
       },
     ],
+    ["its worktree holds a kept routing under another name that nobody committed (A17)", ({ worktree }) => write(worktree, `${T}/3-own/routing.md`, kept("feat/old"))],
+    [
+      "its worktree holds a kept routing under another name that nobody committed, and its branch commits one of its present name that gives Owlery the merge (A17)",
+      ({ worktree }) => {
+        commit(worktree, `${T}/4-own/routing.md`, kept(WORK, "Owlery"));
+        rmSync(join(worktree, T, "4-own"), { recursive: true });
+        write(worktree, `${T}/3-own/routing.md`, kept("feat/old"));
+      },
+    ],
     [
       "two uncommitted routings of its worktree name its branch, and one of them keeps the merge",
       ({ worktree }) => {
@@ -101,6 +111,16 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
     ],
   ])("may not, where %s", async (_, change) => {
     expect(await answer(change)).toBe(false);
+  });
+
+  it("may, where the release already holds the work's directory, whose kept routing names the branch's earlier name, and the worktree does not show that routing under the new one, the state H1 leaves out", async () => {
+    const change = ({ repo, worktree }: { repo: string; worktree: string }): void => {
+      commit(worktree, `${T}/3-own/routing.md`, kept("feat/old"));
+      git(repo, "merge", "--quiet", "--no-edit", WORK);
+      commit(worktree, "more.txt", "more of its own\n");
+      rmSync(worktree, { recursive: true });
+    };
+    expect(await answer(change)).toBe(true);
   });
 
   it("may not, where git cannot name the commit the branch and the release's tip last shared and no routing names the branch", async () => {

@@ -14,7 +14,7 @@ import { ROOT } from "../shared/protocol-repository";
 import { ROUTING_FILE } from "./decision-record";
 import type { ReleaseGit } from "./release-close-github";
 import { repositoryFileText } from "./repository-file";
-import { routeRows } from "./routing-declaration";
+import { type RouteRows, routeRows } from "./routing-declaration";
 import { declaredAt } from "./settle-removal";
 
 /** The folder of the work items' directories, from a checkout's top and from a commit's. */
@@ -32,63 +32,80 @@ function standing<T>(read: () => T): T | null {
 }
 
 /**
- * Whether each routing of the worktree that names the branch gives Owlery the
- * merge, committed or not: true where none does, as where the worktree's
- * folder is gone. It throws where the folder of the directories stands and
- * cannot be listed, and where a `routing.md` stands that
- * `repository-file.ts#repositoryFileText` does not read, a link among them,
- * since which branch that one names is not known.
+ * The routings of the worktree, committed or not, by their directories, each
+ * path from the worktree's top as `settle-removal.ts#declaredAt` names a
+ * commit's: none where the worktree's folder is gone, and none for a text
+ * that does not read as a routing. It throws where the folder of the
+ * directories stands and cannot be listed, and where a `routing.md` stands
+ * that `repository-file.ts#repositoryFileText` does not read, a link among
+ * them, since what that one says is not known.
  */
-function worktreeGives(worktree: string, branch: string): boolean {
+function worktreeRoutings(worktree: string): Map<string, RouteRows> {
   const threads = join(worktree, THREADS);
-  return (standing(() => readdirSync(threads)) ?? []).every((name) => {
+  const routings = new Map<string, RouteRows>();
+  for (const name of standing(() => readdirSync(threads)) ?? []) {
     const rows = routeRows(standing(() => repositoryFileText(join(threads, name, ROUTING_FILE))) ?? "");
-    return rows === null || rows.branch !== branch || rows.merge === "Owlery";
-  });
+    if (rows !== null) routings.set(`${THREADS}/${name}`, rows);
+  }
+  return routings;
 }
 
 /**
- * Whether each routing that answers for the work item at its branch's head
- * gives Owlery the merge: each that names the branch, or, where none there
- * does, as after a rename whose new name is not committed, each the branch
- * brought itself, whatever name stands in it. The branch brought a routing
- * where the commit its head last shared with the release's tip holds none in
- * that directory that reads. Where git names several such commits, as after
- * merges both ways, it brought each that one of them lacks. It throws where a
- * call of git fails, a branch that is gone among it, and, where no routing
- * there names the branch, where the head and the tip share no commit.
+ * The directories whose routings answer for the work item of `branch`, of
+ * those one place holds with the branch each names: each that names the
+ * branch, or, where none there does, as after a rename whose new name is not
+ * written or not committed, each the work brought itself, whatever name
+ * stands in it. The work brought a routing where the commit its branch's head
+ * last shared with the release's tip holds none in that directory that reads.
+ * `shared` gives the routings of that commit, or of each where git names
+ * several, as after merges both ways, and the work then brought each that one
+ * of them lacks.
  */
-async function headGives(folder: string, git: ReleaseGit, branch: string, tip: string): Promise<boolean> {
-  const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
-  const declared = await declaredAt(folder, head, THREADS);
-  let answering = [...declared].flatMap(([directory, named]) => (named === branch ? [directory] : []));
-  if (answering.length === 0) {
-    const shared = (await git(["merge-base", "--all", head, tip])).split("\n").filter((line) => line !== "");
-    const before = await Promise.all(shared.map((commit) => declaredAt(folder, commit, THREADS)));
-    answering = [...declared.keys()].filter((directory) => !before.every((held) => held.has(directory)));
-  }
-  for (const directory of answering) {
-    if (routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
-  }
-  return true;
+async function answering(named: ReadonlyMap<string, string>, branch: string, shared: () => Promise<ReadonlyMap<string, string>[]>): Promise<string[]> {
+  const own = [...named].flatMap(([directory, name]) => (name === branch ? [directory] : []));
+  if (own.length > 0) return own;
+  const before = await shared();
+  return [...named.keys()].filter((directory) => !before.every((held) => held.has(directory)));
 }
 
 /**
  * Whether a closing release may leave out the work item of `branch` and
  * `worktree` (#1837's H1), at the tip `tip` of the release's branch: where it
  * has no branch yet, and where each routing that answers for it, in its
- * worktree (`worktreeGives`) and at its branch's head (`headGives`), gives
+ * worktree and at its branch's head, each read by itself (`answering`), gives
  * Owlery the merge, so also where none stands. Where one of them keeps the
- * merge with the person, and where a read fails, it may not, and the close
- * waits for the work item and names it. The worktree is read before the
- * branch's head: a rename under way moves the branch before it rewrites the
- * worktree's routing, so a read that finds that routing under its new name
- * finds no branch of the old one.
+ * merge with the person, it may not, and the close waits for the work item
+ * and names it. So it does where a read fails: a call of git, a branch that
+ * is gone among it, a routing of the worktree (`worktreeRoutings`), and,
+ * where the routings the work brought are asked for, a head and a tip that
+ * share no commit. The worktree is read before the branch's head: a rename
+ * under way moves the branch before it rewrites the worktree's routing, so a
+ * read that finds that routing under its new name finds no branch of the old
+ * one.
+ *
+ * It may leave out one work item whose merge the person kept in a routing:
+ * where that shared commit already holds the work's directory, as after an
+ * earlier pull request of the same branch merged, the branch is then renamed
+ * with its commit refused, and the worktree does not show the routing under
+ * the new name. Nothing there tells the work's own routing from another
+ * work's that the release holds.
  */
 export async function mayLeaveOut({ folder, git, tip }: { folder: string; git: ReleaseGit; tip: string }, { branch, worktree }: { branch: string | null; worktree: string }): Promise<boolean> {
   if (branch === null) return true;
   try {
-    return worktreeGives(worktree, branch) && (await headGives(folder, git, branch, tip));
+    const routings = worktreeRoutings(worktree);
+    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
+    let read: Promise<ReadonlyMap<string, string>[]> | undefined;
+    const shared = () =>
+      (read ??= git(["merge-base", "--all", head, tip]).then((printed) => Promise.all(printed.split("\n").flatMap((commit) => (commit === "" ? [] : [declaredAt(folder, commit, THREADS)])))));
+    // A worktree that holds no routing asks nothing of git.
+    if (routings.size > 0) {
+      for (const directory of await answering(new Map([...routings].map(([each, rows]) => [each, rows.branch])), branch, shared)) if (routings.get(directory)?.merge !== "Owlery") return false;
+    }
+    for (const directory of await answering(await declaredAt(folder, head, THREADS), branch, shared)) {
+      if (routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
+    }
+    return true;
   } catch {
     return false;
   }
