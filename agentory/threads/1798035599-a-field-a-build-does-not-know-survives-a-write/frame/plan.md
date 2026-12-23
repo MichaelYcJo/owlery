@@ -39,7 +39,7 @@ Before the first edit the builder reads the merged stores against `## Facts` of 
 
 - No migration, no new environment variable and no new dependency. An app of an earlier release reads the files as before, and still drops a field it does not know.
 - The daemon holds in memory each unknown field it read, and an inner value that has one, until the entry or the value goes. A file with no unknown field costs nothing kept.
-- An edit by hand that adds a key to one of the two files now stays there. Before, the next change removed it.
+- A key added by hand to a repository, a group, a work item, an account or the top of one of the two files now stays there. Before, the next change removed it.
 
 ## Judgments of the run
 
