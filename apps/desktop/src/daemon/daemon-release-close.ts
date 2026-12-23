@@ -59,7 +59,7 @@
 import { join } from "node:path";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
 import { ROOT } from "../shared/protocol-repository";
-import { ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { MergeTurns } from "./merge-turns";
@@ -71,7 +71,7 @@ import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type HoldMove, heldBack, holds, liftsHold } from "./release-hold";
-import { routeRows } from "./routing-declaration";
+import { mayLeaveOut } from "./release-left-out";
 import { NUMBER_SAYS, numberParagraph } from "./release-number";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
 import { membersOf } from "../shared/release-members";
@@ -129,29 +129,6 @@ interface Reach {
   cli: GitHubCli;
   git: ReleaseGit;
   settles: boolean;
-}
-
-/**
- * Whether a release's hold may leave out the work item of `branch` (#1739's
- * H2): only where it has no branch yet, and so commits no routing, or where
- * git read the branch's head and each routing that head commits for the
- * branch's name (`settle-removal.ts#declaredAt`) gives Owlery the merge, or
- * that head commits none that reads. Otherwise, a branch the store names that
- * is gone and a call of git that failed among it, the close waits for the
- * work item and names it. It reads no worktree, which may be gone or stand on
- * another commit.
- */
-async function readsAsOwlerys(folder: string, git: ReleaseGit, branch: string | null): Promise<boolean> {
-  if (branch === null) return true;
-  try {
-    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
-    for (const [directory, named] of await declaredAt(folder, head, `${ROOT}/threads`)) {
-      if (named === branch && routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -316,7 +293,7 @@ export class ReleaseCloseSubject {
    * branch on GitHub, both without what the release's hold keeps back
    * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
    * for the number, the settle and the close, and which leaves out a work
-   * item only where `readsAsOwlerys` answers for it, and its branch's tip as a fetch
+   * item only where `release-left-out.ts#mayLeaveOut` says it may, and its branch's tip as a fetch
    * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
@@ -376,11 +353,11 @@ export class ReleaseCloseSubject {
     // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
     const holding = this.uses.releases.release(asRead.id) ?? asRead;
     const patterns = this.uses.personMergesOf(folder);
-    // Of the work items their stored route would leave out, the ones `readsAsOwlerys` answers for. The close waits for every other one, since the watch may never merge it and the release would ship without it.
+    // Of the work items their stored route would leave out, the ones whose routings leave Owlery the merge (`release-left-out.ts#mayLeaveOut`). The close waits for every other one, since the watch may never merge it and the release would ship without it.
     const owlerys = new Set<number>();
     const delegated = heldBack(holding, this.uses.store.workItems(), patterns).workItems;
     for (const { item } of this.uses.store.workItems()) {
-      if (delegated.has(item.id) && (await readsAsOwlerys(folder, git, item.branch))) owlerys.add(item.id);
+      if (delegated.has(item.id) && (await mayLeaveOut({ folder, git, tip }, item))) owlerys.add(item.id);
     }
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
