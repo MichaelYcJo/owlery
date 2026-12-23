@@ -4,7 +4,7 @@
 // the kept files before the archived commit, the paths the manifest names as
 // deleted, the branch that finds the directory, the directories that name it,
 // a repository or a commit that cannot be read, the limit of the read, and
-// the share of the reads each repository has. Every case reads one
+// the places of the reads each repository has. Every case reads one
 // repository whose archived commits no branch holds, and starts no daemon.
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -85,6 +85,8 @@ describe("the issue of an earlier build's store", () => {
     git(made.repo, "branch", BRANCH, whole);
     expect(await numbers(store(whole, {}, renamed))).toEqual([null]);
     git(made.repo, "branch", "-D", BRANCH, "owlery/other");
+    // Two states the store does not tell apart from the ones above, in which the issue is another work item's: the worktree stood on that one's branch, deleted since, and the archived work item was renamed to the name that one's directory in the commit bears.
+    expect(await numbers(store(other, {}, elsewhere), store(whole, {}, { branch: "owlery/other", head: BRANCH }))).toEqual([8, 8]);
   });
 
   it("takes each file the store keeps before the commit's, and a file the manifest names as deleted as none, unless the store keeps another at its path (A6)", async () => {
@@ -134,11 +136,11 @@ describe("the issue of an earlier build's store", () => {
     expect(await numbers(store(partly), store(partly, {}, { branch: "owlery/lost" }))).toEqual([7, null]);
   });
 
-  it("is none for each store whose read the limit cut, which ends a git that does not answer, at the read of the commit and at the question whether a branch stands, and the log says how many", async () => {
+  it("is none for each store whose read the limit cut, which ends a git that does not answer, at the read of the commit, of its files and at the question whether a branch stands, and the log says how many", async () => {
     const said = logged();
     const renamed = { branch: "owlery/renamed", head: BRANCH };
     const given = [store(whole, {}, renamed), store(whole, directory("1-work", BRANCH, 9), renamed)];
-    for (const command of ["ls-tree", "show-ref"]) {
+    for (const command of ["ls-tree", "cat-file", "show-ref"]) {
       const base = join(made.base, `held-${command}`);
       mkdirSync(base);
       // Git does not answer until the release, which the case makes only once the read ended.
@@ -150,30 +152,66 @@ describe("the issue of an earlier build's store", () => {
         held.release();
       }
     }
-    expect(said).toEqual(Array.from({ length: 2 }, () => "the issues of 2 archived work items were not read in 2000 ms, so those work items name none until a later start of the daemon reads them"));
+    expect(said).toEqual(Array.from({ length: 3 }, () => "the issues of 2 archived work items were not read in 2000 ms, so those work items name none until a later start of the daemon reads them"));
     expect(await numbers(...given)).toEqual([7, 9]);
   });
 
-  it("is read for each repository beside one whose git does not answer, however many stores that one has, and for each of more repositories than are read at once", async () => {
+  it("is read for each repository beside one whose git does not answer, however many stores that one has, for each of more repositories than are read at once, and for every store of one beside more that hang than are read at once", async () => {
     const said = logged();
     const other = temporaryRepository();
     // The git that reads the first repository says where it was started, and does not answer.
-    const held = heldGit(other.base, `[ "$2" = '${made.repo}' ] && pwd -P >> '${join(other.base, "started-in")}'`);
+    const held = heldGit(other.base, `case "$2" in '${made.repo}'|*/hanging-*) pwd -P >> '${join(other.base, "started-in")}' ;; *) false ;; esac`);
     try {
       const nowhere = Array.from({ length: 20 }, (_, number) => store(whole, directory("1-work", BRANCH, 20 + number), { repo: join(made.base, `nowhere-${String(number)}`) }));
       const hanging = Array.from({ length: 20 }, () => store(whole));
       const kept = store(whole, directory("1-work", BRANCH, 9), { repo: other.repo });
       expect((await archivedIssues([...hanging, kept], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), 9]);
       expect((await archivedIssues([...hanging, ...nowhere], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), ...nowhere.map((_, number) => 20 + number)]);
+      const apart = Array.from({ length: 17 }, (_, number) => store(whole, {}, { repo: join(other.base, `hanging-${String(number)}`) }));
+      expect((await archivedIssues([...apart, kept, kept, kept], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...apart.map(() => null), 9, 9, 9]);
       // The daemon's thread waits while a process enters the folder it is started in, so none is started in the repository's.
       const startedIn = readFileSync(join(other.base, "started-in"), "utf8").trim().split("\n");
       expect(new Set(startedIn)).toEqual(new Set([realpathSync(process.cwd())]));
-      // The first read had two repositories, whose shares are eight each, and the second more than are read at once, whose shares are one each.
-      expect(startedIn.length).toBeLessThanOrEqual(8 + 1);
+      // The first read had two repositories, whose shares are eight each, and the others more than are read at once, whose shares are one each.
+      expect(startedIn.length).toBeLessThanOrEqual(8 + 1 + apart.length);
     } finally {
       held.release();
       other.remove();
     }
-    expect(said.length).toBe(2);
+    expect(said.length).toBe(3);
+  });
+
+  it("is read for the many stores of one repository in the places the others leave free, once it answered, while one that answered nothing keeps its share alone", async () => {
+    logged();
+    const base = join(made.base, "places");
+    mkdirSync(base);
+    const [hanging, begun] = [join(base, "hanging"), join(base, "begun")];
+    const kept = directory("1-work", BRANCH, 9);
+    const [first, rest] = [committed({}), committed({ "rest.txt": "rest\n" })];
+    // Git answers for the first of the many stores and for the repositories of one store, and says which repository each other read is of and holds it.
+    const held = heldGit(base, `case "$*" in *' ${hanging} '*|*'${rest}'*) echo "$2" >> '${begun}' ;; *) false ;; esac`);
+    const single = Array.from({ length: 4 }, (_, number) => store(first, kept, { repo: join(base, `single-${String(number)}`) }));
+    const given = [...Array.from({ length: 20 }, () => store(first, kept, { repo: hanging })), store(first, kept), ...Array.from({ length: 30 }, () => store(rest, kept)), ...single];
+    try {
+      expect((await archivedIssues(given, 4_000)).map((issue) => issue?.number ?? null)).toEqual([...Array.from({ length: 20 }, () => null), 9, ...Array.from({ length: 30 }, () => null), ...single.map(() => 9)]);
+    } finally {
+      held.release();
+    }
+    const reads = readFileSync(begun, "utf8").trim().split("\n");
+    // Six repositories share the sixteen places, two each.
+    expect([reads.filter((repo) => repo === hanging).length, reads.filter((repo) => repo === made.repo).length]).toEqual([2, 14]);
+  });
+
+  it("is none for a store whose files git fails to give, which the log does not count as cut, and each other store is read", async () => {
+    const said = logged();
+    const base = join(made.base, "failing");
+    mkdirSync(base);
+    const held = heldGit(base, '[ "$3" = cat-file ] && exit 3');
+    try {
+      expect(await numbers(store(whole), store(committed({}), directory("1-work", BRANCH, 9)))).toEqual([null, 9]);
+    } finally {
+      held.release();
+    }
+    expect(said).toEqual([]);
   });
 });

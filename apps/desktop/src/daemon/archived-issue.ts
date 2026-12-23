@@ -27,7 +27,7 @@ import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** How long git has for the reads of every earlier store together, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
 const READ_LIMIT_MS = 5_000;
-/** How many stores are read at once over all repositories, each with one git at a time. Each repository has an equal share of them for itself, and one where there are more repositories than this, so a repository whose git does not answer holds up no store of another. */
+/** How many stores are read at once over all repositories, each with one git at a time. Each repository has an equal share of these places for itself, and one place where there are more repositories than this. The places the shares leave free go to the stores left of the repository that answered last. So a repository whose git has answered nothing has no more than its share, and one whose git stops answering keeps no other from its own. */
 const AT_ONCE = 16;
 
 /** The folder that holds the directories of the work items, from the worktree's top. */
@@ -156,29 +156,50 @@ async function issueOf({ store, manifest, branch: stored }: EarlierStore, signal
  * `limitMs` after the first read began, which the log then says. It never
  * throws.
  *
- * The issue is not the one the lists named at the archive in these states. A
- * work item renamed after its archive whose earlier branch name a branch has
- * again gives none. A worktree that stood on another work item's branch, which a person
- * deleted since, gives that work item's issue where its commit holds no
- * directory of the stored branch.
+ * Beside the stores above that have none, the issue can differ from the one
+ * the lists named at the archive. A work item renamed after its archive gives
+ * none where a branch has its earlier branch name again or git cannot say,
+ * and is read by another work item's directory where the archived commit or
+ * the store holds one that names the new branch, as that of an earlier work
+ * item that bore the name. A worktree that stood on another work item's
+ * branch, which a person deleted since, gives that work item's issue where
+ * its commit holds no directory of the stored branch.
  */
 export async function archivedIssues(stores: readonly EarlierStore[], limitMs: number = READ_LIMIT_MS): Promise<(WorkItemIssue | null)[]> {
   const issues = stores.map((): WorkItemIssue | null => null);
   const signal = AbortSignal.timeout(limitMs);
   let cut = 0;
-  /** The places of each repository's stores that no reader took yet. */
+  /** The places of each repository's stores whose read has not begun. */
   const queues = new Map<string, number[]>();
   for (const [at, { manifest }] of stores.entries()) queues.set(manifest.repo, [...(queues.get(manifest.repo) ?? []), at]);
   const share = Math.max(1, Math.floor(AT_ONCE / queues.size));
-  const reader = async (queue: number[]): Promise<void> => {
-    for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
-      issues[at] = await issueOf(stores[at] as EarlierStore, signal).catch(() => {
-        if (signal.aborted) cut += 1;
-        return null;
+  const running = new Map<string, number>();
+  const reading = new Set<Promise<void>>();
+  /** The repositories that have answered, the one that answered last at the end. */
+  let answered: string[] = [];
+  const hasLeft = (repo: string): boolean => (queues.get(repo) ?? []).length > 0;
+  const begin = (repo: string): void => {
+    const at = queues.get(repo)?.shift() as number;
+    running.set(repo, (running.get(repo) ?? 0) + 1);
+    const read = issueOf(stores[at] as EarlierStore, signal)
+      .then(
+        (issue) => void (issues[at] = issue),
+        () => void (cut += signal.aborted ? 1 : 0),
+      )
+      .then(() => {
+        running.set(repo, (running.get(repo) ?? 0) - 1);
+        answered = [...answered.filter((each) => each !== repo), repo];
+        reading.delete(read);
       });
-    }
+    reading.add(read);
   };
-  await Promise.all([...queues.values()].flatMap((queue) => Array.from({ length: Math.min(share, queue.length) }, () => reader(queue))));
+  const fill = (): void => {
+    for (const repo of queues.keys()) while (hasLeft(repo) && (running.get(repo) ?? 0) < share) begin(repo);
+    // The places the shares leave free. Each read that is begun takes a store out of its queue, so this ends.
+    for (let repo = answered.findLast(hasLeft); repo !== undefined && reading.size < AT_ONCE; repo = answered.findLast(hasLeft)) begin(repo);
+  };
+  // A race of no reads never ends, so none is waited for where nothing is read.
+  for (fill(); reading.size > 0; fill()) await Promise.race(reading);
   if (cut > 0) console.error(`the issues of ${String(cut)} archived work items were not read in ${String(limitMs)} ms, so those work items name none until a later start of the daemon reads them`);
   return issues;
 }
