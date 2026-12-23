@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the built-app files among it, the repository-wide lint and the typecheck over the finished change | the broad run: the files that read a changed path are nearly the suite, and this phase ran those the phase record names |
+| closed The whole suite, the built-app files among it, the repository-wide lint and the typecheck over the finished change | recorded in `trail/gate.md`: the work item's gate passed at `6e7f6915a` against 5ef761397, with the typecheck and every test file |
 
 ## Not done
 
