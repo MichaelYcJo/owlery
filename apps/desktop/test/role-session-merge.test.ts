@@ -24,13 +24,14 @@
 // there fails the case with its sentence. The case holds that the crafter
 // concluded the merge in a commit whose first parent is the head before it
 // and whose second is the base's commit, that Owlery committed the merge
-// record naming the crafter's session, that the round's prompt holds the text
+// record naming the crafter's session, that Owlery took no merge back, so it
+// kept no copy and the pass's stage names none (#1875), that the round's prompt holds the text
 // `git show --remerge-diff` prints for the merge and names the record, and
 // that the proofer's round record is committed with the head after the
 // record's commit as its target. It prints what it read: the chain, each
 // stage's time, model and cost from the ledger, the merge commit and the two
 // records.
-import { mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -149,6 +150,7 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
         sessionsRefusedAfter: refusedAfter,
         commits: log.map(([hash, subject]) => `${hash.slice(0, 8)} ${subject}`),
         merge: { before: w.at, base: w.moved, merged, parents: merged === null ? null : git(worktree, "log", "-1", "--format=%P", merged).trim() },
+        copiesKept: existsSync(join(w.runDir, "taken-back")),
         mergeRecord: record,
         builtBy,
         roundTarget: target?.said ?? null,
@@ -162,6 +164,8 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
       expect(crafted).toHaveLength(1);
       expect(merged, "the merge record names the merge commit").not.toBeNull();
       expect([said.merge.parents, mergeUnderWay(worktree)]).toEqual([`${w.at} ${w.moved}`, false]);
+      // The merge was taken as made, so none was taken back: no copy is kept, and the pass's stage says no failure (#1875).
+      expect([said.copiesKept, chain.stages.find(({ kind }) => kind === "fix-pass")?.failure]).toEqual([false, null]);
       // Owlery committed the record alone, naming the crafter's session, whose account reads.
       expect(recorded, "Owlery committed the merge record").not.toBeNull();
       expect(git(worktree, "show", "--format=", "--name-only", recorded ?? "").trim()).toBe(recordPath);
