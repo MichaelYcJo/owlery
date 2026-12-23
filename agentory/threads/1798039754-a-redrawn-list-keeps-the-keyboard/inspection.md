@@ -18,7 +18,8 @@ Each command ran in `apps/desktop` of a clone of the audited commit, with `OWLER
 | The answer to "Hand over" waits for the release | `trail/rounds/round-1.md`, finding 6 | the same file, with the hold of `takeHandOverDone` taken out | holds: the row was drawn while the button was down |
 | "Stop" of the next check's run is another control | `trail/rounds/round-1.md`, finding 7 | `T test/gate-line-view.test.ts`, with the run's start taken out of the address | holds: the case failed at the keyboard on the page |
 | The five files pass unbroken | the breaks above | `T` with each file | holds: each passed |
-| Enter opens the inbox's selected line whenever no button has the keyboard | `changelog.md:6` | `T test/keyboard-place.test.ts`, with a case added that presses Enter with the keyboard in the empty search field of the inbox | does not hold: no view opened, with a line selected and no button holding the keyboard |
+| `changelog.md` says when Enter opens the selected line, and no longer that it does whenever no button has the keyboard | `changelog.md:6` | `T test/keyboard-place.test.ts`, with a case added that presses Enter with the keyboard in the empty search field of the inbox | holds: Enter opened nothing there, and the sentence now speaks of a button that is gone, where nothing on the screen has the keyboard |
+| The three sentences of the first inspection, and those of round 4, hold | `trail/rounds/round-5.md` | `git diff 3033e8098 HEAD`, each changed sentence read against the code and the cases | holds: outside the records the diff changes comments alone, and each changed sentence of `changelog.md` and of the four openings is true of HEAD |
 | What *Removes* names is gone | `frame/design.md` `## Removes` | `git grep -n "usage-key\|usageKey\|data-word\|dataset.word\|factHeld" -- apps docs`, and a read of each named function | holds: no match, and each function uses `keepKeyboard` |
 
 ## The change against the issue
@@ -39,4 +40,9 @@ No note.
 ```aicd
 target: 3033e8098e1558f72069cd4c89b9d9a04e513f2a against e3f1529eca830dca60802f87f2efa1a80c350fe6
 Verdict: withheld reason: three sentences do not hold. (1) `changelog.md:6`, "as it does whenever no button has the keyboard": with the keyboard in the search field no button has it, and Enter opens nothing (`apps/desktop/src/renderer/view/lists.ts#inboxKey`, executed); it holds as "In the inbox and the history, Enter then opens the selected line, since nothing on the screen has the keyboard." (2) `changelog.md:3`, "and the one you had moved to with the keyboard lost it", and its next sentence: the base already gave the keyboard back in the summary, the usage panel, the settle's dialog and parts of the view, as *Removes* in `frame/design.md` lists, and F10 acted on the selected line of the archived work items too; it holds as "A redraw puts new lines and buttons in place of the old ones, and in most places the new one did not get the keyboard back. Your next Enter or F10 then did nothing, or acted on the line the list had selected and not on what you had chosen." (3) `apps/desktop/test/keyboard-place.test.ts:3`, "Each case puts the keyboard on a control, has the daemon send its lists again through the sidebar's refresh, and reads that the control was drawn anew and has the keyboard": the case of an account's new name draws by a second client and that of an open file by a commit, and K4's case reads that no control has it; it holds as "A case puts the keyboard on a control, has the window draw the control's place again, as by the sidebar's refresh, a commit or a second client of the daemon, and reads where the keyboard is then."
+```
+
+```aicd
+target: 0ddd2a7fd513d5fbd4104a94cca96408ff640c3d against e3f1529eca830dca60802f87f2efa1a80c350fe6
+Verdict: cleared
 ```
