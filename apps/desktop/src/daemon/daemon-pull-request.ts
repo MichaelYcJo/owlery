@@ -123,7 +123,7 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
-  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which each read of a merge tells what it found, for the turn of a base the work item holds, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
+  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a merge tells what it found, for the turn of a base the work item holds, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
   bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onStage">;
 }
 
@@ -628,12 +628,15 @@ export class PullRequestSubject {
    * brought up to its base.
    * Where that holds the merge on the base's tip, the hold stored is the one
    * the bring-up of the branch to its base gives in that turn
-   * (`daemon-bring-up.ts#BringUpSubject.onTip`). Each read that reaches the
-   * routing tells the bring-up what it found of the merge, for a turn of a
-   * base the work item holds (`daemon-bring-up.ts#BringUpSubject.onRead`):
-   * that the routing or the person's choice no longer gives Owlery the merge
-   * into the pull request's base, or else whether the inspection is cleared
-   * at the head, and the checks.
+   * (`daemon-bring-up.ts#BringUpSubject.onTip`). The read tells the bring-up
+   * what it found of the merge, for a turn of a base the work item holds
+   * (`daemon-bring-up.ts#BringUpSubject.onRead`): that the routing or the
+   * person's choice no longer gives Owlery the merge into the pull request's
+   * base, or that it cannot judge the merge, where the worktree's folder is
+   * gone, git gives no head of the branch, the worktree holds no one directory
+   * of its records or an error ends the reads of the clone; or else whether
+   * the inspection is cleared at the head, and the checks. A failed call of
+   * `gh` that ends the read before that tells it nothing (#1894).
    * Where the merge is owed, it reads the pull request's base on GitHub again
    * (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
    * branch's head and that release's hold again, so a hold stored while
@@ -660,7 +663,10 @@ export class PullRequestSubject {
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, testRunner: BaseTestRunner, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
     // The sentence stands under a draft, one no inspection cleared and one whose branch is gone too, so it says whose the merge is and not that the pull request can merge.
-    if (!existsSync(item.worktree)) return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you." };
+    if (!existsSync(item.worktree)) {
+      this.bringUp.onRead(item.id, { given: false });
+      return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you." };
+    }
     let head: string | null;
     let given: Omit<Parameters<typeof mergeOwed>[0], "reads" | "releaseHold">;
     const releaseHold = (): MergeHold | null => this.releaseHold(repository.id, viewed.base);
@@ -668,9 +674,8 @@ export class PullRequestSubject {
     try {
       head = await branchHead(repository.folder, item.branch);
       const directory = workItemDirectory(item.worktree, item.branch);
-      if (head === null || directory === null) return read;
-      const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
-      if (rows === null || rows.merge !== "Owlery") {
+      const rows = head === null || directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+      if (head === null || directory === null || rows?.merge !== "Owlery") {
         this.bringUp.onRead(item.id, { given: false });
         return read;
       }
@@ -682,6 +687,7 @@ export class PullRequestSubject {
       owed = mergeOwed({ ...given, releaseHold: releaseHold(), reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      this.bringUp.onRead(item.id, { given: false });
       return read;
     }
     // What this read found of the merge, for a turn of the bring-up of a branch to its base that the work item holds (`daemon-bring-up.ts#BringUpSubject.onRead`).
