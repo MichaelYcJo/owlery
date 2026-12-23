@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   node-pty@1.1.0:
-    hash: 8bbdff1a4cef82dcadf910583be61452a03a293c6c9fdc13cea42b05156a1947
+    hash: 3a44f840cd256461255f9fd368c3fa8cb2a7544568eb3696b75481c2a20d904f
     path: patches/node-pty@1.1.0.patch
 
 importers:
@@ -44,7 +44,7 @@ importers:
         version: 6.8.11
       node-pty:
         specifier: 1.1.0
-        version: 1.1.0(patch_hash=8bbdff1a4cef82dcadf910583be61452a03a293c6c9fdc13cea42b05156a1947)
+        version: 1.1.0(patch_hash=3a44f840cd256461255f9fd368c3fa8cb2a7544568eb3696b75481c2a20d904f)
       ws:
         specifier: 8.22.1
         version: 8.22.1
@@ -3010,7 +3010,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.1.0(patch_hash=8bbdff1a4cef82dcadf910583be61452a03a293c6c9fdc13cea42b05156a1947):
+  node-pty@1.1.0(patch_hash=3a44f840cd256461255f9fd368c3fa8cb2a7544568eb3696b75481c2a20d904f):
     dependencies:
       node-addon-api: 7.1.1
 
