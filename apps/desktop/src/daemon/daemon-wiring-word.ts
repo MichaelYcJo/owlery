@@ -18,6 +18,8 @@ export function wireWord(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     // The set is asked first: the record reads the archived work items at its construction, before the archive stands.
     removingFolder: (workItemId) => root.archiving.has(workItemId) && parts.archive.folderRemovedOf(workItemId) !== null,
+    // The record is read at its construction too, before the archive stands: no store is known then, and the archive's read of the stores gives their issues later.
+    storedIssue: (workItemId) => (parts.archive as typeof parts.archive | undefined)?.storedIssueOf(workItemId),
   });
   parts.route = new RouteSubject(options, {
     store: parts.store,

@@ -31,7 +31,8 @@ import { underWay } from "./worktree-stands";
 /** The folder of the run folder that holds a store for each work item whose folder an archive removed, named by the work item's id. */
 export const ARCHIVES_FOLDER = "archives";
 const MANIFEST = "manifest.json";
-const FILES = "files";
+/** The folder of a store that holds each file it keeps, at the path it had from the worktree's top. */
+export const STORE_FILES = "files";
 const STAGED = "staged";
 const BUNDLE = "commits.bundle";
 /** Written before the removal of the folder begins: a store that holds it and not `REMOVED` is one whose folder may be gone in part. */
@@ -304,8 +305,8 @@ export async function keepInStore(store: string, read: ArchiveRead, keep: readon
   const ignored = [...paths.ignored, ...read.folders.slice(0, LEFT_OUT_LISTED).filter((path) => kept.has(path))];
   const leftOut = read.folders.slice(0, LEFT_OUT_LISTED).filter((path) => !kept.has(path));
   try {
-    await mkdir(join(store, FILES), { recursive: true, mode: 0o700 });
-    for (const path of [...paths.changed, ...paths.untracked, ...ignored]) await copyPath(join(worktree, bare(path)), join(store, FILES, bare(path)));
+    await mkdir(join(store, STORE_FILES), { recursive: true, mode: 0o700 });
+    for (const path of [...paths.changed, ...paths.untracked, ...ignored]) await copyPath(join(worktree, bare(path)), join(store, STORE_FILES, bare(path)));
     await mkdir(join(store, STAGED));
     for (const [number, entry] of paths.staged.entries()) {
       // A submodule's entry names a commit, which no blob holds.
@@ -544,7 +545,7 @@ export async function restoreFromStore(store: string, manifest: Manifest): Promi
     await git(repo, ["worktree", "add", "--quiet", worktree, head.branch]);
   }
   for (const path of manifest.deleted) await rm(join(worktree, path), { recursive: true, force: true });
-  for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, FILES, bare(path)), join(worktree, bare(path)));
+  for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, STORE_FILES, bare(path)), join(worktree, bare(path)));
   await restoreStaged(store, worktree, manifest.staged, head.commit.length);
   // Each entry is the path itself and no pattern (`--literal-pathspecs`), so `app/[id]/page.tsx` adds no `app/i/page.tsx`, and an entry an ignore file covers now is added as the index held it (`--force`).
   if (manifest.intentToAdd.length > 0) await git(worktree, ["--literal-pathspecs", "add", "--intent-to-add", "--force", "--", ...manifest.intentToAdd]);
