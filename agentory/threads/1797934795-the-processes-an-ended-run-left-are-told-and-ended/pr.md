@@ -1,5 +1,0 @@
-Closes #1760. Closes #1781. Closes #1761. Closes #1801. A check's command can leave processes behind that go on for hours and load every run beside them. Owlery named them and ended none, and it counted the work of a run still in progress among them. Owlery now ends what a run left once that run has ended, says in the run's record what became of each process, and counts nothing a run still in progress started. It sends no signal to a process of a live run, to one a person started, or to one whose run it cannot tell.
-
-A command that means a helper, such as a local server, to outlive the check loses it, and no setting turns the ending off. The inspector's own repeat of four cases that end real processes was refused by the machine's permission check, so only the builders' runs show those four failing on the old code. A signal that comes while the record of a passed run is committed, or a second signal during the ending, can still leave an ended process unnamed. #1773 takes both.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
