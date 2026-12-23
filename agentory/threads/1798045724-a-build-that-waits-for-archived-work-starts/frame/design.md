@@ -48,25 +48,25 @@ The work has no handover: it is one phase, and the shape of what the daemon stor
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: one whose chain stopped, whose pull request was closed, that was archived or whose route opens no pull request, with which of these holds; and an issue the daemon holds no work item for on that base.
-  to: one whose chain stopped, whose pull request was closed, that was archived or whose route opens no pull request, with which of these holds; and an issue the daemon holds no work item for on that base. Of an archived one that stores an open pull request, the sentence names that pull request too. While a chain rests on this wait, the daemon reads the pull request of each archived work item it waits for from GitHub, as often as an open pull request whose checks have settled, and at once when a window connects or a person has the lists read again, so its merge starts the build too. It neither merges that pull request nor writes to it, since an archive is the person's word that the work is put away. An archived work item that no resting chain waits for costs no such read.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts
-  to: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/archived-pull-request.test.ts apps/desktop/test/take-base.test.ts
-- change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR이 아직 머지되지 않은 작업을 적고, 체인이 멈췄거나 PR이 닫혔거나 보관되었거나 경로가 PR을 열지 않는 작업은 그 가운데 무엇인지와 함께 적고, 그 base에서 데몬이 작업을 갖고 있지 않은 이슈도 적습니다.
-  to: PR이 아직 머지되지 않은 작업을 적고, 체인이 멈췄거나 PR이 닫혔거나 보관되었거나 경로가 PR을 열지 않는 작업은 그 가운데 무엇인지와 함께 적고, 그 base에서 데몬이 작업을 갖고 있지 않은 이슈도 적습니다. 보관된 작업에 열린 PR이 저장되어 있으면 문장은 그 PR도 적습니다. 체인이 이렇게 쉬는 동안 데몬은 체인이 기다리는 보관된 작업마다 그 PR을 GitHub에서 읽습니다. 검사가 끝난 열린 PR과 같은 간격으로 읽고, 창이 연결되거나 사람이 목록을 다시 읽게 하면 바로 읽습니다. 그래서 그 PR이 머지되어도 구현이 시작됩니다. 보관은 그 작업을 치워 둔다는 사람의 뜻이므로, 데몬은 그 PR을 머지하지도 않고 거기에 아무것도 쓰지 않습니다. 쉬는 체인이 기다리지 않는 보관된 작업에는 이런 읽기가 들지 않습니다.
+  to: PR이 아직 머지되지 않은 작업을 적고, 체인이 멈췄거나 PR이 닫혔거나 보관되었거나 경로가 PR을 열지 않는 작업은 그 가운데 무엇인지와 함께 적고, 그 base에서 데몬이 작업을 갖고 있지 않은 이슈도 적습니다. 보관된 작업에 열린 PR이 저장되어 있으면 문장은 그 PR도 적습니다. 체인이 이렇게 쉬는 동안 데몬은 체인이 기다리는 보관된 작업마다 저장된 열린 PR을 GitHub에서 읽습니다. 검사가 끝난 열린 PR과 같은 간격으로 읽고, 창이 연결되거나 사람이 목록을 다시 읽게 하면 바로 읽습니다. 그래서 그 PR이 머지되어도 구현이 시작됩니다. 그런 작업에 저장된 PR이 없거나 닫힌 PR이 저장되어 있으면, 데몬은 보관되지 않은 작업에 하듯이 그 브랜치의 열린 PR을 찾습니다. 다만 저장소의 다른 작업이 같은 이름의 브랜치를 갖고 있으면 찾지 않습니다. 보관은 그 작업을 치워 둔다는 사람의 뜻이므로, 데몬은 이렇게 읽거나 찾은 PR을 머지하지도 않고 거기에 아무것도 쓰지 않습니다. 쉬는 체인이 기다리지 않는 보관된 작업에는 이렇게 읽거나 찾는 일이 없습니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts
-  to: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/archived-pull-request.test.ts apps/desktop/test/take-base.test.ts
+  from: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
+  to: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/archived-pull-request.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: one whose pull request has not merged; one whose chain stopped, whose pull request was closed, that was archived or whose route opens no pull request, with which of these holds; and an issue the daemon holds no work item for on that base.
+  to: one whose pull request has not merged; one whose chain stopped, whose pull request was closed, that was archived or whose route opens no pull request, with which of these holds; and an issue the daemon holds no work item for on that base. Of an archived one that stores an open pull request, the sentence names that pull request too. While a chain rests on this wait, the daemon reads from GitHub the open pull request that each archived work item it waits for stores, as often as an open pull request whose checks have settled, and at once when a window connects or a person has the lists read again, so its merge starts the build too. Where such a work item stores none or a closed one, the daemon looks for an open one of its branch as it does for a work item that is not archived, unless another work item of the repository holds a branch of that name. Neither the read nor the look merges the pull request or writes to it, since an archive is the person's word that the work is put away. An archived work item that no resting chain waits for costs no such read and no such look.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
+  to: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/archived-pull-request.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
 
 ## Removes
 
