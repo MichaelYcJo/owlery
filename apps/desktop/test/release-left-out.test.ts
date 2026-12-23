@@ -113,6 +113,14 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
     expect(await answer(change)).toBe(false);
   });
 
+  it("may, where a routing names its branch and gives Owlery the merge, beside one its commits brought for another branch that keeps the merge with the person (A8)", async () => {
+    const change = ({ worktree }: { worktree: string }): void => {
+      commit(worktree, `${T}/3-own/routing.md`, kept(WORK, "Owlery"));
+      commit(worktree, `${T}/4-other/routing.md`, kept("feat/unmerged"));
+    };
+    expect(await answer(change)).toBe(true);
+  });
+
   it("may, where the release already holds the work's directory, whose kept routing names the branch's earlier name, and the worktree does not show that routing under the new one, the state H1 leaves out", async () => {
     const change = ({ repo, worktree }: { repo: string; worktree: string }): void => {
       commit(worktree, `${T}/3-own/routing.md`, kept("feat/old"));
