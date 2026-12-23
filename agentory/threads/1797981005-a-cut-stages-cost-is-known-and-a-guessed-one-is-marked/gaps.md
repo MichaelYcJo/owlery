@@ -1,0 +1,11 @@
+# Closing memo: 1797981005-a-cut-stages-cost-is-known-and-a-guessed-one-is-marked
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit, among them the test files that read a path of phase 1 and that phase 1 did not run | the broad run |
+
+## Not done
+
+The view `finished` of the screenshot run is not scrolled to the sum and to the sentence on a guess, so no committed shot shows either. The spawn of phase 1 keeps the run itself as it is, and the built-app case of the sheet reads both.
