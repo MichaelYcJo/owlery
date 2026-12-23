@@ -44,6 +44,11 @@ pr.md
   keyboard, only from the next key on.
 ```
 
+```aicd
+verdict: fixed 985af1e3c
+answer: Each place says that the ring is missing only where a press brought the keyboard to the held text, until the next key, as the round's probe saw and the Korean edition says. The finding names no earlier one by a `recurs:` line, so no chain stands at its third finding, and the fix is one clause at each place.
+```
+
 ## Confirmations
 
 ```aicd
