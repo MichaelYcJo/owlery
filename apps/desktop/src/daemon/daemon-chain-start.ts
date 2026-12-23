@@ -307,7 +307,7 @@ export class ChainStartSubject {
     if (takesBack) await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers);
     // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
     else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))
-      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again."}`);
+      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);
   }
 
   /**

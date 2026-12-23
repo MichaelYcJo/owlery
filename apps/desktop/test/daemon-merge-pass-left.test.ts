@@ -35,7 +35,7 @@ const reads = async (c: Client, id: number, requestId: number, held: string): Pr
 };
 /** What a start is refused with while the merge stands under way, with what the person is told of it. */
 const refusal = (then: string): string => `A merge of ${STORED_BASE} that Owlery began stands under way in the worktree, so nothing starts. ${then}`;
-const YOURS = refusal("Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again.");
+const YOURS = refusal("Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first.");
 const WAITS = refusal("Owlery takes it back once the usage limit the chain waits for lets the chain go on.");
 
 /** The world's work item in conflict with its base, whose first merge pass does `ends` and is then ended by a limit, and whose later ones make the merge; `clock` is the daemon's. */
