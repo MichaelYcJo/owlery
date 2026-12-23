@@ -213,6 +213,8 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         await app.click("#release-propose");
         await app.until(`document.getElementById("release-propose").textContent === ${JSON.stringify(WITHDRAW_LABEL)} && document.getElementById("release-proposal-says").textContent === ${JSON.stringify(PROPOSAL_ASKING)}`, "the press that withdraws the ask, and the sentence that Owlery asks");
         await until(async () => ((await agentsNow()).running > beside ? true : undefined), "the proposal's session started", { poll: 100, fails: async () => `the proposal's session never started: ${JSON.stringify(await agentsNow())}` });
+        // The window's status line counts the session once the daemon's list reaches the window, which the wait above, asked of the daemon, does not say.
+        await app.until(`document.getElementById("status").textContent.startsWith("Daemon running, ${String((await agentsNow()).running)} agents of ")`, "the status line that counts the proposal's session");
         await toPicks();
       },
       "release-proposal": async () => {
