@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { takeMergeBack, takenBackSays } from "../src/daemon/merge-take-back";
 import { mergeBase, takeBackHanded } from "../src/daemon/take-base";
-import { takenBackFolder } from "../src/daemon/taken-back-copies";
+import { keepCopy, takenBackFolder } from "../src/daemon/taken-back-copies";
 import { type Cleanups, TRAILER, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -110,7 +110,7 @@ const REFUSED: State[] = [
   { state: "a file the base renamed by the case of a letter alone edited, once", does: (w) => write(w, "case.txt", "edited\n"), files: { "case.txt": "edited\n" } },
   { state: "a file the base added edited", does: (w) => write(w, "added.txt", "edited\n"), files: { "added.txt": "edited\n" } },
   { state: "a link git merged by itself replaced by a file that holds the link's target", does: (w) => (rmSync(join(w, "link")), write(w, "link", "d/k.txt")), files: { link: "d/k.txt" } },
-  { state: "a file staged with another mode alone and then edited", does: (w) => (chmodSync(join(w, "k.txt"), 0o755), add(w, "k.txt"), write(w, "k.txt", "edited\n")), files: { "k.txt": "edited\n" } },
+  { state: "a file staged as the head holds it but for its mode, and then edited", does: (w) => (git(w, "checkout", "HEAD", "--", "m.txt"), chmodSync(join(w, "m.txt"), 0o755), add(w, "m.txt"), write(w, "m.txt", "edited\n")), files: { "m.txt": "edited\n" } },
   { state: "an ignored file at a path the base deleted, beside an edited one", does: (w) => (ignores(w, "gone.txt"), write(w, "gone.txt", "again\n"), write(w, "m.txt", "edited\n")), files: { "gone.txt": "again\n", "m.txt": "edited\n" } },
   { state: "a line ending the repository's settings refuse to stage", does: (w) => (git(w, "config", "core.autocrlf", "input"), git(w, "config", "core.safecrlf", "true"), write(w, "m.txt", "edited\r\n")), files: { "m.txt": "edited\r\n" } },
   { state: "a folder replaced by a file", does: (w) => (rmSync(join(w, "d"), { recursive: true }), write(w, "d", "a file now\n")), files: { d: "a file now\n" } },
@@ -274,6 +274,15 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     chmodSync(join(worktree, "m.txt"), 0o644);
     expect([half.failed?.startsWith(`${said}EACCES`), half.copy, readdirSync(kept)]).toEqual([true, null, []]);
     expect([stands(worktree), underWay(worktree)]).toEqual([before, true]);
+  });
+
+  it("makes no copy rather than write one text over another at one path", async () => {
+    const { worktree, kept } = await merging();
+    const file = { path: "m.txt", link: false };
+    const staged = { path: "m.txt", mode: "100644", object: "", bytes: Buffer.from("staged\n") };
+    await expect(keepCopy(kept, worktree, { files: [file, file], staged: [] })).rejects.toThrow("EEXIST");
+    await expect(keepCopy(kept, worktree, { files: [], staged: [staged, staged] })).rejects.toThrow("EEXIST");
+    expect(readdirSync(kept)).toEqual([]);
   });
 
   it("takes a merge with nothing written back for a daemon with no run folder", async () => {

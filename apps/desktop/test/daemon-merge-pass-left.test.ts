@@ -130,15 +130,17 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(stands()).toEqual(["The person's resolution\n", true, stopped]);
   });
 
-  it("rests the chain where the take-back failed on a lock another git held, and the start after the rest takes the merge back, so the crafter makes it at a later read", async () => {
+  it("rests the chain where the take-back failed on a lock another git held, and the start after the rest takes the merge back with a copy of what the pass wrote, so the crafter makes it at a later read", async () => {
     const clock = { at: NOW };
-    const w = await ended((cwd) => writeFileSync(lockOf(cwd), ""), clock);
+    const w = await ended((cwd) => (writeFileSync(join(cwd, "feature.txt"), "Half a resolution\n"), writeFileSync(lockOf(cwd), "")), clock);
     const c = await w.start();
     const rested = await c.chain(w.a.id, "rested");
     expect([rested.waits, mergeUnderWay(w.a.worktree)]).toEqual(["usage", true]);
     await reads(c, w.a.id, 1, limitHoldsSays(BASE, ["feature.txt"]));
     rmSync(lockOf(w.a.worktree));
+    expect(copied(w.runDir, w.a.id, "files")).toEqual({});
     await handsOverAfterReset(w, c, clock);
+    expect(copied(w.runDir, w.a.id, "files")).toEqual({ "feature.txt": "Half a resolution\n" });
   });
 
   it("takes back at no read of the watch a merge a lock left under way while the chain rests, and says that the start after the rest does, where the base moved to a commit git can merge", async () => {

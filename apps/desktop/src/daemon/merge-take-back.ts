@@ -1,8 +1,8 @@
 // The take-back of a merge of the base that Owlery began and that is still
 // under way in a work item's worktree, whatever the crafter, a hook or a
 // person wrote in it (#1875). `git merge --abort` refuses over some of what
-// they wrote, such as a file edited after it was staged, and drops the rest
-// without a word. So `takeMergeBack` first finds the text the take-back would
+// they wrote, such as a file edited after it was staged, and drops other text
+// of theirs, such as a staged resolution, without a word. So `takeMergeBack` first finds the text the take-back would
 // drop and has a copy of it kept (`taken-back-copies.ts`), and where git
 // refuses, stages what stands and asks again. Whether a merge is Owlery's to
 // take back is each caller's to say: `take-base.ts`, `merge-pass-stages.ts`
