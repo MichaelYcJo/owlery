@@ -133,6 +133,16 @@ The work changes no flow a user follows: it adds words and amounts to texts that
 - change
   file: docs/architecture.md
   section: State lives in three places
+  from: The daemon holds no entry in memory between two reads, except an entry whose append failed, which it holds until an append writes it.
+  to: The daemon holds no entry in memory between two reads, except an entry whose append failed, which it holds until an append writes it, and the entry of a stage that ended with no result, which it holds until it writes it as said above. A read that must hold such an entry waits for it.
+- change
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: 다만 덧붙이기에 실패한 항목은 그 항목을 적는 덧붙이기가 성공할 때까지 메모리에 남습니다.
+  to: 다만 덧붙이기에 실패한 항목은 그 항목을 적는 덧붙이기가 성공할 때까지, 결과 없이 끝난 단계의 항목은 앞에서 말한 때에 적을 때까지 메모리에 남습니다. 그 항목까지 담아야 하는 읽기는 그 항목을 기다립니다.
+- change
+  file: docs/architecture.md
+  section: State lives in three places
   from: check: apps/desktop/test/ledger.test.ts apps/desktop/test/daemon-role-sessions-ledger.test.ts apps/desktop/test/pane-stage-entries.test.ts apps/desktop/test/daemon-work-items-pane-stage.test.ts
   to: check: apps/desktop/test/ledger.test.ts apps/desktop/test/daemon-role-sessions-ledger.test.ts apps/desktop/test/pane-stage-entries.test.ts apps/desktop/test/daemon-work-items-pane-stage.test.ts apps/desktop/test/claude-logged-usage.test.ts apps/desktop/test/stopped-usage.test.ts apps/desktop/test/chain-restart.test.ts
 - change
