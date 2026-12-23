@@ -22,7 +22,7 @@ In:
 
 Out:
 
-- The daemon and the window. The daemon keeps an answer for one minute and says so, as `docs/aicd.md` states, and the runs of F1 to F3 show it doing that. The defect is in the views' code.
+- The daemon and the window. The daemon keeps an answer for one minute and says so, as `docs/aicd.md` states, and the runs of F1 to F3 show it doing that. The defect of the kept answers is in the views' code. Phase 1's run met a second cause, which is the window's: the dialog "Open a release" draws the daemon's answers to its own requests while the mouse's button is down, and a press one of them meets gets no click. The view `release-proposal-asked` waits for both answers before it picks, and the window's repair is issue #1645's.
 - The interval at which every built-app case reads the page, 100 ms, in `apps/desktop/test/waits.ts`. It is the whole suite's, and it was not measured apart.
 - A run that draws only the views named to it. Views depend on the ones before them (F9), so it is a work item of its own (*What the daemon could do beyond the issue*).
 - The times and hashes of the scene's commits, which issue #1478 holds, and the blinking caret of a field (F7).
@@ -61,7 +61,7 @@ The work changes no flow a user follows. It changes test code, two documents and
 | H2 | The title of a theme's case holds the theme's name as `THEMES` of `apps/desktop/src/shared/appearance.ts` spells it, and no other case's title holds it. | A person or an agent that names one theme's case to the launcher with `-t` |
 | H3 | The modules are `apps/desktop/test/screenshots-kept.ts` (phase 1) and `apps/desktop/test/screenshots-rest.ts` (phase 2), and each phase adds its own to the `screenshots` entry of `Check inputs`. | The program that reads `agentory/config.json` to say which runs a change owes |
 
-The command, its three variables, the names of the files and the line that names the folder at the run's end stay as they are.
+The command, its three variables, the names of the files and the line that names the folder at the run's end stay as they are. That line is also printed after a case failed, and for a run of one case.
 
 ## Rule changes
 
