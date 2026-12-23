@@ -4,6 +4,7 @@ import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID
 import { forecastsOf } from "./usage-forecast";
 import { type HistoryValue, inHistory, withValue } from "./usage-history";
 import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays, drawnNextId, idAbove } from "./state-file";
+import { type Names, UnknownFields } from "./unknown-fields";
 
 const FILE = "accounts.json";
 
@@ -83,6 +84,10 @@ function storedRead(json: unknown): Taken<StoredFile> {
   return isStored(json) ? { taken: json, unread: false } : { taken: null, unread: true };
 }
 
+/** The fields this build knows beside the accounts, and of an account (`unknown-fields.ts#UnknownFields`). */
+const FILE_FIELDS: Names<Stored> = { nextId: true, defaultId: true, accounts: true, adding: true, systemLimits: true, systemHistory: true, systemKeyed: true };
+const ACCOUNT_FIELDS: Names<StoredAccount> = { id: true, name: true, adapter: true, folder: true, made: true, signedIn: true, loginEndsAt: true, limits: true, history: true, keyed: true };
+
 /** What the store says of an `accounts.json` it could not read (`state-file.ts#asideSays`). */
 const WORDS: AsideWords = { what: "its list of accounts", did: "started with System default alone", lost: "no change to the accounts" };
 
@@ -139,11 +144,17 @@ function realOf(folder: string): string {
  * account's. An added account whose name another account holds takes a number
  * in brackets. The store reads no file inside a folder and writes none there:
  * it makes an empty folder for an account added with none, and removes that
- * folder with its account. Given no run directory, the store is kept in memory
- * alone and makes no folder.
+ * folder with its account. A field that this build does not know, of a file the
+ * store reads, beside the file's own or in an account, is in none of the store's objects,
+ * and each write puts it back, an account's for as long as the store keeps the
+ * account (`unknown-fields.ts#UnknownFields`); one inside a limit value or a
+ * value of a history is dropped. Given no run directory, the store is kept in
+ * memory alone and makes no folder.
  */
 export class AccountStore {
   private readonly file: StateFile;
+  // The fields of the file read at the start that this build does not know, for each write to put back.
+  private readonly unknown = new UnknownFields();
   private stored: Stored = { nextId: SYSTEM_DEFAULT_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null };
   // What is told of each change the store writes (`onWrite`), in the order given.
   private readonly told: (() => void)[] = [];
@@ -157,7 +168,7 @@ export class AccountStore {
     else if (drawn) this.stored.nextId = drawnNextId();
     this.passOver(this.folderIds());
     // Written at once, so the next start goes on from the drawn id, wherever the person takes the kept file meanwhile.
-    this.file.renew(() => JSON.stringify(this.stored), drawn);
+    this.file.renew(() => this.unknown.text(this.stored), drawn);
   }
 
   /** Holds what a file the store read whole holds. */
@@ -183,6 +194,8 @@ export class AccountStore {
       systemHistory: historyOf(value.systemHistory),
       systemKeyed: keyedOf(value.systemKeyed),
     };
+    this.unknown.keepBeside(value, FILE_FIELDS);
+    accounts.forEach((account, at) => this.unknown.keepEntry(account, value.accounts[at]!, ACCOUNT_FIELDS));
   }
 
   /** The whole numbers that name something in the folder of the run folder that holds the made folders, such as the ids of accounts, of first sign-ins, and of folders an `accounts.json` named that the store no longer reads. None where the folder does not stand or is not listed. */
@@ -493,6 +506,6 @@ export class AccountStore {
 
   private write(): void {
     for (const tell of this.told) tell();
-    this.file.write(JSON.stringify(this.stored));
+    this.file.write(this.unknown.text(this.stored));
   }
 }
