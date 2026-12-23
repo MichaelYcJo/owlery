@@ -2,6 +2,8 @@
 
 The tree as read at `86f40ff06`.
 
+Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
+
 ## Scope
 
 In:
@@ -80,5 +82,3 @@ The work has no handover: it has one phase, and no message, stored format or pro
 - **Name in the lists, as a fact of its own, that a worktree's folder is gone.** `handHeld` says it only as one sentence among other reasons. No open issue was found that asks for the field. Not taken, since the repair needs only that the reason changed.
 
 Framed 2026-12-24 by framer, before the build.
-
-Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
