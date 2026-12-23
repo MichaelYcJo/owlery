@@ -64,6 +64,12 @@ const AT_ONCE = 16;
 frame/design.md, H2: A repository whose git does not answer keeps no other repository from its own share of the reads.
 ```
 
+```aicd
+verdict: fixed 1a0f0d815
+answer: The rule: each repository keeps its share, filled first, and a place the shares leave free goes to the stores left of the repository that answered last, up to sixteen reads at once. The snippet does not spin, since nothing waits between the choice of a queue and the take from it, but it was not taken: before any repository with stores left has answered, its helpers go to the first one in order, and to the one with the most answers after that one stopped answering, so all of them can be lost to a hanging one. Here a place goes to no repository that has answered nothing, and stays free until one answers. Helpers can still be lost to a repository that hangs just after it was the last to answer, and each other one keeps its share. The replaced lines handled the shares, their refill, more repositories than places, the place of each issue and the count of the cut reads; each is kept. The paths of `archivedIssues`, each with its case: no store, a git that fails at the folder or the commit, and each issue in its place (A8); a git that fails on the files, not counted as cut (new); the limit at each of three git commands; a share beside a hanging repository, one store in each of more repositories than places, and a share refilled while more hang than there are places ("is read for each repository beside one whose git does not answer"); the free places, one repository of many stores beside four of one and one that hangs (new, "is read for the many stores of one repository in the places the others leave free"), which counts 14 reads and 2. The last is red against e74fc7987, and seven breaks of the choice, the shares, the bound, the refill, the count and the wait are red.
+location: `apps/desktop/src/daemon/archived-issue.ts`, `apps/desktop/test/archived-issue.test.ts`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/frame/design.md`
+```
+
 ### 2. In two states an earlier store hides an issue that has no work item, and the changelog names neither
 
 ```aicd
@@ -95,6 +101,12 @@ archived-issue.ts, docstring of archivedIssues, in place of its last paragraph:
  * its commit holds no directory of the stored branch.
 frame/design.md, H2: the same three states, in place of the sentence that opens "So the issue is not the one the lists named".
 changelog.md, after the sentence on a renamed work item: In two rare cases it can leave out "Hand over" for an issue that has no work item: where the archived folder stood on another work item's branch that is deleted since, and where you renamed the archived work item to a name another work item had before. Deleting the archived work item brings "Hand over" back.
+```
+
+```aicd
+verdict: fixed 1a0f0d815
+answer: The docstring names the three states of H2, and the changelog the two that hide a press, with the remedy and what it costs, since a deleted work item can no longer be restored. The remedy holds by reading: a delete removes the store and the work item, which the lists and `daemon-releases.ts#workItemsOf` both read, and neither reads the branch or the commit, so what gave the wrong issue no longer matters; the case of A12 in `daemon-archived-issue.test.ts` runs that delete. The paths of `issueOf`, each with its case: no stored branch, and a directory of the stored branch whatever `head` names (the first case); `head` read where its branch is gone, none where it stands or git cannot say, and the two states with another work item's issue, now pinned (the second case); kept and deleted files (A6); no directory, more than one, and an `issue.md` that is missing or does not read (A7); a commit, a repository or an object git lacks (A8); the limit; and a git that fails on the files. The two pinned states are red against a break of the order of the branches and of the read of `head`. The evidence's `git grep` still prints H2, which names all three states, the changelog's sentence on the row that still offers a press, which holds, and round-2.md.
+location: `apps/desktop/src/daemon/archived-issue.ts`, `apps/desktop/test/archived-issue.test.ts`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md`
 ```
 
 ## Confirmations
