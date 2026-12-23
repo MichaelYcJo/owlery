@@ -192,7 +192,7 @@ export function noMergeOf(answer: string): string | null {
 /** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. */
 export type MergeJudgment =
   | { case: "rewritten"; says: string }
-  | { case: "under way"; says: string }
+  | { case: "under way"; refused: boolean; says: string }
   | { case: "no merge"; made: string[]; says: string }
   | { case: "loose"; says: string }
   | { case: "no account"; merged: string; says: string }
@@ -206,7 +206,12 @@ export type MergeJudgment =
  * 1. `rewritten`: the worktree's head does not hold the head before the
  *    merge, and nothing is changed.
  * 2. `under way`: a merge stands under way, and it is taken back with
- *    `git merge --abort`.
+ *    `git merge --abort`, after a refresh of the index, so a file whose
+ *    content did not change is not read as edited. `refused` is whether git
+ *    refused that over what the worktree holds, such as a file edited after
+ *    it was staged, read from the line git ends such a refusal with; it is
+ *    false where the merge was taken back, and where git failed for another
+ *    reason, such as a lock another git held (#1738).
  * 3. `no merge`: the head's first-parent line after the head before the
  *    merge holds no commit whose first parent is that head and whose second
  *    is the base's commit; each commit on that line stays, and is named.
@@ -229,9 +234,11 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, merge.onto))) return { case: "rewritten", says: said(`the branch's head ${short(head)} no longer holds ${short(merge.onto)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`) };
   if ((await underWay(worktree)) === "a merge") {
-    const back = await gitIn(worktree, ["merge", "--abort"]);
+    await gitIn(worktree, ["update-index", "-q", "--refresh"]);
+    const back = await gitIn(worktree, ["merge", "--abort"], { LC_ALL: "C" });
+    const refused = back.failed && back.said.includes("fatal: Could not reset index file to revision");
     const taken = back.failed ? `Owlery could not take it back: ${back.said.split("\n")[0] ?? ""}` : "Owlery took it back";
-    return { case: "under way", says: said(`the merge was still under way, and ${taken}${because}`) };
+    return { case: "under way", refused, says: said(`the merge was still under way, and ${taken}${because}`) };
   }
   const line = (await git(worktree, ["rev-list", "--first-parent", "--parents", `${merge.onto}..${head}`])).split("\n").filter((each) => each !== "");
   const found = line.map((each) => each.split(" ")).find(([, first, second, third]) => first === merge.onto && second === merge.base.commit && third === undefined);

@@ -8,24 +8,23 @@
 // (A10), a later read hands the merge over at the same head and commit, with
 // the files an ended pass left named in the prompt (A8), after a second limit
 // too (A9) and after a start that was refused (A13). A limit that names no
-// reset time stops the chain, and the merge is then the person's (A7), and so
-// does an ended pass whose merge git refuses to take back. Every
+// reset time stops the chain, and the merge is then the person's (A7). Every
 // daemon runs on the fake adapter with the suite's stand-in for `gh`, on a
 // copy of the world of `merge-pass-world.ts`. What the bring-up owes while the
 // chain rests, the base's turn and a base that moves among it, stands in
-// `daemon-bring-up.test.ts` and `base-bring-up.test.ts`, and how long "Start
-// now" lasts in `usage-hold.test.ts`.
+// `daemon-bring-up.test.ts` and `base-bring-up.test.ts`, how long "Start
+// now" lasts in `usage-hold.test.ts`, and a merge that still stands under way
+// once the pass ended in `daemon-merge-pass-left.test.ts`.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays, limitHoldsSays } from "../src/daemon/base-bring-up";
-import type { MachineReader } from "../src/daemon/machine";
 import type { Chain } from "../src/shared/protocol-chain";
-import { BASE, baseMoved } from "./bring-up-world";
+import { BASE } from "./bring-up-world";
 import type { CrafterWork } from "./chain-roles";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
-import { type ConflictingWork, MEETING, RESETS, conflictingWork, handedCleared, mergeUnderWay, mergesPrompt, nearLimit, resolves } from "./merge-pass-world";
+import { type ConflictingWork, MEETING, RESETS, conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, nearLimit, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -38,9 +37,6 @@ const handedWork = world(handedCleared);
 
 /** The world's work item in conflict with its base, on a copy of the file's world (`merge-pass-world.ts#conflictingWork`). */
 const conflicting = (crafter: CrafterWork, given: ConflictingWork = {}) => conflictingWork(cleanups, handedWork, crafter, given);
-
-/** A reader of a machine of twelve cores, so the daemon keeps the share of the usage limit a person sets. */
-const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
 
 /** What the pull request carries while the chain that hands its merge over rests on the usage limit. */
 const WAITS = limitHoldsSays(BASE, ["feature.txt"]);
@@ -148,33 +144,6 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     expect([staged(stopped), stopped.says.includes("the agent named no reset time, so the chain stopped")]).toEqual([["fix-pass failed"], true]);
     await reads(c, w.a.id, 1, conflictSays(BASE, ["feature.txt"]));
     expect([w.crafted.length, runs(c, w.a.id), c.workItem(w.a.id)?.chain]).toEqual([1, 1, stopped]);
-  });
-
-  it.each([
-    {
-      state: "an edit of a resolution it staged",
-      path: "feature.txt",
-      edits: (cwd: string) => {
-        writeFileSync(join(cwd, "feature.txt"), "Half a resolution\n");
-        git(cwd, "add", "--", "feature.txt");
-        writeFileSync(join(cwd, "feature.txt"), "More of it\n");
-      },
-    },
-    { state: "an unstaged edit of a merged file", path: "shared.txt", edits: (cwd: string) => writeFileSync(join(cwd, "shared.txt"), "The base's line\nThe crafter's line\n") },
-  ])("stops the chain at once with git's words, and says on the pull request that the merge is the person's, where the limit ended the pass on $state, so git refuses to take the merge back (#1738)", async ({ path, edits }) => {
-    const w = await conflicting(
-      (cwd, prompt) => {
-        if (mergesPrompt(prompt)) edits(cwd);
-        return undefined;
-      },
-      { fake: { limitEnd: (prompt) => (mergesPrompt(prompt) ? { status: "reached", used: 1, resetsAt: RESETS, window: "five_hour" } : null) } },
-    );
-    baseMoved(w.made, w.remote, { "shared.txt": "The base's line\n" });
-    const c = await w.start();
-    const stopped = await c.chain(w.a.id, "stopped");
-    expect([staged(stopped), stopped.says.includes(`the merge was still under way, and Owlery could not take it back: error: Entry '${path}' not uptodate. Cannot merge.`)]).toEqual([["fix-pass failed"], true]);
-    await reads(c, w.a.id, 1, conflictSays(BASE, ["feature.txt"]));
-    expect([w.crafted.length, runs(c, w.a.id), mergeUnderWay(w.a.worktree), head(w.a.worktree), c.workItem(w.a.id)?.chain]).toEqual([1, 1, true, w.at, stopped]);
   });
 
   it("goes to the crafter at a read after \"Start now\" while the limit still holds, with no stage of the run that takes it held; a stage of that run that reaches the limit rests the chain again, and the next start is held (A10, H2)", async () => {

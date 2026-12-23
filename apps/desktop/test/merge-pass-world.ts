@@ -3,7 +3,7 @@
 // branch of a bare remote, and the remote's branch moved by a commit that
 // conflicts with the work item's branch. The cases of the daemon's chain on
 // the fake adapter (`daemon-merge-pass.test.ts`,
-// `daemon-merge-pass-limit.test.ts`) and the run with real
+// `daemon-merge-pass-limit.test.ts`, `daemon-merge-pass-left.test.ts`) and the run with real
 // sessions (`role-session-merge.test.ts`) start from it, each with the role
 // adapter it gives. The base's names and the move of the remote's branch are
 // the bring-up's world's (`bring-up-world.ts`). What the cases assert stands
@@ -14,6 +14,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import type { FakeAdapterOptions } from "../src/daemon/adapters/fake";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import type { MachineReader } from "../src/daemon/machine";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
@@ -193,6 +194,9 @@ export async function conflictingWork(cleanups: Cleanups, from: { copy(cleanups:
   const w = await movedIntoConflict(cleanups, from, wrap(roleAdapter), { stored, daemon });
   return { ...w, crafted, proofed };
 }
+
+/** A reader of a machine of twelve cores, so the daemon keeps the share of the usage limit a person sets. */
+export const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
 
 /** Has the next daemon of the run folder keep System default's 5-hour window at 95%, which holds under the default threshold of 90%, as a session hands it over (`daemon-usage-hold.test.ts#nearAccounts`), at the clock `now`. */
 export const nearLimit = (runDir: string, now = NOW): void => writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits: [{ status: "ok", used: 0.95, resetsAt: now + RESETS_IN_MS, window: "five_hour", at: now - 60_000 }] }));
