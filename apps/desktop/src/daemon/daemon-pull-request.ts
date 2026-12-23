@@ -14,8 +14,11 @@
 // `check-output.ts`; and the comments reads of what logins other than the
 // person's own wrote on a pull request, their events and their texts, in
 // `daemon-pull-request-comments.ts`, a subject this one makes and tells of
-// each pull request it stores. This subject keeps each read of a pull
-// request and of a failure's output, each store and log, and their order. The root
+// each pull request its stage, the watch or the look stored; and the reads
+// that find a merge made on GitHub while the watch does not read, in
+// `merged-meanwhile.ts`. This subject keeps the watch's and the look's reads
+// of a pull request, the stage's sending of one, the reads of a failure's
+// output, the stores and logs of those, and their order. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PullRequestUses`). What it alone reads and writes stands here.
@@ -63,6 +66,7 @@ import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from ".
 import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
+import { MergedMeanwhile } from "./merged-meanwhile";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
@@ -137,6 +141,8 @@ export class PullRequestSubject {
   private readonly mergeAsks = new Map<number, MergeAsk>();
   /** The turns of the daemon's merges into each base, the watch's and a person's press of "Merge" (`daemon-merge-pull-request.ts`), so one merge into a base is asked at a time. */
   readonly mergeTurns = new MergeTurns();
+  /** The reads that find a merge a person made on GitHub since the daemon last read the stored pull request, which the chain's run, its stage, its gate and the sending call (`merged-meanwhile.ts`). */
+  readonly mergedMeanwhile: MergedMeanwhile;
   // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed and the sentence that read stored, so the watch asks gh again at that head only once `prRestPollMs` has passed, and each read before then stores that sentence again (`followHead`).
   private readonly follows = new Map<number, SaidRewrite>();
   // The watch's reads under way: one turn of reads runs at a time.
@@ -197,6 +203,7 @@ export class PullRequestSubject {
     this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
+    this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new KeptOutputs(options.runDir);
     this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
   }
@@ -248,7 +255,9 @@ export class PullRequestSubject {
    * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
    * the work item's title, its base and the body `github.ts#pullRequestBody`
    * composes. Before it sends either body, it counts the body's links
-   * (`shot-links.ts#refuseUnlinked`). It then reads the pull request
+   * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
+   * the pull request the work item stores again, where it stores one
+   * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`). It then reads the pull request
    * with `gh pr view` and stores it with the work item. `gh` is the
    * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
    * environment, and runs with that environment, no prompt and no colour.
@@ -265,13 +274,13 @@ export class PullRequestSubject {
    * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
-   * limit, where an answer of `gh` does not read, where it keeps more than
+   * limit, where an answer of `gh` does not read, where the stored pull request merged by the time it would open one, where it keeps more than
    * one open pull request of the branch, where the body it keeps holds the
    * markers of any of Owlery's sections otherwise than once each, and where
    * the body it would send leaves a file under the work item's
    * `screenshots/` at the head without its link, naming each such file and
    * sending no body. It then throws a `StageStopped`
-   * with the chain's sentence, and the stored pull request is as it was. The
+   * with the chain's sentence, and the stored pull request is as it was, but for that merge, which `beforeCreate` stores. The
    * pull request it stores is the one it read with the events of the stored
    * one at the same address (`storeRead`). A
    * daemon that closed meanwhile stores nothing. A stage that ended well
@@ -310,7 +319,7 @@ export class PullRequestSubject {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: () => this.mergedMeanwhile.beforeCreate(item.id), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -809,8 +818,8 @@ export class PullRequestSubject {
 
   /**
    * Stores a pull request a place newly read for a work item, the chain's
-   * pull request stage, the look's adoption and a person's open press alike,
-   * and answers what it stored. The read carries no event of the daemon's own.
+   * pull request stage, the look's adoption, a person's open press and a read
+   * that finds a merge (`merged-meanwhile.ts`) alike, and answers what it stored. The read carries no event of the daemon's own.
    * Where the pull request the work item stores at that moment, after `gh`
    * answered, is at the read's address, it is the same pull request: its
    * comment events stand as they were (`comment-events.ts#commentsCarried`),
