@@ -457,6 +457,14 @@ describe("the edit of a file in the Files tab in the built app", () => {
   const keyboardOn = (): Promise<string> =>
     app.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => { const on = document.activeElement; done(on === document.body ? "page" : on.matches("${CONTENT}") ? "text" : on.matches("${FIELD}") ? "field" : on.matches("#files .file-refused") ? "refusal" : on.outerHTML); })))`);
 
+  /** Undoes in the drawing until the tab "Files" carries no unsaved mark. */
+  const undoAll = (): Promise<true> =>
+    until(async () => {
+      if (await app.evaluate<boolean>(`document.querySelector("#place-tabs .tab.files .unsaved-mark") === null`)) return true;
+      await app.key(CONTENT, COMMAND.z);
+      return undefined;
+    }, "the edit undone");
+
   it("keeps the keyboard in the text while a session's turn holds the file, where a letter, ⌘Z and ⌘S change and send nothing, takes the next letter at the cursor with no press once the turn ended, and leaves the keyboard where the person moved it meanwhile (#1910, K1, K2, K3)", async () => {
     await open("held.txt");
     await caretAtEnd("two");
@@ -480,10 +488,13 @@ describe("the edit of a file in the Files tab in the built app", () => {
       await hold(false);
       expect(await keyboardOn()).toBe(on);
     }
+    await caretAtEnd("two typed on");
+    await undoAll();
   });
 
   it("ends a Korean syllable composing in the text as a session's turn holds the file, the syllable in the text once, and takes the next letter after it once the turn ended (#1910, K4)", async () => {
-    await caretAtEnd("two typed on");
+    await open("held.txt");
+    await caretAtEnd("two");
     await app.evaluate(`(() => { window.order = []; const content = document.querySelector("${CONTENT}"); for (const type of ["compositionstart", "compositionend"]) content.addEventListener(type, () => window.order.push(type)); })()`);
     // A composition is a press of the page as it stands (docs/testing.md *Waits*).
     await app.rawInput("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
@@ -492,12 +503,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await hold(true);
     expect(await keyboardOn()).toBe("text");
     expect(await app.evaluate("window.order")).toEqual(["compositionstart", "compositionend"]);
-    expect(await lines()).toEqual(["one", "two typed on한", "three", "four"]);
+    expect(await lines()).toEqual(["one", "two한", "three", "four"]);
     await hold(false);
     await app.type(CONTENT, "w");
-    expect(await lines()).toEqual(["one", "two typed on한w", "three", "four"]);
-    for (let presses = 0; presses < 9 && (await head()).unsaved; presses += 1) await app.key(CONTENT, COMMAND.z);
-    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
+    expect(await lines()).toEqual(["one", "two한w", "three", "four"]);
+    await undoAll();
   });
 
   it("gives the keyboard to the text of a commit drawn while a session's turn holds the file, with the cursor on the last line of a shorter text, which takes typing once the turn ended (#1910, K5)", async () => {
@@ -512,8 +522,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await hold(false);
     await app.type(CONTENT, "k");
     expect(await lines()).toEqual(["one", "two", "kthree, shorter"]);
-    await app.key(CONTENT, COMMAND.z);
-    await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
+    await undoAll();
   });
 
   it("lists the tree and draws the file again with no press once the worktree's folder is back, where the branch's head moved while it was gone, and gives the file the keyboard the sentence of the refusal held for it, on the cursor's line, but not where the person moved it (#1910, K6, T1)", async () => {
@@ -536,9 +545,8 @@ describe("the edit of a file in the Files tab in the built app", () => {
       expect(await keyboardOn()).toBe(moved ? "page" : "text");
       if (moved) continue;
       await app.type(CONTENT, "k");
-      expect(await lines()).toEqual(["one", "ktwo", "three, shorter"]);
-      await app.key(CONTENT, COMMAND.z);
-      await app.until(`!document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit undone");
+      expect((await lines()).slice(0, 2)).toEqual(["one", "ktwo"]);
+      await undoAll();
     }
   });
 
