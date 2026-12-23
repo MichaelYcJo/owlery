@@ -11,7 +11,7 @@ target: c929c9b35 against origin/release/next
 ```aicd
 severity: must
 kind: promise not shown
-location: `apps/desktop/test/screenshots-views.ts:247`, `apps/desktop/test/screenshots-views.ts:265`, `apps/desktop/test/screenshots-views.ts:432`, `apps/desktop/test/screenshots-views.ts:438`, `apps/desktop/test/screenshots-views.ts:443`, `apps/desktop/test/screenshots-views.ts:449`, `apps/desktop/test/screenshots-views.ts:455`, `apps/desktop/test/screenshots-views.ts:461`, `apps/desktop/test/screenshots-views.ts:466`, `apps/desktop/test/screenshots-views.ts:472`, `apps/desktop/test/screenshots-views.ts:476`, `apps/desktop/test/screenshots-views.ts:514`, `apps/desktop/test/screenshots-usage.ts`
+location: `apps/desktop/test/screenshots-views.ts:247`, `apps/desktop/test/screenshots-views.ts:265`, `apps/desktop/test/screenshots-views.ts:432`, `apps/desktop/test/screenshots-views.ts:438`, `apps/desktop/test/screenshots-views.ts:443`, `apps/desktop/test/screenshots-views.ts:449`, `apps/desktop/test/screenshots-views.ts:455`, `apps/desktop/test/screenshots-views.ts:461`, `apps/desktop/test/screenshots-views.ts:466`, `apps/desktop/test/screenshots-views.ts:472`, `apps/desktop/test/screenshots-views.ts:476`, `apps/desktop/test/screenshots-views.ts:514`, `apps/desktop/test/screenshots-usage.ts`, `apps/desktop/test/screenshots-rest.ts`
 evidence: executed `OWLERY_SCREENSHOTS=1 node scripts/test-in-electron.mjs test/screenshots.test.ts -t night-watch` in a clone, with the edits of the first two rows of `## Probes`
 ```
 
@@ -36,7 +36,7 @@ const PANE_PRINTED = `parseFloat(document.querySelector("#stage .pane:not([hidde
 ```
 
 ```aicd
-verdict: fixed d6f39d2b8
+verdict: fixed 4fcff630e
 answer: `takenAtRest` waits for the lines of every pane on screen before any shot (`4fcff630e`), and the probe with every message to the window 1.2 s late, `inbox` lists among them, over all 194 shots of Night watch in dark and light, then found `settings` (`695039f90`), `machine-hold` and `release-proposal-asked` (`d6f39d2b8`), and the system's fading scrollbars (`64f770371`), all repaired; the repeated probe left carets, cursors and ages of a minute alone.
 ```
 
