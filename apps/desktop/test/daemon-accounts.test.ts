@@ -210,6 +210,23 @@ describe("the daemon's accounts", () => {
     expect((await c.message("ledger", (m) => m.workItemId === workItemId)).entries.map((entry) => entry.account)).toEqual([{ id: 1, name: "Work" }]);
   });
 
+  it("writes back the fields of `accounts.json` it does not know at a rename, in this daemon and in one started again on the file, sends no client one, keeps no file aside for one, and says nothing of one in `ready` (B7, B8)", async () => {
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    const later = { laterField: { a: [1, null] } };
+    writeFileSync(file, JSON.stringify({ nextId: 2, defaultId: 1, accounts: [{ id: 1, name: "Work", adapter: "fake", folder: handedFolder("Work"), made: false, ...later }], ...later }));
+    for (const name of ["Office", "Home"]) {
+      const { d, c, ready } = await daemon({ runDir });
+      expect([ready.storeNotice, ready.accounts?.map(({ id }) => id)]).toEqual([undefined, [SYSTEM_DEFAULT_ID, 1]]);
+      expect(await c.request({ type: "renameAccount", id: 1, name })).toMatchObject({ type: "done" });
+      await c.message("accounts", (m) => m.accounts[1]?.name === name);
+      expect(JSON.stringify(c.messages)).not.toContain("laterField");
+      expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ ...later, accounts: [{ id: 1, name, ...later }] });
+      await d.close();
+      expect(readdirSync(runDir).filter((entry) => entry.includes("-unread-"))).toEqual([]);
+    }
+  });
+
   it("keeps a repository's and a work item's setting that names an account gone from a file that reads, sends each as none, gives its id to no account added later, says nothing, and gives a setting that names an account it keeps (A21)", async () => {
     const first = await daemon();
     await first.c.request({ type: "addAccount", folder: handedFolder("Work") });
