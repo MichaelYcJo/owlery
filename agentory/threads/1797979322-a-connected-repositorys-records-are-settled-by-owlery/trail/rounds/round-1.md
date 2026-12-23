@@ -46,6 +46,11 @@ The rule and the dialog's row in both editions, A2, A3, H2 to H4, the `chosen` r
 `changelog.md` state the same facts and change with it.
 ```
 
+```aicd
+verdict: fixed 702ffae5a
+answer: The issue goes to the repository the remote `origin` names: `CarrySubject.draft` reads its address and whether its issues are on with `gh repo view`, the dialog names it before the press, `carryDecision` sends it back, and both calls of `gh` take it as `--repo`. An issue outside it is refused where the person named it and answered in `unwritten` where it was opened, compared without case. The list the frame's A14 gives blocks the draft. The branch of `whyNotOpened` for a repository with no remote is gone, since `--repo` needs none and the draft now says it. `docs/architecture.md`, `docs/design.md` and their Korean editions hold the changed rule. Its screenshots follow in `090e43ca6`.
+```
+
 ### 2. The warning that GitHub may hold the issue is gone when the dialog opens again, and the next press opens a second issue
 
 ```aicd
@@ -75,6 +80,11 @@ Case: in `carry-dialog.test.ts`, a `gh` that prints no address, a close, and the
 standing in `#carry-error` when the dialog opens again.
 ```
 
+```aicd
+verdict: fixed 38fc490a7
+answer: The `error` of a carry carries `mayStand` where its sentence says that GitHub may hold the issue, a carry refused behind such a one included, and the window keeps that sentence for the decision, says it at each opening, also where the dialog was closed as it came, and lets it go once the decision is carried or the page loads anew.
+```
+
 ### 3. Nothing says that a carry is under way, or that a close does not stop it
 
 ```aicd
@@ -102,6 +112,11 @@ export const WAITS_SAYS = "The carry is under way. Closing this does not stop it
 
 The row of the dialog in both editions of `docs/design.md`, and the frame's copy of it in *Rule changes*, state the sentence too, and `view-carry.test.ts` pins it.
 
+```aicd
+verdict: fixed 1c5e05af9
+answer: While the answer is awaited the dialog reads "Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the settle's dialog how it ended.", in room it always keeps above its foot, so no button moves.
+```
+
 ### 4. No case holds that `gh` runs with the environment of the person's login shell
 
 ```aicd
@@ -122,6 +137,11 @@ This case passed at the target, and failed with the wiring broken as above. It s
     c.send(press(2));
     expect(await carried(c, 2)).toMatchObject({ issue: 12, unwritten: null });
   });
+```
+
+```aicd
+verdict: fixed e46dd258d
+answer: A case of `daemon-carry.test.ts` holds that the carry's `gh` runs with the environment of the person's login shell, and fails where `daemon-wiring-work-items.ts` hands the carry another one.
 ```
 
 ## Confirmations
