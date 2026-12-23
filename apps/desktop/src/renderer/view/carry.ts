@@ -10,9 +10,10 @@
 import type { CarryDraft, Carried, CarryTo } from "../../shared/protocol-carry";
 import { refusalSays } from "./connection";
 
-/** The decision the dialog is open on: its repository's id, its work item's directory as the settle's plan names it, and its id. */
+/** The decision the dialog is open on: its repository's id, the work item in whose worktree the carry is made, absent where it is made in the repository's main checkout, the work item's directory as the settle's plan or `WorkItem.lateReversals` names it, and the decision's id. */
 export interface CarryTarget {
   repositoryId: number;
+  workItemId?: number;
   directory: string;
   decision: number;
 }
@@ -68,8 +69,8 @@ export interface CarryWords {
 
 /** What the dialog says until the draft is read. */
 export const READING_SAYS = "Reading the record…";
-/** What the dialog says the carry does, naming the repository at that web address, or, where none is read, the remote it is read from. */
-export const SCOPE_SAYS = (repository: string | null): string => `Owlery opens an issue in ${repository === null ? "the repository this checkout's remote origin names" : new URL(repository).pathname.slice(1)} under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.`;
+/** What the dialog says the carry does, naming the repository at that web address, or, where none is read, the remote it is read from, and where its commit lands: in the main checkout, or on the branch of the work item whose worktree it is made in. */
+export const SCOPE_SAYS = (repository: string | null, inWorktree: boolean): string => `Owlery opens an issue in ${repository === null ? "the repository this checkout's remote origin names" : new URL(repository).pathname.slice(1)} under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit ${inWorktree ? "on the work item's branch, which it does not push." : "in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision."}`;
 /** What the field of an issue that exists asks for, until something is typed. */
 export const ISSUE_ASKS = "A number, such as 12";
 /** The sentence beside the field of an issue that exists. */
@@ -102,11 +103,11 @@ export function carryDialog(state: CarryState): CarryWords {
   const issue = issueNumber(fields.issue);
   const said = {
     head: `Carry to an issue: ${target.directory}, decision ${String(target.decision)}`,
-    scope: SCOPE_SAYS(drafted !== null && !("refusal" in drafted) ? drafted.repository : null),
+    scope: SCOPE_SAYS(drafted !== null && !("refusal" in drafted) ? drafted.repository : null, target.workItemId !== undefined),
     above: "",
     takes: false,
     refusal: "",
-    waits: carrying ? "Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the settle's dialog how it ended." : "",
+    waits: carrying ? `Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in ${target.workItemId === undefined ? "the settle's dialog" : "the status line"} how it ended.` : "",
     submit: { label: OPENS, enabled: false },
     close: carrying ? "Close" : "Cancel",
   };
@@ -143,7 +144,7 @@ export function fieldsOf(kept: KeptCarry | undefined, draft: CarryDraft): { fiel
   return { fields: { title: title.text, body: body.text, issue: kept?.fields.issue ?? "" }, from: { title: title.from, body: body.from }, changed: title.from !== draft.title || body.from !== draft.body };
 }
 
-/** The sentence of a carry whose commit was made, which the dialog of the settle says under its heading: the decision, and the issue it went to by its number, its repository and its title. */
+/** The sentence of a carry whose commit was made, which the dialog of the settle says under its heading, and the status line where the dialog was opened from a work item's view: the decision, and the issue it went to by its number, its repository and its title. */
 export function carriedSays(target: CarryTarget, carried: Carried): string {
   return `Decision ${String(target.decision)} of ${target.directory} was carried to #${String(carried.issue)} of ${new URL(carried.url).pathname.split("/").slice(1, 3).join("/")}, "${carried.title}".`;
 }

@@ -35,6 +35,7 @@ import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
+import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
@@ -133,6 +134,7 @@ export interface WorkItemsUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   word: Pick<WordSubject, "wordOwedOf">;
   route: Pick<RouteSubject, "routeOwedOf">;
+  lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -189,6 +191,7 @@ export class WorkItemsSubject {
   private readonly record: WorkItemsUses["record"];
   private readonly word: WorkItemsUses["word"];
   private readonly route: WorkItemsUses["route"];
+  private readonly lateReversals: WorkItemsUses["lateReversals"];
   private readonly send: WorkItemsUses["send"];
   private readonly broadcastInbox: WorkItemsUses["broadcastInbox"];
   private readonly checkIdle: WorkItemsUses["checkIdle"];
@@ -226,6 +229,7 @@ export class WorkItemsSubject {
     this.record = uses.record;
     this.word = uses.word;
     this.route = uses.route;
+    this.lateReversals = uses.lateReversals;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -409,6 +413,7 @@ export class WorkItemsSubject {
       this.aheadCounts.delete(id);
       this.branches.delete(id);
       this.recordsRead.delete(id);
+      this.lateReversals.drop(id);
       this.dropKept(id);
     }
     this.times.drop(ids);
@@ -529,6 +534,7 @@ export class WorkItemsSubject {
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change. Who plans and who builds is the routing's at the head whichever route is shown, since a change of the route rewrites neither row.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
+    const late = this.lateReversals.of(item);
     return {
       ...shown,
       accountId: this.accountsSubject.settingHeld(item.accountId),
@@ -546,6 +552,7 @@ export class WorkItemsSubject {
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
+      ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),

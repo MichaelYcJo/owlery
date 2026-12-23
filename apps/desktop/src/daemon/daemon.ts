@@ -339,7 +339,7 @@ export class Daemon {
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
    * workflow's source, which it ends (`source-reads.ts#SourceReads`), the steps of the queue
    * that takes a folder or a branch (`queueChange`), a creation's read of its
-   * issue and a carry's calls of `gh` among
+   * issue and the calls of `gh` of a carry in a main checkout among
    * them (`daemon-creation.ts#CreationSubject.pickedIssue`,
    * `daemon-carry.ts#CarrySubject`), the snapshots of the panes' turns
    * under way (`turn-bounds.ts#TurnBounds`), and the measures of a worktree, whose
@@ -354,7 +354,8 @@ export class Daemon {
    * turn of the watch, a fetch, a step of the queue, a measure or an
    * export's read of a further work item whose turn comes after the close
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
-   * written and for the commits under way in the worktrees, then ends each
+   * written and for the commits under way in the worktrees, a carry in a work
+   * item's worktree among them, then ends each
    * commit that still runs (`commitBounds`), the watch's calls of `gh`, a
    * creation's read of its issue, a carry's calls of `gh` and a measure's `du`, with a commit's
    * files left written, and waits for each to end. A creation's checkout

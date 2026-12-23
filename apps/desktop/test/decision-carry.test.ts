@@ -91,6 +91,12 @@ describe("what blocks a carry", () => {
     expect(whyNotHere({ ...stands, branch: null }, null)).toBe(NO_BRANCH_SAYS);
   });
 
+  it("is a work item's worktree on another branch than the one the commit lands on, after what is under way, and nothing where it stands on that one (S5 of #1842)", () => {
+    expect(whyNotHere(stands, COMMIT, "main")).toBeNull();
+    expect(whyNotHere(stands, null, "owlery/work")).toBe("The worktree stands on the branch main, and the commit of this carry lands on the work item's branch, owlery/work. Check that branch out there and open this again.");
+    expect(whyNotHere({ ...stands, under: "a rebase" }, null, "owlery/work")).toMatch(/^A rebase is under way/u);
+  });
+
   it("is a record that differs from the commit and each state but reversed, each named (A5)", () => {
     const reversed = decision({ is: "reversed", message: "Frame it." });
     expect(whyNotThis(PATH, false, reversed)).toBeNull();

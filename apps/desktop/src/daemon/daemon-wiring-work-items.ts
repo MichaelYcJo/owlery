@@ -1,6 +1,6 @@
 // The builder of the work items and the repositories: the work items, the
 // archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
-// repository's records, the carry of a reversed decision to an issue, the calls of GitHub of the shared workflows, the
+// repository's records, the late reversals, the carry of a reversed decision to an issue, the calls of GitHub of the shared workflows, the
 // creation, the releases, the follow of each open release's milestone, the proposal of a release, the reads from outside
 // and the ledger's export.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
@@ -9,7 +9,9 @@ import type { Wiring } from "./daemon-parts";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SettleSubject } from "./daemon-settle";
+import { CarryPlaces } from "./carry-place";
 import { CarrySubject } from "./daemon-carry";
+import { LateReversalsSubject } from "./late-reversals";
 import { SharedGitHubSubject } from "./daemon-shared-github";
 import { DraftsSubject } from "./daemon-drafts";
 import { PublishDraftSubject } from "./daemon-publish-draft";
@@ -26,6 +28,7 @@ import { LedgerExportSubject } from "./daemon-ledger-export";
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
+  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead });
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -48,6 +51,7 @@ export function wireWorkItems(root: Wiring): void {
     record: parts.record,
     word: parts.word,
     route: parts.route,
+    lateReversals: parts.lateReversals,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     checkIdle: () => parts.clientsSubject.checkIdle(),
@@ -106,7 +110,8 @@ export function wireWorkItems(root: Wiring): void {
   });
   parts.adoptions = new AdoptionsSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange });
   parts.settle = new SettleSubject({ store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange, commitBounds: root.commitBounds });
-  parts.carry = new CarrySubject({ store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange, commitBounds: root.commitBounds, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
+  const places = new CarryPlaces({ store: parts.store, lateReversals: parts.lateReversals, whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId), whatRuns: (item) => parts.workItems.whatRuns(item), queueChange: root.queueChange, inWorktree: (worktree, act, stagesRecord) => parts.word.inWorktree(worktree, act, stagesRecord), record: parts.record, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.carry = new CarrySubject({ places, send: (socket, message) => parts.clientsSubject.send(socket, message), isClosed: root.isClosed, commitBounds: root.commitBounds, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
   parts.sharedGitHub = new SharedGitHubSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
   parts.creation = new CreationSubject(options, {
     store: parts.store,
@@ -157,6 +162,7 @@ export function wireWorkItems(root: Wiring): void {
     repositories: parts.repositories,
     word: parts.word,
     workItems: { heldMoved: (held) => parts.workItems.heldMoved(held) },
+    lateReversals: parts.lateReversals,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,

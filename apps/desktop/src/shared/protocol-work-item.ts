@@ -167,6 +167,22 @@ export interface WorktreeSetup {
   takenReady?: true;
 }
 
+/**
+ * The decisions of a merged work item that stand `reversed` in its
+ * worktree's record, committed or not, and not in the record at the merged
+ * commit, the head GitHub held of its pull request when it merged
+ * (`daemon/late-reversals.ts`, issue #1842). `directory` is the work item's
+ * directory from the repository's top, joined with `/`, and `decisions` the
+ * decisions' ids in the record's order. A merged commit with no such record
+ * holds none of them. `known` is false where the clone does not hold the
+ * merged commit, and `decisions` is then each decision that stands `reversed`.
+ */
+export interface LateReversals {
+  directory: string;
+  decisions: number[];
+  known: boolean;
+}
+
 /** The ports a work item holds: `count` consecutive ports from `first`, which no other work item of the daemon holds (`daemon/worktree-ports.ts`). */
 export interface WorkItemPorts {
   first: number;
@@ -261,6 +277,8 @@ export interface WorkItem {
   pullRequest: PullRequest | null;
   /** Its branch's hotfix reading (H1 and H3 of #64): the prefix where its branch's name starts with its repository's hotfix prefix, which `Hotfix prefix` of the records root's `config.json` names as its base branch holds it (`daemon/hotfix-prefix.ts`), read with the branch at each read of it; null where it does not, where no prefix stands, and where the work item has no branch or no base branch. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build; a client reads its absence as null. */
   hotfix?: { prefix: string } | null;
+  /** The person's reversals that the merged commit of the work item does not hold, so no settle reads them, or, where `known` is false, that it may not hold (`LateReversals`). Absent where its stored pull request does not read merged, where no decision is late, where the daemon has not read the merged commit yet, and from a daemon of an earlier build. The daemon reads it from the record and from git and stores none, and a look keeps none. */
+  lateReversals?: LateReversals;
   /** The id of the account set on the work item, or null where none is set there and where the daemon does not keep the one that is. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */

@@ -20,8 +20,9 @@ const NOTHING_TO_OFFER = "The branch holds no lapsed inspection, no verdict that
  * sentence, where the daemon holds no reading of the branch (`inspection`
  * absent), where the work item is archived, where its route takes no
  * inspection (`reviewed` holds a commit, or the route is the review alone,
- * which takes no inspection at any step), and where its chain is `running`
- * or `parked`. Otherwise `new` where the inspection lapsed, or where the
+ * which takes no inspection at any step), where its chain is `running` or
+ * `parked`, and where its pull request merged, which leaves no step of its
+ * route to run. Otherwise `new` where the inspection lapsed, or where the
  * head holds no inspection and the newest verdict block reads `withheld` or
  * `undecided`; `first` where the head holds no inspection, the records hold
  * no verdict and the pull request is open; and nothing otherwise, as where
@@ -35,6 +36,7 @@ export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "chain" 
   if ((reviewed !== undefined && reviewed !== null) || route?.route === "review") return { refused: "The work item's route takes no inspection." };
   if (chain?.state === "running") return { refused: "The work item's chain is running already." };
   if (chain?.state === "parked") return { refused: "The work item's chain waits for the answers to its questions. Answer them first." };
+  if (pullRequest?.state === "merged") return { refused: `The work item's pull request #${String(pullRequest.number)} merged, so no step of its route is left to run.` };
   if (inspection?.state === "lapsed") return { offers: "new" };
   if (inspection?.state === "cleared") return { refused: "The work item's inspection is cleared at its branch's head, so there is nothing to inspect again." };
   const verdict = recorded?.verdict ?? null;

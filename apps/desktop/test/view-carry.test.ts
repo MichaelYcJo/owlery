@@ -25,6 +25,8 @@ describe("the dialog of a carry", () => {
     const words = carryDialog(STATE);
     expect(words.head).toBe("Carry to an issue: agentory/threads/3-y, decision 1");
     expect(words.scope).toBe("Owlery opens an issue in owner/project under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit in the main checkout, which it does not push; after that, the settle no longer keeps the directory for this decision.");
+    // Made in a work item's worktree, its commit lands on that branch, which no settle reads (#1842).
+    expect(carryDialog({ ...STATE, target: { ...TARGET, workItemId: 4 } }).scope).toBe("Owlery opens an issue in owner/project under your GitHub account, or takes the one there that you name below, and writes the decision as carried to it in one commit on the work item's branch, which it does not push.");
     expect(ISSUE_SAYS).toBe("Owlery adds nothing to that issue, neither the title nor the body above.");
     expect([words.reading, words.fields, words.above, words.takes, words.refusal, words.submit]).toEqual(["", "drawn", "", true, "", { label: "Open the issue and carry", enabled: true }]);
   });
@@ -63,6 +65,7 @@ describe("the dialog of a carry", () => {
     const waits = carryDialog({ ...STATE, carrying: true, refused: "gh is not logged in" });
     expect([waits.fields, waits.takes, waits.refusal, waits.submit, waits.close]).toEqual(["drawn", false, "", { label: OPENS, enabled: false }, "Close"]);
     expect(waits.waits).toBe("Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the settle's dialog how it ended.");
+    expect(carryDialog({ ...STATE, target: { ...TARGET, workItemId: 4 }, carrying: true }).waits).toBe("Owlery is carrying the decision. Closing this dialog does not stop it, and Owlery says here or in the status line how it ended.");
     const refused = carryDialog({ ...STATE, refused: "gh is not logged in" });
     expect(refused.waits).toBe("");
     expect([refused.takes, refused.refusal, refused.submit.enabled, refused.close]).toEqual([true, "gh is not logged in", true, "Cancel"]);
