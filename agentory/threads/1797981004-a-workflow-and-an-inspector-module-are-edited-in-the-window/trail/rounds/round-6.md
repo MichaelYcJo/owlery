@@ -35,6 +35,11 @@ Replace the same part of `docs/product.ko.md`, from "워크트리의" to its end
 워크트리의 `agentory/workflows/<name>.json`이나 `agentory/inspectors/<name>.json` 파일이고 `<name>`이 소문자와 숫자로 된 부분을 하이픈 하나씩으로 이은 이름이면, 데몬은 탭이 그린 글을 저장했든 아니든 읽습니다. 단계가 시작할 때 커밋된 파일을 읽는 바로 그 코드로 읽고, 그 파일 옆의 것은 브랜치의 head 커밋이 가진 대로 읽습니다. 파일의 머리는 읽는 쪽의 문장을 그대로 말합니다. 그 글이 커밋된 뒤 단계가 시작하다가 이 파일에서 멈추면 하는 말과 같은 문장이고, 다른 점은 하나입니다. 검수자 모듈 자신의 파일은 Owl Chain의 skeleton으로 읽으므로, 다른 skeleton을 쓰는 워크플로의 단계가 모듈의 역할을 거절할 때는 그 skeleton을 가리킵니다. 거절이 가리키는 키의 줄에는 표시가 서고, 글에 그 키가 없으면 글에 있는 가장 가까운 윗키의 줄에 서며, 워크플로가 가리키는 모듈이 거절되면 `inspector`의 줄에 섭니다. 읽는 쪽은 첫 거절에서 멈추므로 머리는 한 번에 하나를 말합니다. 그 밖의 거절은 머리에서만 말합니다. JSON이 아닌 글, 파일의 맨 위에서 난 거절, 글에 그 키도 윗키도 없는 거절, 이름이 `owl-chain`인 파일의 거절이 그렇습니다. 파일이 `./`로 여는 경로로 가리키는 자기 폴더의 문서나 정의는 브랜치의 head 커밋이 가진 대로 읽고, 그 커밋이 갖고 있지 않으면 거절됩니다. 단계는 커밋된 것을 읽기 때문입니다. 글이 바뀔 때와 브랜치의 머리가 움직일 때 다시 읽고, 거절은 저장을 막지 않습니다.
 ```
 
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
+```
+
 ### 2. The sentences on the menus claim a menu, or a sentence in its place, where neither stands
 
 ```aicd
@@ -77,6 +82,11 @@ In the comment of `apps/desktop/src/renderer/index.html:726`, replace "and a sen
 
 ```text
 and a sentence in the muted ink where the text holds no place for a menu
+```
+
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
 ```
 
 ### 3. The sentences on what a save changes hold only for a save that commits, in a work item whose choice reads
@@ -129,6 +139,11 @@ In the same row, replace "작업 항목의 워크플로와 검수자 모듈의 �
 작업 항목의 워크플로와 검수자 모듈의 줄이, 그 이름을 읽은 것에 한해 화면의 사실 한 줄의 꼴로 서고
 ```
 
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
+```
+
 ### 4. The changelog and the user flow promise a marked line, a changed work item and two facts in cases that have none
 
 ```aicd
@@ -156,6 +171,11 @@ Replace the node of `user-flow.md`:
 
 ```text
     reads -->|"No"| refused["The head says the refusal, and where the refusal points at a line of the text, that line is marked"]
+```
+
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
 ```
 
 ### 5. Three handover rows of the frame say what the code does not do
@@ -189,6 +209,11 @@ In H4, replace "A refusal whose `file` is not the draft's path is placed at the 
 
 ```text
 A refusal whose `file` is another file than the draft's is placed at the draft's `inspector`, and one whose `file` is null has no place.
+```
+
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
 ```
 
 ### 6. Six comments state a condition the code does not have
@@ -239,6 +264,11 @@ so a stage's start that stops on the file at a commit of the same text gives the
 
 ```ts
 a save that commits does so on that one's branch
+```
+
+```aicd
+verdict: fixed 52080ea5b
+answer: each place says the replacement text the finding gives.
 ```
 
 ## Confirmations
