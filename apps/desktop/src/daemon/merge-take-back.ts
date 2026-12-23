@@ -296,7 +296,7 @@ async function inConflictAgain(worktree: string, conflicts: ReadonlySet<string>,
   }
 }
 
-/** How often a take-back reads what was written, and goes on from what it read, before the merge is left under way: one read that copies and one that finds nothing more, and as much again for a text written meanwhile, twice at most. */
+/** How often a take-back reads what was written, and goes on from what it read, before the merge is left under way. A take-back with something to copy takes one read that copies and one that finds nothing more, and each text written meanwhile takes one or two more. */
 const TRIES = 5;
 
 /**
