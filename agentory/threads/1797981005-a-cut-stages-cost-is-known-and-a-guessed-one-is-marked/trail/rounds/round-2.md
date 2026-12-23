@@ -44,6 +44,11 @@ Line 492 cannot take `addLater` for every run. A check's run names no session, a
 // "and a check's run whose daemon closed before the run was entered".
 ```
 
+```aicd
+verdict: fixed d49cce477
+answer: `daemon-gate.ts` enters a check's run in one place, which reads the ledger again right before the append where the daemon has closed and appends as before where it has not, so the entry of a run that ended by itself is dropped where the next daemon entered the run while its record was committed. The new file `apps/desktop/test/chain-gate-closed.test.ts` holds one case for each of the three waits a close can fall into: the command's end (moved there from `chain-gate.test.ts`), the read of the processes the run left, held in `readProcesses`, and the commit of a passed run's record, held in git. The commit's case failed against the code before the fix with a second entry, `finished`; with a plain append where the daemon closed all three cases fail, and with the second read at all times 3 cases of `chain-gate.test.ts` lose a second run's entry. Each other append of `apps/desktop/src` was read again: `resumeCut` and a session stopped with no result already read the ledger again, and a session with a result, a session the close ends while its adapter starts and a pane's stage are appended with no wait before the daemon has closed. The row of *Judgments of the run* in `frame/plan.md` says which appends read again and why the others need not
+```
+
 ## Confirmations
 
 ```aicd
