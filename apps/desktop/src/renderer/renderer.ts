@@ -313,15 +313,17 @@ function readAgain(): void {
   }
 }
 
-/** Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. */
+/**
+ * Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. Each of those draws goes through the hold, as `drawLists` does, so a press held in the dialog that an agent's begin or end draws anew keeps its click.
+ */
 function takeHeadlessSession(headless: HeadlessInfo): void {
   takeHeadless(headless);
   // The usage panel counts the sessions that run under each account. Its blocks are buttons a draw replaces, so it is drawn through the hold, as `drawLists` is, and a press held in the open panel keeps its click.
   draws.draw(drawUsage);
-  if (removeDialog.open) showRemove();
-  if (sessionsDialog.open) showArchive();
-  if (deleteDialog.open) showDelete();
-  if (daemonDialog.open) showDaemonEnding();
+  if (removeDialog.open) draws.draw(showRemove);
+  if (sessionsDialog.open) draws.draw(showArchive);
+  if (deleteDialog.open) draws.draw(showDelete);
+  if (daemonDialog.open) draws.draw(showDaemonEnding);
 }
 
 /** Takes the repositories and the archived work items of a `ready` or an `inbox`. */
