@@ -72,14 +72,14 @@ export interface WordUses {
   store: RepositoryStore;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: Map<string, Promise<void>>;
-  /** The last commit of a person's word, act of the person's or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
+  /** The last commit of a person's word, act of the person's, a press that opens the pull request among them, or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
   wordCommits: Map<string, Promise<void>>;
   /** The failed tries to commit each work item's change of the route in its view, by its id. */
   routeTries: ReadonlyMap<number, WordTries>;
   /** The work items whose change of the route waited for a session, a pane's stage, a gate or the chain at its last try, by their ids. */
   routeHeld: Set<number>;
-  /** The work items a try of the pass to commit their change of the route runs for, by their ids. */
-  routeRunning: ReadonlySet<number>;
+  /** How many tries to commit a work item's change of the route are queued or run, those made at the person's change and those of the pass, by the work item's id; one with none is not in it. */
+  routeRunning: ReadonlyMap<number, number>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: the head it was read at among it. */
@@ -142,7 +142,7 @@ export class WordSubject {
   private readonly wordCommits: Map<string, Promise<void>>;
   private readonly routeTries: ReadonlyMap<number, WordTries>;
   private readonly routeHeld: Set<number>;
-  private readonly routeRunning: ReadonlySet<number>;
+  private readonly routeRunning: ReadonlyMap<number, number>;
   private readonly chains: ReadonlyMap<number, unknown>;
   private readonly branches: ReadonlyMap<number, { head: string }>;
   private readonly ending: { readonly signal: AbortSignal };
@@ -626,8 +626,8 @@ export class WordSubject {
    * the record's text or the branch's head is another than at that failure
    * (`word-tries.ts#tryHeld`, `word-tries.ts#tryDue`). Before the words of a work item, and in the same way, it has the
    * person's change of the route in its view tried (`daemon-route.ts#RouteSubject.tryRoute`) where one
-   * is owed and no try of it runs, so a word written after the change is
-   * committed after it: where no chain of it runs, no session of it works,
+   * is owed and no try of it is queued or runs, the one made at the change
+   * among them, so a word written after the change is committed after it: where no chain of it runs, no session of it works,
    * and no pane's stage or gate of its worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and
    * where no try has failed, the last try or the turn before found it
    * waiting for one of those, the wait after the last failure is over, or

@@ -83,7 +83,7 @@ export interface ChainStartUses {
   chains: Map<number, Promise<void>>;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: ReadonlyMap<string, Promise<void>>;
-  /** The last commit of a person's word, or act of the person's, that was asked for in each worktree, by the worktree: the worktree's turn, which a chain's start takes for its checks and its entry into `chains`. */
+  /** The last commit of a person's word, or act of the person's, a press that opens the pull request among them, that was asked for in each worktree, by the worktree: the worktree's turn, which a chain's start takes for its checks and its entry into `chains`. */
   wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -249,9 +249,12 @@ export class ChainStartSubject {
    * it gives one. A person's word that is being written or committed in the
    * worktree lands first, so the first round's target holds it. The checks
    * and the chain's entry into `chains` run in the worktree's turn, which the
-   * person's acts of the Changes tab and a save take too
-   * (`daemon-hand-git.ts#HandGitSubject`), so an act whose turn comes after
-   * the start's reads the chain as running. The chain is
+   * person's acts of the Changes tab, a save
+   * (`daemon-hand-git.ts#HandGitSubject`) and a press that opens the pull
+   * request (`daemon-open-pull-request.ts#OpenPullRequestSubject`) take too,
+   * so an act whose turn comes after the start's reads the chain as running,
+   * and a start asked for during a press makes its checks once the press has
+   * ended. The chain is
    * stored `running` with the stages of the starts before this one, which
    * say what ran, and its run begins in a later turn of the daemon's thread,
    * after the caller has answered. `byPerson` says that a person's word
@@ -279,7 +282,7 @@ export class ChainStartSubject {
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
-    // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
+    // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save, an act of the Changes tab or a press that opens the pull request, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
       // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);
