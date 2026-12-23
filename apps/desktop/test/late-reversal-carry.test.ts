@@ -56,6 +56,12 @@ describe("a decision reversed after the merge, in the built app", () => {
     await other.message("ready");
     return other;
   }
+  /** Presses the item of the repository's menu whose words start so. */
+  async function fromMenu(words: string): Promise<void> {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith(${JSON.stringify(words)})).click()`);
+  }
   /** Reverses the decision whose row says it, by the row's own press, and waits until a commit holds the reversal and the row offers its carry. */
   async function reverse(decision: number, decided: string, message: string): Promise<void> {
     await value(`[...document.querySelectorAll("#view-detail .decision")].find((row) => row.querySelector(".what").textContent === ${JSON.stringify(decided)}).querySelector("button").click()`);
@@ -142,15 +148,19 @@ describe("a decision reversed after the merge, in the built app", () => {
     expect(await text("carry-scope")).toContain("in one commit on the work item's branch, which it does not push.");
     expect(await value(`[document.getElementById("carry-title").value, document.getElementById("carry-above").hidden, document.getElementById("carry-submit").disabled]`)).toEqual(["Take in the reversal of decision 1: `Start from the release branch.`", true, false]);
     expect(await value(`document.getElementById("carry-body").value`)).toContain(`${DIRECTORY}/decisions.md\ncommit ${before}`);
+    // Another window's change of the work item draws the view again, under the dialog and once it closed.
+    const other = await otherWindow();
+    const drawnAgain = async (requestId: number, pinned: boolean): Promise<void> => {
+      await value(`void (window.__press = document.querySelector(${JSON.stringify(press(1))}))`);
+      other.send({ type: "setWorkItem", requestId, id: 1, pinned });
+      await app.until(`!window.__press.isConnected && document.querySelector(${JSON.stringify(press(1))})`, "the view drawn again");
+    };
+    await drawnAgain(1, true);
     await app.key("#carry-cancel", KEYS.Escape);
     await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed");
     await until(async () => (await holdsKeyboard(1)) || undefined, "the keyboard on the row's press");
     expect([await opens("settle-dialog"), await value(`document.getElementById("work-item-view").hidden`)]).toEqual([false, false]);
-    // Another window's change of the work item draws the view again.
-    const other = await otherWindow();
-    await value(`void (window.__press = document.querySelector(${JSON.stringify(press(1))}))`);
-    other.send({ type: "setWorkItem", requestId: 1, id: 1, pinned: true });
-    await app.until(`!window.__press.isConnected`, "the view drawn again");
+    await drawnAgain(2, false);
     expect(await holdsKeyboard(1)).toBe(true);
     expect([gh.calls().filter((call) => call.startsWith("issue")), git(worktree, "rev-parse", "HEAD").trim()]).toEqual([[], before]);
   });
@@ -179,9 +189,14 @@ describe("a decision reversed after the merge, in the built app", () => {
     expect(await text("carry-waits")).toContain("says here or in the status line how it ended");
     await app.click("#carry-cancel");
     await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed");
+    // The dialog of the settle, opened meanwhile, takes no word of a carry the view made.
+    await fromMenu("Settle the records");
+    await app.until(`document.getElementById("settle-dialog").open`, "the settle's dialog");
     gh.go("issue view");
     await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(`Decision 2 of ${DIRECTORY} was not carried: `)})`, "the refusal in the status line");
-    expect(await opens("settle-dialog")).toBe(false);
+    expect(await value(`document.getElementById("settle-dialog").textContent`)).not.toContain("was not carried");
+    await app.key("#settle-close", KEYS.Escape);
+    await app.until(`!document.getElementById("settle-dialog").open`, "the settle's dialog closed");
 
     gh.answer("issue view", { out: JSON.stringify({ number: 13, title: "It exists", url: `${PROJECT}/issues/13`, state: "OPEN", labels: [], assignees: [], updatedAt: "2026-12-23T00:00:00Z" }) });
     await openCarry(2);
@@ -198,9 +213,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     const other = await otherWindow();
     other.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
     await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed with its work item archived");
-    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith("Show archived work items")).click()`);
+    await fromMenu("Show archived work items");
     await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector("#archived-screen .preview .decision .late")`, "the archived work item's preview");
     expect(await value(`[...document.querySelectorAll("#archived-screen .preview .decision")].map((row) => [row.querySelector(".reversal").textContent, row.querySelector(".late")?.textContent ?? null, row.querySelectorAll("button").length])`)).toEqual([["Reversed", LATE_SAYS, 0], ["Carried to #13", null, 0], ["Carried to #12", null, 0]]);
   });
