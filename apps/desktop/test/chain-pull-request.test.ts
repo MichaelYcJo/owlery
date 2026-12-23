@@ -208,10 +208,12 @@ describe("the pull request stage of a work item's chain", () => {
     const chain = await again(c, a.id, "rested");
     const at = head(a.worktree);
     const cleared = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
-    const file = gh.calls()[before + 1]?.at(-1) ?? "";
-    expect(gh.calls()[before + 1]).toEqual(["pr", "edit", PULL_REQUEST_URL, "--body-file", file]);
-    const body = gh.bodies()[before + 1] ?? "";
+    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual([...Array<string>(4).fill("pr view"), "pr list", "pr edit", "pr view"]);
+    // The first four are the read of the stored pull request at the turn of the round, the gate, the inspection and the stage.
+    const edit = before + 5;
+    const file = gh.calls()[edit]?.at(-1) ?? "";
+    expect(gh.calls()[edit]).toEqual(["pr", "edit", PULL_REQUEST_URL, "--body-file", file]);
+    const body = gh.bodies()[edit] ?? "";
     const records = await c.asked({ type: "readBackRecords", requestId: 3, workItemId: a.id });
     const ledger = await c.asked({ type: "readLedger", requestId: 4, workItemId: a.id });
     if (records.type !== "backRecords" || ledger.type !== "ledger") throw new Error(`the daemon answered ${records.type} and ${ledger.type}`);
@@ -380,7 +382,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(others).toEqual([]);
   });
 
-  it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
+  it("runs no stage where the stored pull request was pushed at the branch's head, and calls gh for the read of that pull request alone", async () => {
     const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
@@ -388,7 +390,7 @@ describe("the pull request stage of a work item's chain", () => {
     const calls = gh.calls().length;
     const second = await again(c, a.id, "rested");
     expect([second.says, second.stages]).toEqual([chain.says, chain.stages]);
-    expect(gh.calls()).toHaveLength(calls);
+    expect(gh.calls().slice(calls).map((call) => call.slice(0, 3))).toEqual([["pr", "view", PULL_REQUEST_URL]]);
   });
 
   it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, an inspector that answers `undecided` where none was offered, past the ceiling of rulings, and a cleared chain whose routing stops before the pull request", async () => {
@@ -416,7 +418,7 @@ describe("the pull request stage of a work item's chain", () => {
     }
   });
 
-  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and an inspector that answers `undecided` where none was offered, past the ceiling of rulings", async () => {
+  it("pushes nothing more and calls gh for the reads of the pull request alone where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and an inspector that answers `undecided` where none was offered, past the ceiling of rulings", async () => {
     for (const ends of ["gate", "withheld", "undecided"] as const) {
       let later = false;
       const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, !later ? "cleared" : ends === "withheld" ? "withheld reason: the changelog is missing" : "undecided question: May the release wait?");
@@ -429,7 +431,11 @@ describe("the pull request stage of a work item's chain", () => {
       write(a.worktree, ends === "gate" ? "fails" : "feature.txt", "A later change\n");
       commitAll(a.worktree, "feat: change the greeting");
       const chain = await again(stood.c, a.id, "stopped");
-      expect(stood.gh.calls().map((call) => call[1]), ends).toEqual(["list", "create", "view"]);
+      const calls = stood.gh.calls();
+      expect(calls.slice(0, 3).map((call) => call[1]), ends).toEqual(["list", "create", "view"]);
+      // Each later call is a turn's read of the stored pull request.
+      expect(calls.length, ends).toBeGreaterThan(3);
+      expect(new Set(calls.slice(3).map((call) => call.slice(0, 3).join(" "))), ends).toEqual(new Set([`pr view ${PULL_REQUEST_URL}`]));
       expect(branchesOf(stood.remote), ends).toEqual([`${a.branch} ${pushed}`]);
       expect(stood.c.workItem(a.id)?.pullRequest, ends).toMatchObject({ pushed });
       expect(chain.stages.filter(({ kind }) => kind === "pull-request"), ends).toHaveLength(1);

@@ -26,7 +26,7 @@ import { type BaseTestRunner, namedCheck } from "./test-runner";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), the work item's base branch and base commit, its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -34,6 +34,7 @@ export interface Sending {
   head: string;
   from: string;
   follows: string | null;
+  beforeCreate: () => Promise<void>;
   baseBranch: string | null;
   baseCommit: string | null;
   title: string;
@@ -115,7 +116,8 @@ export function hotfixBody(prefix: string, head: string): string {
  * keeps none, it opens one, ready, with the work item's title
  * (`github.ts#pullRequestTitle`), its base and the body: for a cleared head
  * the one `github.ts#pullRequestBody` composes, for a hotfix branch
- * `hotfixBody`. Where it keeps one, it ties it: for a cleared head it
+ * `hotfixBody`, once `beforeCreate` has let it, which is asked with the body
+ * written and nothing between it and `gh pr create`. Where it keeps one, it ties it: for a cleared head it
  * replaces that body's inspection section, its section of the screenshots'
  * links and its back's section and sends it with `gh pr edit`; for a hotfix
  * branch it changes no body. Every body of a cleared head it sends has its
@@ -148,6 +150,8 @@ export async function sendHead(sending: Sending): Promise<Sent> {
       text = hotfixBody(body.prefix, head);
     }
     writeFileSync(sending.bodyFile, text, { mode: 0o600 });
+    // The last step before the create, so a pull request a person merged while the head was pushed and listed is met here.
+    await sending.beforeCreate();
     url = await createPullRequest(cli, { branch: sentTo, base: target.base, title: named, bodyFile: sending.bodyFile });
   } else {
     if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
