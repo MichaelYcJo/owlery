@@ -15,3 +15,11 @@ The run at 4f956d700ede skipped 12 test files whole, so what each reaches stays 
 run: 4f956d700 against 5af5945af
 plugin: 0.67.0
 ```
+
+The gate at b4b650b176b4 ran the typecheck and 110 test files for the change since its last run at 4f956d700ede: passed. The 1-minute load was 7.35 when the run started and 15.77 when it ended, on 12 cores.
+The run at b4b650b176b4 skipped 4 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/editor-measurement.test.ts`, run by `measure:editors` with `OWLERY_MEASURE_EDITORS=1`; `apps/desktop/test/editor-typed.test.ts`, run by `editors:typed` with `OWLERY_EDITOR_TYPED=1`; `apps/desktop/test/pane-status-line.test.ts`, run by `pane:status-line` with `OWLERY_PANE_STATUS_LINE=1`; `apps/desktop/test/role-session-settle.test.ts`, run by `role:run:settle` with `OWLERY_ROLE_RUN=settle`.
+
+```aicd
+run: b4b650b17 against b48190e97
+plugin: 0.67.0
+```
