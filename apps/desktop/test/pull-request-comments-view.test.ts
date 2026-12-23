@@ -19,8 +19,8 @@
 // once the batch before it is closed (#72 W1). Before the writing, the check
 // `inspection` fails at the cleared head, so the view's foot says it under the
 // daemon's answer with the title of the posted run (#1387), and so do the
-// merge button, the approval line, the inspection sheet, the line, its preview
-// and one notification (#1542). The app starts in the background, so the
+// merge button, the approval line, the inspection sheet, the line, its preview,
+// one notification and the summary (#1542). The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -107,6 +107,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
           const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
           for (const index of [0, 1]) store.repositories[0]!.workItems[index] = { ...store.repositories[0]!.workItems[index], pullRequest };
           writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+          // The person last looked before either inspection was cleared, so the summary lists both work items.
+          writeFileSync(join(runDir, "last-look.json"), JSON.stringify({ at: Date.now() - 3_600_000, sessions: [], workItems: built.workItems.map((item) => ({ ...item, repo: built.made.repo, repoName: "project", aheadOfBase: 0, newCommits: 0, commits: [], changes: null, inspection: null })) }), { mode: 0o600 });
         },
       },
     );
@@ -118,7 +120,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
-  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10); and so say the merge button, which stays pressable, the approval line, the inspection sheet's head, the line, its preview and one notification (#1542 S1, S4, S7, S8, S11)", async () => {
+  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10); and so say the merge button, which stays pressable, the approval line, the inspection sheet's head, the line, its preview, one notification and the summary (#1542 S1, S4, S7, S8, S10, S11)", async () => {
     const posted = "https://github.com/owner/project/runs/153371347421";
     // A title that holds characters of markup, which the foot shows as text.
     const title = "Inspection of the Owl Chain lapsed: <b>gaps.md</b> & a commit after b61c80d";
@@ -162,6 +164,11 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.until(`document.querySelector("#inbox-preview-detail section.approval > .under")?.textContent === ${JSON.stringify(`Inspector: ${said}`)}`, "the check's sentence with its title under the preview's approval line");
     expect(await inspector("#inbox-preview-detail")).toEqual([true, "Check failed", place, [`Inspector: ${said}`]]);
     expect(await app.evaluate(`window.__notifications.filter((told) => told.title === "Cleared work" && told.body.startsWith("Check failed")).map((told) => told.body)`)).toEqual([both]);
+    // The summary's line says both too, beside its lit mark, and the change is counted by the line's state and not as cleared.
+    await app.click("#nav-summary");
+    await app.until(`document.querySelector('#summary-lines button[data-work-item="1"] .change')?.textContent.includes('The check "inspection" failed on GitHub at the pull request\\'s head.')`, "the summary's sentence that names the failed check");
+    expect(await app.evaluate(`[document.querySelector('#summary-lines button[data-work-item="1"] .mark').title, document.getElementById("summary-sentence").textContent.includes("1 needs you")]`)).toEqual([place, true]);
+    await app.click("#nav-inbox");
     gh.answer("view", { out: viewed("2026-12-16T09:30:00Z") });
     await pressRefresh(app);
   });
