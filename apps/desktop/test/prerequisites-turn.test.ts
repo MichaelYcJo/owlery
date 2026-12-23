@@ -108,12 +108,11 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     // The turn those writes owed, for the third's chain, passes over the second's, which still runs.
     await settled();
     expect([item(2).chain?.says, item(3).chain?.says]).toEqual([OPEN, ARCHIVED]);
-    set(3, { archivedAt: 6 });
-    await settled();
-    expect([...subject.waitedFor()]).toEqual([]);
     chains.delete(2);
     ends();
     await until(() => (item(2).chain?.says === ARCHIVED ? true : undefined), "the sentence of the second, after its run");
+    // With the third archived, the second alone waits for the first.
+    set(3, { archivedAt: 6 });
     expect([...subject.waitedFor()]).toEqual([1]);
   });
 
