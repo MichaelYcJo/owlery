@@ -345,6 +345,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
   it("fails a view whose motion still runs past the bound, and names the motion", async () => {
     const endless = page(() => [motion("opacity", "tabs", "running", 100)]);
     await expect(endless.rests(160)).rejects.toThrow("the page never came to rest; after 160 ms these motions still ran: opacity of tabs");
+    // 160 ms are ten frames of the page.
+    expect(endless.drawn()).toBe(10);
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
