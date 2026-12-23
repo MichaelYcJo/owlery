@@ -4,11 +4,12 @@
 // S6 and S12). It starts the app once, in the background, with a run folder and
 // a worktree root of its own, on a temporary repository whose `main` took a
 // work item's branch by squash and removed its records after, as a settle
-// does, while the branch stands in its worktree with two decisions, and a
+// does, while the branch stands in its worktree with three decisions, and a
 // stand-in for the person's `gh` (`github-stand-in.ts`). It reverses the
 // decisions by the view's own press, reads the sentence and the press on their
 // rows, opens the dialog and closes it, and carries one decision while the
-// dialog stands and the other after it closed. No case reaches GitHub. What
+// dialog stands and another after it closed, and archives the work item while
+// the dialog stands on the third. No case reaches GitHub. What
 // the row and the dialog say of each state is `view-decisions.test.ts`'s and
 // `view-carry.test.ts`'s, and what the daemon refuses `daemon-late-reversals.test.ts`'s.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,6 +32,7 @@ const DIRECTORY = "agentory/threads/1-merged";
 const PROJECT = "https://github.com/owner/project";
 const FIRST = { kind: "default", decided: "Start the branch from main.", grounds: "The default base." } as const;
 const SECOND = { kind: "scope", decided: "Leave the phone's screen out.", grounds: "The roadmap names it later." } as const;
+const THIRD = { kind: "default", decided: "Retry three times.", grounds: "The client's default." } as const;
 
 describe("a decision reversed after the merge, in the built app", () => {
   let app: BuiltApp;
@@ -47,6 +49,13 @@ describe("a decision reversed after the merge, in the built app", () => {
   /** What each reversed decision's row says under the message, in the page's order, which is the record's last first. */
   const rows = (): Promise<string[][]> => value(`[...document.querySelectorAll("#view-detail .decision.reversed")].map((row) => [...row.querySelectorAll(".reversal, .message, .late, button")].map((part) => part.textContent))`);
 
+  /** A second client of the daemon, which stands for another window. */
+  async function otherWindow() {
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const other = await client(`ws://127.0.0.1:${String(port)}`, token);
+    await other.message("ready");
+    return other;
+  }
   /** Reverses the decision whose row says it, by the row's own press, and waits until a commit holds the reversal and the row offers its carry. */
   async function reverse(decision: number, decided: string, message: string): Promise<void> {
     await value(`[...document.querySelectorAll("#view-detail .decision")].find((row) => row.querySelector(".what").textContent === ${JSON.stringify(decided)}).querySelector("button").click()`);
@@ -71,7 +80,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     mkdirSync(join(worktree, DIRECTORY), { recursive: true });
     writeFileSync(join(worktree, "agentory", "README.md"), `${MARKER}\n`);
     writeFileSync(join(worktree, DIRECTORY, "routing.md"), `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${BRANCH} |\n`);
-    writeFileSync(join(worktree, DIRECTORY, "decisions.md"), [FIRST, SECOND].reduce(withDecision, ""));
+    writeFileSync(join(worktree, DIRECTORY, "decisions.md"), [FIRST, SECOND, THIRD].reduce(withDecision, ""));
     git(worktree, "add", "--all");
     git(worktree, "commit", "--quiet", "-m", "feat: the work");
     const head = git(worktree, "rev-parse", "HEAD").trim();
@@ -101,7 +110,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click("#nav-inbox");
     await app.click(`#inbox-lines button[data-work-item="1"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .decision").length === 2`, "the view with its two decisions");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .decision").length === 3`, "the view with its three decisions");
   }, 120_000);
 
   afterEach(atRestAfterFailure(() => app));
@@ -138,9 +147,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     await until(async () => (await holdsKeyboard(1)) || undefined, "the keyboard on the row's press");
     expect([await opens("settle-dialog"), await value(`document.getElementById("work-item-view").hidden`)]).toEqual([false, false]);
     // Another window's change of the work item draws the view again.
-    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
-    const other = await client(`ws://127.0.0.1:${String(port)}`, token);
-    await other.message("ready");
+    const other = await otherWindow();
     await value(`void (window.__press = document.querySelector(${JSON.stringify(press(1))}))`);
     other.send({ type: "setWorkItem", requestId: 1, id: 1, pinned: true });
     await app.until(`!window.__press.isConnected`, "the view drawn again");
@@ -183,5 +190,18 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.click("#carry-submit");
     await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(`Decision 2 of ${DIRECTORY} was carried to #13 of owner/project, "It exists".`)})`, "the carry in the status line");
     await until(() => subject() === "chore: carry a reversed decision to #13" || undefined, "the carry's commit");
+  });
+
+  it("closes the dialog where another window archives the work item, whose preview among the archived ones says the sentence and offers nothing (S5)", async () => {
+    await reverse(3, THIRD.decided, "Retry five times.");
+    await openCarry(3);
+    const other = await otherWindow();
+    other.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: { panes: [], headless: [] } });
+    await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed with its work item archived");
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith("Archived")).click()`);
+    await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector("#archived-screen .preview .decision .late")`, "the archived work item's preview");
+    expect(await value(`[...document.querySelectorAll("#archived-screen .preview .decision")].map((row) => [row.querySelector(".reversal").textContent, row.querySelector(".late")?.textContent ?? null, row.querySelectorAll("button").length])`)).toEqual([["Reversed", LATE_SAYS, 0], ["Carried to #13", null, 0], ["Carried to #12", null, 0]]);
   });
 });
