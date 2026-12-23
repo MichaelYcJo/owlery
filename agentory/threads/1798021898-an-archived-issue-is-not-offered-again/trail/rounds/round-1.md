@@ -42,6 +42,12 @@ The replaced line decides four kinds of input, and the fix keeps each: `head` an
   if (found.length !== 1 || only === undefined) return null;
 ```
 
+```aicd
+verdict: fixed 8dffbf206
+answer: The stored branch finds the directory, and the branch `head` names does so only where no directory names the stored one and `git show-ref` exits 1 for it. Where git cannot say, the branch is taken to stand and the store has no issue, since no issue leaves a press offered while a wrong one refuses a press for an issue with no work item. The snippet's helper `branchStands` stands inside `issueOf`, as the frame names no such unit. The replaced line handled: one name for both, `head` naming none, and a `git branch -m` or a checkout before the archive (the case "is the one the archived commit names under the work item's stored branch"); a rename after the archive, a checkout of another work item's branch, and a git that cannot say (the case "is the one under the branch the manifest's head names"); neither naming a branch, which now reads as the daemon keeping no branch, as the lists read it. `agentic red --from 386021749` shows both cases red, and six breaks with `agentic mutate` are red. The evidence's `git grep` names the frame's H2 and the docstring, which state the new rule, and round-1.md. H2, the docstring and the changelog state the cases left: a work item renamed after its archive whose earlier branch name stands again, and a checkout of another work item's branch, deleted since.
+location: `apps/desktop/src/daemon/archived-issue.ts`, `apps/desktop/test/archived-issue.test.ts`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/frame/design.md`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md`
+```
+
 ### 2. Eight earlier stores of one repository whose git does not answer keep every other repository's issues unread, at each start
 
 ```aicd
@@ -90,6 +96,12 @@ changelog.md: Where git takes longer than five seconds over these reads, Owlery 
 frame/design.md, H2: and a store not read has no issue until a later start reads it.
 ```
 
+```aicd
+verdict: fixed 8dffbf206
+answer: Each repository has its own queue and an equal share of sixteen readers, at least one, and gives none of it to another. So one repository has at most sixteen gits, two have eight each, and past sixteen repositories there is one git for each, which is the bound: a lower one would let hanging repositories hold the others' places. The replaced lines handled several stores at once, each issue in its store's place and the count of the reads the limit cut, which the cases of A8 and of the limit hold. The case "is read for each repository beside one whose git does not answer" holds twenty stores of a held git beside one of another repository and beside twenty other repositories, and bounds the gits started; it is red against 386021749 and against breaks of the queue, the share and its minimum. The sentences stand as the record words them, but for the changelog's, whose row "can offer" the press. The evidence's `git grep` still prints `gaps.md`, on a delete that failed, which the next start does end; round-1.md; and `trail/phases/phase-1.md`, whose "until the next start" and "8, each with one git at a time" held at its commit.
+location: `apps/desktop/src/daemon/archived-issue.ts`, `apps/desktop/test/archived-issue.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/frame/design.md`
+```
+
 ### 3. The hold on a build takes an archived work item for the work item of whatever issue its old branch name holds now
 
 ```aicd
@@ -116,6 +128,12 @@ The replaced line handles a branch that gives no issue and lists that carry none
       }
 ```
 
+```aicd
+verdict: fixed 8dffbf206
+answer: Where the branch names another issue than the lists carry, the lists' issue stands and none of the branch's records is read, by the record's snippet. The case "takes an archived work item for the one of the issue its store names" starts the daemon with the archived work item's pull request unmerged, where the branch's plan makes no ring, and with it merged, where the build goes on waiting for #9. It is red against 386021749 and against a break of each of the two assignments. *Scope* item 3, the docstring of `issueOf` and the changelog say so, and that the branch still answers where the lists carry no issue.
+location: `apps/desktop/src/daemon/daemon-prerequisites.ts`, `apps/desktop/test/daemon-prerequisites.test.ts`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/frame/design.md`, `agentory/threads/1798021898-an-archived-issue-is-not-offered-again/changelog.md`
+```
+
 ### 4. Three opening comments list what their module does or holds and leave the issue out
 
 ```aicd
@@ -131,6 +149,11 @@ Why it matters: each comment is a list a reader takes as whole, and an agent tha
 daemon-archive.ts: ... the stores a daemon finds in its run folder at its start, the issue such a store gives the daemon's readers while it stands, and the work item's ports across them: ...
 worktree-archive.ts: The store holds the kept files as plain files, what the index staged, a git bundle of the commits no other branch, no remote and no tag holds, and a manifest that names them and the work item's issue, so nothing is written into the person's repository but ...
 repository-file.ts: These files are read through it: a work item's `decisions.md`, its `issue.md`, its `trail/gate.md` and its `inspection.md` (`chain-records.ts`), ... and, in the store of an archive that removed a work item's folder, the kept `routing.md` and `issue.md` (`archived-issue.ts`).
+```
+
+```aicd
+verdict: fixed 8dffbf206
+answer: The three comments name the issue as the record words them. `repository-file.ts` now says "Among the files read through it are", since a search for its callers shows further files the list leaves out, and it says that a start reads the store's files and not the pass. The opening comment of each other source file the work changes was read by the round.
 ```
 
 ## Confirmations
