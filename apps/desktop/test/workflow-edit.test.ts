@@ -632,6 +632,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     }
     await app.click("#files .files-bar button");
     await says(READS, false);
+    // The refusal emptied the tree, whose folders are listed again one after another.
+    await app.until(`document.querySelector('#files .tree-row[data-path="${TEAM}"]')`, "the tree listed again");
   });
 
   it("holds no reading in the head of a file that is no workflow file and no module file (S8)", async () => {
@@ -734,6 +736,11 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head in a low window");
       await app.until(drawnAgain, "the head drawn again");
       expect(await at(INSPECTOR)).toEqual(before);
+      // With the keyboard on nothing of the head, the head keeps its scroll too.
+      await app.evaluate(`(() => { document.activeElement.blur(); document.querySelector("#files .file-head").old = true; })()`);
+      git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head in a low window again");
+      await app.until(drawnAgain, "the head drawn again");
+      expect(await at(INSPECTOR)).toEqual({ ...before, keyboard: false });
       await standOn(ROUND_MODEL, "end");
       const stood = await at(ROUND_MODEL);
       expect(stood).toMatchObject({ whole: true, keyboard: true });
