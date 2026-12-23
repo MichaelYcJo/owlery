@@ -57,21 +57,6 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it.
-  to: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it. Where the folder is gone and the daemon reads no store of an archive that removed it, as after a person removed it by hand, it reads the file at the head of the work item's branch: at its start, and, for a work item that is not archived, in its pass where it finds the branch at a head it has not read the file at. Where the branch does not say or was not read, or another work item of the repository holds the same branch name, what the daemon last read stands. What nobody committed is not in the record a branch gives. A person's word on such a work item is refused, since there is no worktree to write it in.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
-  to: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
-  to: apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-record.test.ts
-- change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 데몬은 이 파일을 작업의 워크트리에서 커밋 여부와 상관없이 읽거나, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본에서 읽고, 읽지 못한 블록은 읽지 못했다고 밝힐 뿐 그 블록의 값은 하나도 쓰지 않습니다.
@@ -79,13 +64,28 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  from: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
-  to: check: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
+  from: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
+  to: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
-  to: apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-record.test.ts
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-record.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it.
+  to: The daemon reads the file in the work item's worktree, whether or not it is committed, or, where an archive removed the folder, in the copy the archive's store holds, and names a block it cannot read without taking any value from it. Where the folder is gone and the daemon reads no store of an archive that removed it, as after a person removed it by hand, it reads the file at the head of the work item's branch: at its start, and, for a work item that is not archived, in its pass where it finds the branch at a head it has not read the file at. Where the branch does not say or was not read, or another work item of the repository holds the same branch name, what the daemon last read stands. What nobody committed is not in the record a branch gives. A person's word on such a work item is refused, since there is no worktree to write it in.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
+  to: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
+  to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-record.test.ts
 
 ## Removes
 
