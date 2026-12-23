@@ -156,10 +156,10 @@ export const NO_READS: HolderReads = { empty: false, asked: false, running: null
  * What one read of a holder's open pull request gave, where it keeps the turn
  * by `turnFreed`: `running`, its checks still running at `head`, or no check
  * listed and a workflow run of that head not ended, or not known to have
- * ended; `none`, no check and no such run; `unanswered`, no answer of GitHub
- * that reads; and `other`, an answer of GitHub after which the read failed.
+ * ended; `none`, no check and no such run; and `unanswered`, no answer of
+ * GitHub that reads.
  */
-export type HolderFound = { is: "running"; head: string } | { is: "none" } | { is: "unanswered" } | { is: "other" };
+export type HolderFound = { is: "running"; head: string } | { is: "none" } | { is: "unanswered" };
 
 /** Why the reads of a holder passed it over: GitHub listed no check for it, gave no answer for it, or its checks were not read as ended within `CHECKS_LIMIT_MS`. */
 export type PassedWhy = "none" | "unanswered" | "running";
@@ -170,14 +170,13 @@ export type PassedWhy = "none" | "unanswered" | "running";
  * (H1 and H2 of #1903). A read that gives nothing to wait for, `none` or
  * `unanswered`, passes it over where the read before it gave nothing either
  * and another work item asked for the turn between the two, which is the fact
- * that GitHub answers for others. Any other read starts that count again. A
- * read that finds the checks running passes it over `limitMs` or more after
+ * that GitHub answers for others. A read that finds the checks running starts
+ * that count again. A read that finds the checks running passes it over `limitMs` or more after
  * the first that found them so at the same head. A new head starts that length
  * again, and so does a read that finds nothing running; an unanswered read
  * says nothing of the checks and leaves it.
  */
 export function holderRead(before: HolderReads, found: HolderFound, now: number, limitMs: number): { reads: HolderReads; passes: PassedWhy | null } {
-  if (found.is === "other") return { reads: { ...NO_READS, running: before.running }, passes: null };
   if (found.is === "running") {
     const running = before.running?.head === found.head ? before.running : { head: found.head, since: now };
     return { reads: { ...NO_READS, running }, passes: running === before.running && now - running.since >= limitMs ? "running" : null };

@@ -211,9 +211,9 @@ export class BringUpSubject {
     this.counts(workItemId, read.checks === "pending" || (await at.unended()) ? { is: "running", head: at.head } : { is: "none" });
   }
 
-  /** A read of the work item's pull request that failed before it told `onRead` what it found: `answered` is whether GitHub had answered with the pull request before it did. Where the work item holds a base's turn, it counts among the holder's reads as `onRead`'s do. */
-  onFailed(workItemId: number, answered: boolean): void {
-    if (!this.clears(workItemId, null)) this.counts(workItemId, { is: answered ? "other" : "unanswered" });
+  /** A read of the work item's pull request to which GitHub gave no answer that reads. Where the work item holds a base's turn, it counts among the holder's reads as `onRead`'s do. */
+  onUnanswered(workItemId: number): void {
+    if (!this.clears(workItemId, null)) this.counts(workItemId, { is: "unanswered" });
   }
 
   /** The pull request a read of the watch gave for the work item, with the hold it stores (`base-bring-up.ts#heldWith`): the sentence that its base's turn passed it over stands after the hold while the work item stands passed over at the same open pull request, once, and at no other time. */

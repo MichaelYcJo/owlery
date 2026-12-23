@@ -131,7 +131,7 @@ export interface PullRequestUses {
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
   /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a merge tells what it found, for the turn of a base the work item holds, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
-  bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onFailed" | "heldAfter" | "onStage">;
+  bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "heldAfter" | "onStage">;
 }
 
 /** The failed-check events a read owes a read of the output of, and the machine's clock they were judged at. */
@@ -479,7 +479,7 @@ export class PullRequestSubject {
    * otherwise. Where the call fails or its answer does not read, the stored
    * pull request keeps what the last read gave, its `failure` holds the
    * sentence that says why, and the next read is due after `prRestPollMs`.
-   * The bring-up counts that read too, and says after the hold where its
+   * The bring-up counts such a call too, and says after the hold where its
    * base's turn passed the work item over (`BringUpSubject.heldAfter`).
    * That wait counts from this read whether or not the read stores what it
    * gave, since it asked GitHub. Where
@@ -510,11 +510,13 @@ export class PullRequestSubject {
     let wait: number;
     let owed: OwedOutputs = { events: [], clock: 0 };
     let updatedAt: string | null | undefined;
-    let answered = false;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), ghFolder(held));
-      const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, before.url, (base) => baseTestRunner(item, base));
-      [updatedAt, answered] = [updated, true];
+      const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, before.url, (base) => baseTestRunner(item, base)).catch((error: unknown) => {
+        this.bringUp.onUnanswered(item.id);
+        throw error;
+      });
+      updatedAt = updated;
       // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
       const { held: _, changesHold: ____, releaseHold: ________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
@@ -524,7 +526,6 @@ export class PullRequestSubject {
       ({ read, owed } = this.judgeFailures(item.id, before.failedChecks, read));
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
-      this.bringUp.onFailed(item.id, answered);
       read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
       wait = this.options.prRestPollMs ?? PR_REST_POLL_MS;
     }

@@ -19,7 +19,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { behindSays, passedOverSays } from "../src/daemon/base-bring-up";
+import { behindSays, conflictSays, passedOverSays } from "../src/daemon/base-bring-up";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
@@ -339,6 +339,20 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect([holds(s), head(s.w.worktree)]).toEqual([[NO_CHECK, BEHIND], s.at.c]);
     await s.readOnce();
     expect(holds(s)[0]).toBe(`${NO_CHECK} ${passedOverSays(BASE, "none")}`);
+  });
+
+  it("is freed with no sentence that it went on, at a read with no check whose merge of the base git cannot make and the chain hands to nobody, though the read before gave nothing either (#1903 H1)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.gh.set(`none-${String(s.a.id)}`);
+    await s.readOnce();
+    expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+    baseMoved(s.made, s.remote, { "feature.txt": "Another greeting\n" });
+    s.gh.set(`conflicting-${String(s.a.id)}`);
+    await s.readOnce();
+    const [held] = holds(s);
+    expect([held?.startsWith(conflictSays(BASE, ["feature.txt"])), held?.includes("went on"), head(s.a.worktree)]).toEqual([true, false, s.at.a]);
   });
 
   it("starts no count from the reads of the daemon before: after a restart no work item holds the turn, so the first read of the one that had one empty read passes nothing over, and the other is brought up (#1903 S12)", async () => {

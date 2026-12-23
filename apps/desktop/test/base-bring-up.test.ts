@@ -136,8 +136,8 @@ describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => 
     expect(reads1903([none, 0, false], [none, 0, false], [none, 0, true], [none, 0])).toEqual([null, null, null, "none"]);
   });
 
-  it("start that count again at any other read (H1)", () => {
-    for (const other of [running(), { is: "other" } as const]) expect(reads1903([none, 0], [other, 0], [none, 0], [none, 0]), other.is).toEqual([null, null, null, "none"]);
+  it("start that count again at a read that finds the checks running (H1)", () => {
+    expect(reads1903([none, 0], [running(), 0], [none, 0], [none, 0])).toEqual([null, null, null, "none"]);
   });
 
   it("pass it over at a read that finds the checks running six hours or more after the first that did at the same head, whether or not another work item asked, and not before (S8, S9, H2)", () => {
@@ -148,7 +148,6 @@ describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => 
     expect(reads1903([running(), 0], [running("b"), 5], [running("b"), 10.9], [running("b"), 11])).toEqual([null, null, null, "running"]);
     expect(reads1903([running(), 0], [none, 1], [running(), 7], [running(), 13])).toEqual([null, null, null, "running"]);
     expect(reads1903([running(), 0], [unanswered, 3], [running(), 6])).toEqual([null, null, "running"]);
-    expect(reads1903([running(), 0], [{ is: "other" }, 3], [running(), 6])).toEqual([null, null, "running"]);
   });
 });
 

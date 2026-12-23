@@ -67,14 +67,11 @@ describe("the reads of the work item that holds a base's turn (#1903)", () => {
     expect(says()).toBe("Held.");
   });
 
-  it("count a read that failed before GitHub answered, and none that failed after (H1)", async () => {
+  it("count a read GitHub did not answer beside one that found no check (H1)", async () => {
     const { bringUp, stage, says } = await held();
-    for (const answered of [false, true, false]) {
-      bringUp.onFailed(HOLDER, answered);
-      await stage(OTHER);
-      expect(says(), String(answered)).toBe("Held.");
-    }
-    bringUp.onFailed(HOLDER, false);
+    await bringUp.onRead(HOLDER, none, ended);
+    await stage(OTHER);
+    bringUp.onUnanswered(HOLDER);
     expect(says()).toBe(passed("unanswered"));
   });
 
