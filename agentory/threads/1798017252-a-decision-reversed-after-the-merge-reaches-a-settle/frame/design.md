@@ -72,65 +72,65 @@ The work changes the flow of a person who reverses a decision of a merged work i
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: as the rule that opens "A person carries a reversed decision" states.
-  to: as the rule that opens "A person carries a reversed decision" states, or, for a reversal made after the work item merged, as the rule that opens "A reversal made after the merge" states.
-- change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: "사람은 저장소의 settle 대화 상자에서 뒤집힌 결정을 이슈로 넘기고"로 시작하는 규칙이 이를 정합니다.
-  to: "사람은 저장소의 settle 대화 상자에서 뒤집힌 결정을 이슈로 넘기고"로 시작하는 규칙이 이를 정하고, 작업이 머지된 뒤에 뒤집은 결정은 "머지된 뒤에 뒤집은 결정은"으로 시작하는 규칙이 정합니다.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: Where that repository cannot be read or has its issues turned off, the draft says so and no carry is made.
-  to: An `origin` that SSH reads, `git@<host>:<path>` or `ssh://<host>/<path>`, can name a host alias of the person's SSH configuration, so Owlery has `gh` read it as `gh` reads a checkout's remotes, in a temporary repository whose one remote it is: no other remote can be taken in its place. Where that repository cannot be read or has its issues turned off, the draft says so and no carry is made.
+  to: "사람은 저장소의 settle 대화 상자에서 뒤집힌 결정을 이슈로 넘기고"로 시작하는 규칙이 이를 정하고, 머지된 커밋에 없는 뒤집기는 "머지된 커밋에 없는 뒤집기는"으로 시작하는 규칙이 정합니다.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  from: 그 저장소를 읽지 못하거나 저장소가 이슈를 꺼 두었으면 초안이 그렇다고 말하고, 넘기기는 이루어지지 않습니다.
-  to: SSH가 읽는 `origin`, 곧 `git@<host>:<path>`나 `ssh://<host>/<path>`에는 사람의 SSH 설정에 있는 호스트 별칭이 적혀 있을 수 있습니다. 그래서 Owlery는 그 리모트 하나만 있는 임시 저장소에서 `gh`가 체크아웃의 리모트를 읽는 방식으로 읽게 하고, 다른 리모트가 그 자리를 대신하지 못합니다. 그 저장소를 읽지 못하거나 저장소가 이슈를 꺼 두었으면 초안이 그렇다고 말하고, 넘기기는 이루어지지 않습니다.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: so the person carries to that issue and none is opened twice.
-  to: so the person carries to that issue and none is opened twice. A carry of the same decision to a new issue that waited behind such a one opens none, and is told of that issue before it is told anything of the checkout. Where a carry to a number that waited between the two wrote the decision, it is told what the checkout says.
-- change
-  file: docs/architecture.ko.md
-  section: 기록은 저장소에 커밋합니다
-  from: 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다.
-  to: 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다. 그 뒤에서 기다리던, 같은 결정을 새 이슈로 넘기려던 요청은 이슈를 열지 않고, 체크아웃에 대한 말보다 먼저 그 이슈를 듣습니다. 그 둘 사이에서 기다리던, 번호로 넘기는 요청이 결정을 써 두었으면 체크아웃이 하는 말을 듣습니다.
-- add
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  to: **A reversal made after the merge is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree with the record at the head GitHub merged. A decision that stands `reversed` in the first and not in the second is said in the view to be read by no stage and no settle, and its row offers "Carry to an issue…". Where the clone does not hold the merged commit, the row says that Owlery cannot tell, and offers it too. A reversal the merged commit holds is the settle's, and the view offers nothing for it. The carry is the one of the settle's dialog, with the same draft, repository and refusals, but it reads the record at the worktree's commit and commits `carried #<number>` on the work item's branch, with the trailer that names the work item's directory, in the turn of that worktree's commits. It is refused while a session, a chain or a gate holds the person's acts there. Owlery writes no late reversal into the main checkout: that checkout can stand on any branch, can lack the merge, and lacks the record once the release was settled.
-    check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts
+  from: 그 저장소를 읽지 못하거나 저장소가 이슈를 꺼 두었으면 초안이 그렇다고 말하고, 넘기기는 이루어지지 않습니다. 사람은 초안을 고칠 수 있고, 누르기 전에는 기록의 어떤 내용도 기기를 떠나지 않습니다. 누르면 Owlery는 체크아웃과 그 `origin`을 다시 읽고, `origin`이 대화 상자가 이름 붙인 저장소를 더는 가리키지 않거나, 체크아웃이 초안을 읽은 커밋에 서 있지 않거나, 브랜치 위에 있지 않거나, rebase, merge, cherry-pick, revert 가운데 하나가 진행 중이거나, 기록의 경로가 스테이징되었거나 바뀌었거나 추적되지 않는 것으로 나오거나, 그 자리에 Owlery가 글로 온전히 읽을 수 있는 파일이 없거나, 결정의 상태가 `reversed`가 아니거나, git이 커밋에 쓸 이름이나 이메일을 모르면 기록의 어떤 내용도 GitHub에 닿기 전에 넘기기를 거절합니다. 그다음 사람의 `gh`로 그 저장소에 이슈를 열거나, 사람이 번호를 준 그 저장소의 이슈를 읽고 그 이슈에는 아무것도 쓰지 않습니다. GitHub이 다른 곳의 주소로 답한 이슈와 PR의 번호는 거절하고, 닫힌 이슈는 그 제목과 함께 거절합니다. 거기로 넘긴 결정은 어디에서도 기다리지 않기 때문입니다. 마지막으로 블록의 상태를 `carried #<number>`로 쓰고, 기록 파일 하나만 체크아웃의 브랜치에 커밋합니다. 제목은 `chore: carry a reversed decision to #<number>`이고 트레일러는 `AICD-Routing: no work item`이며, 사람의 git 신원과 저장소의 훅을 씁니다. 답은 이슈를 제목과 함께 알려 줍니다. `carried`인 결정은 작업 폴더를 더는 남기지 않으므로 다음 settle이 그 폴더를 지웁니다. 그때 결정은 이슈에 있고, 기록은 저장소의 이력에 있습니다. 이슈는 열렸는데 커밋이 실패하면 기록은 앞 커밋에 담긴 그대로 서 있고 답이 그 이슈를 알려 주므로, 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다.
+  to: SSH가 읽는 `origin`, 곧 `git@<host>:<path>`나 `ssh://<host>/<path>`에는 사람의 SSH 설정에 있는 호스트 별칭이 적혀 있을 수 있습니다. 그래서 Owlery는 그 리모트 하나만 있는 임시 저장소에서 `gh`가 체크아웃의 리모트를 읽는 방식으로 읽게 하고, 다른 리모트가 그 자리를 대신하지 못합니다. 그 저장소를 읽지 못하거나 저장소가 이슈를 꺼 두었으면 초안이 그렇다고 말하고, 넘기기는 이루어지지 않습니다. 사람은 초안을 고칠 수 있고, 누르기 전에는 기록의 어떤 내용도 기기를 떠나지 않습니다. 누르면 Owlery는 체크아웃과 그 `origin`을 다시 읽고, `origin`이 대화 상자가 이름 붙인 저장소를 더는 가리키지 않거나, 체크아웃이 초안을 읽은 커밋에 서 있지 않거나, 브랜치 위에 있지 않거나, rebase, merge, cherry-pick, revert 가운데 하나가 진행 중이거나, 기록의 경로가 스테이징되었거나 바뀌었거나 추적되지 않는 것으로 나오거나, 그 자리에 Owlery가 글로 온전히 읽을 수 있는 파일이 없거나, 결정의 상태가 `reversed`가 아니거나, git이 커밋에 쓸 이름이나 이메일을 모르면 기록의 어떤 내용도 GitHub에 닿기 전에 넘기기를 거절합니다. 그다음 사람의 `gh`로 그 저장소에 이슈를 열거나, 사람이 번호를 준 그 저장소의 이슈를 읽고 그 이슈에는 아무것도 쓰지 않습니다. GitHub이 다른 곳의 주소로 답한 이슈와 PR의 번호는 거절하고, 닫힌 이슈는 그 제목과 함께 거절합니다. 거기로 넘긴 결정은 어디에서도 기다리지 않기 때문입니다. 마지막으로 블록의 상태를 `carried #<number>`로 쓰고, 기록 파일 하나만 체크아웃의 브랜치에 커밋합니다. 제목은 `chore: carry a reversed decision to #<number>`이고 트레일러는 `AICD-Routing: no work item`이며, 사람의 git 신원과 저장소의 훅을 씁니다. 답은 이슈를 제목과 함께 알려 줍니다. `carried`인 결정은 작업 폴더를 더는 남기지 않으므로 다음 settle이 그 폴더를 지웁니다. 그때 결정은 이슈에 있고, 기록은 저장소의 이력에 있습니다. 이슈는 열렸는데 커밋이 실패하면 기록은 앞 커밋에 담긴 그대로 서 있고 답이 그 이슈를 알려 주므로, 사람은 그 이슈로 넘기면 되고 이슈가 두 번 열리지 않습니다. 그 뒤에서 기다리던, 같은 결정을 새 이슈로 넘기려던 요청은 이슈를 열지 않고, 체크아웃에 대한 말보다 먼저 그 이슈를 듣습니다. 그 둘 사이에서 기다리던, 번호로 넘기는 요청이 결정을 써 두었으면 체크아웃이 하는 말을 듣습니다.
 - add
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  to: **머지된 뒤에 뒤집은 결정은 작업 화면에서 이슈로 넘깁니다. 그 결정을 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을 GitHub이 머지한 head의 기록과 견줍니다. 앞의 기록에서는 `reversed`이고 뒤의 기록에서는 아닌 결정을 두고, 작업 화면은 어느 단계도 어느 settle도 읽지 않는다고 말하고 그 줄에 "Carry to an issue…"를 놓습니다. 클론에 머지된 커밋이 없으면 Owlery가 알 수 없다고 말하고 똑같이 내놓습니다. 머지된 커밋에 이미 담긴 뒤집기는 settle의 몫이고, 작업 화면은 아무것도 내놓지 않습니다. 넘기기는 settle 대화 상자의 것과 초안도, 저장소도, 거절도 같습니다. 다만 워크트리가 서 있는 커밋의 기록을 읽고, 작업의 브랜치에 `carried #<number>`를 커밋하며, 트레일러는 작업 폴더의 이름을 대고, 그 워크트리의 커밋 차례를 따릅니다. 세션이나 체인, 게이트가 그곳에서 사람의 손을 막고 있는 동안에는 거절합니다. Owlery는 늦은 뒤집기를 주 체크아웃에 쓰지 않습니다. 주 체크아웃은 어느 브랜치에나 서 있을 수 있고, 머지를 아직 받지 않았을 수 있으며, 릴리스가 settle된 뒤에는 그 기록이 없기 때문입니다.
-    check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts
+  to: **머지된 커밋에 없는 뒤집기는 작업 화면에서 이슈로 넘깁니다. 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을 GitHub이 머지한 head의 기록과 견줍니다. 앞의 기록에서는 `reversed`이고 뒤의 기록에서는 아닌 결정은 머지된 뒤에 뒤집었거나, 머지되기 전에 뒤집었지만 브랜치를 다시 푸시하지 않은 결정이고, 둘은 똑같이 읽힙니다. 작업 화면과 미리보기는 그 줄에서, 머지된 커밋에 이 뒤집기가 없으므로 어느 단계도 받아들이지 않고 어느 settle도 읽지 않는다고 말하고, 작업 화면은 거기에 "Carry to an issue…"를 놓습니다. 클론에 머지된 커밋이 없으면 그 줄은 Owlery가 알 수 없다고 말하고, 작업 화면은 그때에도 넘기기를 내놓습니다. 머지된 커밋에 담긴 뒤집기는 settle의 몫이고, 작업 화면은 아무것도 내놓지 않습니다. 넘기기는 settle의 넘기기 대화 상자를 열고, 이슈는 거기서처럼 `origin`이 가리키는 저장소로 갑니다. 워크트리가 서 있는 커밋의 기록을 읽고, 초안은 머지된 커밋을 두고 그 줄이 하는 말을 합니다. 작업의 브랜치에 `carried #<number>`를 커밋하고, 트레일러는 작업 폴더의 이름을 대며, 그 워크트리의 커밋 차례를 따르고, 아무것도 푸시하지 않습니다. 주 체크아웃의 넘기기를 거절하는 것은 여기서도 거절합니다. 워크트리가 없어졌거나, 작업이 보관되었거나, 워크트리가 다른 브랜치에 서 있거나, 기록에 아직 어느 커밋에도 없는 사람의 말이 있거나, 세션이나 체인, 게이트가 그곳에서 사람의 커밋을 막고 있어도 거절합니다. Owlery는 이런 뒤집기를 주 체크아웃에 쓰지 않습니다. 주 체크아웃은 어느 브랜치에나 서 있을 수 있고, 머지를 아직 받지 않았을 수 있으며, 릴리스가 settle된 뒤에는 그 기록이 없기 때문입니다.
+    check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts apps/desktop/test/view-decisions.test.ts
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: It opens from "Carry to an issue…" on a row of the dialog of a repository's settle.
-  to: It opens from "Carry to an issue…" on a row of the dialog of a repository's settle, and from the same quiet press on the row of a decision in a work item's view that the person reversed after the merge, under the sentence in `--ink-muted` that says nobody reads the reversal. Opened from the view it says that the commit lands on the work item's branch, it closes back to the view, and the status line says how the carry ended.
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: A reversal that no stage took in is written `carried` by the person's carry, with the issue it went to as `#<number>`, as the rule that opens "A person carries a reversed decision" states.
+  to: A reversal that no stage took in is written `carried` by the person's carry, with the issue it went to as `#<number>`, as the rule that opens "A person carries a reversed decision" states, or, for a reversal the merged commit does not hold, as the rule that opens "A reversal the merged commit does not hold" states.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: Where that repository cannot be read or has its issues turned off, the draft says so and no carry is made. The person changes the draft, and nothing of the record leaves the machine before a press. At the press Owlery reads the checkout and its `origin` again, and refuses the carry before anything of the record reaches GitHub where `origin` no longer names the repository the dialog named, or where the checkout no longer stands at the commit the draft was read at, stands on no branch, has a rebase, a merge, a cherry-pick or a revert under way, lists the record's path as staged, changed or not tracked, has no file there that Owlery can read whole as text, holds the decision in another state than `reversed`, or where git knows no name or email to commit with. It then opens the issue there through the person's `gh`, or reads there the issue whose number the person gave, into which it writes nothing: it refuses an issue GitHub answers at an address elsewhere, a pull request's number, and an issue that is closed, with the issue's title, since a decision carried there would wait nowhere. Last it writes the block's state as `carried #<number>` and commits the record alone on the checkout's branch, with the subject `chore: carry a reversed decision to #<number>` and the trailer `AICD-Routing: no work item`, under the person's git identity and the repository's hooks, and the answer names the issue with its title. A carried decision no longer keeps its directory, so the next settle removes it: the issue then holds the decision, and the repository's history holds the record. Where the issue was opened and the commit failed, the record stands as the commit before held it and the answer names the issue, so the person carries to that issue and none is opened twice.
+  to: An `origin` that SSH reads, `git@<host>:<path>` or `ssh://<host>/<path>`, can name a host alias of the person's SSH configuration, so Owlery has `gh` read it as `gh` reads a checkout's remotes, in a temporary repository whose one remote it is: no other remote can be taken in its place. Where that repository cannot be read or has its issues turned off, the draft says so and no carry is made. The person changes the draft, and nothing of the record leaves the machine before a press. At the press Owlery reads the checkout and its `origin` again, and refuses the carry before anything of the record reaches GitHub where `origin` no longer names the repository the dialog named, or where the checkout no longer stands at the commit the draft was read at, stands on no branch, has a rebase, a merge, a cherry-pick or a revert under way, lists the record's path as staged, changed or not tracked, has no file there that Owlery can read whole as text, holds the decision in another state than `reversed`, or where git knows no name or email to commit with. It then opens the issue there through the person's `gh`, or reads there the issue whose number the person gave, into which it writes nothing: it refuses an issue GitHub answers at an address elsewhere, a pull request's number, and an issue that is closed, with the issue's title, since a decision carried there would wait nowhere. Last it writes the block's state as `carried #<number>` and commits the record alone on the checkout's branch, with the subject `chore: carry a reversed decision to #<number>` and the trailer `AICD-Routing: no work item`, under the person's git identity and the repository's hooks, and the answer names the issue with its title. A carried decision no longer keeps its directory, so the next settle removes it: the issue then holds the decision, and the repository's history holds the record. Where the issue was opened and the commit failed, the record stands as the commit before held it and the answer names the issue, so the person carries to that issue and none is opened twice. A carry of the same decision to a new issue that waited behind such a one opens none, and is told of that issue before it is told anything of the checkout. Where a carry to a number that waited between the two wrote the decision, it is told what the checkout says.
+- add
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  to: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree with the record at the head GitHub merged. A decision that stands `reversed` in the first and not in the second was reversed after the merge, or before it on a branch that was not pushed again, and the two read the same. The view and the preview say on its row that the commit that merged does not hold the reversal, so no stage takes it in and no settle reads it, and the view offers "Carry to an issue…" there. Where the clone does not hold the merged commit, the row says that Owlery cannot tell, and the view offers the carry too. A reversal the merged commit holds is the settle's, and the view offers nothing for it. The carry opens the dialog of the settle's carry, and the issue goes to the repository `origin` names, as there. It reads the record at the commit the worktree stands at, and its draft says what the row says of the commit that merged. It commits `carried #<number>` on the work item's branch, with the trailer that names the work item's directory, in the turn of that worktree's commits, and pushes nothing. What refuses a carry in the main checkout refuses it there too. So do an archived work item, a worktree that is gone or stands on another branch, a word of the person's in the record that no commit holds yet, and a session, a chain or a gate that holds the person's hand commits there. Owlery writes no such reversal into the main checkout: that checkout can stand on any branch, can lack the merge, and lacks the record once the release was settled.
+    check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts apps/desktop/test/view-decisions.test.ts
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 저장소의 settle 대화 상자의 줄에 있는 "Carry to an issue…"로 열립니다.
-  to: 저장소의 settle 대화 상자의 줄에 있는 "Carry to an issue…"로 열리고, 작업 화면에서 사람이 머지된 뒤에 뒤집은 결정의 줄에 있는 같은 조용한 누름으로도 열립니다. 그 누름은 아무도 이 뒤집기를 읽지 않는다고 말하는 `--ink-muted` 문장 아래에 놓입니다. 작업 화면에서 열리면 커밋이 작업의 브랜치에 놓인다고 말하고, 닫히면 작업 화면으로 돌아가며, 넘기기가 어떻게 끝났는지는 상태 줄이 말합니다.
+  to: 저장소의 settle 대화 상자의 줄에 있는 "Carry to an issue…"로 열리고, 작업 화면에서는 머지된 커밋에 뒤집기가 없거나 없을 수 있는 결정의 줄에 있는 같은 조용한 누름으로도 열립니다. 그 누름은 누가 이 뒤집기를 읽는지 말하는 `--ink-muted` 문장 아래에 놓입니다. 작업 화면에서 열리면 머리 아래의 문장은 커밋이 작업의 브랜치에 놓인다고 말하고 settle은 말하지 않습니다. 닫히면 작업 화면으로 돌아가고 키보드는 그 줄의 누름이 아직 있으면 거기에 놓이며, 이루어진 넘기기와, 대화 상자가 닫힌 뒤에 끝난 넘기기의 결과는 상태 줄이 말합니다.
+- add
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  to: **장면의 머지된 작업에는 머지된 커밋에 뒤집기가 없는 결정이 하나 있습니다.** 실행은 앱을 띄우기 전에, 그 결정은 PR이 머지된 커밋보다 먼저 기록에 커밋하고 사람의 뒤집기는 그 커밋 뒤에 커밋합니다. 그래서 PR의 자리에 "Archive"를 내놓는 그 작업의 화면은 결정의 줄에서 어느 단계도 이 뒤집기를 받아들이지 않고 어느 settle도 읽지 않는다고 말하고, 그 아래에 "Carry to an issue…"를 놓습니다. 실행은 그것을 누르지 않습니다. 뒤집기의 커밋이 합격한 커밋 뒤에 오므로, 그 화면의 검수는 효력을 잃은 것으로 읽힙니다.
+    check: apps/desktop/test/screenshots.test.ts
 - change
-  file: docs/product.md
-  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
-  from: A person reverses one there with a message, which the work item's record keeps.
-  to: A person reverses one there with a message, which the work item's record keeps. Where the work item had merged by then, the view says that no stage and no settle reads the reversal, and offers to carry it to an issue.
+  file: docs/design.md
+  section: Components and their states
+  from: It opens from "Carry to an issue…" on a row of the dialog of a repository's settle.
+  to: It opens from "Carry to an issue…" on a row of the dialog of a repository's settle, and from the same quiet press in a work item's view, on the row of a decision whose reversal the merged commit does not hold, or may not hold, under the sentence in `--ink-muted` that says who reads the reversal. Opened from the view, its sentence under the heading says that the commit lands on the work item's branch, and says nothing of the settle. Its close leads back to the view, with the keyboard on the row's press where it still stands, and the status line says the carry that was made, and how one ended whose dialog had closed.
+- add
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  to: **The scene's merged work item holds a decision whose reversal the merged commit does not hold.** The run commits the decision to its record before the commit its pull request merged at, and the person's reversal after that commit, before the app starts. So its view, which offers "Archive" in the pull request's place, shows on the decision's row the sentence that no stage takes the reversal in and no settle reads it, and "Carry to an issue…" under it, which the run does not press. The reversal's commit follows the cleared one, so the view's inspection reads as lapsed.
+    check: apps/desktop/test/screenshots.test.ts
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다.
-  to: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다. 그때 작업이 이미 머지되었으면 작업 화면은 어느 단계도 어느 settle도 그 뒤집기를 읽지 않는다고 말하고, 이슈로 넘기는 길을 내놓습니다.
+  to: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다. 머지된 커밋에 그 뒤집기가 없으면 작업 화면은 어느 단계도 어느 settle도 그것을 읽지 않는다고 말하고, 이슈로 넘기는 길을 내놓습니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: A person reverses one there with a message, which the work item's record keeps.
+  to: A person reverses one there with a message, which the work item's record keeps. Where the commit that merged does not hold the reversal, the view says that no stage and no settle reads it, and offers to carry it to an issue.
 
 ## Removes
 
