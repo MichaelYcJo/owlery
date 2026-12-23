@@ -5,9 +5,13 @@
 // sentence of what the loaders read, refused or could not be asked, how it
 // stands while a newer text waits for its reading, the line the refused key
 // stands on, and the menus that choose a stage's provider and model and a
-// workflow's inspector module, each with where its value stands in the text.
+// workflow's inspector module, each with where its value stands in the text,
+// and which work items a save of the file changes.
 // Like every module of this folder, it draws nothing.
-import type { DraftChoices, DraftNamed, DraftReading, DraftRefusal } from "../../shared/protocol-workflow-draft";
+import { joined } from "../../shared/inspection-sheet";
+import type { FileEdit } from "../../shared/protocol-files";
+import type { WorkItem } from "../../shared/protocol-work-item";
+import { type DraftChoices, type DraftNamed, type DraftReading, type DraftRefusal, OWL_CHAIN } from "../../shared/protocol-workflow-draft";
 import { lineOfKey, valueSpan } from "./json-places";
 
 /** How long, in milliseconds, the text stands unchanged before its reading is asked, so a run of keys asks once at its end. It is chosen and not measured: one reading is a few runs of git in the daemon, and a person who stopped typing reads the answer a moment later. */
@@ -154,4 +158,54 @@ export function choicesShown(named: DraftNamed, choices: DraftChoices | undefine
   const rows = Object.entries(stages ?? {}).map(([name, value]) => stageRow(name, ["stages", name], value));
   const inspector: ChoiceRow = { names: ["inspector"], name: "inspector", ...menusOf(text, [], top, [{ part: "inspector", label: "The inspector module", options: choices.inspectors }]) };
   return { rows: [...(stages === null ? [{ names: ["stages"], name: "stages", menus: [], says: "The text holds no object here." }] : rows), inspector], says: null };
+}
+
+/** What the head says of the work items a save changes: whether it changes this one, the other work items that run a file of the same name, null where there is none, and what a commit of the module this one is inspected under stops, null for any other file. */
+export interface SavesSaid {
+  own: string;
+  others: string | null;
+  stops: string | null;
+}
+
+/** Whether a save of the file commits, as the daemon's read of it says: for a file that takes no save, as one whose line breaks are of two kinds, the read says that none commits, and what a commit of it changes is said all the same. */
+export function saveCommits(edit: Pick<FileEdit, "readOnly" | "commits"> | null | undefined): boolean {
+  return edit?.readOnly !== null || edit.commits;
+}
+
+/** What a work item says of the workflow it runs. */
+type Runs = Pick<WorkItem, "id" | "repoId" | "title" | "workflow">;
+
+/** Whether the head of a work item's branch chooses the workflow, or a workflow that names the module, that `named` names. */
+const runsFile = (named: DraftNamed, { workflow }: Runs): boolean => (named.kind === "workflow" ? workflow?.name : workflow?.inspector) === named.name;
+
+/** Whether a save of the file changes the work item it is made in, and where it does not, why (S23, S24, S27). `commits` is whether the save commits. */
+function ownSays(named: DraftNamed, workItem: Runs, commits: boolean): string {
+  if (!commits) return "A save commits nothing here, so it changes no work item until the file is committed.";
+  if (runsFile(named, workItem)) return "A save changes this work item, at its next step.";
+  const { workflow } = workItem;
+  if (workflow == null) return "Owlery cannot read which workflow this work item runs, so it cannot say whether a save changes it.";
+  const runs = named.kind === "workflow" ? `this one runs \`${workflow.name}\`` : workflow.inspector === null ? `the workflow \`${workflow.name}\` of this one names no inspector module that reads` : `this one is inspected under \`${workflow.inspector}\``;
+  return `A save changes no work item now: ${runs}, and each work item reads its own branch.`;
+}
+
+/**
+ * What the head of the file `named` names says of the work items a save
+ * changes, in the work item `workItem`, with `listed` the work items the
+ * daemon lists, that one among them: a save commits to that one's branch, and
+ * each work item reads its workflow and its module at the head of its own.
+ * Each other work item of the repository that runs a file of the name is
+ * named by its title, in the order of the lists, after what holds of them, so
+ * a person reads that first however many there are. Null where the daemon sent
+ * nothing of the work item's workflow (S29), and for a file of the name
+ * `owl-chain`, which no work item runs and whose reading says that it stops
+ * every stage (S7).
+ */
+export function savesSays(named: DraftNamed, workItem: Runs, listed: readonly Runs[], commits: boolean): SavesSaid | null {
+  if (workItem.workflow === undefined || named.name === OWL_CHAIN) return null;
+  const titles = listed.filter((other) => other.id !== workItem.id && other.repoId === workItem.repoId && runsFile(named, other)).map(({ title }) => `"${title}"`);
+  return {
+    own: ownSays(named, workItem, commits),
+    others: titles.length === 0 ? null : titles.length === 1 ? `Until a commit of the file reaches its branch through its base, ${titles[0] ?? ""} runs its own copy.` : `Until a commit of the file reaches their branches through their bases, these run their own copies: ${joined(titles)}.`,
+    stops: named.kind === "inspector" && runsFile(named, workItem) ? "A commit of this branch that changes the module stops this work item's broad gate and inspection until the change merges through another branch." : null,
+  };
 }

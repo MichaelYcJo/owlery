@@ -5,10 +5,12 @@
 // commit holds the place for work records, the workflow `team`, which is the
 // Owl Chain's under its own name, the workflow `needs`, which names the
 // inspector module `fresh` that no commit holds and whose line breaks are of
-// two kinds, so its text is drawn read-only, and a file of `team`'s own folder. The pane's process is the receiver, so no shell of the person's and
+// two kinds, so its text is drawn read-only, a file of `team`'s own folder, and
+// the key that chooses `team` for each work item. The pane's process is the receiver, so no shell of the person's and
 // no agent runs. A second client of the daemon makes one work item with a
 // Claude Code pane and gives it its branch, and asks the daemon for the
-// reading the head's sentence is compared with. The case tells the pane's
+// reading the head's sentence is compared with. The case of what a save changes
+// has it make a second work item, with no pane. The case tells the pane's
 // session as working, and as at the end of its turn, by handing the daemon the
 // hook's events, as the hook's own command does. Each case leaves the work
 // item with no unsaved edit. A choice in a menu of the head is made by the
@@ -39,6 +41,7 @@ const NEEDS = "agentory/workflows/needs.json";
 const OTHER = "agentory/workflows/team/checks.json";
 const CONTENT = "#files .file-text .cm-content";
 const READING = "#files .file-head .draft-reading";
+const SAVES = "#files .file-head .draft-saves";
 const MARKED = `${CONTENT} .cm-line.diff-marked`;
 const UNSAVED = "#place-tabs .tab.files .unsaved-mark";
 /** The line of the round's model, which stands once in the file. */
@@ -186,6 +189,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory", "workflows", "team"), { recursive: true });
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "agentory", "config.json"), '{ "Workflow": "team" }\n');
     writeFileSync(join(made.repo, TEAM), workflow("team"));
     writeFileSync(join(made.repo, NEEDS), workflow("needs", { inspector: "fresh" }).replace("\n", "\r\n"));
     writeFileSync(join(made.repo, OTHER), "{}\n");
@@ -597,5 +601,101 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await open(OTHER);
     await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === "{}" && document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file drawn, taking typing");
     expect((await shown()).says).toBeNull();
+  });
+
+  /** What the head says of the work items a save changes, once it is `sentence`. */
+  const savesSay = (sentence: string): Promise<void> => app.until(`document.querySelector("${SAVES}")?.textContent === ${JSON.stringify(sentence)}`, `the head saying ${JSON.stringify(sentence)} of a save`);
+  /** Presses "Open file" on the fact of the view that is the worktree's file at `path`, and waits for its text drawn. */
+  const openFact = async (path: string): Promise<void> => {
+    await app.click(`#view-fact-list button[title="Open ${path} in the Files tab"]`);
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("${CONTENT} .cm-line")`, `${path} drawn from its fact`);
+  };
+  const facts = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#view-fact-list dt")].map((term) => term.textContent + ": " + (term.nextElementSibling.querySelector(".fact-name")?.textContent ?? term.nextElementSibling.textContent) + (term.nextElementSibling.querySelector("button.quiet") ? ", " + term.nextElementSibling.querySelector("button.quiet").textContent : ""))`);
+
+  it("opens the work item's workflow from the view's fact, names the work item a save changes and a second that runs the file from its own branch, and the save commits the one path on the first's branch alone (S23, S25, S28)", async () => {
+    expect(await facts()).toEqual(expect.arrayContaining(["Workflow: team, Open file", "Inspector module: owl-chain"]));
+    await openFact(TEAM);
+    const own = "A save changes this work item, at its next step.";
+    await savesSay(own);
+    await caretInModel('      "model": "haiku"');
+    const stands = await caret();
+    // A second work item of the repository, cut from the base, which chooses the same workflow. Its title is shown as it is written.
+    const title = `Run the \`round\` twice${" and once more".repeat(40)}`;
+    const second = await new Promise<WorkItem>((resolve) => {
+      const take = (event: MessageEvent): void => {
+        const sent = JSON.parse(String(event.data)) as ServerMessage;
+        if (sent.type !== "workItemCreated") return;
+        socket?.removeEventListener("message", take);
+        resolve(sent.workItem);
+      };
+      socket?.addEventListener("message", take);
+      requests += 1;
+      socket?.send(JSON.stringify({ type: "createWorkItem", requestId: requests, repo: made.repo, title, cols: 80, rows: 24 }));
+    });
+    await savesSay(`${own} Until a commit of the file reaches its branch through its base, "${title}" runs its own copy.`);
+    // The line being typed keeps its place on the screen as the head says more.
+    expect(Math.abs((await caret()).top - stands.top)).toBeLessThanOrEqual(1);
+    // However much the head says of other work items, it takes under four lines for it, which scroll, and in a low window the head scrolls and leaves the text room.
+    const room = `(() => { const says = document.querySelector("${SAVES} .draft-saves-says"); const head = document.querySelector("#files .file-head"); return { lines: says.clientHeight / parseFloat(getComputedStyle(says).lineHeight), cut: says.scrollHeight > says.clientHeight, headCut: head.scrollHeight > head.clientHeight, share: document.querySelector("#files .file-text").offsetHeight / document.querySelector("#files .file-shown").offsetHeight }; })()`;
+    const whole = await app.evaluate<{ lines: number; cut: boolean; headCut: boolean }>(room);
+    expect(whole).toMatchObject({ cut: true, headCut: false });
+    expect(whole.lines).toBeLessThan(4);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 500, deviceScaleFactor: 0, mobile: false });
+    await app.until(`${room}.headCut`, "the head scrolling in a low window");
+    expect((await app.evaluate<{ share: number }>(room)).share).toBeGreaterThan(0.3);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false });
+    await app.until(`!${room}.headCut`, "the head whole again");
+    const before = { head: git(item.worktree, "rev-parse", "HEAD").trim(), second: git(second.worktree, "rev-parse", "HEAD").trim(), text: readFileSync(join(item.worktree, TEAM), "utf8") };
+    await choose(BUILD_MODEL, "sonnet");
+    await app.until(`document.querySelector("${UNSAVED}") !== null`, "the choice unsaved");
+    await app.click("#files .file-head .save-message");
+    await app.type("#files .file-head .save-message", "feat: build on another model");
+    await app.click("#files .file-head button.save");
+    await app.until(`document.querySelector("#files .file-said")?.textContent.startsWith("Saved and committed") && !document.querySelector("${UNSAVED}")`, "the save committed");
+    expect(git(item.worktree, "rev-parse", "HEAD~1").trim()).toBe(before.head);
+    expect(git(item.worktree, "diff", "--name-only", before.head, "HEAD").trim()).toBe(TEAM);
+    expect(git(item.worktree, "show", `HEAD:${TEAM}`)).not.toBe(before.text);
+    expect(git(second.worktree, "rev-parse", "HEAD").trim()).toBe(before.second);
+    expect(git(second.worktree, "show", `HEAD:${TEAM}`)).toBe(workflow("team"));
+    expect(git(second.worktree, "status", "--porcelain")).toBe("");
+    // A workflow file the work item does not run, and one whose save commits nothing.
+    await open(NEEDS);
+    await savesSay("A save changes no work item now: this one runs team, and each work item reads its own branch.");
+    const untracked = "agentory/workflows/untracked.json";
+    writeFileSync(join(item.worktree, untracked), workflow("untracked"));
+    await app.click("#files .files-bar button");
+    await app.until(`document.querySelector('#files .tree-row[data-path="${untracked}"]')`, "the untracked workflow file listed");
+    await open(untracked);
+    await savesSay("A save commits nothing here, so it changes no work item until the file is committed.");
+    await open(OTHER);
+    expect(await app.evaluate(`document.querySelector("${SAVES}")`)).toBeNull();
+  });
+
+  it("opens a refused workflow from the fact with its marked line in sight at the first reading, which no later reading brings back, and says of the module the work item is inspected under what a commit of it stops (S26, S28)", async () => {
+    const text = readFileSync(join(item.worktree, TEAM), "utf8").replace('"model": "haiku"', '"model": "sonnetx"').replace('"inspector": "owl-chain"', '"inspector": "fresh"');
+    writeFileSync(join(item.worktree, TEAM), text);
+    git(item.worktree, "add", TEAM);
+    git(item.worktree, "commit", "--quiet", "-m", "chore: name the module fresh and a model the loaders refuse");
+    // The loaders refuse the file, and the facts name it and its module all the same.
+    await app.until(`document.querySelector('#view-fact-list button[title="Open agentory/inspectors/fresh.json in the Files tab"]')`, "the module's fact");
+    const marked = '      "model": "sonnetx"';
+    const inSight = `(() => { const line = document.querySelector("${MARKED}")?.getBoundingClientRect(); const box = document.querySelector("#files .cm-scroller").getBoundingClientRect(); return Boolean(line) && line.top >= box.top && line.bottom <= box.bottom; })()`;
+    await openFact(TEAM);
+    await app.until(inSight, "the marked line in sight");
+    expect((await shown()).marked).toEqual([marked]);
+    // The person goes back to the top, and a reading after a commit leaves the text there.
+    const scroller = `document.querySelector("#files .cm-scroller")`;
+    expect(await app.evaluate<number>(`${scroller}.scrollTop`)).toBeGreaterThan(0);
+    await app.evaluate(`${scroller}.scrollTop = 0`);
+    await holdAsks();
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head once more");
+    await app.until("window.heldAsks.length > 0", "the reading asked again");
+    await app.evaluate("window.arrived.splice(0)");
+    await releaseAsks();
+    await app.until(`window.arrived.includes("workflowDraft")`, "the later reading");
+    await app.until(`document.querySelector("${READING}").getAttribute("aria-busy") === "false"`, "the later reading said");
+    expect(await app.evaluate<number>(`${scroller}.scrollTop`)).toBe(0);
+    await openFact("agentory/inspectors/fresh.json");
+    await savesSay("A save changes this work item, at its next step.A commit of this branch that changes the module stops this work item's broad gate and inspection until the change merges through another branch.");
   });
 });

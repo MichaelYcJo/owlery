@@ -425,7 +425,7 @@ describe("the inspection a branch's head holds", () => {
 describe("the route and the skeleton a head's reading holds (`routeAt`)", () => {
   const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: "2026-12-04" };
   /** A reader that counts its reads and answers as `answer` says: a workflow of the skeleton, or a refusal, or a git failure it throws. */
-  const reading = (answer: Pick<Workflow, "skeleton"> | WorkflowRefusal | Error): { reader: WorkflowReader; reads: () => number } => {
+  const reading = (answer: Partial<Workflow> | WorkflowRefusal | Error): { reader: WorkflowReader; reads: () => number } => {
     let reads = 0;
     const reader: WorkflowReader = () => {
       reads += 1;
@@ -475,6 +475,50 @@ describe("the route and the skeleton a head's reading holds (`routeAt`)", () => 
     const { reader, reads } = reading({ skeleton: "rounds-then-inspection" });
     const read = await routeAt(item, head(repo), reader);
     expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", null, 1]);
+  });
+
+  it("names the workflow and the inspector module of the one read of the workflow (H6 of #350)", async () => {
+    const { item, repo } = clearedBranch();
+    const { reader, reads } = reading({ skeleton: "rounds-then-inspection", workflow: "team", inspector: "checks" });
+    expect([(await routeAt(item, head(repo), reader)).workflow, reads()]).toEqual([{ name: "team", inspector: "checks" }, 1]);
+  });
+
+  it("names, where the loaders refuse the workflow, the one the head chooses and the module its file names there, whatever the worktree holds, and no module where the file is not held or names none (H6 of #350)", async () => {
+    const { item, repo } = clearedBranch();
+    const FILE = "agentory/workflows/team.json";
+    const { reader } = reading(new WorkflowRefusal("the workflow does not read"));
+    const named = async (): Promise<unknown> => {
+      const { skeleton, workflow } = await routeAt(item, head(repo), reader);
+      expect(skeleton).toBeNull();
+      return workflow;
+    };
+    expect(await named()).toEqual({ name: "owl-chain", inspector: "owl-chain" });
+    write(repo, "agentory/config.json", '{ "Workflow": "team" }\n');
+    commitAll(repo, "chore: choose the workflow team");
+    expect(await named()).toEqual({ name: "team", inspector: null });
+    for (const [text, inspector] of [['{ "inspector": "checks", "stages": 1 }', "checks"], ['{ "inspector": "owl-chain" }', "owl-chain"], ['{ "inspector": "No Name" }', null], ["{", null]] as const) {
+      write(repo, FILE, text);
+      commitAll(repo, "chore: change the workflow");
+      expect(await named()).toEqual({ name: "team", inspector });
+    }
+    // An edit no commit holds changes neither name, and a key that holds no name leaves nothing to say.
+    write(repo, FILE, '{ "inspector": "checks" }');
+    expect(await named()).toEqual({ name: "team", inspector: null });
+    write(repo, "agentory/config.json", '{ "Workflow": 1 }\n');
+    commitAll(repo, "chore: a key that does not read");
+    expect(await named()).toBeNull();
+  });
+
+  it("names the workflow the row `Workflow` of the routing chooses before the key's, and the key's where the head holds no routing of the branch, whose route it leaves unsaid (H6 of #350)", async () => {
+    const { item, repo } = clearedBranch();
+    write(repo, "agentory/config.json", '{ "Workflow": "team" }\n');
+    const routing = `${DIRECTORY}/routing.md`;
+    const text = readFileSync(join(repo, routing), "utf8");
+    write(repo, routing, text.replace(/^\| Branch \|.*$/mu, (row) => `${row}\n| Workflow | solo |`));
+    commitAll(repo, "chore: choose two workflows");
+    const { reader } = reading(new WorkflowRefusal("the workflow does not read"));
+    expect((await routeAt(item, head(repo), reader)).workflow).toEqual({ name: "solo", inspector: null });
+    expect(await routeAt({ ...item, branch: null }, head(repo), reader)).toEqual({ route: null, reviewed: null, roles: null, skeleton: null, workflow: { name: "team", inspector: null } });
   });
 });
 

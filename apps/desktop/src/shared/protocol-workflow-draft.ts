@@ -5,6 +5,13 @@
 // `src/daemon/workflow-draft.ts` makes the reading, and
 // `src/daemon/daemon-workflow-drafts.ts` answers the request.
 import type { SharedKind, SharedRead } from "./protocol-adoption";
+import { ROOT } from "./protocol-repository";
+
+/** The name of the workflow and of the inspector module the app holds itself, which no file of a repository takes. */
+export const OWL_CHAIN = "owl-chain";
+
+/** The folder of the records root that holds a repository's own files of each kind, from the repository's top. */
+export const OWN_FOLDERS: Readonly<Record<SharedKind, string>> = { workflow: `${ROOT}/workflows`, inspector: `${ROOT}/inspectors` };
 
 /** The file a draft is of: a workflow's or an inspector module's, and its name, `owl-chain` among the names. */
 export interface DraftNamed {

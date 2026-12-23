@@ -427,6 +427,19 @@ describe("viewFacts", () => {
     }
   });
 
+  it("names the work item's workflow and its inspector module after its models, each of the repository's own with the file its \"Open file\" opens and the Owl Chain's with none, a module only where the workflow names one, and neither where the daemon sent none or null (S28, S29 of #350)", () => {
+    const factsOf = (workflow: WorkItem["workflow"]) => {
+      const [entry] = workItemEntries([{ ...item, ...(workflow === undefined ? {} : { workflow }) }], [], KINDS);
+      return viewFacts(entry!, KINDS, NOW);
+    };
+    const team = { label: "Workflow", value: "team", file: { path: "agentory/workflows/team.json", says: "Open agentory/workflows/team.json in the Files tab" } };
+    expect(factsOf({ name: "team", inspector: "checks" }).slice(3, 5)).toEqual([team, { label: "Inspector module", value: "checks", file: { path: "agentory/inspectors/checks.json", says: "Open agentory/inspectors/checks.json in the Files tab" } }]);
+    expect(factsOf({ name: "team", inspector: "owl-chain" }).slice(3, 5)).toEqual([team, { label: "Inspector module", value: "owl-chain" }]);
+    expect(factsOf({ name: "owl-chain", inspector: "owl-chain" }).slice(3, 5)).toEqual([{ label: "Workflow", value: "owl-chain" }, { label: "Inspector module", value: "owl-chain" }]);
+    expect(factsOf({ name: "team", inspector: null }).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Workflow", "Worktree"]);
+    for (const none of [undefined, null]) expect(factsOf(none).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+
   it("hints under the form's route left to the orchestrator the four routes it chooses from, what it chooses by, and that direct leaves the person's look as a step", () => {
     expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step.");
   });

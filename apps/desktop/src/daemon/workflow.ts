@@ -52,12 +52,13 @@ import { isAbsolute, join, normalize, sep } from "node:path";
 import { BROAD_GATE } from "../shared/protocol-chain";
 import { type RoleStage, type PairKey, SETTLER, pairKey } from "../shared/protocol-roles";
 import { INSPECTION_PAIR, SKELETONS, SKELETON_NAMES, type SkeletonName, isSkeletonName } from "../shared/protocol-skeletons";
+import { OWL_CHAIN } from "../shared/protocol-workflow-draft";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { CHECK_NAME } from "./record-blocks";
 import { listedWords } from "./chain/says";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` line names where the work item runs the Owl Chain and its `inspector:` line where the work item's workflow names the Owl Chain's module. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
-export const OWL_CHAIN = "owl-chain";
+export { OWL_CHAIN };
 
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
 export const PROVIDERS = ["claude"] as const;

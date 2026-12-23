@@ -3,12 +3,12 @@
 // text the Files tab draws, apart from the page
 // (`src/renderer/view/workflow-edit.ts`): the sentence of an answer of the
 // daemon, how it stands once the text changed, whether an answer is of the
-// text the drawing holds, the line a refusal marks, and the menus the head
-// offers for a text. That the daemon
+// text the drawing holds, the line a refusal marks, the menus the head
+// offers for a text, and which work items a save changes. That the daemon
 // gives these answers is `workflow-draft.test.ts`'s and
 // `daemon-workflow-drafts.test.ts`'s.
 import { describe, expect, it } from "vitest";
-import { answersText, choicesShown, type DraftAnswer, draftSays, refusedAsk, refusedLine } from "../src/renderer/view/workflow-edit";
+import { answersText, choicesShown, type DraftAnswer, draftSays, refusedAsk, refusedLine, saveCommits, savesSays } from "../src/renderer/view/workflow-edit";
 import type { DraftChoices, DraftNamed } from "../src/shared/protocol-workflow-draft";
 
 const FILE = "agentory/workflows/team.json";
@@ -112,5 +112,57 @@ describe("the choices of a text", () => {
 
   it("are not offered where the daemon gave none, as one of an earlier build", () => {
     expect(choicesShown(TEAM, undefined, whole({}))).toBeNull();
+  });
+});
+
+describe("what the head says of the work items a save changes", () => {
+  type Item = Parameters<typeof savesSays>[1];
+  const item = (id: number, name: string | null, inspector: string | null = "m", repoId = 1): Item => ({ id, repoId, title: `Work ${String(id)}`, workflow: name === null ? null : { name, inspector } });
+  const own = (named: DraftNamed, workItem: Item, commits = true): string | undefined => savesSays(named, workItem, [workItem], commits)?.own;
+  const RUNS = "A save changes this work item, at its next step.";
+
+  it("is that a save changes this work item, at its next step, where its head chooses the workflow, or a workflow that names the module (S23)", () => {
+    expect(savesSays(TEAM, item(1, "team"), [item(1, "team")], true)).toEqual({ own: RUNS, others: null, stops: null });
+    expect(own(MODULE, item(1, "team"))).toBe(RUNS);
+  });
+
+  it("is that a save changes no work item now, and what this one runs in the file's place, where it does not run it (S24)", () => {
+    expect(own(TEAM, item(1, "solo"))).toBe("A save changes no work item now: this one runs `solo`, and each work item reads its own branch.");
+    expect(own(MODULE, item(1, "team", "owl-chain"))).toBe("A save changes no work item now: this one is inspected under `owl-chain`, and each work item reads its own branch.");
+    expect(own(MODULE, item(1, "team", null))).toBe("A save changes no work item now: the workflow `team` of this one names no inspector module that reads, and each work item reads its own branch.");
+  });
+
+  it("claims neither where the daemon could not read which workflow this one runs", () => {
+    expect(own(TEAM, item(1, null))).toBe("Owlery cannot read which workflow this work item runs, so it cannot say whether a save changes it.");
+  });
+
+  it("names each other work item of the repository that runs a file of the name, from its own branch, and none that runs another, is of another repository or carries no word of it (S25)", () => {
+    const others = (named: DraftNamed, listed: Item[]): string | null | undefined => savesSays(named, item(1, "solo", "x"), [item(1, "solo", "x"), ...listed], true)?.others;
+    const { workflow: _none, ...unsaid } = item(9, "team");
+    const beside = [item(5, "solo"), item(6, "team", "m", 2), item(7, null), unsaid];
+    expect(others(TEAM, beside)).toBeNull();
+    expect(others(TEAM, [item(2, "team"), ...beside])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" runs its own copy.');
+    expect(others(TEAM, [item(2, "team"), item(3, "team"), ...beside, item(4, "team")])).toBe('Until a commit of the file reaches their branches through their bases, these run their own copies: "Work 2", "Work 3" and "Work 4".');
+    expect(others(MODULE, [item(2, "team"), item(3, "team", "owl-chain")])).toBe('Until a commit of the file reaches its branch through its base, "Work 2" runs its own copy.');
+  });
+
+  it("adds, for the module this work item is inspected under alone, that a commit of the branch that changes it stops the broad gate and the inspection (S26)", () => {
+    const stops = (named: DraftNamed, workItem: Item, commits = true): string | null | undefined => savesSays(named, workItem, [workItem], commits)?.stops;
+    const says = "A commit of this branch that changes the module stops this work item's broad gate and inspection until the change merges through another branch.";
+    expect([stops(MODULE, item(1, "team")), stops(MODULE, item(1, "team"), false)]).toEqual([says, says]);
+    expect([stops(MODULE, item(1, "team", "x")), stops(TEAM, item(1, "team"))]).toEqual([null, null]);
+  });
+
+  it("is that no work item changes until the file is committed, where a save commits nothing (S27)", () => {
+    for (const workItem of [item(1, "team"), item(1, "solo"), item(1, null)]) expect(own(TEAM, workItem, false)).toBe("A save commits nothing here, so it changes no work item until the file is committed.");
+    expect([saveCommits({ readOnly: null, commits: false }), saveCommits({ readOnly: null, commits: true })]).toEqual([false, true]);
+    // A file that takes no save is told as one that is committed.
+    expect(saveCommits({ readOnly: "Its line breaks are of two kinds.", commits: false })).toBe(true);
+  });
+
+  it("is nothing for a work item the daemon sent no workflow of, and for a file of the name `owl-chain`, which stops every stage (S7, S29)", () => {
+    const { workflow: _none, ...unsaid } = item(1, "team");
+    expect(savesSays(TEAM, unsaid, [unsaid, item(2, "team")], true)).toBeNull();
+    expect(savesSays({ kind: "workflow", name: "owl-chain" }, item(1, "owl-chain", "owl-chain"), [], true)).toBeNull();
   });
 });

@@ -21,7 +21,7 @@ import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { openMenu as openItemMenu } from "./menu";
-import { byId, detail, entries, held, icon, request, send, showState, stateClass } from "./shared";
+import { byId, detail, entries, held, icon, openFileButton, part, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
@@ -164,11 +164,15 @@ export function showView(): void {
   viewFactsTitle.textContent = line.title;
   showState(viewState, line.state, since);
   viewFactList.replaceChildren(
-    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link }) => {
+    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link, file }) => {
       const term = document.createElement("dt");
       term.textContent = label;
       const said = document.createElement("dd");
-      if (link === undefined) said.textContent = value;
+      if (file !== undefined) {
+        // A fact that is a file of the repository's own, as its workflow's, holds "Open file" at the row's end.
+        said.className = "fact-file";
+        said.append(part("fact-name", value), openFileButton(file.says, () => openFile(workItem.id, file.path, null, null)));
+      } else if (link === undefined) said.textContent = value;
       else {
         // A fact with an address, the issue's, is a button that opens it. The main process opens an `http` or `https` address alone, and none in an app started in the background.
         const button = document.createElement("button");

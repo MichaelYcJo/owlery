@@ -6,9 +6,9 @@
 // edited and saved by ./file-edit, under a head that names its path, says
 // where it differs from the side its line was read at, and offers "Open in
 // editor", and, for a workflow file or an inspector module file, holds the
-// loaders' reading of the text drawn and the menus that choose its values
-// (./workflow-edit). An answer of the daemon that draws the file or its head
-// again waits while the mouse's button is down or a menu of the head stands
+// loaders' reading of the text drawn, the menus that choose its values and
+// which work items a save changes (./workflow-edit). An answer of the daemon
+// that draws the file or its head again waits while the mouse's button is down or a menu of the head stands
 // open (./draws). It reads its folders and its file again where the work item's head
 // or changes move or a pane of it changes its state, and at "Refresh", and a
 // read never replaces an unsaved text; it lets everything go when another
@@ -35,7 +35,8 @@ import { lettingGo, readKept } from "./unsaved-edits";
 import { changesKey, REFRESH } from "./view/diff";
 import { differsSays, FILE_READING, fileNotDrawnSays, filesRefusalSays, marksSays } from "./view/files";
 import { listsMark } from "./view/unsaved-edits";
-import { holdChoices, hostReading, readDraftAgain, releaseReading, takeReadingRefusal } from "./workflow-edit";
+import { saveCommits } from "./view/workflow-edit";
+import { holdDraft, hostReading, readDraftAgain, releaseReading, takeReadingRefusal } from "./workflow-edit";
 
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
@@ -178,7 +179,7 @@ export function showFiles(workItem: WorkItem): void {
   if (current.drawn?.file !== fileKey) keepingKeyboard(() => drawFile(workItem, current));
   else if (current.drawn.head !== headKey) keepingKeyboard(() => drawHeadAgain(workItem, current));
   holdEdit(workItem);
-  holdChoices();
+  holdDraft(saveCommits(current.file?.read?.edit));
   current.drawn = { says, tree: treeKey, file: fileKey, head: headKey };
 }
 
@@ -194,10 +195,10 @@ function fileHead(workItem: WorkItem, file: FileShown): { head: HTMLElement; pat
   return { head, path };
 }
 
-/** Holds the loaders' reading of the text drawn in the head of a file the daemon's read names as a workflow file or an inspector module file, and none in another file's, nor where a daemon of an earlier build names none. */
-function hostDraft(workItem: WorkItem, file: FileShown, head: HTMLElement): void {
+/** Holds the loaders' reading of the text drawn, with what stands under it, in the head of a file the daemon's read names as a workflow file or an inspector module file, and none in another file's, nor where a daemon of an earlier build names none. `reveal` is `hostReading`'s. */
+function hostDraft(workItem: WorkItem, file: FileShown, head: HTMLElement, reveal?: boolean): void {
   const named = file.read?.draft ?? null;
-  if (named !== null && drawing !== null) hostReading(head, workItem.id, file.path, named, drawing);
+  if (named !== null && drawing !== null) hostReading(head, workItem.id, file.path, named, drawing, saveCommits(file.read?.edit), reveal);
 }
 
 /** Runs `draw`, which draws the file or its head anew, and gives the keyboard back to an element of the head that held it and stands in the new head, as a menu of the draft's choices does. */
@@ -243,7 +244,8 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     drawing = drawEdited({ head, path, body }, workItem, file.path, { ...file.read, text: file.read.text }, file.line, () => readAgain(workItemId));
     if (file.keep !== null) drawing.scrollLineToTop(file.keep);
     else if (file.line !== null) drawing.scrollToLine(file.line.first);
-    hostDraft(workItem, file, head);
+    // A read again keeps what stands in sight, and leaves an opening whose first reading has not come yet as it is.
+    hostDraft(workItem, file, head, file.keep === null ? file.line === null : undefined);
   }
 }
 

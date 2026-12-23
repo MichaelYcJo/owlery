@@ -24,7 +24,7 @@
 // rules of the party that judges its work (docs/aicd.md, *What holds for every
 // workflow*). The steps that stop on it call the judgment; the reading of the
 // module does not, so the other steps run.
-import { ROOT } from "../shared/protocol-repository";
+import { OWN_FOLDERS } from "../shared/protocol-workflow-draft";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { pathsSinceFork } from "./commit-reads";
 import { withoutSource } from "./copy-source";
@@ -32,7 +32,7 @@ import { BUNDLE_MODULES, type Module, type ModuleReads, OWL_CHAIN, type Reading,
 import { type Held, WORKFLOW_NAME, folderReads, heldJson, heldWithFolder, jsonOrNull, ownPathsAmong } from "./workflow-repository";
 
 /** The folder of the records root that holds a repository's inspector modules, from the repository's top. */
-export const INSPECTORS_FOLDER = `${ROOT}/inspectors`;
+export const INSPECTORS_FOLDER = OWN_FOLDERS.inspector;
 
 /** The file of the inspector module `name`, from the repository's top. */
 export const inspectorFileOf = (name: string): string => `${INSPECTORS_FOLDER}/${name}.json`;

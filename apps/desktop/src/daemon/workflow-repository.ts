@@ -25,7 +25,7 @@
 // `workflow-choice.ts`'s.
 import { posix } from "node:path";
 import { isModelChoice, MODEL_CHOICES } from "../shared/stage-models";
-import { ROOT } from "../shared/protocol-repository";
+import { OWN_FOLDERS } from "../shared/protocol-workflow-draft";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { definitionOf } from "./agent-definition";
 import { withoutSource } from "./copy-source";
@@ -34,7 +34,7 @@ import { OWL_CHAIN, type ModuleReads, type Reading, type StageReads, type Workfl
 import { git } from "./worktree-git";
 
 /** The folder of the records root that holds a repository's workflows, from the repository's top. */
-export const WORKFLOWS_FOLDER = `${ROOT}/workflows`;
+export const WORKFLOWS_FOLDER = OWN_FOLDERS.workflow;
 
 /** The grammar of a workflow's name, and of an inspector module's: lower-case letters and digits in parts joined by single hyphens, matched whole. */
 export const WORKFLOW_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/u;

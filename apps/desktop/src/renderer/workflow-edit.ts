@@ -15,7 +15,8 @@
 // workflow's inspector module, drawn from the text and from the values the
 // last answer gives. A choice writes the value over the one in the text as
 // one edit of the drawing, and the menus are drawn again from the text, so
-// the text stays the one state. What an answer or a pause changes in the head
+// the text stays the one state. Under the menus the head says which work items
+// a save of the file changes, from the daemon's lists. What an answer or a pause changes in the head
 // waits while the mouse's button is down or a menu stands open (./draws), and
 // a menu whose values did not change is left as it stands, with the keyboard
 // in it. The words and the rows are ./view/workflow-edit.
@@ -23,11 +24,11 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
 import { fileDraws } from "./draws";
-import { codeNodes, part, request, send, withCode } from "./shared";
+import { codeNodes, held, part, request, send, withCode } from "./shared";
 import { valueSpan } from "./view/json-places";
-import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine } from "./view/workflow-edit";
+import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
 
-/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
+/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the place of what a save changes with what it last drew and whether a save of the file commits, whether its next answer brings the marked line in sight, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
 interface Reading {
   workItemId: number;
   path: string;
@@ -37,6 +38,10 @@ interface Reading {
   choices: HTMLElement;
   chosen: string | null;
   disabled: boolean;
+  saves: HTMLElement;
+  saved: string | null;
+  commits: boolean;
+  reveal: boolean;
   drawing: TextDrawing | null;
   read: DraftRead | null;
   asked: { requestId: number; text: string } | null;
@@ -167,6 +172,33 @@ function drawChoices(current: Reading): void {
   keepingLines(current, () => putChoices(current, shown, disabled));
 }
 
+/** Draws which work items a save changes, from the lists the daemon last sent, only where the words changed, so a selection in them stands. */
+function drawSaves(current: Reading): void {
+  const workItem = held.workItems.find((item) => item.id === current.workItemId);
+  if (workItem === undefined) return;
+  const said = savesSays(current.named, workItem, held.workItems, current.commits);
+  const saved = JSON.stringify(said);
+  if (current.saved === saved) return;
+  current.saved = saved;
+  keepingLines(current, () => {
+    current.saves.hidden = said === null;
+    if (said === null) return current.saves.replaceChildren();
+    // The titles stand as text, so a mark of code in one is shown as it was written.
+    const says = withCode("draft-saves-says", said.own, "p");
+    if (said.others !== null) says.append(` ${said.others}`);
+    current.saves.replaceChildren(says, ...(said.stops === null ? [] : [withCode("draft-saves-stops", said.stops, "p")]));
+  });
+}
+
+/** Brings the marked line in sight at the first reading of a file opened with no line asked, where the person has not gone down in the text meanwhile (S28). */
+function revealMark(current: Reading): void {
+  const { drawing, read } = current;
+  if (!current.reveal || drawing === null || read === null || read.text !== drawing.text()) return;
+  current.reveal = false;
+  const line = refusedLine(current.path, read.text, read.answer.refusal);
+  if (line !== null && drawing.lineInSight() === 1) drawing.scrollToLine(line);
+}
+
 /** Asks for the reading of the text the drawing holds now, once the ask on its way is answered where there is one. */
 function ask(current: Reading): void {
   if (current.pause !== null) clearTimeout(current.pause);
@@ -180,30 +212,38 @@ function ask(current: Reading): void {
   send({ type: "readWorkflowDraft", requestId: current.asked.requestId, workItemId: current.workItemId, path: current.path, text });
 }
 
-/** Hosts the reading of the file `drawing` draws at the end of its head, with its menus under it, and asks for it: the reading of the same file goes on, and another file's is let go. */
-export function hostReading(head: HTMLElement, workItemId: number, path: string, named: DraftNamed, drawing: TextDrawing): void {
+/** Hosts the reading of the file `drawing` draws at the end of its head, with its menus and what a save changes under it, and asks for it: the reading of the same file goes on, and another file's is let go. `commits` is whether a save of the file commits, as its read says, and `reveal` whether the first answer brings the marked line in sight, left as it stands where it is not given. */
+export function hostReading(head: HTMLElement, workItemId: number, path: string, named: DraftNamed, drawing: TextDrawing, commits: boolean, reveal?: boolean): void {
   if (reading?.workItemId !== workItemId || reading.path !== path) {
     releaseReading();
     const element = document.createElement("p");
     element.className = "draft-reading";
     const choices = document.createElement("div");
     choices.className = "draft-choices";
-    reading = { workItemId, path, named, element, words: null, choices, chosen: null, disabled: false, drawing, read: null, asked: null, again: false, pause: null };
+    const saves = document.createElement("div");
+    saves.className = "draft-saves";
+    reading = { workItemId, path, named, element, words: null, choices, chosen: null, disabled: false, saves, saved: null, commits, reveal: false, drawing, read: null, asked: null, again: false, pause: null };
   }
   reading.drawing = drawing;
-  head.append(reading.element, reading.choices);
+  reading.commits = commits;
+  if (reveal !== undefined) reading.reveal = reveal;
+  head.append(reading.element, reading.choices, reading.saves);
   drawSays(reading);
   drawMark(reading);
   drawChoices(reading);
+  drawSaves(reading);
   ask(reading);
 }
 
-/** Draws the menus again where the drawing turned read-only or back since they were drawn, and leaves a text being typed to the pause in the typing. */
-export function holdChoices(): void {
+/** Draws again, with the daemon's lists as they stand, what of the head follows them: the menus where the drawing turned read-only or back since they were drawn, a text being typed left to the pause in the typing, and which work items a save changes. `commits` is whether a save of the file commits, as its last read says. */
+export function holdDraft(commits: boolean): void {
   const current = reading;
   if (current === null) return;
+  current.commits = commits;
   fileDraws.draw(() => {
-    if (current.drawing?.takesTyping() === current.disabled) drawChoices(current);
+    if (current.drawing === null) return;
+    if (current.drawing.takesTyping() === current.disabled) drawChoices(current);
+    drawSaves(current);
   });
 }
 
@@ -224,6 +264,7 @@ export function readDraftAgain(): void {
 export function draftChanged(): void {
   const current = reading;
   if (current === null || current.drawing === null) return;
+  current.reveal = false;
   drawSays(current);
   if (current.pause !== null) clearTimeout(current.pause);
   current.pause = setTimeout(() => {
@@ -245,6 +286,7 @@ function takeAnswer(requestId: number, answer: DraftAnswer): boolean {
       drawSays(current);
       drawMark(current);
       drawChoices(current);
+      revealMark(current);
     });
   }
   current.asked = null;
