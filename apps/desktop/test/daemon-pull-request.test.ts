@@ -5,7 +5,7 @@
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent. The daemon reads each followed pull request from its start,
 // so a case whose fact a client's hello would read again reads the store.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
@@ -677,6 +677,23 @@ describe("the watch of an open pull request", () => {
     const found = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the found pull request's event whose output is kept");
     expect(found).toMatchObject({ number: 1, head: w.at, pushed: "", checks: "failed", failedChecks: [buildEvent(w.at, 7, "kept")] });
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW, checksCall(w.at, "build")]);
+  });
+
+  it.each([
+    ["the open pull request the work item stored", undefined],
+    ["one the look finds", null],
+  ])("reads %s, the output of its failed check and what others wrote on it where the worktree's folder is gone, with gh in the repository's folder (#1837's A14)", async (_, pullRequest) => {
+    const w = await watched({ prPollMs: 60_000 }, pullRequest === null ? { pullRequest } : {}, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: buildRuns("Tests failed", null) });
+      rmSync(worktree, { recursive: true });
+    });
+    const read = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the event whose output is kept");
+    expect(read).toMatchObject({ number: 1, state: "open", checks: "failed", failure: null });
+    await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the comments read");
   });
 
   it("ends at its close a read of an output under way, and leaves the event unread with no text (P6)", async () => {

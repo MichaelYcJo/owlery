@@ -450,6 +450,13 @@ describe("the settle the daemon starts in a release's close", () => {
       expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91"]);
     });
 
+    it("keeps the hold at a tip whose one unsettled directory is the release branch's own work, which no settle removes (H2)", async () => {
+      const { run, readsMore } = await refusing(({ repo }) => ownWork(repo), "^no call of git$");
+      await run.release((release) => release.close?.says === KEEPS_OWN);
+      await readsMore();
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+    });
+
     it.each([
       ["the key that names the version files", "^cat-file --batch$"],
       ["a version file", "^ls-tree -z --full-tree .*VERSION$"],
