@@ -111,8 +111,8 @@ export function holdSays({ version, close }: Pick<Release, "version" | "close">)
  * changes nothing (H1), from the settle's pull request of the branch's tip as
  * the read found it, or null where none is listed, what the version files
  * owe at the tip, and what the settle does (`release-settle.ts#settleStep`):
- * that pull request closed without a merge lifts the hold, but where the close
- * needs nothing of that settle (`liftsHold`); otherwise a settle
+ * that pull request closed without a merge lifts the hold where the close
+ * waits for something that settle would bring (`liftsHold`); otherwise a settle
  * the read owes, one that starts, has a settler judge the tip, or whose open
  * pull request waits for Owlery's or the person's merge, begins it. A settle
  * that waits for another pull request into the branch, for a version that
@@ -126,12 +126,13 @@ export function settleHold(found: { state: string } | null, version: VersionOwed
 
 /**
  * Whether the settle's pull request of the branch's tip, read closed without
- * a merge, lifts the hold at a read of the close (H1, A6, A6b): not where the
- * close is `owed`, since it then goes on to the release's pull request and to
- * the tag, and not where a release that reads `closing` waits for something
- * else at a tip that is `settled`, where the close waits for no directory and
- * no version, since it needs nothing of that settle there either.
+ * a merge, lifts the hold at a read of the close (#1837's H2): only where the
+ * tip holds something the close waits for and that settle would bring, a
+ * directory it removes, which is one with no reason beside it, or a move of
+ * the version files. A read that failed gives a directory a reason or refuses
+ * the version, so it lifts nothing by itself, whatever the release reads and
+ * whatever else the close waits for.
  */
-export function liftsHold({ state, owed, settled }: { state: string; owed: boolean; settled: boolean }): boolean {
-  return !owed && !(state === "closing" && settled);
+export function liftsHold({ unsettled, version }: { unsettled: readonly { why: string | null }[]; version: VersionOwed }): boolean {
+  return unsettled.some(({ why }) => why === null) || version.is === "moves";
 }

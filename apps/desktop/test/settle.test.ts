@@ -6,11 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const SCRIPT = ownPath("apps/desktop/scripts/settle.mjs", __filename);
 // The entry the script bundles, which the script reads by a path of its own, is declared too, so a change of a module its imports reach lists this file.
@@ -32,6 +33,7 @@ const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
@@ -459,6 +461,26 @@ describe("a release's branch read as settled at a commit", () => {
     const status = git(repo, "status", "--porcelain");
     expect((await readSettledAt(repo, head)).unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-a", "agentory/threads/3-b"]);
     expect(git(repo, "status", "--porcelain")).toBe(status);
+  });
+
+  it("throws git's words where git cannot read the newest release tag, whether it lists the tags or not, and reads no tag as none (#1837's A12)", async () => {
+    const { repo, head } = unsettled();
+    const bin = join(repo, "..", "bin");
+    mkdirSync(bin);
+    const path = process.env.PATH ?? "";
+    /** Puts a `git` first on the `PATH` that refuses each call whose arguments hold one of the words. */
+    const refuse = (words: string): void => {
+      standIn(join(bin, "git"), `case " $* " in ${words}) echo "fatal: refused" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
+      vi.stubEnv("PATH", `${bin}:${path}`);
+    };
+    refuse('*" describe "*');
+    await expect(readSettledAt(repo, head)).rejects.toThrow("fatal: refused");
+    expect(() => readSettle(repo)).toThrow("fatal: refused");
+    refuse('*" describe "*|*" tag "*');
+    await expect(readSettledAt(repo, head)).rejects.toThrow("fatal: refused");
+    vi.unstubAllEnvs();
+    git(repo, "tag", "--delete", "v0.0.1");
+    expect((await readSettledAt(repo, head)).since).toBeNull();
   });
 
   it("lets a directory a settle keeps stand, a reversed decision or an open question among them, and holds on one whose record holds no row, whatever else the record says", async () => {

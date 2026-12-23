@@ -20,19 +20,21 @@
 // `daemon-release-left-out.test.ts`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
 import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
-import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
+import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The close's sentence of a release that waits for the settle of `1-a`. */
 const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. With the main checkout on `release/next` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
+
+type World = Awaited<ReturnType<typeof settling>>;
 
 /** Pushes a tip of the release's branch at which `1-a` declares that branch, so the removal keeps it as that branch's own work while the close still counts it unsettled. */
 function ownWork(repo: string): void {
@@ -400,6 +402,90 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
     // No list a daemon sent carries the hold lifted.
     expect([...new Set(run.holds())].filter((since) => since !== undefined)).toEqual([NOW]);
+  });
+
+  describe("on an open release that holds, whose settle's pull request for the tip a person closed, where the close waits for nothing that settle would bring (#1837's H2)", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    /** That release at the tip `tip` pushes, beside the work item 2 a person gave Owlery to merge, on a daemon whose `git` refuses each call `pattern` matches. */
+    async function refusing(tip: (w: World) => void, pattern: string, more: { createdAt?: number; others?: string } = {}) {
+      const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
+      tip(w);
+      w.set(`listed-${named(settleBranch("0.8.0", w.remoteAt(BRANCH)))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+      addWork(w, { id: 2, destination: "merge", merge: "Owlery", ...more });
+      openInto(w, 1002);
+      if (more.others !== undefined) w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(1002, "feat: work 1002", "open")}\n${more.others}\n`);
+      const { fail, answers, refused } = refusingGit(w);
+      fail(pattern);
+      const run = await w.start();
+      const readsMore = async (): Promise<void> => {
+        const reads = w.reads();
+        await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+      };
+      return { w, run, answers, refused, readsMore };
+    }
+
+    /** Pushes a tip of the release's branch that lacks `1-a` and holds what `change` writes. */
+    function tipOf({ repo }: World, change: () => void): void {
+      git(repo, "switch", "--quiet", BRANCH);
+      git(repo, "rm", "--quiet", "-r", `${T}/1-a`);
+      change();
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "-m", "chore: a settled tip");
+      git(repo, "push", "--quiet", "origin", BRANCH);
+      git(repo, "switch", "--quiet", "main");
+    }
+
+    it("keeps the hold while git refuses the read of the branch of delegated work of no release, and goes on beside that work once git answers (A9)", async () => {
+      const { w, run, answers, readsMore } = await refusing(
+        (w) => tipOf(w, () => write(w.repo, `${T}/2-b/gaps.md`, "# Closing memo\n")),
+        "rev-parse .*refs/heads/feat/work-2",
+        { createdAt: NOW - 60_000 },
+      );
+      await run.release((release) => release.close?.says?.includes("#1002") === true);
+      await readsMore();
+      expect([[...new Set(run.holds())], run.latest()?.state]).toEqual([[NOW - 1], "open"]);
+      answers();
+      await run.release((release) => release.state === "closed");
+      expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91"]);
+    });
+
+    it.each([
+      ["the key that names the version files", "^cat-file --batch$"],
+      ["a version file", "^ls-tree -z --full-tree .*VERSION$"],
+    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern) => {
+      const { run, answers, refused, readsMore } = await refusing(
+        (w) => void versionTip(w, "0.8.0", true),
+        pattern,
+        { others: pullLine(85, "feat: more work", "open") },
+      );
+      await run.release((release) => release.close?.says?.includes("#85") === true);
+      await readsMore();
+      // The close names the open pull request before the version, so the refusals are counted where git gave them.
+      expect(refused()).toBeGreaterThanOrEqual(3);
+      answers();
+      await readsMore();
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+      expect(run.said().filter((says) => says.includes("#1002"))).toEqual([]);
+    });
+
+    it("says git's words, keeps the hold and starts no settle while git refuses the read of the newest release tag, which holds a directory the tip still holds (A12)", async () => {
+      const { w, run, answers, readsMore } = await refusing(
+        (w) => {
+          tipOf(w, () => write(w.repo, `${T}/0-old/routing.md`, routing("feat/old")));
+          git(w.repo, "tag", "v0.7.0", BRANCH);
+        },
+        "describe --tags ",
+        { others: pullLine(85, "feat: more work", "open") },
+      );
+      await run.release((release) => release.close?.says?.includes("fatal: refused") === true);
+      await readsMore();
+      answers();
+      await run.release((release) => release.close?.says?.includes("#85") === true);
+      expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+      expect(run.said().filter((says) => says.includes("0-old"))).toEqual([]);
+      expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
+    });
   });
 
   it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {

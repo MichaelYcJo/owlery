@@ -8,8 +8,10 @@
 // settle's calls as GitHub would, so no case reaches GitHub. The run on the
 // real path of a settler's judgment (`role-session-settle.test.ts`) writes its
 // store and its stand-in with the same helpers.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { vi } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { settleBranch } from "../src/daemon/release-settle";
@@ -315,6 +317,18 @@ export async function settling({ settles = true, open = false, release = RELEASE
     /** The settle's branch of the world's tip. */
     settle: settleBranch("0.8.0", w.tip),
   };
+}
+
+/** Puts a `git` before the person's own on the `PATH` of a daemon started after it, which exits 128 with the words `fatal: refused` at each call whose arguments the pattern last given to `fail` matches, and runs the person's own at any other, as at each call once `answers` was called; `refused` counts the calls it refused. The case's file ends the `PATH` with `vi.unstubAllEnvs`. */
+export function refusingGit(w: { base: string }): { fail: (pattern: string) => void; answers: () => void; refused: () => number } {
+  const bin = join(w.base, "bin");
+  mkdirSync(bin);
+  const failing = join(w.base, "failing");
+  const path = process.env.PATH ?? "";
+  const own = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  standIn(join(bin, "git"), `if [ -e '${failing}' ] && printf '%s\\n' "$*" | grep -q -E -f '${failing}'; then echo refused >> '${failing}-calls'; echo "fatal: refused" >&2; exit 128; fi\nPATH='${path}' exec '${own}' "$@"`);
+  vi.stubEnv("PATH", `${bin}:${path}`);
+  return { fail: (pattern) => writeFileSync(failing, `${pattern}\n`), answers: () => rmSync(failing, { force: true }), refused: () => (existsSync(`${failing}-calls`) ? readFileSync(`${failing}-calls`, "utf8").split("\n").length - 1 : 0) };
 }
 
 /** The release `RELEASE` with Owlery to merge it into `main` and tag it. */

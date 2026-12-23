@@ -55,8 +55,8 @@ export function commentsDue(last: CommentsReads | undefined, url: string, update
 export interface CommentsUses {
   /** The repositories and their work items, whose pull request holds the events. */
   store: Pick<RepositoryStore, "workItem" | "setWorkItem">;
-  /** The person's `gh` in a worktree as the watch asks it, whose calls the daemon's close ends. */
-  cli: (worktree: string) => Promise<GitHubCli>;
+  /** The person's `gh` in a folder as the watch asks it, whose calls the daemon's close ends. */
+  cli: (folder: string) => Promise<GitHubCli>;
   /** Whether the watch follows the work item now (`pull-request-watch.ts#watches`). */
   watched: (workItemId: number) => boolean;
   /** The daemon's clock, which a new event's `since` takes. */
@@ -71,11 +71,11 @@ export interface CommentsUses {
   broadcast: (message: ServerMessage) => void;
 }
 
-/** A comments read owed: the pull request's address and number it reads, the worktree its `gh` runs in, and the work item's count of the stage's stores it was owed at (`PullRequestCommentsSubject.stores`). */
+/** A comments read owed: the pull request's address and number it reads, the folder its `gh` runs in, and the work item's count of the stage's stores it was owed at (`PullRequestCommentsSubject.stores`). */
 interface Owed {
   url: string;
   number: number;
-  worktree: string;
+  folder: string;
   stores: number;
 }
 
@@ -102,9 +102,9 @@ export class PullRequestCommentsSubject {
    * way counts as one that failed until it ends (`read`), so no second is
    * owed while it runs. A read owed while one waits keeps its place.
    */
-  readStored(workItemId: number, pullRequest: Pick<PullRequest, "url" | "number">, worktree: string, updatedAt: string | null): void {
+  readStored(workItemId: number, pullRequest: Pick<PullRequest, "url" | "number">, folder: string, updatedAt: string | null): void {
     if (!commentsDue(this.reads.get(workItemId), pullRequest.url, updatedAt, Date.now(), this.uses.restMs())) return;
-    this.owed.set(workItemId, { url: pullRequest.url, number: pullRequest.number, worktree, stores: this.stores.get(workItemId) ?? 0 });
+    this.owed.set(workItemId, { url: pullRequest.url, number: pullRequest.number, folder, stores: this.stores.get(workItemId) ?? 0 });
   }
 
   /**
@@ -178,7 +178,7 @@ export class PullRequestCommentsSubject {
     this.reads.set(workItemId, { url: owed.url, updatedAt: last?.url === owed.url ? last.updatedAt : null, began, failed: true });
     let read: Awaited<ReturnType<typeof readComments>>;
     try {
-      const cli = await this.uses.cli(owed.worktree);
+      const cli = await this.uses.cli(owed.folder);
       read = await readComments((args) => ghCall(cli, "api", "graphql", args), owed.url, owed.number);
     } catch (error) {
       console.error(`the comments of pull request #${String(owed.number)} of work item ${String(workItemId)} were not read: ${error instanceof Error ? error.message : String(error)}`);

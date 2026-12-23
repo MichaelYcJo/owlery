@@ -19,7 +19,7 @@
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PullRequestUses`). What it alone reads and writes stands here.
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -66,6 +66,9 @@ import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
+
+/** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
+const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
 
 /** The options of the daemon the pull request reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface PullRequestOptions {
@@ -195,7 +198,7 @@ export class PullRequestSubject {
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
     this.outputs = new KeptOutputs(options.runDir);
-    this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (worktree) => this.watchCli(await this.commandEnvironment(), worktree), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
+    this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -342,9 +345,9 @@ export class PullRequestSubject {
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 
-  /** The person's `gh` in a work item's worktree as the watch asks it (`githubCli`), whose calls the daemon's close ends (`daemon.ts#Daemon.close`). */
-  private watchCli(env: Record<string, string>, worktree: string): GitHubCli {
-    return { ...this.githubCli(env, worktree, "read the pull request"), ended: this.ending.signal };
+  /** The person's `gh` in a folder of `ghFolder` as the watch asks it (`githubCli`), whose calls the daemon's close ends (`daemon.ts#Daemon.close`). */
+  private watchCli(env: Record<string, string>, folder: string): GitHubCli {
+    return { ...this.githubCli(env, folder, "read the pull request"), ended: this.ending.signal };
   }
 
   /** The file a pull request's body is written to for `gh`, readable by the user alone, with what removes it: in the run folder, or in a folder of its own in the system's temporary folder for a daemon given no run folder. */
@@ -435,7 +438,7 @@ export class PullRequestSubject {
 
   /**
    * Reads a work item's open pull request again from GitHub, with one call
-   * of the person's `gh` (`github.ts#viewPullRequestUpdated`), and stores what it
+   * of the person's `gh` in the folder `ghFolder` gives (`github.ts#viewPullRequestUpdated`), and stores what it
    * gives with the commit the stage pushed, and with the state at GitHub's
    * head of the check that the work item's stored base, or the base the pull
    * request merges into, names in `Test runner`, both read again at each read
@@ -486,7 +489,7 @@ export class PullRequestSubject {
     let owed: OwedOutputs = { events: [], clock: 0 };
     let updatedAt: string | null | undefined;
     try {
-      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
+      const cli = this.watchCli(await this.commandEnvironment(), ghFolder(held));
       const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, before.url, (base) => baseTestRunner(item, base));
       updatedAt = updated;
       // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
@@ -511,7 +514,7 @@ export class PullRequestSubject {
     read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
     this.store.setWorkItem(item.id, { pullRequest: read });
     this.settleFailures(item.id, read.failedChecks ?? [], owed);
-    if (updatedAt !== undefined) this.comments.readStored(item.id, read, item.worktree, updatedAt);
+    if (updatedAt !== undefined) this.comments.readStored(item.id, read, ghFolder(held), updatedAt);
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
   }
 
@@ -772,7 +775,7 @@ export class PullRequestSubject {
     let found: PullRequest;
     let updatedAt: string | null;
     try {
-      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
+      const cli = this.watchCli(await this.commandEnvironment(), ghFolder(held));
       const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, url, (base) => baseTestRunner(item, base));
       updatedAt = updated;
       const { inspected: _, ...shown } = viewed;
@@ -791,7 +794,7 @@ export class PullRequestSubject {
     // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its events stand with their `since`, their output and their `taken`, as the stage and the press carry them (`storeRead`).
     found = this.storeRead(item.id, found);
     // A pull request found owes its comments read as at a first read where this daemon made no comments read of the work item, or made its last one of another address, and otherwise where its `updatedAt` moved (`daemon-pull-request-comments.ts#commentsDue`).
-    this.comments.readStored(item.id, found, item.worktree, updatedAt);
+    this.comments.readStored(item.id, found, ghFolder(held), updatedAt);
     return true;
   }
 
@@ -906,12 +909,12 @@ export class PullRequestSubject {
    * stored pull request changed.
    */
   private async readOutput(workItemId: number, event: FailedCheck): Promise<boolean> {
-    const url = this.store.workItem(workItemId)?.item.pullRequest?.url;
-    const worktree = this.store.workItem(workItemId)?.item.worktree;
-    if (url === undefined || worktree === undefined) return false;
+    const held = this.store.workItem(workItemId);
+    const url = held?.item.pullRequest?.url;
+    if (held === undefined || url === undefined) return false;
     let read: CheckOutputRead;
     try {
-      const cli = this.watchCli(await this.commandEnvironment(), worktree);
+      const cli = this.watchCli(await this.commandEnvironment(), ghFolder(held));
       read = await readCheckOutput((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), url, event);
     } catch (error) {
       console.error(`the output of the failed check "${event.name}" of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);

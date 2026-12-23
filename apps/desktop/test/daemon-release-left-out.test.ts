@@ -2,18 +2,17 @@
 // What a closing release leaves out while it holds the merges into its branch,
 // and the delegated work it waits for in that time or once its own pull
 // request is open (`src/daemon/daemon-release-close.ts`, #1739's
-// `frame/design.md` A4, A5 and H2, and #1837's A1 to A8). What a branch's and
+// `frame/design.md` A4, A5 and H2, and #1837's A1 to A8 and A14). What a branch's and
 // a worktree's routings answer in the states no daemon has to show stands in
 // `release-left-out.test.ts`. Every daemon runs on the fake adapter, on a
 // copy of the world of `release-settle-world.ts`, whose stand-in for the
 // person's `gh` answers, so no case reaches GitHub. Cases that begin and lift
 // the hold stand in `daemon-release-settle.test.ts` and
 // `daemon-release-close.test.ts`.
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BRANCH, CLOSING, NOW, OWLERY, T, addWork, openInto, routing, settling, write } from "./release-settle-world";
+import { BRANCH, CLOSING, NOW, OWLERY, T, addWork, openInto, refusingGit, routing, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -82,7 +81,7 @@ describe("the settle the daemon starts in a release's close", () => {
   });
 
   describe("on a closing release whose own pull request is open and whose tip is settled, which Owlery merges at the next read that owes it (#1739's H2)", () => {
-    /** That release beside the delegated work item 2, whose branch commits a routing with the answer given, or none where that is "no routing", or which has no branch and no pull request yet where that is null, on a daemon that has a `git` before the person's own, which fails each call the file `failing` holds a pattern of. `before` changes the copy of the world before the daemon starts. */
+    /** That release beside the delegated work item 2, whose branch commits a routing with the answer given, or none where that is "no routing", or which has no branch and no pull request yet where that is null, on a daemon whose `git` refuses what the case says (`refusingGit`). `before` changes the copy of the world before the daemon starts. */
     async function besideWork(merge: "Owlery" | "the person" | "no routing" | null, before: (w: World) => void = () => undefined) {
       const w = await settling({ release: { ...OWLERY, state: "closing", close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
       git(w.repo, "switch", "--quiet", BRANCH);
@@ -101,13 +100,7 @@ describe("the settle the daemon starts in a release's close", () => {
         writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
       } else openInto(w, 1002);
       before(w);
-      const bin = join(w.base, "bin");
-      mkdirSync(bin);
-      const failing = join(w.base, "failing");
-      const path = process.env.PATH ?? "";
-      const own = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-      standIn(join(bin, "git"), `if [ -e '${failing}' ] && printf '%s\\n' "$*" | grep -q -E -f '${failing}'; then echo "fatal: refused" >&2; exit 128; fi\nPATH='${path}' exec '${own}' "$@"`);
-      vi.stubEnv("PATH", `${bin}:${path}`);
+      const { fail } = refusingGit(w);
       const run = await w.start();
       const shipped = () => w.calls().filter((call) => call.startsWith("merged ") || call.startsWith("pr create"));
       /** Waits for three more reads of the close. */
@@ -115,7 +108,7 @@ describe("the settle the daemon starts in a release's close", () => {
         const reads = w.reads();
         await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
       };
-      return { w, run, shipped, readsMore, fail: (pattern: string) => writeFileSync(failing, `${pattern}\n`) };
+      return { w, run, shipped, readsMore, fail };
     }
     type Beside = Awaited<ReturnType<typeof besideWork>>;
     /** Removes the work item's worktree and then its branch, as a person clears both by hand. */
@@ -229,25 +222,41 @@ describe("the settle the daemon starts in a release's close", () => {
       expect([run.said().filter((says) => says.startsWith("Waits for the work")), shipped()]).toEqual([[], ["merged 92"]]);
     });
 
-    it.each<[string, (beside: Beside) => Promise<void> | void]>([
-      ["GitHub lists its pull request merged", ({ w }) => w.closePull(1002, true)],
-      [
-        "its pull request is closed without a merge and the person archives it",
-        async ({ w, run, shipped, readsMore }) => {
-          w.closePull(1002, false);
-          await readsMore();
-          expect(shipped()).toEqual([]);
-          run.c.send({ type: "archiveWorkItem", requestId: 1, id: 2, running: { panes: [], headless: [] } });
-        },
-      ],
-    ])("ends its wait for work whose branch and worktree are gone once %s", async (_, change) => {
+    /** What the close says while it waits for the work item 2 once the watch stored its pull request closed. */
+    const WAITS_CLOSED = WAITS_2.replace("#1002 open", "#1002 closed without a merge");
+
+    it.each<[string, (beside: Beside) => void]>([
+      ["worktree's folder is gone", ({ w }) => rmSync(join(w.root, "work-2"), { recursive: true })],
+      ["worktree and branch are gone", branchGone],
+    ])("stores the pull request of work whose %s closed once GitHub reads it closed without a merge, names it so and waits, until the person archives the work (#1837's A14)", async (_, gone) => {
       const beside = await besideWork("the person");
-      await beside.run.release((release) => release.close?.says === WAITS_2);
-      branchGone(beside);
-      await beside.readsMore();
-      await change(beside);
-      await beside.run.release((release) => release.state === "closed");
-      expect(beside.shipped()).toEqual(["merged 92"]);
+      const { w, run, shipped, readsMore } = beside;
+      await run.release((release) => release.close?.says === WAITS_2);
+      gone(beside);
+      w.set("closed-1002", "");
+      w.closePull(1002, false);
+      await run.release((release) => release.close?.says === WAITS_CLOSED);
+      await readsMore();
+      expect([run.said(), shipped()]).toEqual([[WAITS_2, WAITS_CLOSED], []]);
+      run.c.send({ type: "archiveWorkItem", requestId: 1, id: 2, running: { panes: [], headless: [] } });
+      await run.release((release) => release.state === "closed");
+      expect(shipped()).toEqual(["merged 92"]);
+    });
+
+    it.each<[string, (beside: Beside) => void]>([
+      ["worktree's folder is gone", ({ w }) => rmSync(join(w.root, "work-2"), { recursive: true })],
+      ["worktree and branch are gone", branchGone],
+    ])("ends its wait for work whose %s once the watch stored its pull request merged (#1837's A14)", async (_, gone) => {
+      const beside = await besideWork("the person");
+      const { w, run, shipped, readsMore } = beside;
+      await run.release((release) => release.close?.says === WAITS_2);
+      gone(beside);
+      await readsMore();
+      expect(shipped()).toEqual([]);
+      w.set("merged-1002", w.tip);
+      w.closePull(1002, true);
+      await run.release((release) => release.state === "closed");
+      expect(shipped()).toEqual(["merged 92"]);
     });
   });
 });
