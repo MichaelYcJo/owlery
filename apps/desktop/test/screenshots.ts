@@ -81,12 +81,14 @@ export function drawingCases(themes: readonly Theme[]): DrawingCase[] {
 /**
  * What a case's limit gives each shot it draws, in milliseconds. It is set so
  * that a measured run takes no more than half its case's limit. The runs of
- * 2026-12-23 it was set from took 1.0 s a shot, and 2.4 s a shot slowed
+ * 2026-12-23 it was set from took 1.0 s a shot, and 2.5 s a shot slowed
  * (`OWLERY_TEST_SLOW=1`), while other agents used the machine (issue #1209).
  * A view that hangs is ended before this limit, and named, by the bound of
- * its own wait, `STATE_MS`. Nothing outside the repository bounded the run on
- * that day: a person or an agent takes it on a machine of their own, and no
- * workflow took it.
+ * its own wait, `STATE_MS`, or by that of the wait for the page at rest
+ * (`screenshots-rest.ts#takenAtRest`). No workflow takes the run, so no
+ * hosted runner bounds it. An agent's shell call in the foreground ends after
+ * 600 s, which a run of three themes comes close to, so an agent takes the run
+ * in the background.
  */
 export const SHOT_MS = 5_000;
 
