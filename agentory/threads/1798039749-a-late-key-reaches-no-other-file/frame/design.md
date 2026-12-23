@@ -52,16 +52,6 @@ The work has no handover: it has one phase, and it changes no format, field or m
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Overall layout
-  from: A key typed just before a kill can land after it, so a Control-S typed then can stop the output again and hold the process (issue #1876).
-  to: A key typed before the kill never lands after that Control-Q, since both go through one queue, as the rule on what a person types into a pane states.
-- add
-  file: docs/architecture.md
-  section: Overall layout
-  to: - **What a person types into a pane reaches that pane's terminal in the order it was typed, or reaches nowhere.** The daemon writes the keys itself, from a queue for each terminal, on the thread that also closes the terminal, and reads before each write that the terminal is still open. node-pty's own write hands the descriptor's number to Node's thread pool. It could run after the terminal had closed, when the number was another file's, such as a stored record of the daemon, which one stray byte can make unreadable (issue #1876). A kill's Control-Q goes through the same queue, after the keys that still wait. Where a program leaves its input unread until the terminal takes no more, the keys wait in the daemon, which tries again after a pause and not at each turn, since trying at each turn took a whole core. Keys that still wait when the terminal closes are dropped. The pane shows its exit line, and nothing says that keys were dropped, because the terminal never took them and never echoed them.
-    check: apps/desktop/test/pty.test.ts
-- change
   file: docs/architecture.ko.md
   section: 전체 구성
   from: kill 직전에 누른 키는 kill보다 늦게 닿을 수 있어서, 그때 누른 Control-S는 출력을 다시 멈추고 프로세스를 붙들어 둘 수 있습니다(이슈 #1876).
@@ -70,6 +60,16 @@ The work has no handover: it has one phase, and it changes no format, field or m
   file: docs/architecture.ko.md
   section: 전체 구성
   to: - **사람이 칸에 입력한 것은 입력한 순서대로 그 칸의 터미널에 닿거나, 아무 데도 닿지 않습니다.** 데몬은 터미널마다 대기열을 하나 두고 키를 직접 씁니다. 터미널을 닫는 것과 같은 스레드에서 쓰고, 쓸 때마다 먼저 터미널이 아직 열려 있는지 읽습니다. node-pty의 쓰기는 디스크립터 번호를 Node의 스레드 풀에 넘깁니다. 그 쓰기는 터미널이 닫힌 뒤에 실행될 수 있었고, 그때 그 번호는 데몬이 저장한 기록 같은 다른 파일의 것일 수 있었습니다. 기록은 바이트 하나만 잘못 들어가도 읽을 수 없게 될 수 있습니다(이슈 #1876). kill의 Control-Q도 같은 대기열을 거쳐, 아직 기다리는 키 다음에 나갑니다. 프로그램이 입력을 읽지 않아 터미널이 더 받지 못하면 키는 데몬에서 기다립니다. 데몬은 이벤트 루프가 돌 때마다가 아니라 잠시 쉰 뒤에 다시 씁니다. 돌 때마다 다시 쓰면 코어 하나를 다 썼기 때문입니다. 터미널이 닫힐 때까지 기다리던 키는 버립니다. 칸에는 종료 줄이 보이고, 키를 버렸다는 말은 없습니다. 터미널이 그 키를 받은 적이 없어 화면에 되비친 적도 없기 때문입니다.
+    check: apps/desktop/test/pty.test.ts
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: A key typed just before a kill can land after it, so a Control-S typed then can stop the output again and hold the process (issue #1876).
+  to: A key typed before the kill never lands after that Control-Q, since both go through one queue, as the rule on what a person types into a pane states.
+- add
+  file: docs/architecture.md
+  section: Overall layout
+  to: - **What a person types into a pane reaches that pane's terminal in the order it was typed, or reaches nowhere.** The daemon writes the keys itself, from a queue for each terminal, on the thread that also closes the terminal, and reads before each write that the terminal is still open. node-pty's own write hands the descriptor's number to Node's thread pool. It could run after the terminal had closed, when the number was another file's, such as a stored record of the daemon, which one stray byte can make unreadable (issue #1876). A kill's Control-Q goes through the same queue, after the keys that still wait. Where a program leaves its input unread until the terminal takes no more, the keys wait in the daemon, which tries again after a pause and not at each turn, since trying at each turn took a whole core. Keys that still wait when the terminal closes are dropped. The pane shows its exit line, and nothing says that keys were dropped, because the terminal never took them and never echoed them.
     check: apps/desktop/test/pty.test.ts
 
 ## Removes
