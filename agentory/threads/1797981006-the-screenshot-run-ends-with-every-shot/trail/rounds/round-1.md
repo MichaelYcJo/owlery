@@ -35,6 +35,11 @@ const PANE_PRINTED = `parseFloat(document.querySelector("#stage .pane:not([hidde
 // and in each wait's words: "with what its pane printed"
 ```
 
+```aicd
+verdict: fixed d6f39d2b8
+answer: `takenAtRest` waits for the lines of every pane on screen before any shot (`4fcff630e`), and the probe with every message to the window 1.2 s late, `inbox` lists among them, over all 194 shots of Night watch in dark and light, then found `settings` (`695039f90`), `machine-hold` and `release-proposal-asked` (`d6f39d2b8`), and the system's fading scrollbars (`64f770371`), all repaired; the repeated probe left carets, cursors and ages of a minute alone.
+```
+
 ### 2. A page that never comes to rest fails the run without naming the view, and a page that stops drawing is never given up on
 
 ```aicd
@@ -66,6 +71,11 @@ export async function takenAtRest<T>(view: string, evaluate: (expression: string
 ```
 
 The cases of `apps/desktop/test/screenshot-command.test.ts` that expect a rejection then read the sentence, and their page needs `setTimeout` and `clearTimeout`.
+
+```aicd
+verdict: fixed edbc9927d
+answer: `atRest` settles with "" or its sentence and gives up on a page that draws no frame in 2 s, and `takenAtRest` puts the view's name before the sentence, each held by a `logic` case that a mutant turned red.
+```
 
 ### 3. A run that no longer waits for the page at rest passes, and no case says so
 
@@ -101,6 +111,11 @@ it("captures a view only once the page answered that it stands at rest, and name
 });
 ```
 
+```aicd
+verdict: fixed edbc9927d
+answer: The loop reaches the capture only inside `takenAtRest`, and a `logic` case holds the order lines, rest, capture; the sentence of `trail/phases/phase-2.md` that no case holds the call of `atRest` no longer holds.
+```
+
 ### 4. The comment of the limit says that nothing outside the repository bounds the run, and the frame names a bound the run nearly meets
 
 ```aicd
@@ -119,6 +134,11 @@ The numbers of the limit hold. The slowest measured case took 468.6 s of 1,000 s
  * bounds it. An agent's shell call in the foreground ends after 600 s, which a
  * run of three themes comes close to, so an agent takes the run in the
  * background.
+```
+
+```aicd
+verdict: fixed f1b0b3e28
+answer: The comment of `SHOT_MS` says that no hosted runner bounds the run and that an agent's foreground shell call ends after 600 s, and 2.5 s stands in the comment and both editions of `docs/design.md`; `frame/design.md` *Rule changes* still says 2.4 s.
 ```
 
 ## Confirmations
