@@ -5,8 +5,9 @@
 // no setup, the refusals that keep either from losing work, the path a
 // removed folder keeps, the delete and the repository's removal of a work
 // item whose folder an archive removed, the stores a daemon finds at its
-// start and the removal it ends once it listens, and the block of a work item
-// whose folder an archive removed at the daemon's start. Every daemon runs on
+// start and the removal it ends once it listens, the issue the archive writes
+// into its store, and the block of a work item whose folder an archive removed
+// at the daemon's start. Every daemon runs on
 // the fake adapter, on a temporary repository it is sent over its WebSocket,
 // and no case starts an agent or a pane: each work item's creation names no
 // kind of pane (`daemon-creation-no-pane.test.ts`). The cases that read a
@@ -20,12 +21,13 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
 import { git } from "./repositories";
 import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, heldGit, itemOf, logged, withDirectory } from "./daemon-run";
 import { until } from "./waits";
 import { standIn } from "./stand-ins";
 import { lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
-import { answerTo, archivePlanOf, filesOf, gitSays, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
+import { answerTo, archivePlanOf, archiveRemoving, filesOf, gitSays, issueNamed, issueText, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
 
 describe("the archive that removes a work item's folder and its restore", () => {
   it("leaves a work item as it was, its block held, where git refuses the removal and removed nothing, and archives with its folder removed and its block freed one whose folder git removed in part, saying so, and restores it whole with a block", async () => {
@@ -299,6 +301,40 @@ describe("the archive that removes a work item's folder and its restore", () => 
     writeFileSync(release, "");
     await lc.until(() => (existsSync(workItem.worktree) ? undefined : true));
     expect(git(made.repo, "worktree", "list", "--porcelain")).not.toContain(workItem.worktree);
+  });
+});
+
+describe("the issue an archive that removes the folder keeps in its store (#1706)", () => {
+  it("writes into the manifest the issue the worktree names at the archive, from an `issue.md` no commit holds, and null where the `issue.md` does not read (A3, A4)", async () => {
+    const made = repositoryWithSetup();
+    const { c, runDir, workItem } = await withWorkItem(made, { commitPollMs: 60_000 }, null);
+    const manifestIssue = (): unknown => (JSON.parse(readFileSync(join(runDir, "archives", String(workItem.id), "manifest.json"), "utf8")) as { issue?: unknown }).issue;
+    writeFileSync(join(withDirectory(workItem), ISSUE_FILE), issueText(7));
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
+    expect(manifestIssue()).toEqual(issueNamed(7));
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: (await restorePlanOf(c, workItem.id)).stamp, setupCommand: null })).toMatchObject({ type: "done" });
+    writeFileSync(join(withDirectory(workItem), ISSUE_FILE), "no record\n");
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
+    expect(manifestIssue()).toBeNull();
+  });
+
+  it("lists the issue the store names where git removed part of the folder and the archive says so, though no read listed it before (A3)", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 60_000 }, null);
+    const directory = withDirectory(workItem);
+    writeFileSync(join(directory, ISSUE_FILE), issueText(7));
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // A git whose removal of a worktree takes the work item's directory and then refuses.
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then rm -rf '${directory}'; echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "error", message: expect.stringContaining("Git removed the folder in part") });
+    const archived = await c.message("inbox", (m) => m.archived.some((w) => w.id === workItem.id));
+    expect(itemOf(archived, workItem.id)?.issue).toEqual(issueNamed(7));
   });
 });
 

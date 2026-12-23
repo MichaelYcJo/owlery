@@ -4,13 +4,16 @@
 // folder and git hold of it, and the plans and requests of an archive and a
 // restore. The cases stand in `daemon-archive.test.ts`, and those that read a
 // pane in `daemon-archive-panes.test.ts`.
+// It also holds the text of an `issue.md` and the archive that removes a
+// folder, which the cases of an archived work item's issue read too.
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { issueRecordText } from "../src/daemon/issue-record";
 import { portsEnv } from "../src/daemon/worktree-ports";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { git } from "./repositories";
-import { client } from "./daemon-run";
+import { NONE_RUNNING, client } from "./daemon-run";
 import { repository } from "./daemon-work-items-cases";
 
 /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
@@ -84,6 +87,17 @@ export async function answerTo(c: Client, message: { type: string; [key: string]
   c.send({ ...message, requestId });
   return c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "started" || m.type === "error") && m.requestId === requestId));
 }
+
+/** Archives the work item with its folder removed, with nothing running in it, and gives the daemon's answer. */
+export async function archiveRemoving(c: Client, id: number) {
+  const { stamp } = await archivePlanOf(c, id);
+  return answerTo(c, { type: "archiveWorkItem", id, running: NONE_RUNNING, removeFolder: { stamp, keep: [] } });
+}
+
+/** The issue of a number as the lists and a store's manifest name it. */
+export const issueNamed = (number: number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}` });
+/** The `issue.md` of a work item picked from the issue of that number. */
+export const issueText = (number: number): string => issueRecordText({ ...issueNamed(number), state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-12-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 11, 20));
 
 /** A setup that prints the block its pane's environment holds, and writes nothing into the worktree. */
 export const PRINTS_PORTS = 'echo "ports=$OWLERY_PORT/$OWLERY_PORT_COUNT/$PORT"';
