@@ -435,9 +435,8 @@ export class RouteSubject {
     }
   }
 
-  /** Has the pass's try of the work item's change of the route made (`countedTry`), where none is queued or runs for it, the try made at the person's change among them: it takes the worktree's turn before a try of the record's words the same turn of the pass asks for. */
+  /** Has the pass's try of the work item's change of the route made (`countedTry`), which the pass asks for only where none is queued or runs for it (`daemon-word.ts#WordSubject.passWords`): it takes the worktree's turn before a try of the record's words the same turn of the pass asks for. */
   tryRoute(held: Held): void {
-    if (this.routeRunning.has(held.item.id)) return;
     void this.countedTry(held);
   }
 
