@@ -53,7 +53,7 @@ export function readTreeAgain(): void {
   for (const path of tree?.folders.keys() ?? []) askFolder(path);
 }
 
-/** Reads again each folder whose last read was refused, where what holds the work item has changed since that read was asked, as where the worktree's folder came back. A change seen while the read is on its way is noted, so a refusal that arrives once the reason is back where it was is asked for again too. Each ask takes one change after it, so a folder that stays refused is asked for once at a change. A folder that was read is left as it stands. */
+/** Reads again each folder whose last read was refused, where what holds the work item has changed since that read was asked, as where the worktree's folder came back. A change seen while the read is on its way is noted, so a refusal that arrives once the reason is back where it was is asked for again too. An ask clears the note, so at most one ask follows each refusal here, and a folder that stays refused is asked for again here only at a later change. A folder that was read is left as it stands. */
 export function readRefusedFoldersAgain(): void {
   if (tree === undefined) return;
   const now = handHeldNow(tree.workItemId);

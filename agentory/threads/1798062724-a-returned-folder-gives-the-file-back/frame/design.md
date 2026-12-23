@@ -2,22 +2,22 @@
 
 The tree as read at `86f40ff06`.
 
-Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`; and in the fix pass of round 1, *Scope* items 1 and 3 and T2. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
+Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`; and in the fix passes of rounds 1 and 2, *Scope* items 1 and 3, the second item under *Out*, and T2. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
 
 ## Scope
 
 In:
 
-1. **A text drawn to be edited can hold the keyboard while it takes no typing** (`apps/desktop/src/renderer/diff-editor.ts`). Turning it read-only no longer takes the keyboard from it, so nothing has to give the keyboard back (K1 to K5). A text that takes no typing has no caret, so it shows the ring that `docs/design.md` gives the drawing where the keyboard came to it by Tab or was in it as it turned read-only, and none where a press on the held text brought it. A drawing that is only ever read, in the Changes tab or of a file that cannot be edited, stays as it is.
+1. **A text drawn to be edited can hold the keyboard while it takes no typing** (`apps/desktop/src/renderer/diff-editor.ts`). Turning it read-only no longer takes the keyboard from it, so nothing has to give the keyboard back (K1 to K5). A text that takes no typing has no caret, so it shows the ring that `docs/design.md` gives the drawing while the keyboard is in it, and, after a press on the held text, none until the next key. A drawing that is only ever read, in the Changes tab or of a file that cannot be edited, stays as it is.
 2. **Where a refused read takes the place of the text, the sentence of the refusal holds the keyboard the text had** (`apps/desktop/src/renderer/files-view.ts`), and the text drawn after it takes the keyboard back (K6).
-3. **What was refused is read again once the hold has changed, and what stands stays**: a folder of the tree, the file and the loaders' reading, each on its own, is asked for again where its last read was refused and `WorkItem.handHeld`, the daemon's reason that the work item is held, has changed since that ask, also where it changed and changed back while the ask was on its way (T1 to T4). Each ask is followed by one more at most until its answer comes, so refusals that keep coming ask in no loop. The tab reads all again where `changesKey` moves, as before. `changesKey` in `apps/desktop/src/renderer/view/diff.ts` and the Changes tab stay as they are.
+3. **What was refused is read again once the hold has changed, and what stands stays**: a folder of the tree, the file and the loaders' reading, each on its own, is asked for again where its last read was refused and `WorkItem.handHeld`, the daemon's reason that the work item is held, has changed since that ask, also where it changed and changed back while the ask was on its way (T1 to T4). No ask follows one on its way because of the hold, and at most one follows each refusal, so refusals that keep coming ask in no loop. The tab reads all again where `changesKey` moves, as before. `changesKey` in `apps/desktop/src/renderer/view/diff.ts` and the Changes tab stay as they are.
 4. **The case S16 of `apps/desktop/test/workflow-edit.test.ts` loses the two presses it makes in the person's place**, as `## Removes` lists.
 5. **The comments that state the old facts**: in `apps/desktop/src/renderer/files-view.ts`, when the tab reads again; in `apps/desktop/src/renderer/diff-editor.ts`, that a drawing that takes no typing holds no keyboard; and in `apps/desktop/test/file-edit.test.ts` and `apps/desktop/test/workflow-edit.test.ts`, that a click on such a drawing leaves the keyboard on the page and that the return needs a press.
 
 Out:
 
 - The Changes tab, which can also go on saying that the folder is gone (`frame/grounding.md` F7). #1301 changes that tab in this release, and the issue asks for the file and the tree alone.
-- An absence of the folder that begins and ends between two reads of the daemon, about 3 seconds apart. No list then carries a new reason, so the window learns of no return. A read the person asked for in that time stays refused until "Refresh", as today.
+- An absence of the folder that begins and ends between two reads of the daemon, about 3 seconds apart. No list then carries a new reason, so the window learns of no return. A read the person asked for in that time stays refused until "Refresh", as today. The same holds where the lists tell of it while the person holds the mouse's main button down, since they are drawn at the release.
 - A file whose place says that it is binary, too large or gone from the worktree. The text is no longer there to type in, and the keyboard goes to the page as today.
 
 ## User scenarios & acceptance *(mandatory)*
