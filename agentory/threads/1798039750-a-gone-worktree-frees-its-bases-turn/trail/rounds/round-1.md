@@ -40,6 +40,11 @@ with
   "A chain that runs keeps the turn, and so does a read that could judge the merge and found the inspection cleared and the checks still running or none listed yet."
 ```
 
+```aicd
+verdict: fixed 4f93704f7
+answer: Both documents and the comment take the record's wording, and the design's rule changes are rewritten from the documents. No behaviour changed.
+```
+
 ### 2. The records do not say why the added cases stand in a file that is already past its layer's budget
 
 ```aicd
@@ -60,6 +65,11 @@ trail/phases/phase-1.md, in the item that opens "The cases:". Replace
   "since `daemon-bring-up.test.ts` is near the 60 s its layer gives a file."
 with
   "since `daemon-bring-up.test.ts` is past the 60 s its layer gives a file in a loaded whole run (#1814). The cases of S1 to S4 lengthen it by about 13 s alone. They check that a holder whose folder, branch or records are gone, or whose judgment throws, frees the turn, that the next work item is brought up at that read, and that the holder is not merged. No lighter layer shows it: `base-bring-up.test.ts` holds what a report does to the turn, and whether the read reports is decided in the daemon's watch, over real git and a worktree that is really broken. Each case breaks a return of its own, and the file is not split, by `docs/testing.md` *The budget*."
+```
+
+```aicd
+verdict: fixed a7268ef49
+answer: The phase record takes the record's wording. The five nits are taken too, three of them in the changelog at 4f93704f7.
 ```
 
 ## Confirmations
