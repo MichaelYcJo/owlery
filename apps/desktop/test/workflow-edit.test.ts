@@ -11,7 +11,11 @@
 // reading the head's sentence is compared with. The case tells the pane's
 // session as working, and as at the end of its turn, by handing the daemon the
 // hook's events, as the hook's own command does. Each case leaves the work
-// item with no unsaved edit. What the head says of an answer is
+// item with no unsaved edit. A choice in a menu of the head is made by the
+// letter a person types on it, or by the `change` a chosen option raises. No
+// case opens the system's own menu, which would stand on the person's screen
+// over the hidden window: the case of an open menu gives the page's menus the
+// form Chromium draws in the page itself. What the head says of an answer is
 // `view-workflow-edit.test.ts`'s, and the answers `workflow-draft.test.ts`'s.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -20,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { MENU_ASK_MS } from "../src/renderer/press";
 import { codeParts } from "../src/renderer/view/inspection";
 import { DRAFT_PAUSE_MS } from "../src/renderer/view/workflow-edit";
 import { BuiltApp, STOP_MS } from "./built-app";
@@ -39,11 +44,19 @@ const UNSAVED = "#place-tabs .tab.files .unsaved-mark";
 /** The line of the round's model, which stands once in the file. */
 const MODEL = '      "model": "sonnet"';
 /** Keys as a person's keyboard sends them. */
+const HAIKU = { key: "h", code: "KeyH", windowsVirtualKeyCode: 72, text: "h" };
+const SHIFT_TAB = { ...KEYS.Tab, modifiers: 8 };
+const SAVE_KEY = { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: 4 };
 const HOME = { key: "Home", code: "Home", windowsVirtualKeyCode: 36 };
 const END = { key: "End", code: "End", windowsVirtualKeyCode: 35 };
 const LEFT = { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 };
 const BACKSPACE = { ...KEYS.Backspace, down: "keyDown" as const };
 const UNDO = { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 4 };
+
+/** The menus of the head. */
+const ROUND_MODEL = '#files .draft-choices select[aria-label="The model of the stage round"]';
+const BUILD_MODEL = '#files .draft-choices select[aria-label="The model of the stage build"]';
+const INSPECTOR = '#files .draft-choices select[aria-label="The inspector module"]';
 
 /** The sentence the head shows of what the loaders read of `team`. */
 const READS = "Owlery reads this workflow: its skeleton is rounds-then-inspection and its inspector module is owl-chain.";
@@ -121,8 +134,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   const marks = (text: string): Promise<void> => app.until(`[...document.querySelectorAll("${MARKED}")].some((each) => each.textContent === ${JSON.stringify(text)})`, `the line ${JSON.stringify(text)} marked`);
 
   /** Puts the caret before the last quote of the round's model, as a person clicks the line and presses End and the left arrow. */
-  const caretInModel = async (): Promise<void> => {
-    const at = `[...document.querySelector("${CONTENT}").children].findIndex((each) => each.textContent === ${JSON.stringify(MODEL)})`;
+  const caretInModel = async (model = MODEL): Promise<void> => {
+    const at = `[...document.querySelector("${CONTENT}").children].findIndex((each) => each.textContent === ${JSON.stringify(model)})`;
     // The editor draws the lines near its own screen alone, so its scroller is brought to the line first.
     await until(async () => {
       if ((await app.evaluate<number>(at)) >= 0) return true;
@@ -152,9 +165,19 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       new MutationObserver(() => window.states.push([reading.textContent, reading.classList.contains("refused")])).observe(reading, { attributes: true, childList: true, subtree: true });
       if (window.sendOf) return;
       window.sendOf = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (data) { if (window.holdingAsks && JSON.parse(data).type === "readWorkflowDraft") window.heldAsks.push([this, data]); else window.sendOf.call(this, data); };
+      WebSocket.prototype.send = function (data) { if (!window.arrived) { window.arrived = []; this.addEventListener("message", (event) => window.arrived.push(JSON.parse(event.data).type)); } if (window.holdingAsks && JSON.parse(data).type === "readWorkflowDraft") window.heldAsks.push([this, data]); else window.sendOf.call(this, data); };
     })()`);
   const releaseAsks = (): Promise<unknown> => app.evaluate(`(() => { window.holdingAsks = false; for (const [socket, data] of window.heldAsks.splice(0)) window.sendOf.call(socket, data); })()`);
+
+  /** What a menu of the head shows as chosen, once `words` stands there. */
+  const menuShows = (menu: string, words: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(menu)})?.selectedOptions[0]?.textContent === ${JSON.stringify(words)}`, `the menu ${menu} on ${words}`);
+
+  /** Chooses a value in a menu as an option pressed in it does, the keyboard left where it is. */
+  const choose = (menu: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.querySelector(${JSON.stringify(menu)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+  /** The drawing's caret as its line's text and its place in it, and the scroll of the lines. */
+  const caret = (): Promise<{ line: string | null; at: number; scroll: number }> =>
+    app.evaluate(`(() => { const { anchorNode, anchorOffset } = getSelection(); const line = anchorNode?.parentElement?.closest(".cm-line") ?? null; const before = document.createRange(); if (line !== null) { before.selectNodeContents(line); before.setEnd(anchorNode, anchorOffset); } return { line: line?.textContent ?? null, at: before.toString().length, scroll: document.querySelector("#files .cm-scroller").scrollTop }; })()`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -305,8 +328,12 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only");
     await says(sentence, true);
     expect(await shown()).toEqual(refusedShown);
+    const menusOff = `(() => { const menus = [...document.querySelectorAll("#files .draft-choices select")]; return menus.length > 1 && new Set(menus.map((menu) => menu.disabled)).size === 1 ? menus[0].disabled : null; })()`;
+    await app.until(`${menusOff} === true`, "every menu disabled");
+    await menuShows(ROUND_MODEL, "sonnetx (not offered)");
     feed("Stop");
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
+    await app.until(`${menusOff} === false`, "every menu taking a choice again");
     // Another part in front lets the tab's file go, and the tab draws it again as it stood, before a new reading comes.
     await says(sentence, true);
     await holdAsks();
@@ -406,6 +433,127 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(git(item.worktree, "show", `HEAD:${TEAM}`)).toBe(text);
     await says(sentence, true);
     expect(await shown()).toEqual({ says: sentence, refused: true, waits: false, marked: ['      "model": "sonnetx"'] });
+  });
+
+  it("puts a refused model right from the keyboard alone, the value chosen in its menu, undone, done again and saved with a message, and the commit holds the file with that value changed and nothing else (S18, S19)", async () => {
+    await open(TEAM);
+    const before = readFileSync(join(item.worktree, TEAM), "utf8");
+    expect(before).toContain('"model": "sonnetx"');
+    await menuShows(ROUND_MODEL, "sonnetx (not offered)");
+    await caretInModel();
+    const stands = await caret();
+    // From the drawing the keyboard goes back through the menus, in the order of the rows.
+    const passed: string[] = [];
+    await until(async () => {
+      await app.key(":focus", SHIFT_TAB);
+      const label = await app.evaluate<string>(`document.activeElement.getAttribute("aria-label")`);
+      passed.push(label);
+      return label === "The model of the stage round" ? true : undefined;
+    }, "the keyboard on the menu of the round's model");
+    const labels = await app.evaluate<string[]>(`[...document.querySelectorAll("#files .draft-choices select")].map((menu) => menu.getAttribute("aria-label"))`);
+    expect(passed).toEqual(labels.slice(labels.indexOf("The model of the stage round")).reverse());
+    expect(labels.at(-1)).toBe("The inspector module");
+    await app.key(ROUND_MODEL, HAIKU);
+    await says(READS, false);
+    await menuShows(ROUND_MODEL, "haiku");
+    expect((await shown()).marked).toEqual([]);
+    expect((await caret()).scroll).toBe(stands.scroll);
+    expect(readFileSync(join(item.worktree, TEAM), "utf8")).toBe(before);
+    await app.key(ROUND_MODEL, UNDO);
+    await app.until(`document.querySelector("${UNSAVED}") === null`, "the choice undone in one step");
+    await menuShows(ROUND_MODEL, "sonnetx (not offered)");
+    await app.key(ROUND_MODEL, { ...UNDO, modifiers: 12 });
+    await menuShows(ROUND_MODEL, "haiku");
+    await app.key(ROUND_MODEL, SAVE_KEY);
+    await app.type("#files .file-head .save-message", "fix: run the round on a model the loaders read");
+    const head = git(item.worktree, "rev-parse", "HEAD").trim();
+    await app.key("#files .file-head .save-message", { ...KEYS.Enter, modifiers: 4 });
+    await app.until(`document.querySelector("#files .file-said")?.textContent.startsWith("Saved and committed") && !document.querySelector("${UNSAVED}")`, "the save committed");
+    expect(git(item.worktree, "show", `HEAD:${TEAM}`)).toBe(before.replace('"sonnetx"', '"haiku"'));
+    expect(git(item.worktree, "diff", "--name-only", head, "HEAD").trim()).toBe(TEAM);
+    expect(git(item.worktree, "rev-parse", "HEAD~1").trim()).toBe(head);
+    await says(READS, false);
+  });
+
+  it("writes a choice into an unsaved text as one step of its own, with the caret and the lines in sight where they stand, and offers no menu while the text holds no JSON (S18, S20)", async () => {
+    await open(TEAM);
+    await caretInModel('      "model": "haiku"');
+    await app.type(CONTENT, "x");
+    await menuShows(ROUND_MODEL, "haikux (not offered)");
+    const stands = await caret();
+    await choose(BUILD_MODEL, "fable");
+    await says(await refusal(readFileSync(join(item.worktree, TEAM), "utf8").replace('"haiku"', '"haikux"')), true);
+    await menuShows(BUILD_MODEL, "fable");
+    expect(await caret()).toEqual(stands);
+    await choose(ROUND_MODEL, "opus");
+    await says(READS, false);
+    // The caret stood inside the value written over, before its last quote.
+    expect(await caret()).toEqual({ ...stands, line: '      "model": "opus"', at: '      "model": "opus'.length });
+    await app.key(CONTENT, UNDO);
+    await menuShows(ROUND_MODEL, "haikux (not offered)");
+    await menuShows(BUILD_MODEL, "fable");
+    await app.key(CONTENT, UNDO);
+    await menuShows(BUILD_MODEL, "opus");
+    await menuShows(ROUND_MODEL, "haikux (not offered)");
+    await app.type(CONTENT, '"');
+    await app.until(`document.querySelectorAll("#files .draft-choices select").length === 0 && document.querySelector("#files .draft-choices").textContent.endsWith("once the text holds JSON.")`, "the sentence in the menus' place");
+    await undoAll();
+    await menuShows(ROUND_MODEL, "haiku");
+  });
+
+  it("writes a choice made while a syllable composes, and leaves the syllable in the text with the keyboard in the drawing (S22)", async () => {
+    await open(TEAM);
+    await caretInModel('      "model": "haiku"');
+    await app.rawInput("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+    await choose(INSPECTOR, "fresh");
+    await menuShows(INSPECTOR, "fresh");
+    await menuShows(ROUND_MODEL, "haiku한 (not offered)");
+    expect(await app.evaluate(`document.querySelector("${CONTENT}").contains(document.activeElement)`)).toBe(true);
+    await app.type(CONTENT, "글");
+    await menuShows(ROUND_MODEL, "haiku한글 (not offered)");
+    await undoAll();
+    await menuShows(INSPECTOR, "owl-chain");
+  });
+
+  it("keeps an open menu and the press that opened it through a commit of the branch, whose new module the menu offers once it closed, and takes the choice made meanwhile (S12, S18, S21)", async () => {
+    await open(TEAM);
+    await says(READS, false);
+    await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); document.querySelector(${JSON.stringify(INSPECTOR)}).kept = true; })()`);
+    const standing = `(() => { const menu = document.querySelector(${JSON.stringify(INSPECTOR)}); return { kept: menu.kept === true, open: menu.matches(":open"), offers: [...menu.options].map((each) => each.value), keyboard: document.activeElement === menu }; })()`;
+    const before = { kept: true, open: true, offers: ["owl-chain", "fresh"], keyboard: true };
+    // The page's socket is heard from its next message on, which "Refresh" sends.
+    await holdAsks();
+    await releaseAsks();
+    await app.click("#files .files-bar button");
+    await app.until(`window.arrived?.includes("workflowDraft")`, "the file read again");
+    const press = await app.press(INSPECTOR);
+    await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).matches(":open")`, "the menu open");
+    await app.evaluate("window.arrived.splice(0)");
+    const module = readFileSync(join(item.worktree, "agentory", "inspectors", "fresh.json"), "utf8");
+    writeFileSync(join(item.worktree, "agentory", "inspectors", "other.json"), module.replace('"fresh"', '"other"'));
+    git(item.worktree, "add", "--all");
+    git(item.worktree, "commit", "--quiet", "-m", "feat: add the module other");
+    await app.until(`window.arrived.includes("inbox")`, "the lists with the moved head");
+    expect(await app.evaluate(standing)).toEqual(before);
+    await press.release();
+    await app.until(`window.arrived.includes("worktreeFile")`, "the read of the file after the commit");
+    // A wait that measures time on purpose: the draw the read asked for comes no later than a few of its asks for the menu's end.
+    await pause(5 * MENU_ASK_MS, "the asks for the menu's end");
+    expect(await app.evaluate(standing)).toEqual(before);
+    await app.key(":focus", KEYS.ArrowDown);
+    await app.key(":focus", KEYS.Enter);
+    await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).options.length === 3`, "the new module offered");
+    expect(await app.evaluate(standing)).toEqual({ kept: true, open: false, offers: ["owl-chain", "fresh", "other"], keyboard: true });
+    await menuShows(INSPECTOR, "fresh");
+    await says(READS.replace("owl-chain", "fresh"), false);
+    await app.evaluate(`document.getElementById("in-page").remove()`);
+    await app.key(INSPECTOR, UNDO);
+    await app.until(`document.querySelector("${UNSAVED}") === null`, "the choice undone");
+    // The head is drawn again at the next commit, since nothing is unsaved, and the keyboard stays on its menu.
+    await app.evaluate(`document.querySelector("#files .file-head").old = true`);
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head again");
+    await app.until(`document.querySelector("#files .file-head").old !== true`, "the head drawn again");
+    expect(await app.evaluate(standing)).toEqual({ kept: true, open: false, offers: ["owl-chain", "fresh", "other"], keyboard: true });
   });
 
   it("holds no reading in the head of a file that is no workflow file and no module file (S8)", async () => {

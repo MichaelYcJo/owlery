@@ -43,7 +43,7 @@ import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen } from "./menu";
 import { chooseNotifier, type Kept } from "./notifier";
-import { holdDraws } from "./press";
+import { draws } from "./draws";
 import { refresher } from "./refresh";
 import { byId, connected, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
@@ -108,9 +108,6 @@ declare global {
 // Who raises the page's notifications: the system, or in an app started in the background the page itself, which keeps them (./notifier). Every notification the page raises goes through `notifier.raise`, and this is the page's one construction of the system's.
 const notifier = chooseNotifier(window.owlery.background, (title, body) => new Notification(title, { body }));
 if (window.owlery.background) window.__notifications = notifier.kept;
-
-// While the mouse's main button is held down in the window, what a daemon message changed in the lists waits to be drawn until the release (./press), so a click whose press and release fall on one line still reaches that line.
-const draws = holdDraws(window);
 
 // The sidebar's refresh button has the daemon read the work items again and send the lists back (./refresh). The answer's `inbox` is drawn through the hold, as every `inbox` is (`takeLists`), so the screen in front, the view's pane in front and the filter stay.
 const refreshing = refresher({

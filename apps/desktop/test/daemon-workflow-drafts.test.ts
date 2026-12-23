@@ -44,7 +44,7 @@ async function withTeam(options: Parameters<typeof withStoredWorkItems>[1] = { b
 describe("the readings of a draft over the daemon's socket", () => {
   it("answers a draft with a refused key with the sentence, the file and the key, which is the sentence a stage's start stops with once a commit of the branch holds the text, and a draft that reads with what the loaders read (S1, H3)", async () => {
     const { d, item, head, read } = await withTeam();
-    const answer = { type: "workflowDraft", requestId: expect.any(Number) as unknown, workItemId: item.id, path: FILE, kind: "workflow", name: "team", unread: null };
+    const answer = { type: "workflowDraft", requestId: expect.any(Number) as unknown, workItemId: item.id, path: FILE, kind: "workflow", name: "team", unread: null, choices: { providers: ["claude"], models: ["fable", "opus", "sonnet", "haiku"], inspectors: ["owl-chain"] } };
     expect(await read(team("gpt"))).toEqual({ ...answer, head, refusal: { says: MODEL_SAYS, file: FILE, key: "stages.round.model" }, reads: null });
     expect(await read(team("opus"))).toEqual({ ...answer, head, refusal: null, reads: expect.objectContaining({ kind: "workflow", inspector: "owl-chain" }) as unknown });
     write(item.worktree, FILE, team("gpt"));

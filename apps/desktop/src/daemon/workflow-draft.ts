@@ -1,18 +1,20 @@
 // The reading of a draft of a workflow file or an inspector module file: which
 // path of a worktree is one (`draftNamed`), and what the loaders read of a
-// text put in the place of that file at a commit (`draftReading`). It states
+// text put in the place of that file at a commit, with the values a stage and
+// a workflow may name there (`draftReading`). It states
 // no rule of a form: the loaders refuse and read
 // (`workflow-repository.ts#repositoryWorkflowOf`,
 // `inspector-repository.ts#repositoryModuleOf`), and the draft stands in
 // their read of the commit, so a stage's start on a commit of the same text
 // stops with the same sentence. The documents and definitions of the file's
 // folder are the commit's, as a stage reads them.
-import type { DraftNamed, DraftReading } from "../shared/protocol-workflow-draft";
+import type { DraftChoices, DraftNamed, DraftReading } from "../shared/protocol-workflow-draft";
+import { MODEL_CHOICES } from "../shared/stage-models";
 import { sharedRead } from "./adoption";
 import { INSPECTORS_FOLDER, inspectorFileOf, moduleHeldAt } from "./inspector-repository";
-import { OWL_CHAIN, WorkflowRefusal } from "./workflow";
+import { OWL_CHAIN, PROVIDERS, WorkflowRefusal } from "./workflow";
 import { refuseOwlChainHeld, workflowHeldAt } from "./workflow-choice";
-import { type Held, WORKFLOWS_FOLDER, WORKFLOW_NAME, heldAt } from "./workflow-repository";
+import { type Held, WORKFLOWS_FOLDER, WORKFLOW_NAME, heldAt, heldWithFolder } from "./workflow-repository";
 
 /** The folder of each kind's files, from the repository's top. */
 const FOLDERS = [
@@ -39,19 +41,34 @@ async function heldWithDraft(worktree: string, commit: string, { kind, name }: D
   return held;
 }
 
+/** What a stage may name as its provider and its model, by the lists the loaders refuse by, and a workflow as its inspector module at the commit: `owl-chain`, then each module file the commit holds as a plain file, in the order of the names. It throws git's words where git cannot read the commit. */
+async function draftChoices(worktree: string, commit: string): Promise<DraftChoices> {
+  const held = await heldWithFolder(worktree, commit, [`${INSPECTORS_FOLDER}/`], null);
+  const modules = [...held].flatMap(([path, { plain }]) => {
+    const name = plain ? draftNamed(path)?.name : undefined;
+    return name === undefined || name === OWL_CHAIN ? [] : [name];
+  });
+  return { providers: [...PROVIDERS], models: [...MODEL_CHOICES], inspectors: [OWL_CHAIN, ...modules.sort()] };
+}
+
 /**
  * The loaders' reading of `draft` as the text of the file `named` names at
  * the commit `head`, with the bundle at `bundleDir`: what they read, or their
- * refusal. A module's draft is read alone, as the listing of a shared source
- * reads one (`adoption.ts#sharedRead`). It throws git's words where git
- * cannot read the commit.
+ * refusal, and either way the values the file may name there
+ * (`draftChoices`). A module's draft is read alone, as the listing of a
+ * shared source reads one (`adoption.ts#sharedRead`). It throws git's words
+ * where git cannot read the commit.
  */
 export async function draftReading(worktree: string, head: string, named: DraftNamed, draft: string, bundleDir: string): Promise<DraftReading> {
-  try {
-    const held = await heldWithDraft(worktree, head, named, draft);
-    return { head, refusal: null, reads: sharedRead(named.kind, named.name, held, bundleDir), unread: null };
-  } catch (error) {
-    if (error instanceof WorkflowRefusal) return { head, refusal: { says: error.message, file: error.file, key: error.key }, reads: null, unread: null };
-    throw error;
-  }
+  const read = async (): Promise<Pick<DraftReading, "refusal" | "reads">> => {
+    try {
+      return { refusal: null, reads: sharedRead(named.kind, named.name, await heldWithDraft(worktree, head, named, draft), bundleDir) };
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) return { refusal: { says: error.message, file: error.file, key: error.key }, reads: null };
+      throw error;
+    }
+  };
+  // One read after the other, so a refusal of git leaves no other git of the reading at work.
+  const answer = await read();
+  return { head, ...answer, unread: null, choices: await draftChoices(worktree, head) };
 }

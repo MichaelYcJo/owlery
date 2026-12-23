@@ -2,12 +2,13 @@
 // The reading of a draft of a workflow file or an inspector module file
 // (`src/daemon/workflow-draft.ts`): which path of a worktree is one, and what
 // the loaders read of a text put in the place of the file at a commit, or
-// their refusal with the file and the key it names. The cases read the
+// their refusal with the file and the key it names, and the values a stage
+// and a workflow may name there. The cases read the
 // commits of a repository with git, and the workflow's refusals are compared
 // with what the reading of a work item's workflow says at a commit that holds
 // the same text (`src/daemon/workflow-choice.ts#workItemWorkflow`). What a
 // daemon answers of a reading is `daemon-workflow-drafts.test.ts`'s.
-import { readFileSync } from "node:fs";
+import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
@@ -62,7 +63,9 @@ async function saidAtCommit(repo: string, head: string, text: string): Promise<s
   return says;
 }
 
-const refused = (head: string, says: string, file: string | null, key: string | null) => ({ head, refusal: { says, file, key }, reads: null, unread: null });
+/** What a stage and a workflow may name at the commit `committed` holds. */
+const CHOICES = { providers: ["claude"], models: ["fable", "opus", "sonnet", "haiku"], inspectors: [OWL_CHAIN, "broken", "m"] };
+const refused = (head: string, says: string, file: string | null, key: string | null) => ({ head, refusal: { says, file, key }, reads: null, unread: null, choices: CHOICES });
 
 describe("the path of a draft", () => {
   it("is a file of the workflows' folder or the inspectors', directly in it, by a name of the grammar, `owl-chain` among the names, and no other file (S8)", () => {
@@ -116,10 +119,32 @@ describe("the reading of a workflow file's draft", () => {
 describe("the reading of an inspector module's draft", () => {
   it("reads the module alone, a guide of its folder that the draft alone names among what it reads, and gives its refusal with the module's file and key (S6, S9)", async () => {
     const { repo, head } = await committed.copy(cleanups);
-    expect(await draftReading(repo, head, M, module({ documents: ["./guide.md"] }), BUNDLE)).toEqual({ head, refusal: null, unread: null, reads: { kind: "inspector", checks: ["broad gate"], stage: { model: "sonnet", documents: ["agentory/inspectors/m/guide.md"] }, record: "templates/records/sdd-inspection.md" } });
+    expect(await draftReading(repo, head, M, module({ documents: ["./guide.md"] }), BUNDLE)).toEqual({ head, refusal: null, unread: null, choices: CHOICES, reads: { kind: "inspector", checks: ["broad gate"], stage: { model: "sonnet", documents: ["agentory/inspectors/m/guide.md"] }, record: "templates/records/sdd-inspection.md" } });
     const says = `The inspector module ${MODULE} is refused at \`stage.role\`: it names "proofer", and the skeleton ${OWL_CHAIN_SKELETON} runs the stage inspection as the inspector.`;
     expect(await draftReading(repo, head, M, module({ role: "proofer" }), BUNDLE)).toEqual(refused(head, says, MODULE, "stage.role"));
     expect((await draftReading(repo, head, M, "x".repeat(REPOSITORY_FILE_BYTES + 1), BUNDLE)).refusal).toMatchObject({ file: MODULE, key: "" });
+  });
+});
+
+describe("the values a draft may name", () => {
+  it("are the providers and the models the loaders take of a stage, and `owl-chain` with each module file the head's commit holds as a plain file, by its name in the order of the names, and none that the worktree or the index alone holds (S21)", async () => {
+    const { repo, head } = await committed.copy(cleanups);
+    const { choices } = await draftReading(repo, head, TEAM, team(), BUNDLE);
+    expect(choices).toEqual(CHOICES);
+    // Each model offered is one the loaders read, and each module offered but the refused one.
+    for (const model of choices?.models ?? []) expect((await draftReading(repo, head, TEAM, team({ model }), BUNDLE)).refusal, model).toBeNull();
+    for (const provider of choices?.providers ?? []) expect((await draftReading(repo, head, TEAM, team({ provider }), BUNDLE)).refusal, provider).toBeNull();
+    // The worktree and the index hold a module no commit holds, and the next commit one whose file's name sorts before the shorter name's, a link and a folder of a module's file's name.
+    write(repo, "agentory/inspectors/fresh.json", module({}, { inspector: "fresh" }));
+    git(repo, "add", "--all");
+    expect((await draftReading(repo, head, TEAM, team(), BUNDLE)).choices).toEqual(CHOICES);
+    git(repo, "reset", "--quiet", "--hard", head);
+    write(repo, "agentory/inspectors/m-2.json", module({}, { inspector: "m-2" }));
+    write(repo, "agentory/inspectors/folder.json/guide.md", "# No module\n");
+    write(repo, "agentory/inspectors/Upper.json", module());
+    symlinkSync("m.json", join(repo, "agentory", "inspectors", "link.json"));
+    const next = commitAll(repo, "feat: another module");
+    for (const [named, draft] of [[TEAM, "no json"], [M, module()]] as const) expect((await draftReading(repo, next, named, draft, BUNDLE)).choices?.inspectors, named.kind).toEqual([OWL_CHAIN, "broken", "m", "m-2"]);
   });
 });
 

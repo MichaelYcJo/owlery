@@ -2,10 +2,10 @@
 // Where a key of a JSON text stands, apart from the page
 // (`src/renderer/view/json-places.ts`): the line of the key the loaders'
 // refusal of a draft names, or of the nearest key above it that the text
-// holds. A key's names and list positions are joined by dots, as
+// holds, and the span of the value a choice writes over. A key's names and list positions are joined by dots, as
 // `src/daemon/workflow.ts#refuse` names one.
 import { describe, expect, it } from "vitest";
-import { lineOfKey } from "../src/renderer/view/json-places";
+import { lineOfKey, valueSpan } from "../src/renderer/view/json-places";
 
 const TEAM = `{
   "workflow": "team",
@@ -51,5 +51,36 @@ describe("the line of a key of a JSON text", () => {
     const deep = 200_000;
     expect(lineOfKey(`{\n"deep": ${"[".repeat(deep)}${"]".repeat(deep)},\n"model": 1\n}`, "model")).toBe(3);
     expect(lineOfKey('{ "mod', "model")).toBeNull();
+  });
+});
+
+describe("the span a choice writes over", () => {
+  /** The text with the value at `names` written as the string `value`, as a choice writes it. */
+  const chosen = (text: string, names: readonly string[], value: string): string | null => {
+    const span = valueSpan(text, names);
+    return span === null ? null : `${text.slice(0, span.from)}${JSON.stringify(value)}${text.slice(span.to)}`;
+  };
+
+  it("is the value's own characters, from its first quote to past its last, so nothing else of the text changes, whatever its line breaks and its form (S18)", () => {
+    expect(chosen(TEAM, ["stages", "round", "model"], "opus")).toBe(TEAM.replace('"gpt"', '"opus"'));
+    expect(chosen(TEAM, ["inspector"], "m")).toBe(TEAM.replace('"owl-chain"', '"m"'));
+    const odd = `\uFEFF${TEAM.replace('"model": "gpt",', '"model"\t:\n"g\\"p,t}"  ,').replaceAll("\n", "\r\n")}`;
+    expect(chosen(odd, ["stages", "round", "model"], "opus")).toBe(odd.replace('"g\\"p,t}"', '"opus"'));
+    expect(lineOfKey(odd, "stages.round.model")).toBe(6);
+  });
+
+  it("is the whole of a value that is no string, a list and an object with what they hold among them (S19)", () => {
+    for (const held of ["null", "12.5e3", "true", '["opus", { "a": "}" }]', '{ "a": ["]"] }']) expect(chosen(`{ "model": ${held} }`, ["model"], "opus")).toBe('{ "model": "opus" }');
+    expect(chosen('{"model":null}', ["model"], "opus")).toBe('{"model":"opus"}');
+  });
+
+  it("is each name's whole and no longer name's that holds a dot, and the last of two of one name", () => {
+    expect(chosen('{ "stages": { "x": { "model": 1 }, "x.model": { "model": 2 } } }', ["stages", "x", "model"], "opus")).toBe('{ "stages": { "x": { "model": "opus" }, "x.model": { "model": 2 } } }');
+    expect(chosen('{ "model": "a", "model": "b" }', ["model"], "opus")).toBe('{ "model": "a", "model": "opus" }');
+  });
+
+  it("is none where the text no longer holds a name, holds no object on the way or holds no JSON (S20)", () => {
+    for (const names of [["stages", "gone", "model"], ["stages", "round", "provider"], ["stages", "round", "model", "name"], ["stages", "round", "documents", "0"]]) expect(valueSpan(TEAM, names), names.join()).toBeNull();
+    for (const text of ["", TEAM.slice(0, -4), TEAM.replace("{", "["), "[]", "null"]) expect(valueSpan(text, ["inspector"]), text.slice(0, 5)).toBeNull();
   });
 });

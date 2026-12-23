@@ -11,20 +11,31 @@
 // is the one thing the tab keeps: the reading goes with the page and is asked
 // again from the text. A file drawn again as it stood, as when its tab comes
 // back, shows the reading of that text at once while the next is asked.
-// The words are ./view/workflow-edit.
+// Under the sentence stand the menus of a stage's provider and model and of a
+// workflow's inspector module, drawn from the text and from the values the
+// last answer gives. A choice writes the value over the one in the text as
+// one edit of the drawing, and the menus are drawn again from the text, so
+// the text stays the one state. What an answer or a pause changes in the head
+// waits while the mouse's button is down or a menu stands open (./draws), and
+// a menu whose values did not change is left as it stands, with the keyboard
+// in it. The words and the rows are ./view/workflow-edit.
 import type { ServerMessage } from "../shared/protocol";
 import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
-import { codeNodes, request, send } from "./shared";
-import { answersText, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine } from "./view/workflow-edit";
+import { fileDraws } from "./draws";
+import { codeNodes, part, request, send, withCode } from "./shared";
+import { valueSpan } from "./view/json-places";
+import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine } from "./view/workflow-edit";
 
-/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
+/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
 interface Reading {
   workItemId: number;
   path: string;
   named: DraftNamed;
   element: HTMLElement;
   words: string | null;
+  choices: HTMLElement;
+  chosen: string | null;
   drawing: TextDrawing | null;
   read: DraftRead | null;
   asked: { requestId: number; text: string } | null;
@@ -37,17 +48,23 @@ let reading: Reading | null = null;
 // The reading each ask on its way is for, that of a file let go since among them.
 const asks = new Map<number, Reading>();
 
-/** Puts the reading's sentence in the page, and only where its words changed, so a selection in it stands through a reading that says the same. Where the keyboard is in the drawing, the lines in sight stay where they stand on the screen as the sentence takes more room or less. */
-function putWords(current: Reading, says: string | null): void {
-  if (current.words === says) return;
-  const { element } = current;
-  const scroller = element.closest(".file-shown")?.querySelector(".cm-scroller");
+/** Runs `draw`, which changes what the head holds. Where the keyboard is in the drawing, the lines in sight stay where they stand on the screen as the head takes more room or less. */
+function keepingLines(current: Reading, draw: () => void): void {
+  const scroller = current.element.closest(".file-shown")?.querySelector(".cm-scroller");
   const typing = scroller?.contains(document.activeElement) === true ? scroller : null;
   const top = typing?.getBoundingClientRect().top ?? 0;
-  current.words = says;
-  element.hidden = says === null;
-  element.replaceChildren(...(says === null ? [] : codeNodes(says)));
+  draw();
   if (typing !== null) typing.scrollTop += typing.getBoundingClientRect().top - top;
+}
+
+/** Puts the reading's sentence in the page, and only where its words changed, so a selection in it stands through a reading that says the same. */
+function putWords(current: Reading, says: string | null): void {
+  if (current.words === says) return;
+  current.words = says;
+  keepingLines(current, () => {
+    current.element.hidden = says === null;
+    current.element.replaceChildren(...(says === null ? [] : codeNodes(says)));
+  });
 }
 
 /** Draws the reading's sentence as it stands to the text the drawing holds now. */
@@ -66,6 +83,92 @@ function drawMark(current: Reading): void {
   drawing.markLine(read === null ? null : refusedLine(current.path, read.text, read.answer.refusal));
 }
 
+/** Writes the value a person chose in a menu over the one the text holds there now, and draws the menus again from the text, so a menu whose value the text no longer holds goes back to what the text says. */
+function choose(names: readonly string[], value: string): void {
+  const current = reading;
+  if (current === null || current.drawing === null) return;
+  current.drawing.rewrite((text) => valueSpan(text, names), JSON.stringify(value), () => {
+    current.chosen = null;
+    fileDraws.draw(() => drawChoices(current));
+  });
+}
+
+/** Makes the menu of a value of the text, in the form of a field. ⌘ and Ctrl with a key do in it what they do in the drawing, as ⌘Z after a choice and ⌘S. */
+function madeMenu(names: readonly string[]): HTMLSelectElement {
+  const menu = document.createElement("select");
+  menu.dataset.names = JSON.stringify(names);
+  menu.addEventListener("change", () => choose(names, menu.value));
+  menu.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && reading?.drawing?.key(event) === true) event.preventDefault();
+  });
+  return menu;
+}
+
+/** Fills a menu with what the text and the daemon's answer give it, its options only where they changed. */
+function fillMenu(menu: HTMLSelectElement, { label, options, value, notOffered }: ChoiceMenu, disabled: boolean): void {
+  menu.setAttribute("aria-label", label);
+  menu.title = label;
+  const drawn = JSON.stringify([options, notOffered]);
+  if (menu.dataset.drawn !== drawn) {
+    menu.dataset.drawn = drawn;
+    const made = options.map((name) => new Option(name, name));
+    if (notOffered !== null) {
+      const own = new Option(notOffered, "");
+      own.disabled = true;
+      made.unshift(own);
+    }
+    menu.replaceChildren(...made);
+  }
+  menu.value = value ?? "";
+  menu.disabled = disabled;
+}
+
+/** Puts `children` in `parent` in their order, moving only what does not stand in its place, so an element that stays keeps the keyboard. */
+function putChildren(parent: HTMLElement, children: readonly HTMLElement[]): void {
+  for (const child of [...parent.children]) if (!children.includes(child as HTMLElement)) child.remove();
+  children.forEach((child, at) => {
+    if (parent.children[at] !== child) parent.insertBefore(child, parent.children[at] ?? null);
+  });
+}
+
+/** Puts the rows of the choices in the page, each row and each menu the one drawn before for the same place of the text. */
+function putChoices(current: Reading, shown: ChoicesShown | null, disabled: boolean): void {
+  const { choices } = current;
+  choices.hidden = shown === null;
+  const rows = new Map([...choices.querySelectorAll<HTMLElement>(".draft-row")].map((row) => [row.dataset.row, row]));
+  const menus = new Map([...choices.querySelectorAll("select")].map((menu) => [menu.dataset.names, menu]));
+  const drawn = (shown?.rows ?? []).map(({ names, name, menus: offered, says }) => {
+    const place = JSON.stringify(names);
+    let row = rows.get(place);
+    if (row === undefined) {
+      row = document.createElement("div");
+      row.className = "draft-row";
+      row.dataset.row = place;
+      row.append(part("draft-row-name", name));
+    }
+    const filled = offered.map((each) => {
+      const menu = menus.get(JSON.stringify(each.names)) ?? madeMenu(each.names);
+      fillMenu(menu, each, disabled);
+      return menu;
+    });
+    putChildren(row, [row.firstElementChild as HTMLElement, ...filled, ...(says === null ? [] : [withCode("draft-row-says", says)])]);
+    return row;
+  });
+  putChildren(choices, [...drawn, ...(shown?.says == null ? [] : [part("draft-row-says", shown.says)])]);
+}
+
+/** Draws the menus from the text the drawing holds now and the values the last answer gives, only where either changed or the drawing turned read-only or back. */
+function drawChoices(current: Reading): void {
+  const { drawing, read, named } = current;
+  if (drawing === null) return;
+  const shown = choicesShown(named, read?.answer.choices, drawing.text());
+  const disabled = !drawing.takesTyping();
+  const chosen = JSON.stringify([shown, disabled]);
+  if (current.chosen === chosen) return;
+  current.chosen = chosen;
+  keepingLines(current, () => putChoices(current, shown, disabled));
+}
+
 /** Asks for the reading of the text the drawing holds now, once the ask on its way is answered where there is one. */
 function ask(current: Reading): void {
   if (current.pause !== null) clearTimeout(current.pause);
@@ -79,19 +182,28 @@ function ask(current: Reading): void {
   send({ type: "readWorkflowDraft", requestId: current.asked.requestId, workItemId: current.workItemId, path: current.path, text });
 }
 
-/** Hosts the reading of the file `drawing` draws at the end of its head, and asks for it: the reading of the same file goes on, and another file's is let go. */
+/** Hosts the reading of the file `drawing` draws at the end of its head, with its menus under it, and asks for it: the reading of the same file goes on, and another file's is let go. */
 export function hostReading(head: HTMLElement, workItemId: number, path: string, named: DraftNamed, drawing: TextDrawing): void {
   if (reading?.workItemId !== workItemId || reading.path !== path) {
     releaseReading();
     const element = document.createElement("p");
     element.className = "draft-reading";
-    reading = { workItemId, path, named, element, words: null, drawing, read: null, asked: null, again: false, pause: null };
+    const choices = document.createElement("div");
+    choices.className = "draft-choices";
+    reading = { workItemId, path, named, element, words: null, choices, chosen: null, drawing, read: null, asked: null, again: false, pause: null };
   }
   reading.drawing = drawing;
-  head.append(reading.element);
+  head.append(reading.element, reading.choices);
   drawSays(reading);
   drawMark(reading);
+  drawChoices(reading);
   ask(reading);
+}
+
+/** Draws the menus again where the drawing turned read-only or back, as at each draw of the tab. */
+export function holdChoices(): void {
+  const current = reading;
+  if (current !== null) fileDraws.draw(() => drawChoices(current));
 }
 
 /** Lets go of the drawing the reading is of, as the tab lets its file go: no pause runs out and no answer is drawn until the file is drawn again. */
@@ -116,6 +228,7 @@ export function draftChanged(): void {
   current.pause = setTimeout(() => {
     drawMark(current);
     ask(current);
+    fileDraws.draw(() => drawChoices(current));
   }, DRAFT_PAUSE_MS);
 }
 
@@ -127,8 +240,11 @@ function takeAnswer(requestId: number, answer: DraftAnswer): boolean {
   const { asked, drawing } = current;
   if (asked !== null && answersText(asked, requestId, drawing?.text() ?? asked.text)) {
     current.read = { text: asked.text, answer };
-    drawSays(current);
-    drawMark(current);
+    fileDraws.draw(() => {
+      drawSays(current);
+      drawMark(current);
+      drawChoices(current);
+    });
   }
   current.asked = null;
   if (current.again) ask(current);

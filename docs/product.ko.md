@@ -174,6 +174,8 @@ check: apps/desktop/test/files-view.test.ts apps/desktop/test/file-reads.test.ts
 check: apps/desktop/test/hand-save.test.ts apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/view-file-edit.test.ts apps/desktop/test/file-edit.test.ts apps/desktop/test/view-unsaved-edits.test.ts apps/desktop/test/unsaved-edit-kept.test.ts
 - **워크플로 파일과 검수자 모듈은 Files 탭에서 열리고, 저장하기 전에 읽는 쪽의 거절이 그 자리에 보입니다.** 워크트리의 `agentory/workflows/<name>.json`이나 `agentory/inspectors/<name>.json` 파일이면, 데몬은 탭이 그린 글을 저장했든 아니든 읽습니다. 단계가 시작할 때 커밋된 파일을 읽는 바로 그 코드로 읽고, 그 파일 옆의 것은 브랜치의 head 커밋이 가진 대로 읽습니다. 파일의 머리는 읽는 쪽의 문장을 그대로 말합니다. 그 글이 커밋되었다면 단계가 멈추면서 말했을 문장입니다. 거절이 가리키는 키의 줄에는 표시가 서고, 글에 그 키가 없으면 글에 있는 가장 가까운 윗키의 줄에 섭니다. 읽는 쪽은 첫 거절에서 멈추므로 머리는 한 번에 하나를 말합니다. JSON이 아닌 글과 키를 가리키지 않는 거절은 머리에서만 말합니다. 파일이 가리키는 문서나 정의를 어떤 커밋도 갖고 있지 않으면 거절됩니다. Owlery는 커밋에 없는 변경을 따르지 않기 때문입니다. 글이 바뀔 때와 브랜치의 머리가 움직일 때 다시 읽고, 거절은 저장을 막지 않습니다.
 check: apps/desktop/test/workflow-draft.test.ts apps/desktop/test/daemon-workflow-drafts.test.ts apps/desktop/test/view-json-places.test.ts apps/desktop/test/view-workflow-edit.test.ts apps/desktop/test/workflow-edit.test.ts
+- **단계의 provider와 모델, 그리고 워크플로가 가리키는 검수자 모듈은 파일 머리의 메뉴에서 고르고, 손으로 치지 않습니다.** 메뉴에는 데몬이 아는 것이 섭니다. 저장소 자신의 파일의 단계가 가리킬 수 있는 provider와 모델이 서고, 모듈 자리에는 `owl-chain`과 브랜치의 head 커밋이 가진 모듈이 하나씩 섭니다. 고르면 그 값이 파일의 글에 한 번의 편집으로 쓰이고, 되돌리기가 그것을 물립니다. 그래서 저장이 쓰는 것은 여전히 글 하나뿐입니다. 파일에 적힌 값이 고를 수 있는 것 가운데 없으면 파일에 적힌 그대로 보이고, 사람이 골랐을 때만 다시 쓰입니다. 글이 JSON이 아닌 동안에는 메뉴가 서지 않습니다.
+check: apps/desktop/test/workflow-draft.test.ts apps/desktop/test/view-json-places.test.ts apps/desktop/test/view-workflow-edit.test.ts apps/desktop/test/workflow-edit.test.ts
 
 ## 휴대폰: 같은 세션을 채팅 모양으로
 

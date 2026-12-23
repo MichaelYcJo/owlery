@@ -60,7 +60,7 @@ import { listedWords } from "./chain/says";
 export const OWL_CHAIN = "owl-chain";
 
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
-const PROVIDERS = ["claude"] as const;
+export const PROVIDERS = ["claude"] as const;
 
 /** The keys of a stage, of a workflow file and of an inspector module, each of which the file holds, and no other. */
 const STAGE_KEYS = ["role", "agent", "documents", "provider", "model"] as const;

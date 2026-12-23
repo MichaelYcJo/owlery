@@ -1,11 +1,17 @@
 // Where a key of a JSON text stands: the line of the draft of a workflow file
 // or an inspector module file that ../workflow-edit marks for the key the
-// loaders' refusal names. The loaders name a key by its names and its list
+// loaders' refusal names (`lineOfKey`), and the span of a value that a choice
+// of its menus writes over (`valueSpan`). The loaders name a key by its names and its list
 // positions joined by dots, and a name can hold a dot of its own, so a key is
 // followed in the text name by name from its top, and never cut at its dots.
 // It reads where each name and each value starts, which `JSON.parse` does not
 // give, and judges no form: the loaders have parsed the text whose key they
 // name. Like every module of this folder, it draws nothing.
+
+/** Where the text's one value starts, past a byte order mark, which the loaders read past too. */
+function topOf(text: string): number {
+  return pastBlank(text, text.startsWith("\uFEFF") ? 1 : 0);
+}
 
 /** The end of a string that opens at `at` in `text`, past its closing quote. */
 function stringEnd(text: string, at: number): number {
@@ -99,7 +105,7 @@ function namedNext(text: string, value: number, key: string): { held: Held; name
 export function lineOfKey(text: string, key: string): number | null {
   let place: number | null = null;
   try {
-    let value = pastBlank(text, 0);
+    let value = topOf(text);
     let rest: string | null = key === "" ? null : key;
     while (rest !== null) {
       const next = namedNext(text, value, rest);
@@ -113,4 +119,26 @@ export function lineOfKey(text: string, key: string): number | null {
     return null;
   }
   return place === null ? null : text.slice(0, place).split("\n").length;
+}
+
+/**
+ * Where the value stands that `names` names in the JSON text `text`, each name
+ * whole and under the one before it from the text's top: from its first
+ * character to past its last, its quotes among them. Null where the text
+ * holds no JSON, or an object of the way holds no such name. Of two of one
+ * name it is the last's, the one `JSON.parse` keeps.
+ */
+export function valueSpan(text: string, names: readonly string[]): { from: number; to: number } | null {
+  let from = topOf(text);
+  try {
+    JSON.parse(text.slice(from));
+  } catch {
+    return null;
+  }
+  for (const name of names) {
+    const next = heldBy(text, from).findLast((each) => each.name === name);
+    if (next === undefined) return null;
+    from = next.value;
+  }
+  return { from, to: valueEnd(text, from) };
 }

@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it, vi } from "vitest";
-import { BLUR_HOLD_MS, drawHold, holdDraws, type Delay } from "../src/renderer/press";
+import { BLUR_HOLD_MS, drawHold, holdDraws, holdMenus, MENU_ASK_MS, type Delay } from "../src/renderer/press";
 
 /** Timers that keep each wait until the case runs it, and say the spans of those still waiting. */
 function delays(): { delay: Delay; run: () => void; waiting: () => number[] } {
@@ -284,5 +284,45 @@ describe("holdDraws", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("holdMenus", () => {
+  it("keeps a draw while a menu stands open, asking again until it is closed, and runs the draws in their order, one asked for later after those kept", () => {
+    const timers = delays();
+    const later = tasks();
+    const press = drawHold(later.schedule);
+    let open = true;
+    const hold = holdMenus(press, () => open, timers.delay);
+    const drawn: string[] = [];
+    hold.draw(() => drawn.push("first"));
+    hold.draw(() => drawn.push("second"));
+    timers.run();
+    expect(drawn).toEqual([]);
+    expect(timers.waiting()).toEqual([MENU_ASK_MS]);
+    open = false;
+    hold.draw(() => drawn.push("third"));
+    expect(drawn).toEqual(["first", "second", "third"]);
+    timers.run();
+    expect(drawn).toHaveLength(3);
+    expect(timers.waiting()).toEqual([]);
+  });
+
+  it("keeps a draw through a press, and past its release while the menu that press opened stands open", () => {
+    const timers = delays();
+    const later = tasks();
+    const press = drawHold(later.schedule);
+    let open = false;
+    const hold = holdMenus(press, () => open, timers.delay);
+    const drawn: string[] = [];
+    press.press();
+    hold.draw(() => drawn.push("answer"));
+    open = true;
+    press.release();
+    later.run();
+    expect(drawn).toEqual([]);
+    open = false;
+    timers.run();
+    expect(drawn).toEqual(["answer"]);
   });
 });

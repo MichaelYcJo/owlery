@@ -28,18 +28,28 @@ export interface DraftRefusal {
   key: string | null;
 }
 
+/** What a stage and a workflow of a repository's own files may name, from the lists the loaders refuse by: the providers and the models of a stage, and the inspector modules, `owl-chain` first and then each module file that the commit the draft was read against holds as a plain file, in the order of the names. */
+export interface DraftChoices {
+  providers: string[];
+  models: string[];
+  inspectors: string[];
+}
+
 /**
  * What a reading of a draft gives. Exactly one of `refusal`, `reads` and
  * `unread` is not null: the loaders' refusal, what they read, or the
  * daemon's sentence of why no reading was made. The draft is read in the
  * place of its file at the commit `head`, whatever the index and the disk
- * hold, and `head` is null where no commit was read.
+ * hold, and `head` is null where no commit was read. `choices` is present
+ * wherever `unread` is null, and absent from a daemon of an earlier build,
+ * against which a client offers no menu.
  */
 export interface DraftReading {
   head: string | null;
   refusal: DraftRefusal | null;
   reads: SharedRead | null;
   unread: string | null;
+  choices?: DraftChoices;
 }
 
 /** The daemon's answer to a `readWorkflowDraft`, with the path as the request gave it and what the path names. */

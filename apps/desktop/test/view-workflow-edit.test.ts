@@ -3,12 +3,13 @@
 // text the Files tab draws, apart from the page
 // (`src/renderer/view/workflow-edit.ts`): the sentence of an answer of the
 // daemon, how it stands once the text changed, whether an answer is of the
-// text the drawing holds, and the line a refusal marks. That the daemon
+// text the drawing holds, the line a refusal marks, and the menus the head
+// offers for a text. That the daemon
 // gives these answers is `workflow-draft.test.ts`'s and
 // `daemon-workflow-drafts.test.ts`'s.
 import { describe, expect, it } from "vitest";
-import { answersText, type DraftAnswer, draftSays, refusedAsk, refusedLine } from "../src/renderer/view/workflow-edit";
-import type { DraftNamed } from "../src/shared/protocol-workflow-draft";
+import { answersText, choicesShown, type DraftAnswer, draftSays, refusedAsk, refusedLine } from "../src/renderer/view/workflow-edit";
+import type { DraftChoices, DraftNamed } from "../src/shared/protocol-workflow-draft";
 
 const FILE = "agentory/workflows/team.json";
 const TEAM: DraftNamed = { kind: "workflow", name: "team" };
@@ -64,5 +65,52 @@ describe("the line a refusal marks", () => {
   it("is none for no refusal, a text that holds no JSON, a refusal at the file's top and one that names no file (S2, S3, S4, S7)", () => {
     expect(refusedLine(FILE, TEXT, null)).toBeNull();
     for (const [text, file, key] of [["", FILE, null], [TEXT, FILE, ""], [TEXT, null, null]] as const) expect(refusedLine(FILE, text, refused("It is refused.", file, key).refusal)).toBeNull();
+  });
+});
+
+describe("the choices of a text", () => {
+  const CHOICES: DraftChoices = { providers: ["claude"], models: ["opus", "sonnet"], inspectors: ["owl-chain", "m"] };
+  const whole = (stages: object, top: object = {}): string => JSON.stringify({ stages, inspector: "m", ...top });
+  const provider = { names: ["stages", "round", "provider"], label: "The provider of the stage round", options: ["claude"], value: "claude", notOffered: null };
+  const model = { names: ["stages", "round", "model"], label: "The model of the stage round", options: ["opus", "sonnet"], value: "sonnet", notOffered: null };
+  const inspector = { names: ["inspector"], name: "inspector", menus: [{ names: ["inspector"], label: "The inspector module", options: ["owl-chain", "m"], value: "m", notOffered: null }], says: null };
+
+  it("are a menu of the provider and one of the model for each stage the text holds, in the text's order, and the module's last, each on the value the text holds (S18)", () => {
+    const stage = { provider: "claude", model: "opus" };
+    expect(choicesShown(TEAM, CHOICES, `\uFEFF${whole({ round: { ...stage, model: "sonnet" } })}`)).toEqual({ rows: [{ names: ["stages", "round"], name: "round", menus: [provider, model], says: null }, inspector], says: null });
+    expect(choicesShown(TEAM, CHOICES, whole({ round: stage, build: stage, "a.b": stage }))?.rows.map(({ name }) => name)).toEqual(["round", "build", "a.b", "inspector"]);
+  });
+
+  it("are the one stage's of a module's text, under its key `stage` (S18)", () => {
+    expect(choicesShown(MODULE, CHOICES, JSON.stringify({ stage: { provider: "claude", model: "opus" }, inspector: "m" }))).toEqual({
+      rows: [{ names: ["stage"], name: "stage", menus: [{ ...provider, names: ["stage", "provider"], label: "The provider" }, { ...model, names: ["stage", "model"], label: "The model", value: "opus" }], says: null }],
+      says: null,
+    });
+  });
+
+  it("name a value that is none of the choices as the text holds it, and as not offered (S19)", () => {
+    const named = (value: string): string | null | undefined => choicesShown(TEAM, CHOICES, `{ "stages": { "round": { "provider": "claude", "model": ${value} } }, "inspector": "m" }`)?.rows[0]?.menus[1]?.notOffered;
+    expect(['"gpt"', "null", '""', '[ "opus",\n  1 ]'].map(named)).toEqual(["gpt (not offered)", "null (not offered)", '"" (not offered)', '[ "opus", 1 ] (not offered)']);
+    expect(named(`"${"x".repeat(41)}"`)).toBe(`${"x".repeat(39)}… (not offered)`);
+    expect(named('"opus"')).toBeNull();
+    expect(choicesShown(TEAM, CHOICES, whole({}, { inspector: "gone" }))?.rows[0]?.menus[0]).toMatchObject({ value: null, notOffered: "gone (not offered)" });
+  });
+
+  it("are none where the text holds no JSON or no object at its top, and say so, and offer no menu for what the text does not hold (S20)", () => {
+    expect(choicesShown(TEAM, CHOICES, "{")).toEqual({ rows: [], says: "The provider and the model of each stage and the inspector module are chosen here once the text holds JSON." });
+    expect(choicesShown(MODULE, CHOICES, "")?.says).toBe("The provider and the model are chosen here once the text holds JSON.");
+    for (const text of ["[]", "null", '"stages"']) expect(choicesShown(MODULE, CHOICES, text), text).toEqual({ rows: [], says: "The provider and the model are chosen here once the text holds an object." });
+    const none = "The text holds no object here.";
+    expect(choicesShown(TEAM, CHOICES, whole([]))).toEqual({ rows: [{ names: ["stages"], name: "stages", menus: [], says: none }, inspector], says: null });
+    expect(choicesShown(TEAM, CHOICES, whole({ round: null, build: {} }, { inspector: undefined }))?.rows).toEqual([
+      { names: ["stages", "round"], name: "round", menus: [], says: none },
+      { names: ["stages", "build"], name: "build", menus: [], says: "The text holds no `provider` and no `model` here." },
+      { names: ["inspector"], name: "inspector", menus: [], says: "The text holds no `inspector` here." },
+    ]);
+    expect(choicesShown(TEAM, CHOICES, whole({ round: { model: "sonnet" } }))?.rows[0]).toEqual({ names: ["stages", "round"], name: "round", menus: [model], says: "The text holds no `provider` here." });
+  });
+
+  it("are not offered where the daemon gave none, as one of an earlier build", () => {
+    expect(choicesShown(TEAM, undefined, whole({}))).toBeNull();
   });
 });
