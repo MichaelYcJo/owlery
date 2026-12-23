@@ -202,7 +202,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(await editOf(second, a.id)).toBeNull();
   });
 
-  it("lets go at its start the edit of a work item it lists no more or lists archived, keeps aside a file it cannot read and starts, and reads the others (U15)", async () => {
+  it("lets go at its start the edit of a work item it lists no more or lists archived, keeps aside a file it cannot read, saying its work item's title where it lists the work item, and starts, and reads the others (U15)", async () => {
     const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Edited by hand"]));
     const a = workItems[0]!;
     await kept(c, a.id, ENV);
@@ -223,11 +223,17 @@ describe("the unsaved edits over the daemon's socket", () => {
     await second.close();
     mkdirSync(folder, { recursive: true });
     writeFileSync(fileOf(runDir, a.id), JSON.stringify(ENV));
-    const { url: third } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    const { daemon: d3, url: third } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
     const c3 = await client(third);
     const after = await c3.message("ready");
     expect(after.archived.find(({ id }) => id === a.id)?.unsavedEdit).toBeNull();
     expect(existsSync(fileOf(runDir, a.id))).toBe(false);
+
+    // The work item of a file the start cannot read is named as the window names it, where the daemon lists it.
+    await d3.close();
+    writeFileSync(fileOf(runDir, a.id), "{ not json");
+    const { url: fourth } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    expect((await (await client(fourth)).message("ready")).storeNotice).toMatch(/^Owlery could not read the unsaved edit of the work item "Edited by hand", so it kept the file as /u);
   });
 
   it("leaves the store's file holding the earlier edit whole or the new one whole where a hand-over is under way at the daemon's close, and a daemon after reads that edit (U14)", async () => {
