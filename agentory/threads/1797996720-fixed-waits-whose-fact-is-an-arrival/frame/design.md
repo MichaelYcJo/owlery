@@ -2,7 +2,7 @@
 
 The tree as read at `fa41ef4ba`.
 
-A fixed wait is a call of `pause` of `apps/desktop/test/waits.ts`, which ends after a set time and reads nothing. The suite holds 275 of them in 98 files. In 43 of them, in 26 files, the case waits for something that has to have happened before its next step. A loaded machine can move that past the wait. The case then fails, or it passes without having held what its title says. This work gives those 43 a state to wait on, and leaves the other 232: 230 that measure time, and two that wait for a syllable a person's input source composes (`questions.md` row 2).
+A fixed wait is a call of `pause` of `apps/desktop/test/waits.ts`, which ends after a set time and reads nothing. The suite holds 275 of them in 98 files. In 43 of them, in 26 files, the case waits for something that has to have happened before its next step. A loaded machine can move that past the wait. The case then fails, or it passes without having held what its title says. This work gives those 43 a state to wait on, and leaves the other 232: 221 that measure time, nine that give a real Claude Code session time to get ready, and two that wait for a syllable a person's input source composes (`questions.md` row 2).
 
 ## Scope
 
@@ -105,7 +105,7 @@ A name with no ending is a `.test.ts` file. Rows 8, 10, 11 and 43 of *The waits 
 | S1 | Given a row of harm `F` / when what it waits for comes later than the old fixed wait / then the case as it stood fails, and the changed case passes | The crafter puts the row's delay in, runs the case as it stood and as changed, and takes the delay out |
 | S2 | Given a row of harm `P` / when what it waits for comes later than the old fixed wait / then the state does not hold where the old wait ended, and holds where the changed case goes on | As S1, with an assertion of the state, uncommitted, directly after the old wait: it fails there. For rows 12 and 19 the assertion is that the watch hands on a line appended there, and the old wait is taken out in place of a delay |
 | S3 | Given the changed case / when the state never comes / then the wait fails at `STATE_MS` and names the state | Read in the diff: each new wait goes through `until`, a client's own wait or `settled`. The two turns of the event loop wait on nothing outside the process |
-| S4 | Given the suite after the work / when each call of `pause` is read against *The criterion* / then none stands for a state a case can read outside *Out*, and each carries the comment | The proofer reads `git grep -n 'pause(' -- apps/desktop/test` |
+| S4 | Given the suite after the work / when each call of `pause` is read against *The criterion* / then none stands for a state a case can read outside *Out*, and each carries the comment, but for the one inside the text of a file that a case of `apps/desktop/test/waits.test.ts` writes and runs, which has its reason alone | The proofer reads `git grep -n 'pause(' -- apps/desktop/test` |
 
 ## User flow
 
