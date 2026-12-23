@@ -4,6 +4,6 @@ Owlery now writes a field it does not know back as it stood, in the list of repo
 
 This holds from this version on: an earlier one still drops what it does not know. A field inside a usage value of an account is not kept, and a new value under a name Owlery already knows can still be lost. The rule in the architecture document tells a later version where to put what it adds.
 
-**Left for a person to decide:** whether the files of settings, such as the budgets, should keep such fields too. This work takes the two files that Owlery also writes with no act of the person, and #1306 holds the others.
+**Left for a person to decide:** whether the files of settings, such as the budgets, should keep such fields too. This work takes the two lists, which Owlery also writes with no act of the person and which hold what the person entered, and #1306 holds the others.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
