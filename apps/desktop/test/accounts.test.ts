@@ -245,6 +245,45 @@ describe("AccountStore", () => {
     expect([store.setAside(), store.adding(), readdirSync(runDir), readFileSync(file, "utf8")]).toEqual([null, [], ["accounts.json"], text]);
   });
 
+  it("writes back each field of its file it does not know, beside the file's own and in an account, at a limit value, a rename, another default and a word on a login, at a second start too, drops those of an account it removes and one in a limit value, gives an account it adds none, keeps no file aside for one and holds none in what it lists (B5, B7)", () => {
+    const runDir = folder();
+    const file = join(runDir, "accounts.json");
+    const limit = { status: "ok", used: 0.5, resetsAt: null, window: "five_hour", at: 1 };
+    const kept = (id: number, fields: object = {}) => ({ id, name: `A${String(id)}`, adapter: "claude", folder: handedFolder(), made: false, signedIn: null, loginEndsAt: null, limits: [] as object[], history: [], keyed: null, ...fields });
+    const [one, two] = [kept(1, { later: { a: [1] }, laterNone: null, limits: [{ ...limit, later: 1 }] }), kept(2, { gone: 1 })];
+    writeFileSync(file, JSON.stringify({ nextId: 3, defaultId: 0, accounts: [one, two], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null, later: "x" }));
+    const store = new AccountStore(runDir);
+    expect([store.setAside(), readdirSync(runDir)]).toEqual([null, ["accounts.json"]]);
+    expect(JSON.stringify([store.accounts(), store.listed()])).not.toMatch(/later|gone/);
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as { later: unknown; accounts: object[] };
+    const week = { status: "ok", used: 0.1, resetsAt: null, window: "seven_day" } as const;
+    store.setLimit(1, week, 2);
+    const first = { ...one, limits: [limit, { ...week, at: 2 }] };
+    expect(read()).toMatchObject({ later: "x", accounts: [first, two] });
+    expect(read().accounts[0]).toEqual(first);
+    store.rename(1, "Named");
+    store.setDefault(1);
+    store.setLogin(1, { signedIn: true, loginEndsAt: 5 });
+    const last = { ...first, name: "Named", signedIn: true, loginEndsAt: 5 };
+    expect(read()).toEqual({ nextId: 3, defaultId: 1, accounts: [last, two], adding: [], systemLimits: [], systemHistory: [], systemKeyed: null, later: "x" });
+    const second = new AccountStore(runDir);
+    second.remove(2);
+    const added = second.addHanded("New", handedFolder(), "claude");
+    expect(read()).toMatchObject({ later: "x", defaultId: 1 });
+    expect(read().accounts).toEqual([last, added]);
+  });
+
+  it("writes none of the unknown fields of a file it could not read, and leaves them all in the one it keeps aside (B11)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const runDir = folder();
+    const unread = JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: "1", later: 1 }], later: 1 });
+    writeFileSync(join(runDir, "accounts.json"), unread);
+    const store = new AccountStore(runDir);
+    store.addHanded("Work", handedFolder(), "claude");
+    expect(readFileSync(join(runDir, "accounts.json"), "utf8")).not.toContain("later");
+    expect(readFileSync(store.setAside()!.keptAs!, "utf8")).toBe(unread);
+  });
+
   it("makes no folder for an account, with a sentence that says why, where it could not move a file it cannot read, and adds one handed over by its folder for as long as it lives (A7)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const runDir = folder();
