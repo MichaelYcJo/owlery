@@ -2,6 +2,12 @@
 
 ```mermaid
 flowchart TD
+    release["The person reads in 'Open a release…' the row of a release whose close waits for its records"]
+    named{"Which directories does the row name?"}
+    byHand["The person mends or removes the directory by hand on the release's branch and pushes the change"]
+    setting{"Is 'Settle a release once its work has merged' on for the repository?"}
+    owlery["Owlery settles the release itself"]
+    checkout["The person puts the main checkout on the release's branch and brings it level with the remote"]
     menu["The person opens a repository's menu and presses 'Settle the records…'"]
     settle["The dialog of the settle shows the directories the commit removes and keeps, each kept one with the rows that keep it"]
     row{"Does a row under 'Keeps' name a reversed decision?"}
@@ -20,7 +26,18 @@ flowchart TD
     alone{"Does another row keep the directory?"}
     removes["The directory stands under 'Removes'"]
     keeps["The directory stays under 'Keeps' with its other rows"]
+    push["Where a release waited, the person pushes the settle's commit to its branch"]
+    goesOn["Owlery reads the release's close again, and the row says what it waits for next"]
 
+    release --> named
+    named -- "one no settle removes, with why" --> byHand
+    named -- "one a settle removes" --> setting
+    setting -- "yes" --> owlery
+    setting -- "no, and the person turns it on in the repository's settings" --> owlery
+    setting -- "no, and the person settles from the window" --> checkout
+    checkout --> menu
+    byHand --> goesOn
+    owlery --> goesOn
     menu --> settle
     settle --> row
     row -- "no" --> settled
@@ -45,4 +62,6 @@ flowchart TD
     alone -- "yes" --> keeps
     removes --> settled
     keeps --> row
+    settled --> push
+    push --> goesOn
 ```
