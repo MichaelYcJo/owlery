@@ -46,7 +46,7 @@ describe("whether a release's close is owed", () => {
   });
 
   /** The ways to settle the sentence names while the repository's setting is off. */
-  const WAYS = "Press \"Settle the records…\" in the repository's menu with the main checkout on `release/v0.9.0` and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
+  const WAYS = "With the main checkout on `release/v0.9.0` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
   const A = { directory: "agentory/threads/1-a", why: null };
   const B = { directory: "agentory/threads/2-b", why: null };
   const LINK = { directory: "agentory/threads/3-c", why: "agentory/threads/3-c is a link" };

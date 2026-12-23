@@ -32,7 +32,7 @@ import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The close's sentence of a release that waits for the settle of `1-a`. */
-const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. Press \"Settle the records…\" in the repository's menu with the main checkout on `release/next` and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
+const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. With the main checkout on `release/next` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
 
 /** Pushes a tip of the release's branch at which `1-a` declares that branch, so the removal keeps it as that branch's own work while the close still counts it unsettled. */
 function ownWork(repo: string): void {

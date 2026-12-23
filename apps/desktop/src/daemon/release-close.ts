@@ -281,7 +281,7 @@ export const closeSays = {
     if (removed.length === 0) return `Waits for the records of the release: ${stands(kept)}, ${byHand}`;
     const waits = settles
       ? `Waits for the settle of the release: ${stands(removed)}, and Owlery's settle removes ${them(removed)}.`
-      : `Waits for the settle of the release: ${stands(removed)}, and a settle removes ${them(removed)}. Press "Settle the records…" in the repository's menu with the main checkout on \`${branch}\` and push the commit it makes, or turn on "Settle a release once its work has merged" in the repository's settings.`;
+      : `Waits for the settle of the release: ${stands(removed)}, and a settle removes ${them(removed)}. With the main checkout on \`${branch}\` and level with the remote, press "Settle the records…" in the repository's menu and push the commit it makes, or turn on "Settle a release once its work has merged" in the repository's settings.`;
     return kept.length === 0 ? waits : `${waits} ${joinedWithAnd(kept)} also stand${kept.length === 1 ? "s" : ""} there, ${byHand}`;
   },
   /** The tip of the release's branch `branch` holds a file of the key `Version files` that names an older version than the release's number `number`, each named with its version, or the key or a file there does not read, with the refusal's own sentence (`version-files.ts#versionOwed`), so the close opens no pull request; a change into `branch` that mends it lets the close go on (C1). */
