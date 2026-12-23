@@ -36,6 +36,12 @@ The fix pass also owes these:
 - The view `merged` of the screenshot run, whose two `after` shots show the button.
 - The other start a person's press reaches on a merged work item: a batch of line comments, which calls `startChain` at `apps/desktop/src/daemon/daemon-line-comments.ts:361`. The round read that path and did not run it.
 
+```aicd
+verdict: fixed ad56ca49f
+answer: A work item whose pull request merged is offered no inspection, and the daemon refuses the press of an earlier window with the sentence a change of the route is refused with. The same refusal stands where every chain start of the daemon asks whether it may start, and before a send of comments, so no batch is committed and the comments stay pending. The send was run on the tree before the fix: on a merged work item whose chain rested or was parked it started a crafter's fix pass on the merged branch, and with no chain of the daemon's it committed the batch and left it to a pane. In those runs the reversal stayed `reversed`, since the fake role handed back no close block. A chain that was running when the pull request merged goes on, and a stage a person's own session runs in a pane is not held; `frame/design.md` names both as out.
+location: `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/src/daemon/chain-start-refusal.ts`, `apps/desktop/src/daemon/comment-send.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `docs/product.md`, `docs/product.ko.md`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 2. The row, the documents and the changelog say that no stage takes the reversal in, and a stage can
 
 ```aicd
@@ -76,6 +82,12 @@ The row says that nothing that merged takes the reversal in and no settle reads 
 frame/design.md: S1, and the `to:` texts of `## Rule changes` that quote the three documents, in both editions.
 ```
 
+```aicd
+verdict: fixed ad56ca49f
+answer: Each place says that nothing that merged takes the reversal in and no settle reads it, in the record's wording. The changelog and the user flow changed in a6b088841, the frame's design in 7d460396e and 4777cee82, and the frame's plan in 7d460396e and 36aa1def8. The finding's `git grep` run again prints three files. `trail/phases/phase-3.md` quotes the row as it read at the phase's own commit and stays as written; HEAD holds the new sentence. `trail/rounds/round-1.md` is this record. `apps/desktop/test/role-bundle-frame.test.ts` speaks of another subject.
+location: `apps/desktop/src/renderer/view/decisions.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `docs/design.md`, `docs/design.ko.md`, `docs/product.md`, `docs/product.ko.md`, `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle/changelog.md`, `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle/user-flow.md`, `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle/frame/design.md`, `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle/frame/plan.md`
+```
+
 ### 3. Comments say the reversal came after the merge, where the code goes by whether the merged commit holds it
 
 ```aicd
@@ -97,6 +109,11 @@ daemon-reads.ts:230        ... since its preview says that the merged commit doe
 protocol-carry.ts:6        ... in that work item's worktree, for a reversal the merged commit does not hold, or may not hold (H2 of #1842, ...
 ```
 
+```aicd
+verdict: fixed ad56ca49f
+answer: The seven comments say that the merged commit does not hold the reversal, or may not hold it, in the record's wording. The finding's `git grep` run again prints lines of `base-bring-up.ts`, `daemon-work-items.ts`, `daemon.ts` and `last-look.ts` alone, each on another subject.
+```
+
 ### 4. No case holds that the dialog keeps a carry from the view apart from one of the settle for the same decision
 
 ```aicd
@@ -111,6 +128,11 @@ Why it matters: `keyOf` gained the work item's id, so what the person typed, a c
 ```text
 In apps/desktop/test/late-reversal-carry.test.ts, a case whose clone lacks the merged commit and whose main checkout holds the decision `reversed` too:
 open the carry from the view, type a number and cancel; open the settle's carry of the same decision and expect its field of a number to be empty; open the view's carry again and expect the number.
+```
+
+```aicd
+verdict: fixed ad56ca49f
+answer: A case of `apps/desktop/test/late-reversal-carry.test.ts` opens the carry of one decision from the view, types a number, opens the settle's carry of the same decision and finds the field empty, then opens the view's again and finds the number. Its work item stores a merged commit the clone lacks, and its record stands in the main checkout with the reversal. With `workItemId` taken out of `keyOf` the case fails.
 ```
 
 ## Confirmations
