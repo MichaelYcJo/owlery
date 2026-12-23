@@ -113,11 +113,19 @@ export interface DecisionLine {
   age: string;
   /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
   reversed: { head: string; message: string } | null;
+  /** For a reversal the daemon lists as late (`WorkItem.lateReversals`): what its row says of who reads it, and the work item's directory, which its carry to an issue names. Null for every other decision, and for a daemon of an earlier build, which sends no such field. A work item's view offers the carry on such a line. */
+  late: { says: string; directory: string } | null;
 }
+
+/** What the row of a reversal says that the commit that merged does not hold. The person may have made it before the merge, on a branch that was not pushed again, so it does not say when they did. */
+export const LATE_SAYS = "The commit that merged does not hold this reversal, so nothing that merged takes it in and no settle reads it.";
+/** What the row says where the clone does not hold the commit that merged. */
+export const LATE_UNKNOWN_SAYS = "This clone does not hold the commit that merged, so Owlery cannot tell whether a settle reads this reversal. Where one does, the dialog of the settle offers to carry it too.";
 
 /** The lines of the decisions made for a work item in place of asking, every one of them, whatever its state: the heavy ones first, then the others, each group the last of the record first. */
 export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const latest = [...decisionsOf(workItem)].reverse();
+  const late = workItem.lateReversals;
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
   return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
     id,
@@ -128,6 +136,7 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
     heavy: heavy ? `Heavy: ${heavy}` : "",
     age: since === null ? "" : ageOf(since, now),
     reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
+    late: state === "reversed" && late?.decisions.includes(id) ? { says: late.known ? LATE_SAYS : LATE_UNKNOWN_SAYS, directory: late.directory } : null,
   }));
 }
 

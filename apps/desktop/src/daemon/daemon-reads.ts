@@ -29,6 +29,7 @@ import { workItemDirectory } from "./decision-record";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
+import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { basePrefix } from "./hotfix-prefix";
@@ -92,6 +93,8 @@ export interface ReadsUses {
   word: Pick<WordSubject, "readOwedAt">;
   /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
   workItems: { heldMoved: (held: Held) => boolean };
+  /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
+  lateReversals: Pick<LateReversalsSubject, "read">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -121,6 +124,7 @@ export class ReadsSubject {
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
   private readonly workItems: ReadsUses["workItems"];
+  private readonly lateReversals: ReadsUses["lateReversals"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
@@ -139,6 +143,7 @@ export class ReadsSubject {
     this.isClosed = uses.isClosed;
     this.record = uses.record;
     this.workItems = uses.workItems;
+    this.lateReversals = uses.lateReversals;
     this.repositories = uses.repositories;
     this.word = uses.word;
     this.send = uses.send;
@@ -187,13 +192,14 @@ export class ReadsSubject {
    * from its worktree its record of decisions and questions and what its
    * records say of its chain, and from each
    * repository's working tree what it holds of the records place, then
-   * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), and tells
+   * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), then what the merged commit
+   * of each merged work item with a reversed decision holds (`late-reversals.ts#LateReversalsSubject.read`), and tells
    * every client where a count changed, a branch's head moved, a record
    * reads otherwise, a repository's records place is another, what a
-   * work item's owed words wait for changed or why a person's hand act is
+   * work item's owed words wait for changed, its late reversals changed or why a person's hand act is
    * held reads otherwise than in the list last given, as where the work
    * item's folder went or came back (#1225). An archived
-   * work item keeps what was last read of its branch and of its record. The
+   * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
    * records are read first and without a wait, so a `ready` that goes out
    * before git has answered still carries them.
    */
@@ -221,7 +227,9 @@ export class ReadsSubject {
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
     const held = open.map((each) => this.workItems.heldMoved(each));
-    if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true)) this.broadcastInbox();
+    // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
+    const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
+    if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();
   }
 
   /**
@@ -336,7 +344,7 @@ export class ReadsSubject {
    * title as `worktrees.ts#branchName` names it, with the worktree then on
    * it. What the worktree holds is read again in that turn, and nothing is
    * done where the daemon has closed, or the work item is gone, is archived,
-   * since git is read for no archived work item, or has a branch by then, as
+   * since the branch of no archived work item is read, or has a branch by then, as
    * a rename that waited ahead of the turn gives it.
    * Where git refuses, for a rebase under way or any other reason, nothing
    * is stored, the log says why, and the next read tries again. Every client

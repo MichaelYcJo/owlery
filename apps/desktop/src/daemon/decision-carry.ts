@@ -3,14 +3,17 @@
 // blocks a carry, and the state and the commit's subject it writes. A
 // `reversed` decision keeps its work item's directory at each settle
 // (`settle.ts`), and one written `carried` keeps none, so the issue holds the
-// decision once the settle has removed the record. This module reads no git
-// and no `gh`, and writes nothing.
+// decision once the settle has removed the record. A reversal that
+// the commit its work item merged at does not hold, or may not hold, is
+// carried in the work item's worktree (issue #1842), and the draft then says
+// what that commit holds of it. This module reads no
+// git and no `gh`, and writes nothing.
 import { asCode } from "../shared/code-span";
 import type { DecisionBlock } from "./decision-record-text";
 import { fenced } from "./issue-record";
 import { NO_BRANCH_SAYS, underWaySays } from "./settle-removal";
 
-/** The home a carry writes: the issue's number, in the repository the main checkout's remote `origin` names, which is the only one a carry goes to (`daemon-carry.ts`). */
+/** The home a carry writes: the issue's number, in the repository the checkout's remote `origin` names, which is the only one a carry goes to (`daemon-carry.ts`). */
 export function carryHome(issue: number): string {
   return `#${String(issue)}`;
 }
@@ -28,11 +31,15 @@ export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so
 /** Why nothing can be carried where git knows no name or no email to commit with. */
 export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
 
-/** Why nothing can be carried where the checkout stands, or null: `drafted` is the commit the draft was read at, or null while it is read. What is under way is named before a missing branch, since a rebase leaves HEAD on none. */
-export function whyNotHere(stands: { commit: string; branch: string | null; under: string | null }, drafted: string | null): string | null {
+/** Why nothing can be carried in a work item's worktree while its record holds a word of the person's that no commit holds: Owlery commits that word itself (`daemon-word.ts#WordSubject.commitOwed`), so the person is asked for no commit. */
+export const WORD_OWED_SAYS = "The work item's record holds a word of yours that is not committed yet, and Owlery carries the decision as a commit holds it. Owlery commits the word itself, once no session of the work item is working and its commit is not refused. Open this again then.";
+
+/** Why nothing can be carried where the checkout stands, or null: `drafted` is the commit the draft was read at, or null while it is read, and `on` the branch the carry's commit lands on in a work item's worktree, or null in the main checkout, where it lands on the branch that stands. What is under way is named before a missing branch, since a rebase leaves HEAD on none. */
+export function whyNotHere(stands: { commit: string; branch: string | null; under: string | null }, drafted: string | null, on: string | null = null): string | null {
   if (drafted !== null && stands.commit !== drafted) return CARRY_MOVED_SAYS;
   if (stands.under !== null) return underWaySays(stands.under);
-  return stands.branch === null ? NO_BRANCH_SAYS : null;
+  if (stands.branch === null) return NO_BRANCH_SAYS;
+  return on === null || stands.branch === on ? null : `The worktree stands on the branch ${stands.branch}, and the commit of this carry lands on the work item's branch, ${on}. Check that branch out there and open this again.`;
 }
 
 /** Why that decision cannot be carried, or null: the record at `path` differs from the commit, or the decision is not `reversed`. */
@@ -53,6 +60,21 @@ function cutTo(text: string, most: number): string {
   return characters.length <= most ? text : `${characters.slice(0, most - 1).join("")}…`;
 }
 
+/** What the merged commit of a work item says of a reversal carried from its worktree: that commit stands without it, or the clone does not hold the commit. */
+export type MergedWithout = "without" | "unknown";
+
+/** How the body of a carry's issue opens: from the main checkout, whose record a settle can remove, or from a work item's worktree, whose branch no settle reads. */
+function opens(merged: MergedWithout | null): string {
+  const reversed = "A person reversed a decision that was made for a work item without asking them, and no stage of the work item took the reversal in.";
+  const from =
+    merged === null
+      ? "This issue holds the decision from here on, since the next settle of the records can remove the work item's directory."
+      : merged === "without"
+        ? "The work item had merged before the reversal was part of it: the commit that merged does not hold the reversal, so no settle of the records reads it, and this issue holds the decision from here on."
+        : "The work item had merged when this issue was drafted, and Owlery could not read the commit that merged, so it cannot tell whether a settle of the records reads the reversal. This issue holds the decision from here on.";
+  return `${reversed} ${from} Each text below is the record's own.`;
+}
+
 /**
  * The title and the body of the issue a reversed decision is carried to,
  * from its block and the block's lines as the record at `path` holds them at
@@ -60,9 +82,10 @@ function cutTo(text: string, most: number): string {
  * longer than any run of backticks it holds, or in the title in such a code
  * span, so GitHub reads no mention, no reference and no markup from it. The
  * path stands in a fence and not in a code span, since a directory's name can
- * hold a line break, which ends the paragraph a span stands in.
+ * hold a line break, which ends the paragraph a span stands in. `merged` is
+ * given where the carry is made in the worktree of a work item that merged.
  */
-export function carryDraft(held: { path: string; commit: string; decision: DecisionBlock; lines: string }): { title: string; body: string } {
+export function carryDraft(held: { path: string; commit: string; decision: DecisionBlock; lines: string; merged?: MergedWithout | null }): { title: string; body: string } {
   const { decision, path, commit } = held;
   const { state } = decision;
   if (state.is !== "reversed") return { title: "", body: "" };
@@ -70,7 +93,7 @@ export function carryDraft(held: { path: string; commit: string; decision: Decis
   return {
     title: `Take in the reversal of decision ${String(decision.id)}: ${asCode(cutTo(state.message, TITLE_CHARS))}`,
     body: [
-      "A person reversed a decision that was made for a work item without asking them, and no stage of the work item took the reversal in. This issue holds the decision from here on, since the next settle of the records can remove the work item's directory. Each text below is the record's own.",
+      opens(held.merged ?? null),
       "",
       ...part("What was decided", decision.decided),
       ...part("Its grounds", decision.grounds),

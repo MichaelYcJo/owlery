@@ -59,7 +59,7 @@ import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
-import { enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
+import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
 import { showTerminalColours } from "./screens";
 import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
@@ -948,7 +948,11 @@ initConversations();
 initAdoptions();
 initRelease();
 initSettle(draws);
-initCarry(draws, { back: backToSettle, tell: tellCarry });
+// The dialog of a carry gives the person back to the place that opened it: a work item's view, over which the status line says how a carry ended, or the dialog of the settle.
+initCarry(draws, {
+  back: (target, made) => (target.workItemId === undefined ? backToSettle : backToView)(target, made),
+  tell: (target, says, made) => (target.workItemId === undefined ? tellCarry(target, says, made) : tell(says)),
+});
 initPublishDraft();
 refusalsInSight();
 
