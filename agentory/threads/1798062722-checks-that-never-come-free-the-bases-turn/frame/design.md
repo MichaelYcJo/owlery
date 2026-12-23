@@ -4,7 +4,7 @@ The tree as read at `86f40ff06`.
 
 Owlery brings one work item of a base up to date at a time, and that work item holds the base's turn. #1894 freed the turn of a holder whose merge Owlery can no longer judge. Four states are left in which the holder keeps it with no end: its pull request conflicts with the base and lists no check, it lists no check for another reason, a check never ends, and `gh pr view` fails for that pull request alone (`frame/grounding.md` F1).
 
-Amended 2026-12-24 by the orchestrator, after review round 1: S10, H1 and H2 say what the build holds.
+Amended 2026-12-24 by the orchestrator, after review rounds 1 and 2: *Scope* item 4, S10, S11, H1, H2 and *Rule changes* say what the build holds.
 
 ## Scope
 
@@ -42,7 +42,7 @@ In S4 to S11 two cleared work items of one base wait for Owlery's merge, the fir
 | S8 A check that never ends | Given a check of the first's head has not ended at reads that lie as far apart as H2 says, when the later one ends, then the turn is freed | a daemon case there, with the length shortened by the option |
 | S9 A long check that ends | Given a check that still runs inside H2's length, or a new head inside it, when the watch reads the first, then the turn stays, and a new head starts the length again | cases of `apps/desktop/test/base-bring-up.test.ts` or `apps/desktop/test/daemon-bring-up.test.ts` |
 | S10 What the person sees | Given the turn was freed by H1 or H2, when the first's view is open, then under its checks stands its hold and after it one sentence that names the base, says that this work item no longer holds its turn, whether or not another waits, and gives why: no check listed, a check not ended in six hours, or GitHub not answering for this pull request. It also says that Owlery goes on reading the pull request | asserted on the stored `held` in the cases of S4, S6 and S8, once at a second read too |
-| S11 The first comes back | Given the turn was freed by H1 or H2, when a read of the first finds its checks passed or failed, or it takes a turn again, at its pull request stage or at a read held on the base's tip, then the sentence is gone, and the merge is judged as for any work item that holds no turn | a daemon case there |
+| S11 The first comes back | Given the turn was freed by H1 or H2, when a read of the first finds its checks passed or failed, or it takes a turn again, at its pull request stage or at a read held on the base's tip, then the sentence is gone, and the merge is judged as for any work item that was not passed over | a daemon case there |
 | S12 The daemon starts again | Given the daemon ended after S4, S6 or S8, when another starts, then no turn is held and the sentence is gone, since both were kept in memory | the case of a daemon that starts again, which stands |
 
 ## User flow
