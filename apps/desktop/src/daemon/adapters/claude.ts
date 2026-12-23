@@ -16,6 +16,7 @@ import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } fro
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
 import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
+import { loggedUsageIn } from "./claude-logged-usage";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { usageLess } from "../usage-sums";
 import { loadWorkflow, type Stage, stageFor } from "../workflow";
@@ -810,5 +811,6 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     runningConversations: claudeRunning({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), named: (folder) => answered?.configDir !== null || folder !== defaultLoginFolder(), home: env.HOME || homedir() }),
     keepsConversation: keepsIn,
     listConversations: (folder) => keptIn(folder),
+    loggedUsage: loggedUsageIn,
   };
 }
