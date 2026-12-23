@@ -55,65 +55,67 @@ The work changes no flow a user follows: no control, no sentence and no order of
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Overall layout
-  from: A push reads nothing of the work item, and runs once the checks end.
-  to: A push reads nothing of the work item, and runs once the checks end. A person's press that opens the pull request takes the same turn until it has ended, so a start asked for during the press waits for it, and a press asked for during a start is refused once the chain runs.
-- change
-  file: docs/architecture.md
-  section: Overall layout
-  from: check: apps/desktop/test/daemon-hand-save.test.ts
-  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
-- add
-  file: docs/architecture.md
-  section: Overall layout
-  to: - **The daemon's own writes of the git `config` a repository's worktrees share run one at a time for each repository.** Git takes that file's lock without waiting, so a write that begins while another holds the lock does not happen. The daemon writes the file where it makes a local branch that tracks a remote's, renames a branch or removes one, and after a push where the file does not name the pushed branch as the upstream yet. A push whose upstream the file names already only reads it, and a read takes no lock. The turn orders the daemon's own commands. A git that another process runs can hold the lock too. The daemon's write of an upstream, its rename and its making of a tracking branch then fail with git's words, and at a removal git removes the branch and leaves its section in the file.
-    check: apps/desktop/test/config-turns.test.ts
-- change
-  file: docs/architecture.md
-  section: Overall layout
-  from: and writes that branch as the local branch's upstream, as the stage does.
-  to: and writes that branch as the local branch's upstream where the repository's `config` does not name it yet, as the stage does.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: It writes that branch as the local branch's upstream, and lists,
-  to: It writes that branch as the local branch's upstream where the repository's `config` does not name it yet, and lists,
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: and tries a failed commit again, with `routing.md` written back as it stood after each failure
-  to: starts no try while one is queued or under way, and tries a failed commit again, with `routing.md` written back as it stood after each failure
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: 푸시한 뒤에는 PR 단계처럼 그 브랜치를 로컬 브랜치의 upstream으로 적고, 거절되면 git의 출력을 모두 남깁니다.
+  to: 푸시한 뒤에는 PR 단계처럼, 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고, 거절되면 git의 출력을 모두 남깁니다.
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
   from: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다.
   to: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다. 사람이 PR을 여는 누름도 끝날 때까지 같은 차례를 잡습니다. 그래서 누름이 도는 동안 청한 시작은 누름이 끝나기를 기다리고, 시작하는 동안 온 누름은 체인이 돌면 거절됩니다.
-- change
-  file: docs/architecture.ko.md
-  section: 전체 구성
-  from: check: apps/desktop/test/daemon-hand-save.test.ts
-  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
-  to: - **한 저장소의 워크트리들이 함께 쓰는 git `config`에 데몬이 쓰는 일은 저장소마다 한 번에 하나씩 돕니다.** git은 이 파일의 잠금을 기다리지 않고 잡으므로, 다른 쓰기가 잠금을 잡고 있는 동안 시작한 쓰기는 반영되지 않습니다. 데몬은 리모트의 브랜치를 따르는 로컬 브랜치를 만들 때, 브랜치의 이름을 바꾸거나 브랜치를 지울 때, 그리고 푸시한 뒤 그 브랜치가 아직 upstream으로 적혀 있지 않을 때 이 파일에 씁니다. upstream이 이미 적혀 있으면 푸시는 파일을 읽기만 하고, 읽기는 잠금을 잡지 않습니다. 이 차례는 데몬이 돌리는 명령끼리의 순서입니다. 다른 프로세스가 돌리는 git도 잠금을 잡을 수 있습니다. 그때 upstream을 적는 일, 이름을 바꾸는 일, 리모트를 따르는 브랜치를 만드는 일은 git의 말과 함께 실패하고, 브랜치를 지우는 일은 브랜치만 지우고 파일에 그 브랜치의 항목을 남깁니다.
-    check: apps/desktop/test/config-turns.test.ts
+  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
+
+    - **한 저장소의 워크트리들이 함께 쓰는 git `config`에 데몬이 쓰는 일은 저장소마다 한 번에 하나씩 돕니다.** git은 이 파일의 잠금을 기다리지 않고 잡으므로, 다른 쓰기가 잠금을 잡고 있는 동안 시작한 쓰기는 반영되지 않습니다. 데몬은 리모트의 브랜치를 따르는 로컬 브랜치를 만들 때, 브랜치의 이름을 바꾸거나 브랜치를 지울 때, 그리고 푸시한 뒤 그 브랜치가 아직 upstream으로 적혀 있지 않을 때 이 파일에 씁니다. upstream이 이미 적혀 있으면 푸시는 파일을 읽기만 하고, 읽기는 잠금을 잡지 않습니다. 이 차례는 데몬이 돌리는 명령끼리의 순서입니다. 다른 프로세스가 돌리는 git도 잠금을 잡을 수 있습니다. 그때 upstream을 적는 일, 이름을 바꾸는 일, 리모트를 따르는 브랜치를 만드는 일은 git의 말과 함께 실패하고, 브랜치를 지우는 일은 브랜치만 지우고 파일에 그 브랜치의 항목을 남깁니다.
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
-  from: 푸시한 뒤에는 PR 단계처럼 그 브랜치를 로컬 브랜치의 upstream으로 적고,
-  to: 푸시한 뒤에는 PR 단계처럼, 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고,
+  from: apps/desktop/test/daemon-hand-save.test.ts
+  to: apps/desktop/test/config-turns.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 데몬은 그 브랜치를 로컬 브랜치의 upstream으로 적고,
-  to: 데몬은 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고,
+  from: 데몬은 그 브랜치를 로컬 브랜치의 upstream으로 적고, 그 브랜치의 PR을 찾고 고치고 엽니다.
+  to: 데몬은 저장소의 `config`에 아직 없으면 그 브랜치를 로컬 브랜치의 upstream으로 적고, 그 브랜치의 PR을 찾고 고치고 엽니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 실패한 커밋은 다시 시도합니다.
-  to: 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 기다리거나 도는 시도가 있으면 새로 시작하지 않으며, 실패한 커밋은 다시 시도합니다.
+  from: 작업의 칸이나 헤드리스 세션이 일하거나, 칸이 알린 단계나 워크트리의 전체 검사가 서 있으면, 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 실패한 커밋은 다시 시도합니다.
+  to: 작업의 칸이나 헤드리스 세션이 일하거나, 칸이 알린 단계나 워크트리의 전체 검사가 서 있으면, 사람의 밀린 말을 도는 작업이 그것이 끝난 뒤 커밋하고, 기다리거나 도는 시도가 있으면 새로 시작하지 않으며, 실패한 커밋은 다시 시도합니다.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: It pushes the branch's tip by its id, never by force, to the remote and the branch the pull request stage pushes to, picked by the rule [Code runs the order, the orchestrator judges](#code-runs-the-order-the-orchestrator-judges) states, and writes that branch as the local branch's upstream, as the stage does.
+  to: It pushes the branch's tip by its id, never by force, to the remote and the branch the pull request stage pushes to, picked by the rule [Code runs the order, the orchestrator judges](#code-runs-the-order-the-orchestrator-judges) states, and writes that branch as the local branch's upstream where the repository's `config` does not name it yet, as the stage does.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: A push reads nothing of the work item, and runs once the checks end.
+  to: A push reads nothing of the work item, and runs once the checks end. A person's press that opens the pull request takes the same turn until it has ended, so a start asked for during the press waits for it, and a press asked for during a start is refused once the chain runs.
+- add
+  file: docs/architecture.md
+  section: Overall layout
+  to: check: apps/desktop/test/daemon-hand-save.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/daemon-line-comments.test.ts
+
+    - **The daemon's own writes of the git `config` a repository's worktrees share run one at a time for each repository.** Git takes that file's lock without waiting, so a write that begins while another holds the lock does not happen. The daemon writes the file where it makes a local branch that tracks a remote's, renames a branch or removes one, and after a push where the file does not name the pushed branch as the upstream yet. A push whose upstream the file names already only reads it, and a read takes no lock. The turn orders the daemon's own commands. A git that another process runs can hold the lock too. The daemon's write of an upstream, its rename and its making of a tracking branch then fail with git's words, and at a removal git removes the branch and leaves its section in the file.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: apps/desktop/test/daemon-hand-save.test.ts
+  to: apps/desktop/test/config-turns.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: It writes that branch as the local branch's upstream, and lists, edits and opens the pull request of that branch, so a branch the person pushed under another name, and the pull request they opened from it, take the cleared head and its inspection section, and no second branch or pull request opens beside them.
+  to: It writes that branch as the local branch's upstream where the repository's `config` does not name it yet, and lists, edits and opens the pull request of that branch, so a branch the person pushed under another name, and the pull request they opened from it, take the cleared head and its inspection section, and no second branch or pull request opens beside them.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where a pane's or a headless session of the work item works, or a pane's stage or a gate of the worktree stands, the pass over the person's owed words commits it once that has ended, and tries a failed commit again, with `routing.md` written back as it stood after each failure, so no build stage meets a routing no commit holds.
+  to: Where a pane's or a headless session of the work item works, or a pane's stage or a gate of the worktree stands, the pass over the person's owed words commits it once that has ended, starts no try while one is queued or under way, and tries a failed commit again, with `routing.md` written back as it stood after each failure, so no build stage meets a routing no commit holds.
 
 ## Removes
 
