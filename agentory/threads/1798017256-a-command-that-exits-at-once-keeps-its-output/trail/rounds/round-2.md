@@ -45,6 +45,11 @@ apps/desktop/src/daemon/pty.ts, the docstring's first sentence:
   (`docs/architecture.md` *Overall layout*).
 ```
 
+```aicd
+verdict: fixed fa3254a85
+answer: The finding holds, and the record's wording was taken at each place it names: the rule in both editions, the first sentence of `kill`'s docstring, and `frame/design.md` *Scope* item 2 and S4. The rule now gives examples and no list, and says the wait ends where something else resumes the output. *Scope* item 3 names the third case, as the round's nit asks, and the `frame/plan.md` sentence that counted two cases cites *Scope* item 3 instead. The release note's sentence says that a program that turned `ixany` off can leave the resume without effect, which agrees with the rule and stands. `git grep -l -F 'ixany' -- .` still prints both editions of the rule, `frame/design.md`, the release note and the two round records; the first three hold.
+```
+
 ## Confirmations
 
 ```aicd
