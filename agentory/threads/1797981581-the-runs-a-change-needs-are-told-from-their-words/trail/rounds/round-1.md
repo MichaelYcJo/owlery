@@ -23,6 +23,11 @@ The rows of S3 in `apps/desktop/test/suite-turn-slots.test.ts` call `slotsAsked`
 - **Words vitest refuses ask as a whole run does.** A file that vitest takes as an option's value, as in `-u <file>`, is no named file: the launcher still refuses such words with its line about an empty list, and where `--all` stands beside them the run asks as a whole run does.
 ```
 
+```aicd
+verdict: fixed 33d7c2964
+answer: the changelog now says that the launcher refuses such words as before where they name no other file, and that the run asks as a whole run does with `--all` beside them; the round's text said "such words" of every use, which `-u <value> <file>` contradicts, so the fix is in the pass's own words. The search still prints the changelog and the S3 row of `frame/design.md`, both corrected, `frame/grounding.md`, whose sentence on vitest's reader is true, and this record.
+```
+
 ### 2. The header of the listing says it does not give vitest a `package.json`, and it does
 
 ```aicd
@@ -43,6 +48,11 @@ The search printed this place and *Scope* item 3 of `frame/design.md`, which is 
 // The listing is handed no base to compare the file with, so it cannot name
 // the files a changed dependency reaches: the broad gate runs every file for
 // that change (`scripts/gate-course.mjs`, issue #561).
+```
+
+```aicd
+verdict: fixed ff422d76a
+answer: the header now says that the listing hands vitest an empty list of the patterns that rerun every file, in the round's text. Of this fact the search still prints this record alone; its other lines, `scripts/gate-course.mjs:328` among them, speak of other paths and are true.
 ```
 
 ## Confirmations
