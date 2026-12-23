@@ -313,7 +313,7 @@ export class ChainStartSubject {
       const back = await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers, takenBackFolder(this.options.runDir, workItemId));
       if (back === null) return;
       const named = this.nameCopy(workItemId, item.baseBranch, back);
-      if (back.failed !== null || (back.copy !== null && !named)) throw new Error(handedBackSays(item.baseBranch, back));
+      if (back.failed !== null || (back.copies.length > 0 && !named)) throw new Error(handedBackSays(item.baseBranch, back));
     }
     // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
     else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))

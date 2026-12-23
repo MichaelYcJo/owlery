@@ -13,7 +13,7 @@
 // daemon's close during the pass, and a prompt that could not be written. The
 // reading of a pass's answer from values stands in `merge-record.test.ts`, and
 // what the daemon's chain does with the stage in `daemon-merge-pass.test.ts`.
-import { existsSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
@@ -177,11 +177,11 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
   it("takes back a merge still under way, with the reason the answer gives where it gives one (H2 case 2)", async () => {
     const { repo, place, base, onto, noted, kept } = await conflicted();
     const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
-    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."), kept)).toEqual({ case: "under way", back: { failed: null, copy: null }, says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
+    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."), kept)).toEqual({ case: "under way", back: { failed: null, copies: [] }, says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
     expect([await underWay(repo), head(repo), status(repo)]).toEqual([null, onto, []]);
     // A session that ended with no answer, as one stopped or at a usage limit.
     startMerge(repo, noted);
-    expect(await afterMergePass(place, merge, "", kept)).toEqual({ case: "under way", back: { failed: null, copy: null }, says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
+    expect(await afterMergePass(place, merge, "", kept)).toEqual({ case: "under way", back: { failed: null, copies: [] }, says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
     expect(await underWay(repo)).toBe(null);
   });
 
@@ -204,6 +204,32 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const lock = join(repo, ".git", "index.lock");
     const [says, under] = await judged(() => writeFileSync(lock, ""));
     expect([says, under]).toEqual([expect.stringMatching(/^the merge was still under way, and Owlery could not take it back: fatal: Unable to create '.*index\.lock': File exists\.$/u), "a merge"]);
+  });
+
+  it("leaves a merge of another commit as it is and names it, after the merge the pass made, or that it made none, and takes no merge of several commits for the one handed over", async () => {
+    const { repo, place, base, onto, noted, kept } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const other = (): string => {
+      git(repo, "checkout", "--quiet", "-b", "other", onto);
+      write(repo, "src/greet.ts", "export const greeting = 1;\n");
+      const commit = commitAll(repo, "feat: another greeting");
+      git(repo, "checkout", "--quiet", "work");
+      return commit;
+    };
+    const left = (what: string, merges: string): string => `${opened(noted)}${what}, and a merge of ${merges}, which Owlery did not begin, stands under way in the worktree, left as it is`;
+    const none = `the branch holds no merge commit whose parents are ${onto.slice(0, 7)} and ${noted.slice(0, 7)}`;
+    // Git keeps each commit of a merge of several on a line of its own.
+    const heads = join(repo, ".git", "MERGE_HEAD");
+    writeFileSync(heads, `${noted}\n${onto}\n`);
+    const said = "; the crafter's answer gives as its reason: The greetings disagree";
+    expect(await afterMergePass(place, merge, answered("no-merge: The greetings disagree."), kept)).toEqual({ case: "another merge", says: `${left(none, `${noted.slice(0, 7)} and ${onto.slice(0, 7)}`)}${said}` });
+    writeFileSync(heads, `${noted}\n`);
+    const merged = resolve(repo);
+    const commit = other();
+    startMerge(repo, commit);
+    write(repo, "src/greet.ts", "the person's\n");
+    expect(await afterMergePass(place, merge, answered(...ACCOUNT_LINES), kept)).toEqual({ case: "another merge", says: left(`the pass made the merge commit ${merged.slice(0, 7)}, which stays on the branch`, commit.slice(0, 7)) });
+    expect([await underWay(repo), head(repo), readFileSync(join(repo, "src/greet.ts"), "utf8"), existsSync(kept)]).toEqual(["a merge", merged, "the person's\n", false]);
   });
 
   it("names each commit the pass made where the head's first-parent line holds no merge of the base's commit onto the head before it, and leaves them on the branch (H2 case 3)", async () => {
@@ -271,7 +297,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
  * says whether a merge is left as it stands, `namesCopy` names a copy on the
  * stage, and `listed` are the stages the chain holds before the pass.
  */
-async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, leaves: () => boolean = () => false, namesCopy: MergePassUses["namesCopy"] = ({ copy }) => copy !== null, listed: unknown[] = []) {
+async function passed(given: Omit<Awaited<ReturnType<typeof conflicted>>, "kept"> & { kept: string | null }, runStage: () => Promise<never>, leaves: () => boolean = () => false, namesCopy: MergePassUses["namesCopy"] = ({ copies }) => copies.length > 0, listed: unknown[] = []) {
   const stages: number[] = [];
   const item = { id: 1, worktree: given.repo, chain: { stages: listed } } as unknown as Held["item"];
   const uses: MergePassUses = {
@@ -341,7 +367,7 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
       const { thrown } = await passed(copy, () => (write(copy.repo, "src/greet.ts", "half\n"), Promise.reject(error)), undefined, (...args) => (asked.push(args), named), [before]);
       const folder = join(copy.kept, "1");
       const judgment = `${opened(copy.noted)}the merge was still under way, and Owlery took it back and keeps for the person a copy of what was written in it, at \`src/greet.ts\`, in \`${folder}\``;
-      expect([(thrown as Error).message, asked]).toEqual([message.replace("the judgment", judgment), [[{ failed: null, copy: { folder, paths: ["src/greet.ts"] } }, before]]]);
+      expect([(thrown as Error).message, asked]).toEqual([message.replace("the judgment", judgment), [[{ failed: null, copies: [{ folder, paths: ["src/greet.ts"] }] }, before]]]);
       expect([thrown instanceof UsageHeld, await underWay(copy.repo), logged.mock.calls]).toEqual([error === limit && named, null, []]);
     }
   });
@@ -384,6 +410,15 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
     const { thrown, stages } = await passed(copy, () => Promise.reject(new Error("the stage runs in no case of a prompt not written")));
     expect([thrown instanceof ChainStop, (thrown as Error).message, stages]).toEqual([true, "the merge of `main` under way in the worktree leaves no path in conflict to hand to the crafter", []]);
     expect([await underWay(copy.repo), head(copy.repo), status(copy.repo)]).toEqual([null, copy.onto, []]);
+  });
+
+  it("leaves a merge of another commit under way as it is where the pass's prompt cannot be written", async () => {
+    const copy = await conflicted();
+    git(copy.repo, "merge", "--abort");
+    startMerge(copy.repo, copy.korean);
+    git(copy.repo, "add", "--", "src/greet.ts");
+    const { thrown } = await passed(copy, () => Promise.reject(new Error("the stage runs in no case of a prompt not written")));
+    expect([(thrown as Error).message, await underWay(copy.repo)]).toEqual(["the merge of `main` under way in the worktree leaves no path in conflict to hand to the crafter", "a merge"]);
   });
 
   it("names the copy after the stop's sentence, or why the merge was not taken back, where the pass's prompt cannot be written and something was written in the merge (#1875)", async () => {

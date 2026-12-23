@@ -24,13 +24,12 @@ import { fileAt } from "./commit-reads";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
-import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
+import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, mergesNow, recordMerge } from "./merge-pass-stages";
 import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import type { TakenBase } from "./take-base";
 import { UsageHeld } from "./usage-hold";
-import { underWay } from "./worktree-stands";
 
 /**
  * Whether the daemon's chain hands a merge of the base that git cannot make
@@ -77,7 +76,7 @@ function withJudgment(said: string, judgment: Pick<MergeJudgment & { says: strin
 
 /** Logs the judgment's sentence where the take-back left a copy and no chain is written any more, since the daemon closed or the work item left its lists, so the log at least names the copy. */
 function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
-  if (left && judgment?.case === "under way" && judgment.back.copy !== null) console.error(judgment.says);
+  if (left && judgment?.case === "under way" && judgment.back.copies.length > 0) console.error(judgment.says);
 }
 
 /**
@@ -95,7 +94,7 @@ function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
  * the questions the answer asks; every other case fails the stage with the
  * judgment's sentence, so the chain stops. Where the session did not end
  * well, or the stage never began its session, the branch is judged with no
- * answer, which takes a merge still under way back, and the stage's stop
+ * answer, which takes the merge back where it is still under way, and the stage's stop
  * carries the judgment's sentence after its own; a stage a usage limit that
  * names its reset time holds, or ended, rests the chain on that hold as any
  * stage does, after the same judgment, and a stage ended by a limit that
@@ -105,8 +104,8 @@ function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
  * another git held, or git could not say where the branch stands, the chain
  * rests, and its start after the rest asks for the take-back again
  * (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the prompt
- * could not be written, a merge still under way is taken back too, and the
- * stop says so where a copy of what was written in it stands or the take-back
+ * could not be written, the merge is taken back too where it is still under
+ * way, and the stop says so where a copy of what was written in it stands or the take-back
  * failed. Every copy goes into `uses.kept`. Where the stage was stored as
  * failed before a take-back that left a copy, the stage's failure names the
  * copy too (`uses.namesCopy`), since the chain's own sentence is written again
@@ -147,9 +146,9 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
     if (judged || uses.left()) throw error;
     let judgment: Exclude<MergeJudgment, { case: "made" }> | null = null;
     if (merge === null) {
-      // The prompt was not written, so no session ran: a merge still under way is the chain's, and is taken back.
-      const back = (await underWay(item.worktree).catch(() => null)) === "a merge" ? await takeMergeBack(item.worktree, uses.kept) : null;
-      if (back !== null && (back.failed !== null || back.copy !== null)) judgment = { case: "under way", back, says: `the merge was still under way, and Owlery ${takenBackSays(back)}` };
+      // The prompt was not written, so no session ran: the chain's merge, where it is still under way, is taken back, and another, as one the person began meanwhile, is left as it is.
+      const back = (await mergesNow(item.worktree).catch(() => null))?.join() === base.commit ? await takeMergeBack(item.worktree, uses.kept) : null;
+      if (back !== null && (back.failed !== null || back.copies.length > 0)) judgment = { case: "under way", back, says: `the merge was still under way, and Owlery ${takenBackSays(back)}` };
     } else {
       const after = await afterMergePass(place, merge, "", uses.kept).catch((unread: unknown) => {
         throw error instanceof UsageHeld ? error : unread;
@@ -160,7 +159,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
     // A daemon that closed meanwhile writes its store no more, since the next one may have read it.
     logsCopy(judgment, uses.left());
     if (uses.left()) throw error;
-    const unnamed = judgment?.case === "under way" && judgment.back.copy !== null && !uses.namesCopy(judgment.back, before);
+    const unnamed = judgment?.case === "under way" && judgment.back.copies.length > 0 && !uses.namesCopy(judgment.back, before);
     if (error instanceof UsageHeld) {
       // A branch whose commit was rewritten is the person's to put right, and no reset of the limit changes that, so the chain stops on it. A take-back that failed, as on a lock, is asked again at the chain's start after the rest.
       if (judgment !== null && (judgment.case === "rewritten" || unnamed)) throw new ChainStop(judgment.says);

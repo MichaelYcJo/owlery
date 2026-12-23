@@ -1,10 +1,10 @@
 // What deleting a work item would remove, read in its repository, in its
-// worktree and in the store of an archive that removed its folder
-// (`readLoss`), and the removal of its worktree and of its branch,
-// each through the one git command that removes it. The worktrees git lists
-// (`listedWorktrees`) are read here and by the making of a worktree, and the
-// linked worktree at a folder (`linkedAt`) here and by an archive's store
-// (`worktree-archive.ts`).
+// worktree, in the store of an archive that removed its folder and among the
+// copies kept of its merges that were taken back (`readLoss`), and the
+// removal of its worktree and of its branch, each through the one git command
+// that removes it. The worktrees git lists (`listedWorktrees`) are read here
+// and by the making of a worktree, and the linked worktree at a folder
+// (`linkedAt`) here and by an archive's store (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -102,8 +102,13 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * alone, as one the bundle keeps. Where git reads nothing in the
  * repository's folder, a delete removes nothing on disk, the store neither,
  * so the lists stay empty and `archive` names the store that stays.
+ *
+ * `copies` are the texts the daemon keeps of what was written in the work
+ * item's merges that it took back, each by its path from the run folder
+ * (`taken-back-copies.ts#keptTexts`). A delete removes them with the worktree,
+ * so they join the untracked files, which a delete loses only by force.
  */
-export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null): Promise<WorkItemLoss> {
+export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = []): Promise<WorkItemLoss> {
   const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };
   let listed: string;
   try {
@@ -131,9 +136,9 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   const bundled = stored !== null && archived === null && stored.bundle ? [{ hash: stored.commit.slice(0, 7), subject: BUNDLED_ONLY }] : [];
   const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled]);
   // A path a cut restore put back and the store keeps too is named once.
-  const joined = (read: string[], kept: string[] | undefined): string[] => [...new Set([...read, ...(kept ?? [])])];
+  const joined = (read: string[], kept: readonly string[] | undefined): string[] => [...new Set([...read, ...(kept ?? [])])];
   const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), stored?.uncommitted));
-  const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), stored?.untracked));
+  const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...(stored?.untracked ?? []), ...copies]));
   const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), stored?.ignored));
   const held = { branch: tip === null ? null : branch, worktree: own?.folder ?? null, archive: stored?.folder ?? null, blocked, unreachable: false };
   return {
@@ -146,7 +151,7 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
     untrackedCount: untracked.count,
     ignored: ignored.listed,
     ignoredCount: ignored.count,
-    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, stored])).digest("hex"),
+    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, stored, copies])).digest("hex"),
   };
 }
 

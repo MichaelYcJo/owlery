@@ -11,8 +11,8 @@
 // stored work item: it is given a worktree, the work item's directory and the
 // merge that was handed over. Nothing here pushes. Which chain hands a merge
 // over, and what it does with the judgment, is the chain's.
-import { rmSync } from "node:fs";
-import { basename, join, posix, relative } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { basename, join, posix, relative, resolve } from "node:path";
 import { type Ask, type StageRefusals, asksOf, blocksOf } from "./chain/answers";
 import { type StagePrompt, TAKES_NO_UNMERGED_WORK, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, MERGES_FOLDER, mergeFile, mergeNumber, mergePassSubject } from "./chain/record-names";
@@ -28,7 +28,7 @@ import { ACCOUNT_BLOCK, NO_MERGE_BLOCK, field, isSessionId } from "./record-bloc
 import { writeRecordFile } from "./record-writer";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
 import type { TakenBase } from "./take-base";
-import { git } from "./worktree-git";
+import { git, gitIn } from "./worktree-git";
 import { underWay } from "./worktree-stands";
 
 /** A merge of the base the chain's run left under way in the worktree: the branch's head before it, whole (`take-base.ts#mergeBase`), and each path the worktree held uncommitted before it began (`commit-reads.ts#uncommittedPaths`), such as a file a pass the usage limit ended wrote, or one the person did. */
@@ -190,10 +190,20 @@ export function noMergeOf(answer: string): string | null {
   }
 }
 
-/** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. A merge still under way carries how its take-back ended (`back`), with the copy that stands. */
+/** Each commit the merge under way in the worktree merges, in git's order, or null where no merge stands under way. The merge the chain handed over merges the base's commit alone. It throws where that cannot be read. */
+export async function mergesNow(worktree: string): Promise<string[] | null> {
+  if ((await underWay(worktree)) !== "a merge") return null;
+  const at = await gitIn(worktree, ["rev-parse", "--git-path", "MERGE_HEAD"]);
+  if (at.failed) throw new Error(at.said);
+  // Git writes each commit the merge takes on a line of its own.
+  return readFileSync(resolve(worktree, at.printed[0] ?? ""), "utf8").trim().split("\n");
+}
+
+/** What the branch holds once a merge pass ended, by the first of H2's cases of #920 that holds, with a merge under way that is not the one handed over (`another merge`) judged after the handed one: the sentence each case but the last stops the chain with, which names the base, the commit and each path in conflict, and for the last the merge commit and the account. A merge still under way carries how its take-back ended (`back`), with the copies that stand. */
 export type MergeJudgment =
   | { case: "rewritten"; says: string }
   | { case: "under way"; says: string; back: TakenBack }
+  | { case: "another merge"; says: string }
   | { case: "no merge"; made: string[]; says: string }
   | { case: "loose"; says: string }
   | { case: "no account"; merged: string; says: string }
@@ -206,11 +216,16 @@ export type MergeJudgment =
  *
  * 1. `rewritten`: the worktree's head does not hold the head before the
  *    merge, and nothing is changed.
- * 2. `under way`: a merge stands under way, and it is taken back, with a copy
- *    of what was written in it kept in `kept`, the work item's folder of
+ * 2. `under way`: the merge handed over stands under way, which merges the
+ *    base's commit and no other (`mergesNow`), and it is taken back, with a
+ *    copy of what was written in it kept in `kept`, the work item's folder of
  *    copies, first (`merge-take-back.ts#takeMergeBack`, #1875). The sentence
  *    names the copy where one stands, and says why where the merge could not
  *    be taken back, as on a lock another git held.
+ *    `another merge`: a merge of another commit stands under way, which Owlery
+ *    did not begin. It is left as it is, and the sentence names what it
+ *    merges, after the merge commit of case 6 where the branch holds it, and
+ *    otherwise after the words that it holds none.
  * 3. `no merge`: the head's first-parent line after the head before the
  *    merge holds no commit whose first parent is that head and whose second
  *    is the base's commit; each commit on that line stays, and is named.
@@ -220,9 +235,10 @@ export type MergeJudgment =
  *    (`mergeAccountOf`), and the merge commit stays.
  * 6. `made`: the merge commit is the one case 3 looks for, with the account.
  *
- * In cases 2 and 3 the sentence carries the reason the answer gives
- * (`noMergeOf`), where it gives one. It throws git's words where git cannot
- * read the head.
+ * In cases 2 and 3, and where another merge stands and the branch holds no
+ * merge commit, the sentence carries the reason the answer gives
+ * (`noMergeOf`), where it gives one. It throws where git cannot read the head
+ * or the merge under way.
  */
 export async function afterMergePass(place: Pick<Place, "worktree" | "directory">, merge: HandedMerge, answer: string, kept: string | null): Promise<MergeJudgment> {
   const { worktree, directory } = place;
@@ -232,12 +248,17 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
   const because = reason === null ? "" : `; the crafter's answer gives as its reason: ${reason}`;
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, merge.onto))) return { case: "rewritten", says: said(`the branch's head ${short(head)} no longer holds ${short(merge.onto)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`) };
-  if ((await underWay(worktree)) === "a merge") {
+  const merges = await mergesNow(worktree);
+  if (merges?.join() === merge.base.commit) {
     const back = await takeMergeBack(worktree, kept);
     return { case: "under way", back, says: said(`the merge was still under way, and Owlery ${takenBackSays(back)}${because}`) };
   }
   const line = (await git(worktree, ["rev-list", "--first-parent", "--parents", `${merge.onto}..${head}`])).split("\n").filter((each) => each !== "");
   const found = line.map((each) => each.split(" ")).find(([, first, second, third]) => first === merge.onto && second === merge.base.commit && third === undefined);
+  if (merges !== null) {
+    const holds = found?.[0] === undefined ? `the branch holds no merge commit whose parents are ${short(merge.onto)} and ${short(merge.base.commit)}` : `the pass made the merge commit ${short(found[0])}, which stays on the branch`;
+    return { case: "another merge", says: said(`${holds}, and a merge of ${listedWords(merges.map(short))}, which Owlery did not begin, stands under way in the worktree, left as it is${found?.[0] === undefined ? because : ""}`) };
+  }
   if (found?.[0] === undefined) {
     const made = line.map((each) => each.split(" ")[0] ?? "").reverse();
     const stays = made.length === 0 ? "the pass made no commit" : `the commits the pass made stay on the branch: ${made.map(short).join(", ")}`;

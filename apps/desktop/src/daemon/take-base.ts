@@ -82,7 +82,7 @@ function takenSubject(base: string, branch: string): string {
 /** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. */
 function conflictSays(base: string, paths: readonly string[], back: TakenBack | null): string {
   const at = paths.map((path) => `\`${path}\``).join(", ");
-  if (back !== null && (back.failed !== null || back.copy !== null)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}`;
+  if (back !== null && (back.failed !== null || back.copies.length > 0)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}`;
   return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again`;
 }
 
@@ -125,7 +125,7 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const back = (await underWay(worktree)) === "a merge" ? await takeMergeBack(worktree, kept) : null;
   if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back));
   const failed = `Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`;
-  throw new ChainStop(back === null || (back.failed === null && back.copy === null) ? failed : `${failed}; Owlery ${takenBackSays(back)}`);
+  throw new ChainStop(back === null || (back.failed === null && back.copies.length === 0) ? failed : `${failed}; Owlery ${takenBackSays(back)}`);
 }
 
 /**
@@ -171,7 +171,7 @@ export async function takeBackHanded(worktree: string, branch: string, base: str
 }
 
 /** The sentence a start is refused with after `takeBackHanded`: why the merge of `base` could not be taken back, or that it was, each with the copy that stands. */
-export function handedBackSays(base: string, { failed, copy }: TakenBack): string {
-  if (failed !== null) return `Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${failed}${copySays(copy)}`;
-  return `Owlery took back its merge of \`${base}\` left under way in the worktree${copySays(copy)}, and the chain can start again`;
+export function handedBackSays(base: string, { failed, copies }: TakenBack): string {
+  if (failed !== null) return `Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${failed}${copySays(copies)}`;
+  return `Owlery took back its merge of \`${base}\` left under way in the worktree${copySays(copies)}, and the chain can start again`;
 }

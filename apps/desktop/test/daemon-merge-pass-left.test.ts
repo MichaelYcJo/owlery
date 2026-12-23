@@ -14,7 +14,8 @@
 // pass ended, on git alone, stand in `merge-pass-stages.test.ts`.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LOSS_CHANGED_SAYS, UNFORCED_SAYS } from "../src/daemon/archive-delete";
 import { limitHoldsSays } from "../src/daemon/base-bring-up";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { mergeBase } from "../src/daemon/take-base";
@@ -23,6 +24,7 @@ import type { client } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -94,6 +96,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
   it("takes back a merge whose staged resolution the pass edited again and made no merge of, and stops the chain with the copy of both texts named (A1)", async () => {
     const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
       if (!mergesPrompt(prompt)) return undefined;
+      if (w.crafted.length > 1) return resolves(cwd);
       editsStaged(cwd);
       return ["```aicd", "no-merge: the greetings disagree.", "```", ""].join("\n");
     });
@@ -103,6 +106,12 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(stopped.says).toBe(`The fix pass of round 1 failed: the crafter's pass on the merge of \`${STORED_BASE}\` at ${w.moved.slice(0, 7)}, which stopped in conflict at \`feature.txt\`, ended so: the merge was still under way, and Owlery took it back and keeps for the person a copy of what was written in it, at \`feature.txt\`, in \`${folder}\`; the crafter's answer gives as its reason: the greetings disagree.`);
     expect([copied(w.runDir, w.a.id, "files"), copied(w.runDir, w.a.id, "staged")]).toEqual([{ "feature.txt": "More of it\n" }, { "feature.txt": "Half a resolution\n" }]);
     expect([mergeUnderWay(w.a.worktree), git(w.a.worktree, "status", "--porcelain"), head(w.a.worktree)]).toEqual([false, "", w.at]);
+    // The next pass is told why the last one stopped, and no folder its commands cannot read.
+    baseMoved(w.made, w.remote, { "shared.txt": "The base's line\n" });
+    c.send({ type: "readLists", requestId: 1 });
+    await c.until(() => (w.crafted.length === 2 ? true : undefined));
+    expect(w.crafted[1]).toContain("ended so: the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: the greetings disagree. Read why");
+    expect(w.crafted[1]).not.toContain("taken-back");
   });
 
   it.each([
@@ -161,7 +170,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(await c.startChain(w.a.id)).toBe("done");
   });
 
-  it("keeps the copies through an archive and a restore, and removes them with the deleted work item alone (A11)", async () => {
+  it("keeps the copies through an archive and a restore, names each in the loss of a delete, which then asks for the force, and removes them with the deleted work item alone (A11)", async () => {
     const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
       if (mergesPrompt(prompt)) editsStaged(cwd);
       return undefined;
@@ -176,23 +185,49 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(copied(w.runDir, w.a.id, "files")).toEqual({ "feature.txt": "More of it\n" });
     c.send({ type: "readLoss", requestId: 4, id: w.a.id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === 4);
-    expect(await c.asked({ type: "deleteWorkItem", requestId: 5, id: w.a.id, stamp: loss.stamp, force: true, running })).toMatchObject({ type: "done" });
+    const under = `taken-back/${String(w.a.id)}`;
+    expect([loss.uncommitted, loss.untracked]).toEqual([[], [`${under}/1/files/feature.txt`, `${under}/1/staged/feature.txt`]]);
+    const deletes = (requestId: number, stamp: string, force: boolean) => c.asked({ type: "deleteWorkItem", requestId, id: w.a.id, stamp, force, running });
+    expect(await deletes(5, loss.stamp, false)).toMatchObject({ type: "error", message: UNFORCED_SAYS });
+    // A copy made after the person read the loss is one they did not read.
+    mkdirSync(join(w.runDir, under, "2", "files"), { recursive: true });
+    writeFileSync(join(w.runDir, under, "2", "files", "later.txt"), "Later\n");
+    expect(await deletes(6, loss.stamp, true)).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
+    c.send({ type: "readLoss", requestId: 7, id: w.a.id });
+    const { loss: read } = await c.message("workItemLoss", (m) => m.requestId === 7);
+    expect(await deletes(8, read.stamp, true)).toMatchObject({ type: "done" });
     expect(readdirSync(join(w.runDir, "taken-back"))).toEqual([String(w.a.id + 100)]);
   });
 
-  it("leaves no copy of a work item deleted while its pass runs", async () => {
+  it("leaves no copy of a work item deleted while a merge of its pass is taken back, also one made once the delete was answered", async () => {
     const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
-      if (mergesPrompt(prompt)) editsStaged(cwd);
+      if (!mergesPrompt(prompt)) return undefined;
+      editsStaged(cwd);
+      // The text stands staged alone, so the copy of it needs no file of the worktree the delete removes.
+      rmSync(join(cwd, "feature.txt"));
       return undefined;
     }, { fake: { delayMs: 3000 } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
     const c = await w.start();
     await c.until(() => (w.crafted.length === 1 ? true : undefined));
+    // Git has read the staged text for the copy and is held until the delete is answered, and the delete removes no worktree before that read, so the take-back spans the delete's own removal of the copies.
+    const bin = join(w.runDir, "..", "holding-bin");
+    const [holds, goes] = [join(bin, "holds"), join(bin, "goes")];
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `PATH='${path}'\ncase "$1 $2 $3" in "worktree remove "*) while [ ! -e '${holds}' ] && [ -e "$0" ]; do sleep 0.02; done ;; "cat-file blob "*:*) ;; "cat-file blob "*) text=$(git "$@"; echo .); : > '${holds}'; while [ ! -e '${goes}' ] && [ -e "$0" ]; do sleep 0.02; done; printf %s "\${text%.}"; exit 0 ;; esac\nexec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => (writeFileSync(goes, ""), void (process.env.PATH = path)));
     c.send({ type: "readLoss", requestId: 4, id: w.a.id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === 4);
     const headless = [c.workItem(w.a.id)?.chain?.stages[0]?.headlessId ?? 0];
     expect(await c.asked({ type: "deleteWorkItem", requestId: 5, id: w.a.id, stamp: loss.stamp, force: true, running: { panes: [], headless } })).toMatchObject({ type: "done" });
-    await w.close();
-    expect(existsSync(join(w.runDir, "taken-back", String(w.a.id)))).toBe(false);
+    const kept = join(w.runDir, "taken-back", String(w.a.id));
+    expect([existsSync(w.a.worktree), existsSync(kept)]).toEqual([false, false]);
+    writeFileSync(goes, "");
+    await until(() => (logged.mock.calls.some(([line]) => String(line).includes(`in \`${join(kept, "1")}\``)) ? true : undefined), "the log that names the copy made after the delete");
+    await until(() => (existsSync(kept) ? undefined : true), "the removal of the copy made after the delete");
   });
 
   it("leaves the copies where their repository is removed from Owlery and nothing on disk is", async () => {

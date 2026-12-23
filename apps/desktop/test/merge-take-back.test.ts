@@ -13,11 +13,18 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { takeMergeBack, takenBackSays } from "../src/daemon/merge-take-back";
 import { mergeBase, takeBackHanded } from "../src/daemon/take-base";
-import { dropCopies, keepCopy, setCopiesAside, takenBackFolder } from "../src/daemon/taken-back-copies";
+import { dropCopies, keepCopy, keptTexts, setCopiesAside, takenBackFolder } from "../src/daemon/taken-back-copies";
 import { type Cleanups, TRAILER, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
+
+/** What a case does each time a copy was made, before the take-back goes on. */
+const afterCopy = vi.hoisted(() => ({ does: (): void => undefined }));
+vi.mock("../src/daemon/taken-back-copies", async (original) => {
+  const real = await original<typeof import("../src/daemon/taken-back-copies")>();
+  return { ...real, keepCopy: async (...given: Parameters<typeof real.keepCopy>) => { const copy = await real.keepCopy(...given); afterCopy.does(); return copy; } };
+});
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -120,6 +127,7 @@ const REFUSED: State[] = [
   { state: "a new file added with intent to add", does: (w) => (write(w, "mine.txt", "mine\n"), git(w, "add", "--intent-to-add", "mine.txt")), files: { "mine.txt": "mine\n" } },
   { state: "an ignored file staged and edited", does: (w) => (write(w, "x.log", "half\n"), add(w, "x.log"), write(w, "x.log", "more\n")), files: { "x.log": "more\n" }, staged: { "x.log": "half\n" } },
   { state: "a staged link pointed elsewhere, outside the worktree", does: (w) => (symlinkSync("k.txt", join(w, "mine")), add(w, "mine"), rmSync(join(w, "mine")), symlinkSync("../../run", join(w, "mine"))), files: { mine: "-> ../../run" }, staged: { mine: "-> k.txt" } },
+  { state: "a path in conflict outside the sparse checkout, edited after it was staged", does: (w) => (git(w, "sparse-checkout", "set", "d"), write(w, ODD, "half\n"), git(w, "add", "--sparse", "--", ODD), write(w, ODD, "more\n")), files: { [ODD]: "more\n" }, staged: { [ODD]: "half\n" } },
   { state: "a staged move edited", does: (w) => (git(w, "mv", "k.txt", "k2.txt"), write(w, "k2.txt", "edited\n")), files: { "k2.txt": "edited\n" }, staged: { "k2.txt": "k.txt at first\n" } },
 ];
 
@@ -129,6 +137,7 @@ const DROPPED: State[] = [
   { state: "a resolution staged", does: (w) => (write(w, "c.txt", "resolved\n"), add(w, "c.txt")), files: { "c.txt": "resolved\n" } },
   { state: "a new file staged", does: (w) => (write(w, "mine.sh", "mine\n"), add(w, "mine.sh")), files: { "mine.sh": "mine\n" } },
   { state: "a file staged and then deleted", does: (w) => (write(w, "m.txt", "staged\n"), add(w, "m.txt"), rmSync(join(w, "m.txt"))), staged: { "m.txt": "staged\n" } },
+  { state: "a file staged whose line ending the repository's settings change", does: (w) => (git(w, "config", "core.autocrlf", "input"), write(w, "m.txt", "edited\r\n"), add(w, "m.txt")), files: { "m.txt": "edited\r\n" }, staged: { "m.txt": "edited\n" } },
   { state: "an ignored file at a path the base deleted", does: (w) => (ignores(w, "gone.txt"), write(w, "gone.txt", "again\n")), files: { "gone.txt": "again\n" } },
 ];
 
@@ -140,7 +149,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     const back = await takeMergeBack(worktree, kept);
     const folder = join(kept, "1");
     const paths = [...new Set([...Object.keys(files), ...Object.keys(staged)])].sort();
-    expect(back).toEqual({ failed: null, copy: paths.length === 0 ? null : { folder, paths } });
+    expect(back).toEqual({ failed: null, copies: paths.length === 0 ? [] : [{ folder, paths }] });
     expect([held(join(folder, "files")), held(join(folder, "staged"))]).toEqual([files, staged]);
     expect([underWay(worktree), head(worktree), status(worktree)]).toEqual([false, before, []]);
   });
@@ -148,7 +157,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
   it.each(DROPPED)("keeps the text git would drop without a word for $state (A3)", async ({ does, files = {}, staged = {} }) => {
     const { worktree, before, kept } = await merging();
     does(worktree);
-    const { failed, copy } = await takeMergeBack(worktree, kept);
+    const { failed, copies: [copy] } = await takeMergeBack(worktree, kept);
     expect([failed, held(join(copy?.folder ?? "", "files")), held(join(copy?.folder ?? "", "staged"))]).toEqual([null, files, staged]);
     expect([underWay(worktree), head(worktree)]).toEqual([false, before]);
   });
@@ -156,11 +165,11 @@ describe("the take-back of a merge under way, and the copy of what was written i
   it("keeps a change no commit held before the merge where the pass staged it, and leaves it in the worktree where it did not (A4)", async () => {
     const earlier = (w: string): void => write(w, "k.txt", "before the merge\n");
     const left = await merging(earlier);
-    expect(await takeMergeBack(left.worktree, left.kept)).toEqual({ failed: null, copy: null });
+    expect(await takeMergeBack(left.worktree, left.kept)).toEqual({ failed: null, copies: [] });
     expect([status(left.worktree), readFileSync(join(left.worktree, "k.txt"), "utf8")]).toEqual([[" M k.txt"], "before the merge\n"]);
     const all = await merging(earlier);
     git(all.worktree, "add", "--all");
-    const { copy } = await takeMergeBack(all.worktree, all.kept);
+    const { copies: [copy] } = await takeMergeBack(all.worktree, all.kept);
     expect([held(join(copy?.folder ?? "", "files"))["k.txt"], status(all.worktree)]).toEqual(["before the merge\n", []]);
   });
 
@@ -169,7 +178,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     git(worktree, "checkout", "--ours", "--", "c.txt");
     write(worktree, "mine.txt", "untracked\n");
     const back = await takeMergeBack(worktree, kept);
-    expect([back, takenBackSays(back)]).toEqual([{ failed: null, copy: null }, "took it back"]);
+    expect([back, takenBackSays(back)]).toEqual([{ failed: null, copies: [] }, "took it back"]);
     expect([existsSync(join(run, "taken-back")), underWay(worktree), status(worktree)]).toEqual([false, false, ["?? mine.txt"]]);
   });
 
@@ -182,7 +191,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     expect(readFileSync(join(worktree, "m.txt"), "utf8")).toBe("THE BASE'S\n");
     // Git reads the file as unchanged, since the filter takes the line out of what it compares.
     writeFileSync(join(worktree, "added.txt"), "THE BASE'S\nsecret\n");
-    const { failed, copy } = await takeMergeBack(worktree, kept);
+    const { failed, copies: [copy] } = await takeMergeBack(worktree, kept);
     expect([failed, copy?.paths]).toEqual([null, ["added.txt"]]);
     expect(held(join(copy?.folder ?? "", "files"))).toEqual({ "added.txt": "THE BASE'S\nsecret\n" });
   });
@@ -193,7 +202,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     write(outside, "m.txt", "the person's\n");
     rmSync(join(worktree, "d"), { recursive: true });
     symlinkSync(outside, join(worktree, "d"));
-    const { failed, copy } = await takeMergeBack(worktree, kept);
+    const { failed, copies: [copy] } = await takeMergeBack(worktree, kept);
     expect([failed, held(join(copy?.folder ?? "", "files")), held(outside), status(worktree)]).toEqual([null, { d: `-> ${outside}` }, { "m.txt": "the person's\n" }, []]);
   });
 
@@ -206,7 +215,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     write(worktree, "c.txt", "resolved\n");
     add(worktree, "c.txt", ODD);
     does(worktree);
-    const { failed, copy } = await takeMergeBack(worktree, kept);
+    const { failed, copies: [copy] } = await takeMergeBack(worktree, kept);
     // One disk reads the two cases of a name as one file, and another as two.
     expect([failed, copy?.paths.filter((path) => path.toLowerCase() !== "case.txt")]).toEqual([null, ["added.txt", "c.txt", "d/m.txt", ODD, "link", "m.txt", "new/added.txt", "renamed.txt"]]);
     expect(held(join(copy?.folder ?? "", "files"))["c.txt"]).toBe("resolved\n");
@@ -218,7 +227,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     git(worktree, "--literal-pathspecs", "add", "--", "*.txt");
     write(worktree, "*.txt", "more\n");
     write(worktree, "k.txt", "the person's\n");
-    expect((await takeMergeBack(worktree, kept)).copy?.paths).toEqual(["*.txt"]);
+    expect((await takeMergeBack(worktree, kept)).copies[0]?.paths).toEqual(["*.txt"]);
     expect([readFileSync(join(worktree, "k.txt"), "utf8"), status(worktree)]).toEqual(["the person's\n", [" M k.txt"]]);
   });
 
@@ -232,7 +241,7 @@ describe("the take-back of a merge under way, and the copy of what was written i
     git(made.worktree, "clone", "--quiet", made.repo, "own");
     git(made.worktree, "-c", "advice.addEmbeddedRepo=false", "add", "own");
     write(made.worktree, "own/mine.txt", "mine\n");
-    expect(await takeMergeBack(made.worktree, join(made.run, "kept"))).toEqual({ failed: null, copy: null });
+    expect(await takeMergeBack(made.worktree, join(made.run, "kept"))).toEqual({ failed: null, copies: [] });
     for (const folder of ["sub", "own"]) expect(readFileSync(join(made.worktree, folder, "mine.txt"), "utf8")).toBe("mine\n");
   });
 
@@ -257,22 +266,116 @@ describe("the take-back of a merge under way, and the copy of what was written i
   });
 });
 
+/** Has the next `git merge --abort` do `script` before git runs it: a git first on the PATH, which does it once and hands everything on. */
+function beforeAbort(base: string, script: string): void {
+  const bin = join(base, "bin");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  standIn(join(bin, "git"), `if [ "$1 $2" = "merge --abort" ] && mkdir '${join(bin, "once")}' 2>/dev/null; then ${script}; fi\nPATH='${path}' exec git "$@"`);
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => void (process.env.PATH = path));
+}
+/** The text of a path in each copy, in the order they were made. */
+const textsAt = (copies: readonly { folder: string }[], folder: string, path: string): (string | undefined)[] => copies.map((copy) => held(join(copy.folder, folder))[path]);
+
+describe("a text written while the take-back runs (#1875)", () => {
+  // The writer acts in the window: once the first copy stands, and nothing was staged or taken back yet.
+  it.each([
+    { state: "a path in conflict", path: "c.txt" },
+    { state: "a file git merged by itself", path: "m.txt" },
+  ])("keeps a save of $state made while the first text was copied in a further copy, and takes the merge back", async ({ path }) => {
+    const { worktree, before, kept } = await merging();
+    write(worktree, path, "first\n");
+    afterCopy.does = () => (write(worktree, path, "saved\n"), (afterCopy.does = () => undefined));
+    const back = await takeMergeBack(worktree, kept);
+    expect(back).toEqual({ failed: null, copies: [1, 2].map((n) => ({ folder: join(kept, String(n)), paths: [path] })) });
+    expect([textsAt(back.copies, "files", path), underWay(worktree), head(worktree), status(worktree)]).toEqual([["first\n", "saved\n"], false, before, []]);
+    expect(takenBackSays(back)).toBe(`took it back and keeps for the person a copy of what was written in it, at \`${path}\`, in \`${join(kept, "1")}\`, and a later copy, at \`${path}\`, in \`${join(kept, "2")}\``);
+  });
+
+  it("keeps a text another git staged, and the edit after it, while the first text was copied", async () => {
+    const { worktree, kept } = await merging();
+    write(worktree, "c.txt", "first\n");
+    afterCopy.does = () => (write(worktree, "c.txt", "staged\n"), add(worktree, "c.txt"), write(worktree, "c.txt", "saved\n"), (afterCopy.does = () => undefined));
+    const { failed, copies } = await takeMergeBack(worktree, kept);
+    expect([failed, textsAt(copies, "files", "c.txt"), textsAt(copies, "staged", "c.txt")]).toEqual([null, ["first\n", "saved\n"], [undefined, "staged\n"]]);
+  });
+
+  it("keeps a text another git staged after the take-back staged what stood, which git would drop without a word", async () => {
+    const { worktree, repo, base, kept } = await merging();
+    // The hook runs once the take-back's own staging is written, and before it reads again.
+    standIn(join(repo, ".git", "hooks", "post-index-change"), `mkdir '${join(base, "once")}' 2>/dev/null || exit 0\nprintf 'staged\\n' > '${join(worktree, "c.txt")}'; git add -- c.txt`);
+    const { failed, copies } = await takeMergeBack(worktree, kept);
+    expect([failed, textsAt(copies, "files", "c.txt"), underWay(worktree)]).toEqual([null, ["staged\n"], false]);
+  });
+
+  it("leaves staged a text at a path in conflict that no copy and no file holds where the tries end", async () => {
+    const { worktree, repo, base, kept } = await merging();
+    const count = join(base, "count");
+    writeFileSync(count, "0\n");
+    // At each change of the index that leaves nothing in conflict, another git stages the next number, and the file is then saved with the same text again.
+    standIn(join(repo, ".git", "hooks", "post-index-change"), `[ -z "$STAGING" ] && ! git ls-files --unmerged | grep -q . || exit 0\nread n < '${count}'; echo $((n + 1)) > '${count}'; cp '${count}' '${join(worktree, "c.txt")}'; STAGING=1 git add -- c.txt; echo saved > '${join(worktree, "c.txt")}'`);
+    const back = await takeMergeBack(worktree, kept);
+    rmSync(join(repo, ".git", "hooks", "post-index-change"));
+    const last = readFileSync(count, "utf8");
+    expect([back.failed, git(worktree, "show", ":c.txt"), textsAt(back.copies, "staged", "c.txt").includes(last)]).toEqual(["something went on writing in it, at `c.txt`", last, false]);
+    expect(git(worktree, "diff", "--name-only", "--diff-filter=U", "-z")).toBe(`${ODD}\0`);
+  });
+
+  // The writer acts in the window: past the last read, just before git runs the abort.
+  it.each([
+    { state: "a path in conflict nobody wrote at", path: "c.txt", does: () => undefined },
+    { state: "a path in conflict that was deleted", path: "c.txt", does: (w: string) => rmSync(join(w, "c.txt")) },
+    { state: "a file git merged by itself", path: "m.txt", does: () => undefined },
+  ])("has git refuse over a save of $state made after the last read, and keeps it at the next try", async ({ path, does }) => {
+    const { worktree, base, before, kept } = await merging();
+    does(worktree);
+    beforeAbort(base, `printf 'saved\\n' > '${join(worktree, path)}'`);
+    const { failed, copies } = await takeMergeBack(worktree, kept);
+    expect([failed, textsAt(copies, "files", path), underWay(worktree), head(worktree), status(worktree)]).toEqual([null, ["saved\n"], false, before, []]);
+  });
+
+  it("leaves the merge under way and says so where something writes at every try, with the last text where it was written, the paths in conflict marked so, and no staged text lost", async () => {
+    const { worktree, repo, kept } = await merging();
+    write(worktree, "m.txt", "0\n");
+    // Each change of the index has the file saved with the next number.
+    standIn(join(repo, ".git", "hooks", "post-index-change"), `read n < '${join(worktree, "m.txt")}'; echo $((n + 1)) > '${join(worktree, "m.txt")}'`);
+    const back = await takeMergeBack(worktree, kept);
+    rmSync(join(repo, ".git", "hooks", "post-index-change"));
+    expect([back.failed, underWay(worktree)]).toEqual(["something went on writing in it, at `m.txt`", true]);
+    const standing = Number(readFileSync(join(worktree, "m.txt"), "utf8"));
+    const copied = textsAt(back.copies, "files", "m.txt").map(Number);
+    expect([standing > Math.max(...copied), copied.length > 1, copied]).toEqual([true, true, copied.map((_, at) => at)]);
+    expect(git(worktree, "diff", "--name-only", "--diff-filter=U", "-z").split("\0").filter(Boolean)).toEqual(["c.txt", ODD]);
+  });
+});
+
 describe("a take-back that fails (#1875's A6, A12)", () => {
+  it("marks the paths in conflict so again where git cannot take the merge back, so that no commit takes git's marks as resolved", async () => {
+    const { worktree, kept } = await merging();
+    const before = stands(worktree);
+    chmodSync(join(worktree, "d"), 0o500);
+    const back = await takeMergeBack(worktree, kept);
+    chmodSync(join(worktree, "d"), 0o700);
+    expect([back.failed?.includes("d/m.txt"), back.copies, git(worktree, "ls-files", "--unmerged") === "", underWay(worktree)]).toEqual([true, [], false, true]);
+    expect((stands(worktree) as unknown[])[0]).toEqual((before as unknown[])[0]);
+  });
+
   it("changes nothing where the copy cannot be made, says why, and leaves no part of a copy", async () => {
     const { worktree, run, kept } = await merging();
     write(worktree, "c.txt", "resolved\n");
     write(worktree, "m.txt", "edited\n");
     const before = stands(worktree);
     const said = "no copy of what was written in it could be kept, so nothing was changed: ";
-    expect(await takeMergeBack(worktree, takenBackFolder(undefined, 7))).toEqual({ failed: `${said}the daemon keeps no run folder`, copy: null });
+    expect(await takeMergeBack(worktree, takenBackFolder(undefined, 7))).toEqual({ failed: `${said}the daemon keeps no run folder`, copies: [] });
     chmodSync(run, 0o500);
-    expect(await takeMergeBack(worktree, kept)).toMatchObject({ failed: expect.stringMatching(new RegExp(`^${said}EACCES`, "u")) as string, copy: null });
+    expect(await takeMergeBack(worktree, kept)).toMatchObject({ failed: expect.stringMatching(new RegExp(`^${said}EACCES`, "u")) as string, copies: [] });
     chmodSync(run, 0o700);
     // The copy fails half made, at the second of its files.
     chmodSync(join(worktree, "m.txt"), 0o000);
     const half = await takeMergeBack(worktree, kept);
     chmodSync(join(worktree, "m.txt"), 0o644);
-    expect([half.failed?.startsWith(`${said}EACCES`), half.copy, readdirSync(kept)]).toEqual([true, null, []]);
+    expect([half.failed?.startsWith(`${said}EACCES`), half.copies, readdirSync(kept)]).toEqual([true, [], []]);
     expect([stands(worktree), underWay(worktree)]).toEqual([before, true]);
   });
 
@@ -287,7 +390,7 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
 
   it("takes a merge with nothing written back for a daemon with no run folder", async () => {
     const { worktree } = await merging();
-    expect(await takeMergeBack(worktree, null)).toEqual({ failed: null, copy: null });
+    expect(await takeMergeBack(worktree, null)).toEqual({ failed: null, copies: [] });
     expect(underWay(worktree)).toBe(false);
   });
 
@@ -311,7 +414,7 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     expect(takenBackSays(back)).toMatch(/^could not take it back: fatal: Unable to create '.*index\.lock': File exists\.$/u);
     expect([readdirSync(kept), stands(worktree), underWay(worktree)]).toEqual([[], before, true]);
     rmSync(lockOf(worktree));
-    expect((await takeMergeBack(worktree, kept)).copy?.folder).toBe(join(kept, "1"));
+    expect((await takeMergeBack(worktree, kept)).copies[0]?.folder).toBe(join(kept, "1"));
   });
 
   it("keeps the copy and names it after git's words where git cannot change a file, once a text it holds stands nowhere else", async () => {
@@ -322,7 +425,7 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     chmodSync(join(worktree, "d"), 0o500);
     const back = await takeMergeBack(worktree, kept);
     chmodSync(join(worktree, "d"), 0o700);
-    expect([underWay(worktree), back.copy?.folder, takenBackSays(back)]).toEqual([true, join(kept, "1"), `could not take it back: ${back.failed ?? ""} and keeps for the person a copy of what was written in it, at \`c.txt\`, in \`${join(kept, "1")}\``]);
+    expect([underWay(worktree), back.copies[0]?.folder, takenBackSays(back)]).toEqual([true, join(kept, "1"), `could not take it back: ${back.failed ?? ""} and keeps for the person a copy of what was written in it, at \`c.txt\`, in \`${join(kept, "1")}\``]);
     expect(back.failed).toContain("unable to unlink old 'd/m.txt'");
     expect([held(join(kept, "1", "files")), held(join(kept, "1", "staged"))]).toEqual([{ "c.txt": "more\n" }, { "c.txt": "half\n" }]);
   });
@@ -335,7 +438,7 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     // Another git takes the lock once nothing is in conflict, which the repair's `git add` brings about.
     standIn(join(repo, ".git", "hooks", "post-index-change"), `git ls-files --unmerged | grep -q . || touch '${lockOf(worktree)}'`);
     const back = await takeMergeBack(worktree, kept);
-    expect([back.failed, back.copy, underWay(worktree)]).toEqual([expect.stringContaining("index.lock': File exists."), { folder: join(kept, "1"), paths: ["c.txt"] }, true]);
+    expect([back.failed, back.copies, underWay(worktree)]).toEqual([expect.stringContaining("index.lock': File exists."), [{ folder: join(kept, "1"), paths: ["c.txt"] }], true]);
     expect([readFileSync(join(worktree, "c.txt"), "utf8"), git(worktree, "show", ":c.txt"), held(join(kept, "1", "staged"))]).toEqual(["more\n", "more\n", { "c.txt": "half\n" }]);
   });
 
@@ -345,7 +448,7 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     mkdirSync(join(kept, "part-cut", "files"), { recursive: true });
     write(join(kept, "1"), "files/c.txt", "resolved\n");
     const back = await takeBackHanded(worktree, "work", "main", [TRAILER], kept);
-    expect(back).toEqual({ failed: null, copy: { folder: join(kept, "2"), paths: ["c.txt"] } });
+    expect(back).toEqual({ failed: null, copies: [{ folder: join(kept, "2"), paths: ["c.txt"] }] });
     expect([readdirSync(kept).sort(), underWay(worktree)]).toEqual([["1", "2"], false]);
   });
 });
@@ -379,6 +482,14 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     expect([held(outside), lines()]).toEqual([{ "own.txt": "the person's\n", "9/own.txt": "the person's\n" }, [8, 9].map((id) => `the copies of what was written in the merges of work item ${String(id)} were not removed: ${id === 8 ? join(kept, "8") : kept} is no folder, and Owlery follows no link there`)]);
   });
 
+  it("lists each text of the work item's whole copies by its path from the run folder, a link as itself, and none where something else stands in the folder's place", () => {
+    const { run, kept, outside } = keeping();
+    symlinkSync(outside, join(kept, "7/1/files/link"));
+    expect(keptTexts(run, 7)).toEqual(["taken-back/7/1/files/a.txt", "taken-back/7/1/files/link", "taken-back/7/2/staged/b.txt"]);
+    symlinkSync(outside, join(kept, "8"));
+    expect([keptTexts(run, 8), keptTexts(run, 9), keptTexts(undefined, 7), keptTexts(join(run, "none"), 7)]).toEqual([[], [], [], []]);
+  });
+
   it("does nothing where none was kept and for a daemon with no run folder", () => {
     const { run, kept, lines } = keeping();
     for (const act of [dropCopies, setCopiesAside]) {
@@ -409,7 +520,7 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     mkdirSync(resolve(kept, ".."), { recursive: true });
     symlinkSync(outside, kept);
     const back = await takeMergeBack(worktree, kept);
-    expect(back).toEqual({ failed: `no copy of what was written in it could be kept, so nothing was changed: ${kept} is no folder, and Owlery follows no link there`, copy: null });
+    expect(back).toEqual({ failed: `no copy of what was written in it could be kept, so nothing was changed: ${kept} is no folder, and Owlery follows no link there`, copies: [] });
     expect([held(outside), underWay(worktree)]).toEqual([{ "part-own/own.txt": "the person's\n" }, true]);
   });
 });

@@ -2,10 +2,12 @@
 // under way in a work item's worktree, whatever the crafter, a hook or a
 // person wrote in it (#1875). `git merge --abort` refuses over some of what
 // they wrote, such as a file edited after it was staged, and drops other text
-// of theirs, such as a staged resolution, without a word. So `takeMergeBack` first finds the text the take-back would
-// drop and has a copy of it kept (`taken-back-copies.ts`), and where git
-// refuses, stages what stands and asks again. Whether a merge is Owlery's to
-// take back is each caller's to say: `take-base.ts`, `merge-pass-stages.ts`
+// of theirs, such as a staged resolution, without a word. So `takeMergeBack`
+// first finds the text the take-back would drop and has a copy of it kept
+// (`taken-back-copies.ts`). It then stages what stands, so that git refuses to
+// drop a file somebody saves after that, reads everything again, and asks git
+// only where the copies hold all of it. Whether a merge is Owlery's to take
+// back is each caller's to say: `take-base.ts`, `merge-pass-stages.ts`
 // and `daemon-merge-pass.ts`.
 import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
@@ -13,18 +15,19 @@ import { createHash } from "node:crypto";
 import { type Stats, createReadStream } from "node:fs";
 import { lstat, readFile, readdir, readlink, stat } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
-import { type KeptCopy, type StagedText, type StandingText, type WrittenText, copiedFile, copySays, keepCopy, removeCopy } from "./taken-back-copies";
+import { listedWords } from "./chain/says";
+import { type KeptCopy, type StagedText, type StandingText, type WrittenText, copiedFile, copiedStaged, copySays, keepCopy, pathSaid, removeCopy } from "./taken-back-copies";
 import { gitIn } from "./worktree-git";
 
-/** How a take-back ended: the copy that stands, or null where none does, and why the merge could not be taken back, or null where it was. */
+/** How a take-back ended: the copies that stand, in the order they were made, and why the merge could not be taken back, or null where it was. */
 export interface TakenBack {
   failed: string | null;
-  copy: KeptCopy | null;
+  copies: KeptCopy[];
 }
 
-/** What a sentence says of a take-back, after `Owlery` and before a stop: that it took the merge back or why it could not, and the copy that stands. */
+/** What a sentence says of a take-back, after `Owlery` and before a stop: that it took the merge back or why it could not, and the copies that stand. */
 export function takenBackSays(back: TakenBack): string {
-  return `${back.failed === null ? "took it back" : `could not take it back: ${back.failed}`}${copySays(back.copy)}`;
+  return `${back.failed === null ? "took it back" : `could not take it back: ${back.failed}`}${copySays(back.copies)}`;
 }
 
 /** A mode and an object of a commit, a tree or the index. */
@@ -33,9 +36,10 @@ interface Entry {
   object: string;
 }
 
-/** A path the index holds otherwise than the head does: the head's entry, and the index's where it holds one resolved. */
+/** A path the index holds otherwise than the head does: the head's entry, the index's where it holds one resolved, and whether it is in conflict. */
 interface Changed {
   path: string;
+  conflict: boolean;
   head: Entry | null;
   staged: Entry | null;
 }
@@ -73,10 +77,10 @@ async function changedPaths(worktree: string): Promise<Changed[]> {
   const read = parts(printed);
   const changed = new Map<string, Changed>();
   for (let at = 0; at + 1 < read.length; at += 2) {
-    const [mode = "", stagedMode = "", object = "", stagedObject = ""] = (read[at] ?? "").slice(1).split(" ");
+    const [mode = "", stagedMode = "", object = "", stagedObject = "", status = ""] = (read[at] ?? "").slice(1).split(" ");
     const path = read[at + 1] ?? "";
     const entry = (its: string, id: string): Entry | null => (/^0+$/u.test(its) ? null : { mode: its, object: id });
-    changed.set(path, { path, head: entry(mode, object), staged: entry(stagedMode, stagedObject) });
+    changed.set(path, { path, conflict: status === "U" || changed.get(path)?.conflict === true, head: entry(mode, object), staged: entry(stagedMode, stagedObject) });
   }
   return [...changed.values()];
 }
@@ -140,13 +144,13 @@ async function textsIn(worktree: string, { path, stats }: Standing): Promise<(St
 /** The bytes a file or a link holds: a link's are its target. */
 const bytesOf = (file: string, link: boolean): Promise<Buffer> => (link ? readlink(file, { encoding: "buffer" }) : readFile(file));
 
+/** The object git would name the bytes given by, by the hash whose ids have the length given. */
+const nameOf = (bytes: Buffer, length: number): string => createHash(length === 64 ? "sha256" : "sha1").update(`blob ${String(bytes.length)}\0`).update(bytes).digest("hex");
+
 /** The object git would name the bytes of a file or a link by, with no filter, by the hash whose ids have the length given. */
 async function objectOf(file: string, link: boolean, length: number): Promise<string> {
+  if (link) return nameOf(await bytesOf(file, true), length);
   const hash = createHash(length === 64 ? "sha256" : "sha1");
-  if (link) {
-    const target = await bytesOf(file, true);
-    return hash.update(`blob ${String(target.length)}\0`).update(target).digest("hex");
-  }
   hash.update(`blob ${String((await lstat(file)).size)}\0`);
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   return hash.digest("hex");
@@ -164,10 +168,11 @@ async function holdsEntry(worktree: string, { path, link }: StandingText, entry:
   }
 }
 
-/** What the take-back would drop, and each path it would stage where git refuses the first try. */
+/** What the take-back would drop, each path to stage before git is asked, and each path in conflict. */
 interface Found {
   text: WrittenText;
-  stands: string[];
+  stages: string[];
+  conflicts: string[];
 }
 
 /**
@@ -180,22 +185,25 @@ interface Found {
  * merge wrote it under where there is one. A staged
  * text counts where it is neither of the two and the file at its path does not
  * hold it. A submodule's folder counts only where the head holds a file at its
- * path, since git otherwise leaves it as it stands.
+ * path, since git otherwise leaves it as it stands. The paths to stage are
+ * those where something stands, but such a folder, and those in conflict where
+ * nothing does, since git checks no path in conflict before it writes there.
  */
 async function foundIn(worktree: string): Promise<Found> {
   const changed = await changedPaths(worktree);
   const merged = await mergedByGit(worktree);
   const heads = new Map(changed.map(({ path, head }) => [path, head]));
   const texts = new Map<string, StandingText & { file: string }>();
-  const stands = new Set<string>();
+  const stages = new Set<string>();
   const staged: StagedText[] = [];
-  for (const { path, head, staged: entry } of changed) {
+  for (const { path, conflict, head, staged: entry } of changed) {
     const standing = await standingAt(worktree, path);
     const submodule = entry?.mode === SUBMODULE || merged?.get(path)?.mode === SUBMODULE || head?.mode === SUBMODULE;
     if (standing !== null && !(submodule && standing.stats.isDirectory() && (head === null || head.mode === SUBMODULE))) {
-      if (!stands.has(standing.path)) for (const text of await textsIn(worktree, standing)) texts.set(text.path, text);
-      stands.add(standing.path);
+      if (!stages.has(standing.path)) for (const text of await textsIn(worktree, standing)) texts.set(text.path, text);
+      stages.add(standing.path);
     }
+    if (standing === null && conflict) stages.add(path);
     if (entry === null || entry.mode === SUBMODULE || EMPTY.includes(entry.object) || entry.object === head?.object || entry.object === merged?.get(path)?.object) continue;
     const link = standing?.path === path ? standing.stats.isSymbolicLink() : null;
     if (link === null || !(await holdsEntry(worktree, { path, link }, entry))) staged.push({ path, ...entry, bytes: await gitBytes(worktree, ["cat-file", "blob", entry.object]) });
@@ -208,8 +216,43 @@ async function foundIn(worktree: string): Promise<Found> {
     read.add(file);
     if (!(await holdsEntry(worktree, { path, link }, merged?.get(path))) && !(await holdsEntry(worktree, { path, link }, heads.get(path)))) files.push({ path, link });
   }
-  return { text: { files, staged }, stands: [...stands] };
+  return { text: { files, staged }, stages: [...stages], conflicts: changed.flatMap(({ path, conflict }) => (conflict ? [path] : [])) };
 }
+
+/** Whether a copy holds, at the path given, a text of the object given by the longer hash, as a file or as a staged text, a link as a link. */
+async function copyHolds(copy: KeptCopy, path: string, link: boolean, object: string): Promise<boolean> {
+  for (const at of [copiedFile(copy, path), copiedStaged(copy, path)]) {
+    const stats = await lstatOrNull(at);
+    if (stats !== null && (link ? stats.isSymbolicLink() : stats.isFile()) && (await objectOf(at, link, 64)) === object) return true;
+  }
+  return false;
+}
+
+/** Whether a staged text is what the repository's filters make of the file that stands at its path, as the staging of that file leaves it. False where that cannot be read. */
+async function madeOfFile(worktree: string, { path, mode, object }: StagedText): Promise<boolean> {
+  try {
+    const standing = await standingAt(worktree, path);
+    if (mode === LINK || standing?.path !== path || !standing.stats.isFile()) return false;
+    return (await gitBytes(worktree, ["-c", "core.safecrlf=false", "hash-object", `--path=${path}`, "--", join(worktree, path)])).toString("utf8").trim() === object;
+  } catch {
+    return false;
+  }
+}
+
+/** What of a text no copy holds, by its path and its bytes. Once the take-back staged what stands, a staged text that is only what a filter makes of its file is no text of its own. It throws where a file or a copy cannot be read. */
+async function notHeld(worktree: string, text: WrittenText, copies: readonly KeptCopy[], staged: boolean): Promise<WrittenText> {
+  const held = async (path: string, link: boolean, object: string): Promise<boolean> => {
+    for (const copy of copies) if (await copyHolds(copy, path, link, object)) return true;
+    return false;
+  };
+  const left: WrittenText = { files: [], staged: [] };
+  for (const file of text.files) if (copies.length === 0 || !(await held(file.path, file.link, await objectOf(join(worktree, file.path), file.link, 64)))) left.files.push(file);
+  for (const each of text.staged) if (!(await held(each.path, each.mode === LINK, nameOf(each.bytes, 64))) && !(staged && (await madeOfFile(worktree, each)))) left.staged.push(each);
+  return left;
+}
+
+/** Each path a text stands at, once. */
+const pathsOf = ({ files, staged }: WrittenText): string[] => [...new Set([...files, ...staged].map(({ path }) => path))].sort();
 
 /** Whether the worktree and the index still hold everything a copy was made of. False where that cannot be read. */
 async function stillHolds(worktree: string, text: WrittenText, copy: KeptCopy): Promise<boolean> {
@@ -236,49 +279,107 @@ function whyOf(said: string): string {
 /** The words of an error. */
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Tries `git merge --abort`, and where it fails, stages what stands at the paths given, ignored files too, and tries it once more. Gives why the last command failed, or null where the merge was taken back. */
-async function aborted(worktree: string, stands: readonly string[]): Promise<string | null> {
-  const abort = (): ReturnType<typeof gitIn> => gitIn(worktree, ["merge", "--abort"], { LC_ALL: "C" });
-  const first = await abort();
-  if (!first.failed) return null;
-  if (stands.length === 0) return whyOf(first.said);
-  try {
-    await gitBytes(worktree, ["--literal-pathspecs", "-c", "core.safecrlf=false", "-c", "advice.addEmbeddedRepo=false", "add", "--all", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], stands.map((path) => `${path}\0`).join(""));
-  } catch (error) {
-    return whyOf(wordsOf(error));
-  }
-  const second = await abort();
-  return second.failed ? whyOf(second.said) : null;
+/** Stages what stands at the paths given, ignored files too, and that nothing stands at one in conflict. In a sparse checkout git stages a path outside it only where `--sparse` says so, an option the oldest git Owlery runs with does not know, so it is named there alone. It throws git's words. */
+async function stage(worktree: string, paths: readonly string[]): Promise<void> {
+  const sparse = (await gitIn(worktree, ["config", "--type=bool", "--get", "core.sparseCheckout"])).printed[0] === "true";
+  await gitBytes(worktree, ["--literal-pathspecs", "-c", "core.safecrlf=false", "-c", "advice.addEmbeddedRepo=false", "add", "--all", "--force", ...(sparse ? ["--sparse"] : []), "--pathspec-from-file=-", "--pathspec-file-nul"], paths.map((path) => `${path}\0`).join(""));
 }
+
+/** Marks the paths given as in conflict again, after a take-back that staged them and failed, so that nobody commits a file with git's marks in it as resolved. A path whose staged text no copy and no file holds stays staged. Where git does not, or does not know the option, the paths stay staged. */
+async function inConflictAgain(worktree: string, conflicts: ReadonlySet<string>, copies: readonly KeptCopy[]): Promise<void> {
+  try {
+    const left = new Set((await notHeld(worktree, (await foundIn(worktree)).text, copies, true)).staged.map(({ path }) => path));
+    const again = [...conflicts].filter((path) => !left.has(path));
+    if (again.length > 0) await gitBytes(worktree, ["update-index", "--unresolve", "--", ...again]);
+  } catch {
+    // The merge stays under way either way, and its failure is the sentence's.
+  }
+}
+
+/** How often a take-back reads what was written, and goes on from what it read, before the merge is left under way: one read that copies and one that finds nothing more, and as much again for a text written meanwhile, twice at most. */
+const TRIES = 5;
 
 /**
  * Takes back the merge under way in the worktree, whatever was written in it,
  * and keeps in `kept`, the work item's folder of copies
  * (`taken-back-copies.ts#takenBackFolder`), a copy of the text the take-back
- * drops (`foundIn`). The copy is made first, and where it cannot be made, as
- * for a daemon with no run folder (`kept` null), nothing in the worktree or
- * the index is changed. Where nothing was written, no copy is made. Then git
- * is asked (`aborted`). Where git takes the merge back in neither try, the
- * merge stays under way, and the copy stays only where the worktree or the
- * index no longer holds everything it holds, or could not be read. It throws
- * nothing, and gives why it failed.
+ * drops (`foundIn`). Each try does this:
+ *
+ * 1. It reads that text. Where a copy lacks some of it, it copies that and
+ *    the next try reads again, since a file can be saved while one is copied.
+ *    Where nothing was written, no copy is made. Where the copy cannot be
+ *    made, as for a daemon with no run folder (`kept` null), the take-back
+ *    ends, and where no try staged anything, nothing in the worktree or the
+ *    index was changed.
+ * 2. It stages what stands (`stage`), so that git refuses to take the merge
+ *    back over a file that is saved after that, which git does not check at a
+ *    path in conflict.
+ * 3. It reads the text once more, and goes on to the next try where a copy
+ *    lacks some of it.
+ * 4. It asks git. Where git fails, the next try reads again, and goes on
+ *    only where something was written meanwhile, which git then refused over.
+ *
+ * So a text goes with no copy only where it is written after a read and before
+ * the command of git that follows it, and git does not check it: a text
+ * another git stages then, a file git ignores that is made then where none
+ * stood, and a file saved between git's own check of it and git's write to it.
+ *
+ * Where no try took the merge back, it stays under way, with the paths that
+ * were in conflict marked so again (`inConflictAgain`), and a copy stays only
+ * where the worktree or the index no longer holds everything it holds, or
+ * could not be read. It throws nothing, and gives why the last try failed.
  */
 export async function takeMergeBack(worktree: string, kept: string | null): Promise<TakenBack> {
-  let found: Found;
-  let copy: KeptCopy | null = null;
-  try {
-    found = await foundIn(worktree);
-    if (found.text.files.length + found.text.staged.length > 0) {
-      if (kept === null) throw new Error("the daemon keeps no run folder");
-      copy = await keepCopy(kept, worktree, found.text);
+  const made: { copy: KeptCopy; text: WrittenText }[] = [];
+  const conflicts = new Set<string>();
+  const copies = (): KeptCopy[] => made.map(({ copy }) => copy);
+  const wroteSays = (text: WrittenText): string => `something went on writing in it, at ${listedWords(pathsOf(text).map(pathSaid))}`;
+  let staged = false;
+  let refused = false;
+  let failed = "";
+  for (let tried = 0; tried < TRIES; tried += 1) {
+    let stages: string[];
+    try {
+      const found = await foundIn(worktree);
+      stages = found.stages;
+      for (const path of found.conflicts) conflicts.add(path);
+      const text = await notHeld(worktree, found.text, copies(), staged);
+      if (pathsOf(text).length > 0) {
+        if (kept === null) throw new Error("the daemon keeps no run folder");
+        made.push({ copy: await keepCopy(kept, worktree, text), text });
+        failed = wroteSays(text);
+        refused = false;
+        continue;
+      }
+      // Git did not refuse over a text written meanwhile, and may have changed some files before it failed, which another staging would take for the merge's.
+      if (refused) break;
+    } catch (error) {
+      failed = `no copy of what was written in it could be kept, so ${staged ? "it was left under way" : "nothing was changed"}: ${wordsOf(error).split("\n")[0] ?? ""}`;
+      break;
     }
-  } catch (error) {
-    return { failed: `no copy of what was written in it could be kept, so nothing was changed: ${wordsOf(error).split("\n")[0] ?? ""}`, copy: null };
+    try {
+      if (stages.length > 0) {
+        await stage(worktree, stages);
+        staged = true;
+      }
+      const since = await notHeld(worktree, (await foundIn(worktree)).text, copies(), staged);
+      if (pathsOf(since).length > 0) {
+        failed = wroteSays(since);
+        continue;
+      }
+    } catch (error) {
+      failed = whyOf(wordsOf(error));
+      continue;
+    }
+    const aborted = await gitIn(worktree, ["merge", "--abort"], { LC_ALL: "C" });
+    if (!aborted.failed) return { failed: null, copies: copies() };
+    failed = whyOf(aborted.said);
+    refused = true;
   }
-  const failed = await aborted(worktree, found.stands);
-  if (failed === null || copy === null || !(await stillHolds(worktree, found.text, copy))) return { failed, copy };
-  return removeCopy(copy).then(
-    () => ({ failed, copy: null }),
-    () => ({ failed, copy }),
-  );
+  if (staged) await inConflictAgain(worktree, conflicts, copies());
+  const left: KeptCopy[] = [];
+  for (const { copy, text } of made) {
+    if (!(await stillHolds(worktree, text, copy)) || !(await removeCopy(copy).then(() => true, () => false))) left.push(copy);
+  }
+  return { failed, copies: left };
 }

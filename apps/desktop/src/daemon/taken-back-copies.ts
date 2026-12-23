@@ -4,13 +4,15 @@
 // (`keepCopy`), its removal where the take-back failed and lost nothing
 // (`removeCopy`), and with a work item that is deleted (`dropCopies`), the
 // move of those an id's earlier work item left (`setCopiesAside`), and the
-// clause a sentence names one with (`copySays`, H2). What a copy holds is
-// decided in `merge-take-back.ts`. The module runs no git, and it makes and
+// clause a sentence names them with (`copySays`, H2), which `withoutCopies`
+// takes out of a sentence an agent is handed. `keptTexts` lists what a delete
+// of the work item removes of them. What a copy holds is decided in
+// `merge-take-back.ts`. The module runs no git, and it makes and
 // removes nothing through a link in the place of one of its own folders, so
 // it writes nothing outside the run folder.
-import { constants, lstatSync, renameSync, rmSync } from "node:fs";
+import { constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import { listedWords } from "./chain/says";
 
 /** The folder of the run folder that holds a folder for each work item a copy was kept for, named by the work item's id. */
@@ -61,6 +63,35 @@ function folderStands(path: string): boolean {
   return true;
 }
 
+/** Each file and link under a folder, by its path from the run folder, with no link followed. */
+function textsUnder(runDir: string, folder: string): string[] {
+  return readdirSync(join(runDir, folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = posix.join(folder, entry.name);
+    return entry.isDirectory() ? textsUnder(runDir, path) : [path];
+  });
+}
+
+/**
+ * Each text the whole copies of a work item hold, as a delete's loss names it:
+ * by its path from the run folder, such as `taken-back/7/1/files/c.txt`, in
+ * the order of their names. A copy that is not whole is left out: it is made
+ * before a take-back changes anything of what it holds, or was being removed
+ * since nothing of it was lost. None for a daemon with no run folder, and none
+ * where something else stands in the place of the work item's folder or it
+ * cannot be read, which `dropCopies` then leaves too.
+ */
+export function keptTexts(runDir: string | undefined, workItemId: number): string[] {
+  const kept = takenBackFolder(runDir, workItemId);
+  if (runDir === undefined || kept === null) return [];
+  try {
+    if (!folderStands(dirname(kept)) || !folderStands(kept)) return [];
+    const under = posix.join(TAKEN_BACK_FOLDER, String(workItemId));
+    return readdirSync(kept).filter((name) => /^\d+$/u.test(name)).flatMap((name) => textsUnder(runDir, posix.join(under, name))).sort();
+  } catch {
+    return [];
+  }
+}
+
 /** Removes every copy kept of a work item, for one that is deleted, and what was left of one that was not whole; another work item's stay. What keeps it from that is logged, and the copies then stay. */
 export function dropCopies(runDir: string | undefined, workItemId: number): void {
   const kept = takenBackFolder(runDir, workItemId);
@@ -96,6 +127,11 @@ export function setCopiesAside(runDir: string | undefined, workItemId: number): 
 /** The file of a copy that holds the worktree's file at `path`. */
 export function copiedFile(copy: KeptCopy, path: string): string {
   return join(copy.folder, FILES, path);
+}
+
+/** The file of a copy that holds the text staged at `path`, where the copy holds one. */
+export function copiedStaged(copy: KeptCopy, path: string): string {
+  return join(copy.folder, STAGED, path);
 }
 
 /** Copies one file with its mode, or one link as a link with its target as written, to a path where nothing stands. */
@@ -152,11 +188,26 @@ export async function removeCopy(copy: KeptCopy): Promise<void> {
 }
 
 /** A path as a sentence of one line names it: between backticks, and quoted as a string where it holds a quote, a backslash or a control character, such as a newline. */
-function pathSaid(path: string): string {
+export function pathSaid(path: string): string {
   return /["\\\p{Cc}]/u.test(path) ? `\`${JSON.stringify(path)}\`` : `\`${path}\``;
 }
 
-/** The clause that names a copy after `Owlery took it back`, or after why it could not (H2), and nothing where none stands. */
-export function copySays(copy: KeptCopy | null): string {
-  return copy === null ? "" : ` and keeps for the person a copy of what was written in it, at ${listedWords(copy.paths.map(pathSaid))}, in \`${copy.folder}\``;
+/** What opens the clause that names the copies, up to the first path. */
+const COPY_OPENS = " and keeps for the person a copy of what was written in it, at ";
+/** What opens each further copy of the clause, one made of what was written once the first stood. */
+const LATER_OPENS = ", and a later copy, at ";
+
+/** The clause that names each copy after `Owlery took it back`, or after why it could not (H2), and nothing where none stands. */
+export function copySays(copies: readonly KeptCopy[]): string {
+  return copies.map(({ folder, paths }, at) => `${at === 0 ? COPY_OPENS : LATER_OPENS}${listedWords(paths.map(pathSaid))}, in \`${folder}\``).join("");
+}
+
+/** One copy as the clause names it, from its first path to the end of its folder, which is a number under a work item's folder. */
+const COPY_NAMED = `.+?, in \`[^\\n]*?/${TAKEN_BACK_FOLDER}/\\d+/\\d+\``;
+/** The clause as `copySays` writes it of copies that stand where `takenBackFolder` puts them. */
+const COPY_CLAUSE = new RegExp(`${COPY_OPENS}${COPY_NAMED}(?:${LATER_OPENS}${COPY_NAMED})*`, "gu");
+
+/** A sentence without the clause that names the copies, wherever it stands in it, with what follows the clause, such as the reason a pass gave: a sentence for an agent, whose commands read no file of the run folder. */
+export function withoutCopies(says: string): string {
+  return says.replace(COPY_CLAUSE, "");
 }

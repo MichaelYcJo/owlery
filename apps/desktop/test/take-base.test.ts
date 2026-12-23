@@ -126,7 +126,7 @@ describe("the merge of the base into the work item's branch", () => {
     const message = readFileSync(join(made.repo, ".git", "MERGE_MSG"), "utf8");
     // A file git merged by itself, written again with its own content, holds no edit that keeps git from taking the merge back.
     utimesSync(join(made.repo, "first.txt"), new Date(0), new Date(0));
-    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).toEqual({ failed: null, copy: null });
+    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER], null)).toEqual({ failed: null, copies: [] });
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD")), await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([before, "", false, false]);
     // A message left with no merge under way is no merge to take back.
     writeFileSync(join(made.repo, ".git", "MERGE_MSG"), message);

@@ -8,7 +8,7 @@
 // `view-approval-line.test.ts`, and the daemon that writes it in
 // `daemon-merge-pass-left.test.ts`.
 import { describe, expect, it } from "vitest";
-import { failureAlone, withCopyNamed } from "../src/daemon/chain/taken-back";
+import { failureAlone, failureForAgent, withCopyNamed } from "../src/daemon/chain/taken-back";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 
 const FAILURE = "the usage limit of Work was reached, and it resets at 14:30";
@@ -21,19 +21,25 @@ const FAILED = "; Owlery could not take back its merge of origin/main: fatal: Un
 describe("the clause that names a copy on a stage stored as failed (#1875)", () => {
   it("stands after the failure of the newest stage alone, with why where the merge could not be taken back, one after another, and leaves the rest of the chain as it is", () => {
     const [earlier, newest] = [stage({ failure: "the first" }), stage()];
-    const once = withCopyNamed(chain(earlier, newest), "origin/main", { failed: null, copy: copy(1) }, earlier);
+    const once = withCopyNamed(chain(earlier, newest), "origin/main", { failed: null, copies: [copy(1)] }, earlier);
     expect(once).toEqual(chain(earlier, stage({ failure: NAMED })));
-    const twice = withCopyNamed(once, "origin/main", { failed: "fatal: Unable to create 'index.lock': File exists.", copy: copy(2) });
+    const twice = withCopyNamed(once, "origin/main", { failed: "fatal: Unable to create 'index.lock': File exists.", copies: [copy(2)] });
     expect(twice?.stages.at(-1)?.failure).toBe(`${NAMED}${FAILED}`);
     expect(newest.failure).toBe(FAILURE);
     expect([NAMED, `${NAMED}${FAILED}`, `${FAILURE}${FAILED}`, FAILURE, "", null].map(failureAlone)).toEqual([FAILURE, FAILURE, FAILURE, FAILURE, "", null]);
   });
 
+  it("is left out for an agent, and so is the copy a stage's own sentence names, one or several, with what follows it kept", () => {
+    const own = (more: string): string => `the merge was still under way, and Owlery took it back${more}; the crafter's answer gives as its reason: \`a\` disagrees, in \`b.txt\``;
+    const names = " and keeps for the person a copy of what was written in it, at `a`b.txt` and `\"c\\nd.txt\"`, in `/r/taken-back/7/1`";
+    expect([own(names), own(`${names}, and a later copy, at \`a.txt\`, in \`/r/taken-back/7/12\``), own(""), `${own(names)}${FAILED}`, NAMED, null].map(failureForAgent)).toEqual([own(""), own(""), own(""), own(""), FAILURE, null]);
+  });
+
   it("is written on no chain where no copy stands, where the newest stage is another kind's, did not fail or was there before the pass, and where none is", () => {
-    const back = { failed: null, copy: copy(1) };
+    const back = { failed: null, copies: [copy(1)] };
     const before = stage();
     expect([
-      withCopyNamed(chain(stage()), "origin/main", { failed: null, copy: null }),
+      withCopyNamed(chain(stage()), "origin/main", { failed: null, copies: [] }),
       withCopyNamed(chain(stage(), stage({ kind: "round" })), "origin/main", back),
       withCopyNamed(chain(stage({ state: "finished", failure: null })), "origin/main", back),
       withCopyNamed(chain(before), "origin/main", back, before),

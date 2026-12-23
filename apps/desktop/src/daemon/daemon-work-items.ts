@@ -165,6 +165,8 @@ export interface WorkItemsUses {
   removeStoreOf: (workItemId: number) => Promise<void>;
   /** Removes the copies of what was written in the work item's merges that were taken back (`taken-back-copies.ts#dropCopies`). */
   dropCopies: (workItemId: number) => void;
+  /** Each text those copies hold, by its path from the run folder, as a loss names it (`taken-back-copies.ts#keptTexts`). */
+  keptTexts: (workItemId: number) => string[];
 }
 
 export class WorkItemsSubject {
@@ -209,6 +211,7 @@ export class WorkItemsSubject {
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
   private readonly dropCopies: WorkItemsUses["dropCopies"];
+  private readonly keptTexts: WorkItemsUses["keptTexts"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -248,6 +251,7 @@ export class WorkItemsSubject {
     this.storedWorkOf = uses.storedWorkOf;
     this.removeStoreOf = uses.removeStoreOf;
     this.dropCopies = uses.dropCopies;
+    this.keptTexts = uses.keptTexts;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -338,7 +342,7 @@ export class WorkItemsSubject {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id)) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id)) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -450,7 +454,8 @@ export class WorkItemsSubject {
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
    *   frees the folder's path for a creation, and the copies of what was
-   *   written in its merges that were taken back. Where git reads nothing in
+   *   written in its merges that were taken back, whose texts the loss named.
+   *   Where git reads nothing in
    *   the repository's folder, nothing on disk is removed, neither the store
    *   nor the copies.
    * - It takes the work item, its panes and its headless sessions off the
@@ -465,7 +470,7 @@ export class WorkItemsSubject {
     const branch = removedBranch(held.item);
     const stored = this.storedWorkOf(id);
     const read = async (): Promise<boolean> => {
-      const checked = lossChecked(await readLoss(folder, branch, worktree, stored), stamp, force);
+      const checked = lossChecked(await readLoss(folder, branch, worktree, stored, this.keptTexts(id)), stamp, force);
       if ("refused" in checked) throw new Error(checked.refused);
       return checked.unreachable;
     };
@@ -476,7 +481,7 @@ export class WorkItemsSubject {
       if (branch !== null) await removeBranch(folder, branch);
       if (stored !== null) await this.removeStoreOf(id);
       this.dropCopies(id);
-      // A run of its chain whose session this delete ended may be taking a merge back meanwhile, so what it keeps goes once it ends.
+      // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
       void this.chains.get(id)?.then(() => this.dropCopies(id));
     }
     this.dropWorkItems(new Set([id]));

@@ -675,6 +675,8 @@ describe("what a chain does before a fix pass", () => {
     expect(failedPass([stage("round", 2), failed(2, "the first"), stage("judgment", 2)], 2)).toBe("the first");
     // The clause that names a copy of what was written in a merge is the person's, and no agent's command reads the copy (#1875's H2).
     expect(failedPass([stage("round", 2), failed(2, "the first; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at `f`, in `/run/taken-back/7/1`")], 2)).toBe("the first");
+    // So is the clause in the sentence a pass that made no merge failed with, whose reason the next pass needs.
+    expect(failedPass([stage("round", 2), failed(2, "the merge was still under way, and Owlery took it back and keeps for the person a copy of what was written in it, at `f`, in `/run/taken-back/7/1`; the crafter's answer gives as its reason: the greetings disagree")], 2)).toBe("the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: the greetings disagree");
     // The newest pass of the round is the one read.
     expect(failedPass([stage("round", 2), failed(2, "the first"), failed(2, "the second")], 2)).toBe("the second");
     expect(failedPass([stage("round", 2), failed(2, "the first"), stage("fix-pass", 2)], 2)).toBeNull();
