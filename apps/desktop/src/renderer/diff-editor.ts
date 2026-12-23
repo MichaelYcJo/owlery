@@ -343,7 +343,6 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       const at = kept.hunk === null ? foundRow(kept.rows, kept.at, rows) : hunks.length === 0 || control === undefined ? null : Math.min(kept.hunk, hunks.length - 1);
       if (at === null) return false;
       if (!stillOwed(kept.owed)) return true;
-      if (kept.hunk === null) stopAt(at);
       keeper.give({ kind: kept.hunk === null ? "line" : "hunk", at });
       return true;
     },

@@ -448,6 +448,32 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await stands("450", "other 298");
   });
 
+  it("measures again what a scroll to the line being read brought near the screen, as an open comment over it, and keeps a file's head where the head stands at the top (A9)", async () => {
+    commit({ "w.txt": long() });
+    await read();
+    // The comment stays under the line of its number, which is a line over the one being read once ninety lines were put in.
+    await scrollToLine("w.txt", 388);
+    await app.evaluate(`${find(control("w.txt", 388))}.click()`);
+    await app.until(find(COMPOSER), "the comment under line 388");
+    await scrollToLine("w.txt", 300, 5);
+    const [line, , from] = await lineInSight();
+    expect(line).toBe("300");
+    commit({ "w.txt": long(90) });
+    await read();
+    const [found, , at] = await lineInSight();
+    expect(found).toBe("390");
+    expect(Math.abs(at - from), `the line stands ${String(at)} px from the edge, and not ${String(from)}`).toBeLessThanOrEqual(1);
+    expect(await app.evaluate(`${find(COMPOSER)}.getBoundingClientRect().height`)).toBeGreaterThan(0);
+    await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-cancel").click()`);
+
+    await scrollInto("w.txt", 0);
+    await standsAt("w.txt", 0);
+    commit({ "w.txt": `put in first\n${long(90)}` });
+    await read();
+    await standsAt("w.txt", 0);
+    expect((await lineInSight())[0]).toBe("");
+  });
+
   it("gives the keyboard back to a line's comment control that a scroll took out of the page once it is drawn again, though the file's whole drawing was let go, and gives none back after a press of the pointer or once another element had the keyboard (#958, A16 and A17)", async () => {
     commit({ "w.txt": long(), "x.txt": lines("x", 300) });
     await read();
