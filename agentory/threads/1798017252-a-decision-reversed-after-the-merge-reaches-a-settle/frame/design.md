@@ -88,8 +88,18 @@ The work changes the flow of a person who reverses a decision of a merged work i
 - add
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  to: **머지된 커밋에 없는 뒤집기는 작업 화면에서 이슈로 넘깁니다. 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을 GitHub이 머지한 head의 기록과 견줍니다. 앞의 기록에서는 `reversed`이고 뒤의 기록에서는 아닌 결정은 머지된 뒤에 뒤집었거나, 머지되기 전에 뒤집었지만 브랜치를 다시 푸시하지 않은 결정이고, 둘은 똑같이 읽힙니다. 작업 화면과 미리보기는 그 줄에서, 머지된 커밋에 이 뒤집기가 없으므로 어느 단계도 받아들이지 않고 어느 settle도 읽지 않는다고 말하고, 작업 화면은 거기에 "Carry to an issue…"를 놓습니다. 클론에 머지된 커밋이 없으면 그 줄은 Owlery가 알 수 없다고 말하고, 작업 화면은 그때에도 넘기기를 내놓습니다. 머지된 커밋에 담긴 뒤집기는 settle의 몫이고, 작업 화면은 아무것도 내놓지 않습니다. 넘기기는 settle의 넘기기 대화 상자를 열고, 이슈는 거기서처럼 `origin`이 가리키는 저장소로 갑니다. 워크트리가 서 있는 커밋의 기록을 읽고, 초안은 머지된 커밋을 두고 그 줄이 하는 말을 합니다. 작업의 브랜치에 `carried #<number>`를 커밋하고, 트레일러는 작업 폴더의 이름을 대며, 그 워크트리의 커밋 차례를 따르고, 아무것도 푸시하지 않습니다. 주 체크아웃의 넘기기를 거절하는 것은 여기서도 거절합니다. 워크트리가 없어졌거나, 작업이 보관되었거나, 워크트리가 다른 브랜치에 서 있거나, 기록에 아직 어느 커밋에도 없는 사람의 말이 있거나, 세션이나 체인, 게이트가 그곳에서 사람의 커밋을 막고 있어도 거절합니다. Owlery는 이런 뒤집기를 주 체크아웃에 쓰지 않습니다. 주 체크아웃은 어느 브랜치에나 서 있을 수 있고, 머지를 아직 받지 않았을 수 있으며, 릴리스가 settle된 뒤에는 그 기록이 없기 때문입니다.
+  to: **머지된 커밋에 없는 뒤집기는 작업 화면에서 이슈로 넘깁니다. 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을 GitHub이 머지한 head의 기록과 견줍니다. 앞의 기록에서는 `reversed`이고 뒤의 기록에서는 아닌 결정은 머지된 뒤에 뒤집었거나, 머지되기 전에 뒤집었지만 브랜치를 다시 푸시하지 않은 결정이고, 둘은 똑같이 읽힙니다. 작업 화면과 미리보기는 그 줄에서, 머지된 커밋에 이 뒤집기가 없으므로 머지된 것에는 반영되지 않았고 어느 settle도 읽지 않는다고 말하고, 작업 화면은 거기에 "Carry to an issue…"를 놓습니다. 클론에 머지된 커밋이 없으면 그 줄은 Owlery가 알 수 없다고 말하고, 작업 화면은 그때에도 넘기기를 내놓습니다. 머지된 커밋에 담긴 뒤집기는 settle의 몫이고, 작업 화면은 아무것도 내놓지 않습니다. 넘기기는 settle의 넘기기 대화 상자를 열고, 이슈는 거기서처럼 `origin`이 가리키는 저장소로 갑니다. 워크트리가 서 있는 커밋의 기록을 읽고, 초안은 머지된 커밋을 두고 그 줄이 하는 말을 합니다. 작업의 브랜치에 `carried #<number>`를 커밋하고, 트레일러는 작업 폴더의 이름을 대며, 그 워크트리의 커밋 차례를 따르고, 아무것도 푸시하지 않습니다. 주 체크아웃의 넘기기를 거절하는 것은 여기서도 거절합니다. 워크트리가 없어졌거나, 작업이 보관되었거나, 워크트리가 다른 브랜치에 서 있거나, 기록에 아직 어느 커밋에도 없는 사람의 말이 있거나, 세션이나 체인, 게이트가 그곳에서 사람의 커밋을 막고 있어도 거절합니다. Owlery는 이런 뒤집기를 주 체크아웃에 쓰지 않습니다. 주 체크아웃은 어느 브랜치에나 서 있을 수 있고, 머지를 아직 받지 않았을 수 있으며, 릴리스가 settle된 뒤에는 그 기록이 없기 때문입니다.
     check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts apps/desktop/test/view-decisions.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 누르면 검수가 효력을 잃었거나, 가장 새 판정이 `withheld`나 `undecided`이거나, 브랜치에 판정이 없고 그 PR이 열려 있을 때 데몬이 체인을 시작합니다.
+  to: 누르면 검수가 효력을 잃었거나, 가장 새 판정이 `withheld`나 `undecided`이거나, 브랜치에 판정이 없고 그 PR이 열려 있을 때 데몬이 체인을 시작합니다. 작업의 PR이 머지되었으면 경로에 남은 단계가 없으므로, 무엇이 시작을 요청하든 데몬은 그 작업에서 체인을 시작하지 않습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그렇지 않으면 묶음은 head에서 기다리고, 작업 항목의 세션이 다음에 돌리는 `owed`가 그 패스를 출력합니다.
+  to: 그렇지 않으면 묶음은 head에서 기다리고, 작업 항목의 세션이 다음에 돌리는 `owed`가 그 패스를 출력합니다. 작업 항목의 PR이 머지되었으면 보내기는 거절되고 댓글은 대기 중인 채로 남습니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
@@ -103,8 +113,18 @@ The work changes the flow of a person who reverses a decision of a merged work i
 - add
   file: docs/architecture.md
   section: Records are committed to the repository
-  to: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree with the record at the head GitHub merged. A decision that stands `reversed` in the first and not in the second was reversed after the merge, or before it on a branch that was not pushed again, and the two read the same. The view and the preview say on its row that the commit that merged does not hold the reversal, so no stage takes it in and no settle reads it, and the view offers "Carry to an issue…" there. Where the clone does not hold the merged commit, the row says that Owlery cannot tell, and the view offers the carry too. A reversal the merged commit holds is the settle's, and the view offers nothing for it. The carry opens the dialog of the settle's carry, and the issue goes to the repository `origin` names, as there. It reads the record at the commit the worktree stands at, and its draft says what the row says of the commit that merged. It commits `carried #<number>` on the work item's branch, with the trailer that names the work item's directory, in the turn of that worktree's commits, and pushes nothing. What refuses a carry in the main checkout refuses it there too. So do an archived work item, a worktree that is gone or stands on another branch, a word of the person's in the record that no commit holds yet, and a session, a chain or a gate that holds the person's hand commits there. Owlery writes no such reversal into the main checkout: that checkout can stand on any branch, can lack the merge, and lacks the record once the release was settled.
+  to: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree with the record at the head GitHub merged. A decision that stands `reversed` in the first and not in the second was reversed after the merge, or before it on a branch that was not pushed again, and the two read the same. The view and the preview say on its row that the commit that merged does not hold the reversal, so nothing that merged takes it in and no settle reads it, and the view offers "Carry to an issue…" there. Where the clone does not hold the merged commit, the row says that Owlery cannot tell, and the view offers the carry too. A reversal the merged commit holds is the settle's, and the view offers nothing for it. The carry opens the dialog of the settle's carry, and the issue goes to the repository `origin` names, as there. It reads the record at the commit the worktree stands at, and its draft says what the row says of the commit that merged. It commits `carried #<number>` on the work item's branch, with the trailer that names the work item's directory, in the turn of that worktree's commits, and pushes nothing. What refuses a carry in the main checkout refuses it there too. So do an archived work item, a worktree that is gone or stands on another branch, a word of the person's in the record that no commit holds yet, and a session, a chain or a gate that holds the person's hand commits there. Owlery writes no such reversal into the main checkout: that checkout can stand on any branch, can lack the merge, and lacks the record once the release was settled.
     check: apps/desktop/test/daemon-late-reversals.test.ts apps/desktop/test/late-reversal-carry.test.ts apps/desktop/test/view-decisions.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A branch a person drives takes its inspection from its pane's chain, or from a press of "New inspection" or "First inspection" in the work item's view, which starts the daemon's chain where the inspection lapsed, where the newest verdict reads `withheld` or `undecided`, or where the branch holds no verdict and its pull request is open.
+  to: A branch a person drives takes its inspection from its pane's chain, or from a press of "New inspection" or "First inspection" in the work item's view, which starts the daemon's chain where the inspection lapsed, where the newest verdict reads `withheld` or `undecided`, or where the branch holds no verdict and its pull request is open. The daemon starts no chain on a work item whose pull request merged, whatever asks for the start, since that leaves no step of its route to run.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Otherwise the batch waits at the head, and the next `owed` a session of the work item runs prints its pass.
+  to: Otherwise the batch waits at the head, and the next `owed` a session of the work item runs prints its pass. A send is refused where the work item's pull request merged, and its comments stay pending.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
@@ -113,7 +133,7 @@ The work changes the flow of a person who reverses a decision of a merged work i
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **장면의 머지된 작업에는 머지된 커밋에 뒤집기가 없는 결정이 하나 있습니다.** 실행은 앱을 띄우기 전에, 그 결정은 PR이 머지된 커밋보다 먼저 기록에 커밋하고 사람의 뒤집기는 그 커밋 뒤에 커밋합니다. 그래서 PR의 자리에 "Archive"를 내놓는 그 작업의 화면은 결정의 줄에서 어느 단계도 이 뒤집기를 받아들이지 않고 어느 settle도 읽지 않는다고 말하고, 그 아래에 "Carry to an issue…"를 놓습니다. 실행은 그것을 누르지 않습니다. 뒤집기의 커밋이 합격한 커밋 뒤에 오므로, 그 화면의 검수는 효력을 잃은 것으로 읽힙니다.
+  to: **장면의 머지된 작업에는 머지된 커밋에 뒤집기가 없는 결정이 하나 있습니다.** 실행은 앱을 띄우기 전에, 그 결정은 PR이 머지된 커밋보다 먼저 기록에 커밋하고 사람의 뒤집기는 그 커밋 뒤에 커밋합니다. 그래서 PR의 자리에 "Archive"를 내놓는 그 작업의 화면은 결정의 줄에서 머지된 것에는 이 뒤집기가 반영되지 않았고 어느 settle도 읽지 않는다고 말하고, 그 아래에 "Carry to an issue…"를 놓습니다. 실행은 그것을 누르지 않습니다. 뒤집기의 커밋이 합격한 커밋 뒤에 오므로, 그 화면의 검수는 효력을 잃은 것으로 읽히고, PR이 머지되었으므로 화면은 새 검수를 내놓지 않습니다.
     check: apps/desktop/test/screenshots.test.ts
 - change
   file: docs/design.md
@@ -123,18 +143,28 @@ The work changes the flow of a person who reverses a decision of a merged work i
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The scene's merged work item holds a decision whose reversal the merged commit does not hold.** The run commits the decision to its record before the commit its pull request merged at, and the person's reversal after that commit, before the app starts. So its view, which offers "Archive" in the pull request's place, shows on the decision's row the sentence that no stage takes the reversal in and no settle reads it, and "Carry to an issue…" under it, which the run does not press. The reversal's commit follows the cleared one, so the view's inspection reads as lapsed.
+  to: **The scene's merged work item holds a decision whose reversal the merged commit does not hold.** The run commits the decision to its record before the commit its pull request merged at, and the person's reversal after that commit, before the app starts. So its view, which offers "Archive" in the pull request's place, shows on the decision's row the sentence that nothing that merged takes the reversal in and no settle reads it, and "Carry to an issue…" under it, which the run does not press. The reversal's commit follows the cleared one, so the view's inspection reads as lapsed, and the view offers no new one, since the pull request merged.
     check: apps/desktop/test/screenshots.test.ts
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다.
-  to: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다. 머지된 커밋에 그 뒤집기가 없으면 작업 화면은 어느 단계도 어느 settle도 그것을 읽지 않는다고 말하고, 이슈로 넘기는 길을 내놓습니다.
+  to: 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다. 머지된 커밋에 그 뒤집기가 없으면 작업 화면은 머지된 것에 반영되지 않았고 어느 settle도 읽지 않는다고 말하고, 이슈로 넘기는 길을 내놓습니다.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 검수가 효력을 잃었거나 브랜치의 가장 새 판정이 `withheld`나 `undecided`이면 "New inspection"을 내놓고, 브랜치에 판정이 하나도 없고 그 PR이 열려 있으면, 이를테면 hotfix 브랜치에서는, "First inspection"을 내놓습니다.
+  to: 검수가 효력을 잃었거나 브랜치의 가장 새 판정이 `withheld`나 `undecided`이면 "New inspection"을 내놓고, 브랜치에 판정이 하나도 없고 그 PR이 열려 있으면, 이를테면 hotfix 브랜치에서는, "First inspection"을 내놓습니다. PR이 머지된 뒤에는 어느 것도 내놓지 않습니다.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: A person reverses one there with a message, which the work item's record keeps.
-  to: A person reverses one there with a message, which the work item's record keeps. Where the commit that merged does not hold the reversal, the view says that no stage and no settle reads it, and offers to carry it to an issue.
+  to: A person reverses one there with a message, which the work item's record keeps. Where the commit that merged does not hold the reversal, the view says that nothing that merged takes it in and no settle reads it, and offers to carry it to an issue.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: It offers "New inspection" where the inspection lapsed, or where the newest verdict on the branch reads `withheld` or `undecided`, and "First inspection" where the branch holds no verdict and its pull request is open, as for a hotfix branch.
+  to: It offers "New inspection" where the inspection lapsed, or where the newest verdict on the branch reads `withheld` or `undecided`, and "First inspection" where the branch holds no verdict and its pull request is open, as for a hotfix branch. Once the pull request merged it offers neither.
 
 ## Removes
 
