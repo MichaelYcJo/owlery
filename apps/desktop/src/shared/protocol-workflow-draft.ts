@@ -28,7 +28,7 @@ export interface ReadWorkflowDraft {
   text: string;
 }
 
-/** The loaders' refusal of a draft: `says` is their sentence whole, the one a stage would stop with were the draft committed, and `file` and `key` are the file and the key it names, as `src/daemon/workflow.ts#WorkflowRefusal` states them. */
+/** The loaders' refusal of a draft: `says` is their sentence whole, the one a stage would stop with were the draft committed, but that a module's draft is read under the Owl Chain's skeleton (`src/daemon/workflow-draft.ts`), and `file` and `key` are the file and the key it names, as `src/daemon/workflow.ts#WorkflowRefusal` states them. */
 export interface DraftRefusal {
   says: string;
   file: string | null;

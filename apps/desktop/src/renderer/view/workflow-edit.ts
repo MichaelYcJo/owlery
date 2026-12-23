@@ -97,7 +97,7 @@ const NOT_OFFERED_MOST = 40;
 /** The object a value is, or null where it is none. */
 const objectOf = (value: unknown): Readonly<Record<string, unknown>> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 
-/** The value a text holds that a menu does not offer, as the menu names it: a string's own words, and any other as the text writes it, on one line and cut where it is long. */
+/** The value a text holds that a menu does not offer, as the menu names it: a string's own words, and a blank string and any other value as the text writes it, on one line and cut where it is long. */
 function notOfferedSays(value: unknown, written: string): string {
   const words = typeof value === "string" && value.trim() !== "" ? value : written.replace(/\s+/gu, " ");
   return `${words.length > NOT_OFFERED_MOST ? `${words.slice(0, NOT_OFFERED_MOST - 1)}…` : words} (not offered)`;

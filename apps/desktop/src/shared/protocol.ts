@@ -265,7 +265,7 @@ export type ClientMessage =
   | DropUnsavedEdit
   // Asks for the unsaved edit the daemon keeps for a work item. The daemon answers with an `unsavedEdit`, and with an `error` for an id it lists no work item under. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | ReadUnsavedEdit
-  // Asks for the loaders' reading of a text of a workflow file or an inspector module file of a work item's worktree, saved or not (`protocol-workflow-draft.ts#ReadWorkflowDraft`). The daemon answers with a `workflowDraft`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path a read of the file sets no `draft` for and a request that carries no text. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  // Asks for the loaders' reading of a text of a workflow file or an inspector module file of a work item's worktree, saved or not (`protocol-workflow-draft.ts#ReadWorkflowDraft`). The daemon answers with a `workflowDraft`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path that is no workflow file's and no inspector module file's, and a request that carries no text. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | ReadWorkflowDraft
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }

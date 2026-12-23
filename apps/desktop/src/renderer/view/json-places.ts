@@ -98,9 +98,9 @@ function namedNext(text: string, value: number, key: string): { held: Held; name
 
 /**
  * The line, from 1, that `key` stands on in the JSON text `text`, or the line
- * of the nearest key above it that the text holds; null for the text's top,
- * for a key none of whose names the text holds, and for a text that is no
- * JSON.
+ * of the nearest key above it that the text holds; null for the text's top
+ * and for a key none of whose names the text holds. The text is one the
+ * loaders parsed, since a refusal of a text that is no JSON names no key.
  */
 export function lineOfKey(text: string, key: string): number | null {
   let place: number | null = null;
