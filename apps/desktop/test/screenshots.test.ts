@@ -260,7 +260,9 @@
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
 // ./screenshots-held.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
-// ./screenshots-views.ts stands near its limit of lines. The scene stands
+// ./screenshots-views.ts stands near its limit of lines. Each view waits for
+// what its shot shows, and the run then takes the shot once the page stands at
+// rest, and waits for no fixed time (./screenshots-rest.ts). The scene stands
 // under one folder, which one run holds at a time (./screenshots-folder.ts),
 // and before each shot the run reads the text the page draws and fails at a
 // view that names a folder of the machine (./screenshots-drawn-paths.ts).
@@ -282,10 +284,10 @@ import { readsTheFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
 import { releaseHoldViews } from "./screenshots-release";
+import { atRest } from "./screenshots-rest";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
-import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
@@ -298,12 +300,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...behind.show };
   const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...behind.leave };
 
-  /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
+  /** The page at rest: the pointer on nothing, and each motion that ends over and drawn (./screenshots-rest.ts). */
   const rest = async (): Promise<void> => {
     // A hover, sent as the page stands.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    // A wait that measures time on purpose: the layout's one motion ends within it.
-    await pause(300, "the span in which the layout's one motion ends");
+    await app.evaluate(atRest());
   };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */

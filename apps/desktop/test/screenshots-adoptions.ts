@@ -9,6 +9,7 @@
 // the scene made it.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { app, held, made } from "./screenshots-app";
 import { askedUntilKept, type Said } from "./screenshots-kept";
@@ -49,6 +50,12 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
    * which the source has a newer version of. It waits until the dialog has
    * read the copy's source. The leave of the last view of the dialog takes
    * the commit of the copy back.
+   *
+   * The inbox stands behind the dialog, and its preview counts how far the
+   * work item's branch is behind this branch, so a commit here, or one a leave
+   * took back, changes what the shot shows. The daemon reads git again for the
+   * refresh pressed before the dialog opens, and the window draws that count
+   * before the refresh ends.
    */
   const openShared = async (): Promise<void> => {
     shared ??= sharedSource(sharedFolder(), git, (path, text) => {
@@ -64,6 +71,7 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
       git(made.repo, "commit", "--quiet", "-m", SHARED_COPY_SUBJECT);
     }
     await inbox();
+    await pressRefresh(app);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
@@ -76,9 +84,10 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
     await app.click("#adoptions-close");
     await dialogClosed("adoptions-dialog");
   };
-  /** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, and waits until it has read the repository. */
+  /** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, once the inbox behind it counts that branch's commits, and waits until it has read the repository. */
   const openSharedAsItStands = async (): Promise<void> => {
     await inbox();
+    await pressRefresh(app);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
@@ -180,6 +189,7 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
         await closeShared();
         git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
         git(made.repo, "remote", "remove", "origin");
+        await pressRefresh(app);
       },
     },
   };

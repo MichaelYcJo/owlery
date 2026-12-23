@@ -5,15 +5,18 @@
 // file's size, the pane a work item's events go to, the order of the scene's
 // work items (./screenshots-scene.ts), and how a view brings an answer the
 // daemon keeps for a minute to the front (./screenshots-kept.ts), over the
-// daemon's own keeper on a clock the case moves. The run
+// daemon's own keeper on a clock the case moves, and when a view stands at
+// rest (./screenshots-rest.ts), over a page whose frames the case draws. The run
 // itself is ./screenshots.test.ts, and these cases are skipped where
 // `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
 import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { GitHubAnswers, KEPT_MS } from "../src/daemon/github-answers";
 import { THEMES } from "../src/shared/appearance";
 import { createdPane, drawingCases, drawingLimit, LAST_VIEWS, pngSize, runFolder, shots, themesAsked } from "./screenshots";
 import { askedUntilKept } from "./screenshots-kept";
+import { atRest } from "./screenshots-rest";
 import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 /** A view's requests to the daemon's keeper of GitHub's answers, on a clock the case moves: each request is counted, and `after` moves the clock once a request is answered. */
@@ -28,6 +31,25 @@ function kept(after = 0) {
     return { says: `the answer of ${String(at)}`, refused: false, kept: isKept };
   };
   return { ask, move: (ms: number) => (now += ms), requests: () => requests, earlier: () => answers.answer("review", () => Promise.resolve("3 repositories")) };
+}
+
+/** A motion of the page, as `Document#getAnimations` gives one: a transition of `property` on the element `id`, which ends at `endTime`. */
+const motion = (property: string, id: string, playState: string, endTime: number) => ({ transitionProperty: property, playState, effect: { target: { id }, getComputedTiming: () => ({ endTime }) } });
+
+/** A page that draws a frame for each one asked of it, 16 ms after the last: `at` gives the motions it holds once that many frames are drawn, and `bars` how many terminals on screen show their scrollbar then. `drawn` counts its frames. */
+function page(at: (frames: number) => ReturnType<typeof motion>[], bars: (frames: number) => number = () => 0) {
+  let frames = 0;
+  const world = {
+    document: { getAnimations: () => at(frames), querySelectorAll: (selector: string) => (selector === ".xterm-scrollable-element > .scrollbar.visible" ? [...Array.from({ length: bars(frames) }, () => ({ getClientRects: () => [{}] })), { getClientRects: () => [] }] : []) },
+    requestAnimationFrame: (callback: () => void) => {
+      queueMicrotask(() => {
+        frames++;
+        callback();
+      });
+    },
+    performance: { now: () => frames * 16 },
+  };
+  return { rests: (ms?: number) => runInNewContext(atRest(ms), world) as Promise<void>, drawn: () => frames };
 }
 
 describe.skipIf(RUN)("the screenshot command, without the app", () => {
@@ -295,6 +317,34 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     const slow = kept(KEPT_MS);
     await expect(askedUntilKept("the search", slow.ask)).rejects.toThrow("the search was asked again right after a new answer, and the answer was no kept one: the answer of 1060000");
     expect(slow.requests()).toBe(2);
+  });
+
+  it("holds a view at rest once each motion that ends has ended and the page has drawn since, one that began at the drawing of the view's last change among them", async () => {
+    // The motion begins at the second frame, which draws the change, and a second one begins as the first ends.
+    const moving = page((frames) => [...(frames >= 2 && frames < 9 ? [motion("opacity", "tabs", "running", 100)] : []), ...(frames >= 9 && frames < 12 ? [motion("color", "tabs", "running", 100)] : [])]);
+    await moving.rests();
+    expect(moving.drawn()).toBe(13);
+    const still = page(() => []);
+    await still.rests();
+    expect(still.drawn()).toBe(2);
+  });
+
+  it("waits for a terminal on screen to take its scrollbar away and for the fade after it, and not for the scrollbar of a terminal that is not on screen", async () => {
+    const scrolled = page((frames) => (frames >= 30 && frames < 80 ? [motion("opacity", "bar", "running", 800)] : []), (frames) => (frames < 30 ? 1 : 0));
+    await scrolled.rests();
+    expect(scrolled.drawn()).toBe(81);
+    await expect(page(() => [], () => 1).rests(160)).rejects.toThrow("these motions still ran: a terminal's scrollbar");
+  });
+
+  it("does not wait for a motion that never ends, nor for one that is paused or finished", async () => {
+    const turning = page(() => [motion("transform", "refresh-lists", "running", Infinity), motion("opacity", "tabs", "paused", 100), motion("opacity", "tabs", "finished", 100)]);
+    await turning.rests();
+    expect(turning.drawn()).toBe(2);
+  });
+
+  it("fails a view whose motion still runs past the bound, and names the motion", async () => {
+    const endless = page(() => [motion("opacity", "tabs", "running", 100)]);
+    await expect(endless.rests(160)).rejects.toThrow("the page never came to rest; after 160 ms these motions still ran: opacity of tabs");
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
