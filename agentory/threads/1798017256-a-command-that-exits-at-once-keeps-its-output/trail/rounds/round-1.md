@@ -76,6 +76,11 @@ import { writeSync } from "node:fs";
   });
 ```
 
+```aicd
+verdict: fixed fd64b4ec6
+answer: The finding holds, and the paste-ready fix was taken in substance: `kill` signals, then writes the byte with `writeSync` in the same call, and writes nothing once the socket is destroyed. What holds the descriptor to the terminal at the write is that the library destroys the socket, which closes it, on the thread `kill` runs on. A probe on the installed library found the descriptor non-blocking: a process gone before the close answers `EIO`, full input in a raw terminal answers `EAGAIN` within 1 ms, and both are caught, so neither reaches the log or the caller. The order of the signal and the write does not matter, since the descriptor cannot close between them. The replaced call handled the write to a live terminal (kept, the stopped-process case), no write after the library closed the terminal (kept, the new ended-session case, green before the change and red with the guard removed), the error of a process that has gone (kept, silent), the queue behind keys not yet written (dropped, the resume need not wait for them) and the retry while the input is full (dropped: where the program turned `ixany` off and left its input full, a stopped process then waits until the daemon ends, which the rule now says, as it says of another start character, both probed). The race's case is the case of S4, extended rather than doubled: four opens of a fifo hold Node's pool across `kill()`, and it was red against `9d12b25cf` on the wait for the stopped session's exit. `agentic mutate` with the guard removed, the write removed and the write handed back to `this.proc.write` gave 3 mutants, 3 red, none survived. The phase record's mutation command names the replaced line, which `fd9af42dc` held.
+```
+
 ### 2. The rule says that every closed pane's process ends, and that every command ending under Control-S keeps its pane open, and neither holds in every case
 
 ```aicd
@@ -101,6 +106,11 @@ docs/architecture.ko.md, at the same place:
 
 changelog.md:
   - **A command that ends by itself while its output is stopped, with more to show, keeps its pane open** until you press a key, which shows the rest and the exit line.
+```
+
+```aicd
+verdict: fixed da05b8bc8
+answer: The finding holds. Both editions of the rule and the release note take the record's wording; the rule also names when the resume has no effect, and the release note says that a program that turned `ixany` off can leave it without effect (`fd64b4ec6`, `da05b8bc8`). The case of S4 now ends its session and removes its folder in its `finally`. `git grep -n -F -e 'Control-S' -e 'Control-Q' -- .` still prints, outside the rounds, the rule and the release note as repaired, the docstring of `kill` and the cases, which hold, the phase record, which states its own commit, and the frame: `frame/design.md` *Scope* item 2 and S4 say a stopped pane's process ends at a kill without the two exceptions the rule names (`ixany` off with another start character or with full input), and the other frame lines stand.
 ```
 
 ## Confirmations
