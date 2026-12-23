@@ -1,6 +1,6 @@
 # Inspection: 1798017252-a-decision-reversed-after-the-merge-reaches-a-settle
 
-`<run>` is `node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the audited commit, and `<item>` is `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle`. Each break was made in that clone alone and restored. With no break, the cases of the seven files the breaks name passed, 81 of 81.
+`<run>` is `node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the audited commit, and `<item>` is `agentory/threads/1798017252-a-decision-reversed-after-the-merge-reaches-a-settle`. Each break was made in that clone alone and restored. With no break, the cases of the seven files the breaks name passed, 81 of 81. The rows that name 055fbe52f are the second audit's, and the others the first's, at 26fc4f68c.
 
 ## Claims re-run
 
@@ -21,6 +21,8 @@
 | Each item of `## Rule changes` says what the diff of `docs/` did, in both editions | round 2's `## Probes` | a script that looks up each `from:`, `to:` and `check:` in the section its item names | holds: each `to:` stands once in its section, and no replaced `from:` is left |
 | A work item whose pull request merged starts no chain any more | `<item>/changelog.md:7` | `<run>` of a copy of the case of #1842 in `test/daemon-new-inspection.test.ts`, whose stored pull request is open and which `gh` answers as merged from before the press | does not hold: the press answered `inspectionStarted`, a crafter, a proofer and an inspector ran on the merged branch, and the chain called `gh pr create` |
 | A carry to a new issue that waited behind one whose record was not written opens none and names that issue, also where the checkout has changed meanwhile | `<item>/changelog.md:8` | `<run> test/daemon-carry.test.ts`, its case of S16 | does not hold in one state: where a carry to a number between the two wrote the decision, the case expects the third to be told that the checkout moved, with no issue named |
+| A work item starts no chain once Owlery has read that its pull request merged, and one started after a merge on GitHub and before that read still runs and can open a second pull request | `<item>/changelog.md:7` at 055fbe52f | `<run>` of the case of #1842 in `test/daemon-new-inspection.test.ts`, and of its copy whose stored pull request is open while `gh` answers it as merged | holds: the case passed, and in the copy three sessions ran and `gh pr create` was called |
+| A carry that waited names the first one's issue, and where a carry to a number wrote the decision in between, it opens none and says that the checkout moved on | `<item>/changelog.md:8` at 055fbe52f | `<run> test/daemon-carry.test.ts -t "S16\|S13\|S14"` | holds: 3 of 3 passed |
 
 ## The change against the issue
 
@@ -37,6 +39,7 @@
 | `## Removes`: the exception of the waiting carry, and the read of `origin` as a method of the carry's subject | a search of `apps/desktop/src` and `docs/` for `#1859` and for the checkout alone; `goesTo` calls `originRepository` and reads nothing itself | holds |
 | The merge of the base, which brings #1738 | `startResting` refuses a merged pull request before it takes a merge back, a refused start ends as `stopped` with that sentence, and `beginChain` asks `whyNoStart` for every other start | holds |
 | The release note, read whole | `<item>/changelog.md` | does not hold at lines 7 and 8, by the last two rows of `## Claims re-run` |
+| The release note, read whole at 055fbe52f | `<item>/changelog.md` against the source, which no commit changed since 26fc4f68c | holds: no sentence of it is contradicted |
 
 ## Notes
 
@@ -47,10 +50,19 @@
 | `docs/architecture.md`, "The daemon starts no chain on a work item whose pull request merged, whatever asks for the start", and its Korean edition | It reads as the rule #1892 is to make whole; until then HEAD keeps it for a merge the daemon has read |
 | Issue #1890, "Two paths lose it" | Two more ways to a second issue stand, neither new: a window that did not wait and presses after the first carry ended, since the daemon keeps nothing; and, where the clone lacks the merged commit, a carry from the view and one from the settle's dialog, which the row tells the person |
 | `<item>/user-flow.md`, "Refused" leading back to the draft | Where the checkout moved, the sentence asks the person to open the dialog again, and the draft on screen cannot be carried |
+| `<item>/pr.md` at 055fbe52f, "is told of that issue" | Where a carry to a number wrote the decision in between, the waiting window is told that the checkout moved, as `changelog.md:8` now says |
+| `<item>/user-flow.md` at 055fbe52f, the arrow "The checkout stands as it did" | Where `origin` names another repository by then, the refusal too asks the person to open the dialog again |
 
 ```aicd
 target: 26fc4f68cb5d31c0a6fcd52b992c4192c78f3d74 against 52b3183b8c886bd232b796612a7b47586af79162
 confirms: round-2#1
 confirms: round-2#2
 Verdict: withheld reason: `changelog.md:7` says that a work item whose pull request merged starts no chain any more, and HEAD starts one where the merge was made on GitHub and the daemon has not read it yet, up to five minutes, which ran three sessions and opened a second pull request (#1892); and `changelog.md:8` says that a carry to a new issue that waited behind one whose record was not written names that issue, where HEAD tells it only that the checkout moved once a carry to a number between the two wrote the decision (`daemon-carry.ts#takeBack`, the case of S16), so the release note is false in those two states
+```
+
+```aicd
+target: 055fbe52fd071e9fc30faada4f384011b5fb7a5e against 52b3183b8c886bd232b796612a7b47586af79162
+confirms: round-2#1
+confirms: round-2#2
+Verdict: cleared
 ```
