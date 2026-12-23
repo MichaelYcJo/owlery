@@ -49,7 +49,7 @@ export interface OpenPullRequestUses {
   branches: ReadonlyMap<number, BranchReading>;
   /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
   pullRequestDue: Map<number, number>;
-  /** Fired once the daemon's close has waited for the commits under way: it ends the press's calls of git and `gh`. */
+  /** Fired once the daemon's close has waited for the commits under way: it ends the press's push, git's write of its upstream and its calls of `gh`. */
   ending: { readonly signal: AbortSignal };
   /** Whether the daemon closed. */
   isClosed: () => boolean;

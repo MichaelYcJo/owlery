@@ -81,7 +81,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   commitPollMs?: number;
   /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
   commitLimitMs?: number;
-  /** How long the daemon's close waits for the commits under way before it ends them; `COMMIT_CLOSE_WAIT_MS` when absent. */
+  /** How long the daemon's close waits for the commits, and the presses that open a pull request, under way before it ends them; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
   /** How often the pass over the person's words that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
   wordPassMs?: number;
@@ -356,13 +356,15 @@ export class Daemon {
    * export's read of a further work item whose turn comes after the close
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
    * written and for the commits under way in the worktrees, a carry in a work
-   * item's worktree among them, then ends each
-   * commit that still runs (`commitBounds`), the watch's calls of `gh`, a
+   * item's worktree and a person's press that opens a pull request among
+   * them, then ends each commit that still runs (`commitBounds`), such a
+   * press's push and calls of `gh`, the watch's calls of `gh`, a
    * creation's read of its issue, a carry's calls of `gh` and a measure's `du`, with a commit's
    * files left written, and waits for each to end. A creation's checkout
    * takes no signal, so a `post-checkout` hook of the repository runs to its
    * own end before the close resolves. A commit whose turn comes
-   * after that starts nothing, and a word it left is found in the tree by
+   * after that starts nothing, a press whose turn comes after the close began
+   * starts nothing either, and a word it left is found in the tree by
    * the next daemon. A pane's process is the person's: the close signals it
    * and does not wait for it. A second close resolves as the first does.
    */
@@ -421,7 +423,7 @@ export class Daemon {
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then every act asked for in a worktree's turn, a commit and a press that opens the pull request among them, so the close leaves no git at work in a worktree.
     const words = Promise.all(this.words.values()).then(() => Promise.all(this.wordCommits.values()));
-    // A commit that does not end within the wait is ended, with its files left written, and so are the push and the calls of gh of a press; a commit or a press whose turn comes after it starts nothing.
+    // A commit that does not end within the wait is ended, with its files left written, and so are the push and the calls of gh of a press; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
     let waitTimer: NodeJS.Timeout | undefined;
     await Promise.race([words, new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
     clearTimeout(waitTimer);
