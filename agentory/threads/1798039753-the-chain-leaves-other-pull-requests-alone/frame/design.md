@@ -66,18 +66,23 @@ The work has no handover. It adds no message, no field and no file, and no later
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
+  from: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/daemon-new-inspection.test.ts apps/desktop/test/chain-start-refusal.test.ts apps/desktop/test/chain-restart.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts
+  to: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/daemon-new-inspection.test.ts apps/desktop/test/chain-start-refusal.test.ts apps/desktop/test/chain-restart.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
   from: 이 단계는 그런 PR의 본문을 고치지도 저장하지도 않고, 브랜치에 작업의 열린 PR이 없으면 그 곁에 작업의 PR을 새로 엽니다.
   to: 이 단계는 그런 PR의 본문을 고치지도 저장하지도 않고, 브랜치에 작업의 열린 PR이 없으면 그 곁에 작업의 PR을 새로 엽니다. 이 단계와 작업 화면의 누름은 작업에 저장된 PR이 있는데 새 PR을 열게 되면, 열기 직전에 저장된 PR을 다시 읽습니다. 그 PR이 머지되었거나 읽지 못하면 새 PR을 열지 않습니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts
-  to: apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
+  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts
-  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+  from: PR 단계, 감시, 누름이 `gh pr view`로 PR을 읽을 때마다 GitHub의 `mergeable`과 `mergeStateStatus`도 읽어 PR과 함께 저장하고, 창은 그것을 단추 옆에서 말하며 어떤 머지도 그것을 읽지 않습니다.
+  to: PR 단계, 감시, 누름은 `gh pr view`로 읽어 저장하는 PR마다 GitHub의 `mergeable`과 `mergeStateStatus`도 읽어 PR과 함께 저장하고, 창은 그것을 단추 옆에서 말하며 어떤 머지도 그것을 읽지 않습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -86,18 +91,23 @@ The work has no handover. It adds no message, no field and no file, and no later
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/daemon-new-inspection.test.ts apps/desktop/test/chain-start-refusal.test.ts apps/desktop/test/chain-restart.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts
+  to: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/daemon-new-inspection.test.ts apps/desktop/test/chain-start-refusal.test.ts apps/desktop/test/chain-restart.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
   from: The stage neither edits nor stores such a pull request, and where no open pull request of the work item's stands on the branch, it opens the work item's own beside it.
   to: The stage neither edits nor stores such a pull request, and where no open pull request of the work item's stands on the branch, it opens the work item's own beside it. Where the stage, or a person's press in the work item's view, would open a pull request while the work item stores one, it reads the stored one again right before, and opens none where that one merged or the read fails.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts
-  to: apps/desktop/test/chain-turn.test.ts apps/desktop/test/daemon-pull-request-retry.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
+  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts
-  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts
+  from: Each read of a pull request with `gh pr view`, by the pull request stage, the watch and the press, also reads GitHub's `mergeable` and `mergeStateStatus` and stores them with the pull request, which the window says beside the button and no merge reads.
+  to: Each read of a pull request with `gh pr view` that the pull request stage, the watch or the press stores also reads GitHub's `mergeable` and `mergeStateStatus` and stores them with the pull request, which the window says beside the button and no merge reads.
 
 ## Removes
 
