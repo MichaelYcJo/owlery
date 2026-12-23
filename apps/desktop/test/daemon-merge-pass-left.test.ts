@@ -151,7 +151,10 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect([mergeUnderWay(w.a.worktree), existsSync(join(w.runDir, "taken-back"))]).toEqual([true, false]);
     writeFileSync(join(w.a.worktree, "feature.txt"), "The person's own\n");
     const c = await w.start();
-    // The chain goes on, and stops after the merge on the draft, which the crafter left.
+    // The chain goes on. The read of the pull request the daemon makes as it starts stores nothing where it ends while the chain runs, and the next is minutes away, so one is asked for once the chain rests.
+    await c.until(() => (c.workItem(w.a.id)?.chain?.atEnd === true || w.crafted.length === 2 ? true : undefined));
+    c.send({ type: "readLists", requestId: 1 });
+    // It stops after the merge on the draft, which the crafter left.
     await c.until(() => (w.crafted.length === 2 && c.workItem(w.a.id)?.chain?.state === "stopped" ? true : undefined));
     const cut = c.workItem(w.a.id)?.chain?.stages[0];
     expect(cut).toMatchObject({ kind: "fix-pass", state: "failed", failure: `${DAEMON_ENDED}${named(w.runDir, w.a.id)}`, endedAt: null });
