@@ -4,9 +4,10 @@
 
 | Item | Who must answer |
 |---|---|
-| The built-app test files that read the changed paths and that phase 1 did not run, the rest of the suite, and the repository-wide checks of the gate | the broad run |
+| The built-app test files that read the changed paths and that neither phase ran, the rest of the suite, and the repository-wide checks of the gate | the broad run |
 
 ## Not done
 
 - No case mounts a disk that takes no file lock. A disk image of such a kind was not made: the cases take the system's refusal from a named pipe, and the daemon treats each refusal but "held" alike.
 - The daemon does not look whether the `daemon.lock` it holds is still the file of that name. A person who deletes the file by hand while a daemon runs lets a second one start, as before this work. Nothing of Owlery's deletes it.
+- Electron's lock has a gap of about a millisecond in which two starts both get it (`trail/phases/phase-2.md`). Closing it needs a second lock beside Electron's, which the frame rules out by its choice. The two apps then share one daemon, which the hold of phase 1 keeps.
