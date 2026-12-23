@@ -4,7 +4,7 @@ Issue #1892: while Owlery's chain ran on a work item, it did not check whether t
 
 ## What changes
 
-- **The chain reads the pull request before each stage, the first after a start among them.** Where GitHub says that it merged, the chain stops before that stage. It says that the pull request merged and that no step of the route is left, and the work item shows the pull request as merged. A stage that runs when you merge still runs to its end.
+- **The chain reads the pull request before each stage, the first after a start among them.** Where GitHub says that it merged, the chain stops before that stage. It says that the pull request merged and that no step of the route is left, and the work item shows the pull request as merged. A stage that runs when you merge still runs to its end, and so does one that the chain has already listed and that waits for its turn on the machine.
 - **A pull request that was closed counts too.** If you reopened it on GitHub and merged it, the next read finds the merge.
 - **Before Owlery opens a pull request beside one the work item already has, it reads that one once more.** This holds for the chain and for your press of "Open pull request". Where the earlier one merged, or where Owlery cannot read it, Owlery opens none and says why.
 

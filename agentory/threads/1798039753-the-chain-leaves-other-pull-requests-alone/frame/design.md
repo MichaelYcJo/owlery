@@ -18,7 +18,7 @@ Out:
 
 1. **#1510, which the tree already holds.** The stage takes a stranger's fork pull request neither to edit nor to store since pull request #1575, first released in `v0.10.4`, by the rule the look and the watch's rewrite go by. Nothing is left to build, so this pull request is #1892's alone, and the orchestrator closes the issue with a comment that names #1575 (`grounding.md` G2, G3).
 2. **#1509.** It is closed, and its fix stands in `apps/desktop/src/daemon/push-name.ts`. This work changes no push and no name a push goes to, so the two do not meet.
-3. **Ending a stage under way at the merge.** The issue asks for a stop at the next stage. A stage that runs when the merge comes runs to its end.
+3. **Ending a stage under way at the merge.** The issue asks for a stop at the next stage. A stage that runs when the merge comes, or that the chain has listed and that waits for its turn on the machine, runs to its end.
 4. **A pull request the daemon never stored**, one a person opened by hand while the chain ran and merged before it ended. The daemon has no address to read, and the way to find one is a search by branch name, which a work merged in parts (#1824) and #1893 have a say in. The report of this frame holds it as the text of an issue.
 5. **A pane's chain.** Its session opens its pull request itself, and the watch reads the work item's pull request while a pane works.
 6. **A pull request closed on GitHub without a merge.** The chain goes on as it does today, and its stage opens another one.
