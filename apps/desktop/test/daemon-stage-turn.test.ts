@@ -332,12 +332,12 @@ describe("the turn a delegated work item takes at the end of its pull request st
     const [held] = holds(s);
     await s.readOnce();
     expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "running")}`);
-    // The hook holds the chain in its merge of the base, so what the client reads there came of the take and not of the chain's next stage.
+    // The hook holds the chain in its merge of the base, and another client's hello has the pull requests read, whose answer this one is not sent: what it reads there came of the take.
     const go = join(s.folder, "go");
     cleanups.push(() => writeFileSync(go, ""));
     standIn(join(s.made.repo, ".git", "hooks", "pre-merge-commit"), `while [ ! -e "${go}" ]; do sleep 0.05; done`);
     s.passes(s.a);
-    s.readAll();
+    await (await client(s.daemon, cleanups)).message("ready");
     await s.c.until(() => (s.c.workItem(s.a.id)?.chain?.state === "running" && holds(s)[0] === held ? true : undefined));
     expect(head(s.a.worktree)).toBe(s.at.a);
     writeFileSync(go, "");
