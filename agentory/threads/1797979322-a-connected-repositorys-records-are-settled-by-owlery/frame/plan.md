@@ -43,7 +43,7 @@ The branches of #581 with #561 and of #1277 with #1757 held no change outside th
 
 ## Operational impact
 
-No migration, no new environment variable and no new dependency. The draft calls `gh repo view`, and the carry `gh issue create` and `gh issue view` with `--repo`, through the person's `gh`, in the repository's main checkout, at a press. A record that holds `carried #<number>` reads in every build that reads records.
+No migration, no new environment variable and no new dependency. The draft calls `gh repo view`, the press calls it again, and the carry calls `gh issue create` and `gh issue view` with `--repo`, through the person's `gh`, in the repository's main checkout, at a press. A record that holds `carried #<number>` reads in every build that reads records.
 
 The frame gives this work no move of the release's version.
 

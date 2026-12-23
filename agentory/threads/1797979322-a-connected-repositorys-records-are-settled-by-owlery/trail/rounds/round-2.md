@@ -35,6 +35,11 @@ The fix reads the repository again at the press, before the checkout is read, so
 
 It adds one call of `gh repo view` to each press, so the cases that list the calls of `gh` change, and the comment above `const cli` in `carry` moves with it. The probe is the case to add. A3, A4, H3 and the rule that opens "A person carries a reversed decision", in both editions, list what a press refuses, and *Operational impact* of `frame/plan.md` lists the calls.
 
+```aicd
+verdict: fixed bb5142ea7
+answer: At the press the daemon reads the checkout (A5, with no call of `gh`), then asks `gh repo view` again for the repository `origin` names, and refuses a new issue and a number given alike, with a sentence that names both repositories, where it is another one. The checkout is read once more after `gh` answered, so a checkout that moved meanwhile opens no issue. `CarrySubject.goesTo` is now the one read of a draft and of a press.
+```
+
 ### 2. A window told that another carry opened the issue forgets it at the next opening, and its next press opens a second issue
 
 ```aicd
@@ -57,6 +62,11 @@ The mark is the whole fix, since the window already keeps a marked sentence:
 ```
 
 The case that opens "opens no second issue for a carry that waited behind one" pins the marks as `[undefined, undefined, true, true]` and changes to four `true`. A7 and H3 of the frame, which speak of an issue GitHub may hold, name this one too.
+
+```aicd
+verdict: fixed 66cfa183f
+answer: The refusal of a carry that waited behind one whose issue was opened and not written carries `mayStand`, so the window says it again at each opening, and the case that opens "opens no second issue for a carry that waited behind one" holds the four marks.
+```
 
 ### 3. No case holds the environment or the end of the `gh` that reads the draft's repository
 
@@ -87,6 +97,11 @@ Both cases passed at the target, and each failed against its own break. They sta
     await d.close();
     await until(() => (runs(pid) ? undefined : true), "the draft's gh to end");
   });
+```
+
+```aicd
+verdict: fixed 8308a7456
+answer: Two cases of `daemon-carry.test.ts` hold the environment of the draft's `gh repo view` and its end at the daemon's close, and each break of the two is red. `bb5142ea7` has the press's read go through the same method and the second case hold the press's too.
 ```
 
 ## Confirmations
