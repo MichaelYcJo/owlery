@@ -41,7 +41,8 @@ export class TerminalInput {
    * Makes at most one write, and schedules the next try where bytes are left:
    * at the event loop's next turn where the terminal took some, so a long paste
    * leaves the loop its turns, and after a wait where it was full, since a try
-   * at each turn takes a whole core. Drops every waiting byte where the
+   * at each turn would keep the thread at work for as long as the program
+   * reads nothing. Drops every waiting byte where the
    * terminal has closed, and where the write fails for another reason than a
    * full terminal, such as `EIO` where the process has gone.
    */

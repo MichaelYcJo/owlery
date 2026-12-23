@@ -328,13 +328,15 @@ describe("TerminalSession", () => {
     const session = await readySession("stty raw -echo; echo ready; exec sleep 30");
     const exit = exitOf(session);
     session.write(MORE_THAN_FULL);
+    // A person types on, and no key adds a try of its own.
+    for (let i = 0; i < 1000; i++) session.write("k");
     const before = process.cpuUsage();
     const began = performance.now();
     await pause(1000, "the processor time this process spends while the keys wait");
     const spent = process.cpuUsage(before);
     const stretch = performance.now() - began;
-    // A try at each turn of the event loop spends the whole stretch.
-    expect((spent.user + spent.system) / 1000).toBeLessThan(stretch / 2);
+    // A try at each turn of the event loop spent about a third of the stretch, and node-pty's own write the whole of it.
+    expect((spent.user + spent.system) / 1000).toBeLessThan(stretch / 10);
     session.kill();
     await exit;
   });
