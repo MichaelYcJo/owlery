@@ -11,7 +11,8 @@
 // running is ended, and a store whose read was cut has no issue until a later
 // start reads it. A repository's folder may stand on a drive that stopped
 // answering, so this module leaves every step into it to git's own process,
-// which the limit can end, and never takes one on the daemon's thread.
+// whose answer the daemon waits for until the limit and no longer, and never
+// takes one on the daemon's thread.
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -155,9 +156,9 @@ async function issueOf({ store, manifest, branch: stored }: EarlierStore, signal
  * `limitMs` after the first read began, which the log then says. It never
  * throws.
  *
- * Two states are read otherwise than the worktree stood. A work item renamed
- * after its archive whose earlier branch name a branch has again gives no
- * issue. A worktree that stood on another work item's branch, which a person
+ * The issue is not the one the lists named at the archive in these states. A
+ * work item renamed after its archive whose earlier branch name a branch has
+ * again gives none. A worktree that stood on another work item's branch, which a person
  * deleted since, gives that work item's issue where its commit holds no
  * directory of the stored branch.
  */
