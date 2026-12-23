@@ -36,6 +36,12 @@ docs/architecture.ko.md, in place of the sentence that opens "그때 upstream을
 The two `add` items of frame/design.md `## Rule changes` take the same text.
 ```
 
+```aicd
+verdict: fixed 35fe412d9
+answer: Both editions say that git has renamed or made the branch by the time the command fails, that the daemon keeps the old branch name, and that the failed creation leaves the branch. The paste-ready words "reports no failure" became "exits as after a success", since git prints a warning there. The same fact went into *Scope* of the frame, the open item of `gaps.md`, the docstring of `worktrees.ts#renameBranch` and `changelog.md`, whose sentence bca702dcd words again. The search of `evidence:` prints the two editions at the corrected sentences, *Scope* of `frame/design.md` corrected, this record, and the two `add` items of `## Rule changes`, which hold the old words until the orchestrator refreshes them from the documents' diff. The search for other wordings, on the lock and on git's words, is a sample. Whether the daemon repairs such a rename is #1926's.
+location: `docs/architecture.md:83`, `docs/architecture.ko.md:83`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:21`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/gaps.md:11`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/changelog.md:6`, `apps/desktop/src/daemon/worktrees.ts:386`
+```
+
 ### 2. The changelog and the pull request's text say a press holds back its own worktree alone, while a start that waits for the press holds back creations and starts everywhere
 
 ```aicd
@@ -62,6 +68,12 @@ changelog.md, in place of the bullet that opens "While that press runs":
 pr.md, in place of the sentence that opens "The cost is":
 
 The cost is a wait. A save, an act of the Changes tab, a send of line comments and the commit of an answer in the same worktree wait while the press runs. A start that waits for the press also holds the daemon's one queue of changes, so creations, branch renames, archives, deletes and other chains' starts wait with it, in every repository. Each call of `gh` and the push end after 60 seconds at most.
+```
+
+```aicd
+verdict: fixed e1812ac2b
+answer: `changelog.md` and `pr.md` say that a start waiting for the press also holds the one queue of changes, and name what waits in every repository, as examples of that queue's steps. Read from the callers of `queueChange`, the queue also holds restores, a repository's setup and removal, settles and others, so the list is worded as open, and an archive is named only where it removes the folder. The commit of a changed route joined the acts of the worktree. `pr.md` also says that the press's own reads of git have no limit, which the paste-ready sentence on 60 seconds left out. Two more places held the narrower claim or left the wait out: `## User flow` of the frame, and the rule on a chain's start in both editions, which now names the queue. The comments and `frame/plan.md` stated no narrower claim in what the search on the queue and on the waits printed, which is a sample.
+location: `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/changelog.md:8`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/pr.md:5`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:47`, `docs/architecture.md:80`, `docs/architecture.ko.md:80`
 ```
 
 ### 3. The lists of what the close ends and of what takes the worktree's turn leave out members this change gives them
@@ -94,6 +106,12 @@ Both editions then need an item in frame/design.md `## Rule changes`.
 
 daemon.ts:168, daemon-word.ts:75, daemon-work-items.ts:126 and daemon-chain-start.ts:86, the list:
 "The last commit of a person's word or of a chain's stage, act of the person's, a press that opens the pull request among them, or chain's start that was asked for in each worktree"
+```
+
+```aicd
+verdict: fixed b5594d375
+answer: The takers of the worktree's turn are listed once, at `daemon.ts#Daemon.wordCommits`, and the other comments cite that list in place of a copy, so the paste-ready list was not pasted. The list was made from each user of `inWorktree` and `wordCommits`, and holds members the paste-ready one lacked: the chain's merge of the base and its declaration of the routing, the commits of a changed route and of a renamed branch's routing, a send of line comments and a carry in a worktree. The comments on the close name git's write of the upstream, and the acts of the Changes tab and saves, which take the same signal through `commitBounds`. Both editions name a save, an act of the Changes tab and the press among what the close ends once it has waited, first in 2c3113687 and reworded in b5594d375. The list of the config turn's writers in `config-turns.ts` matches its callers and stands. The first search of `evidence:` still prints lines of `daemon.ts` and `daemon-open-pull-request.ts`: those on a press that opens a pull request name the write of the upstream now, and the others speak of the watch, a carry, "Merge", a draft and a proposal. The second prints the users of the turn, each of them in the list. The comments that open "Fired once the daemon's close has waited for the commits under way" stand: they say when the signal fires, and list nothing.
+location: `apps/desktop/src/daemon/daemon.ts:168`, `apps/desktop/src/daemon/daemon.ts:358`, `apps/desktop/src/daemon/daemon.ts:427`, `apps/desktop/src/daemon/daemon.ts:433`, `docs/architecture.md:59`, `docs/architecture.ko.md:59`, `apps/desktop/src/daemon/daemon-word.ts:33`, `apps/desktop/src/daemon/daemon-word.ts:75`, `apps/desktop/src/daemon/daemon-work-items.ts:126`, `apps/desktop/src/daemon/daemon-chain-start.ts:86`, `apps/desktop/src/daemon/daemon-chain-start.ts:285`, `apps/desktop/src/daemon/daemon-hand-git.ts:6`, `apps/desktop/src/daemon/daemon-hand-git.ts:45`, `apps/desktop/src/daemon/daemon-parts.ts:163`
 ```
 
 ## Confirmations
