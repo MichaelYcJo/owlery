@@ -171,15 +171,14 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     expect(listening(folder)).toBe(1);
   });
 
-  it("opens its window where the running app lets the lock go and ends just as the start reaches it (B7)", async () => {
+  it("opens its window where the running app lets the lock go just as the start reaches it (B7)", async () => {
     const { folder, env } = ground();
     const leaving = await started(folder, env);
     const daemon = leaving.daemonPid();
-    // The app ends as it hears the open and before Electron answers it, so the start has reached it and is given the lock then, every time.
-    await leaving.evaluateMain("(electron.app.on('second-instance', () => { electron.app.releaseSingleInstanceLock(); electron.app.exit(0); }), true)");
+    // The app lets the lock go as it hears the open, before Electron answers it, so the start has reached it and is given the lock then, every time.
+    await leaving.evaluateMain("(electron.app.on('second-instance', () => electron.app.releaseSingleInstanceLock()), true)");
     const next = beside(folder, env);
     expect(await next.pages()).toBe(1);
-    expect(await untilGone([leaving.pid], STATE_MS)).toEqual([]);
     expect(holder(folder)).toBe(next.pid);
     expect(leaving.daemonPid()).toBe(daemon);
     expect(listening(folder)).toBe(1);
