@@ -62,7 +62,7 @@ The work changes no flow a user follows: the release's row says what it says tod
 | Change: the settle's closed pull request lifts the hold only as H2 states, and no failed read ends a hold. The sentence that names one failed read as an exception, with this issue's number, goes. | the same paragraph of both editions |
 | Add: the watch reads the pull request of a work item whose worktree's folder is gone from the repository's folder. | `docs/architecture.md`, *Code runs the order, the orchestrator judges*, the paragraph on the pull request that is read again on a timer, and its place in `docs/architecture.ko.md` |
 
-The paragraph's `check:` line in both editions gains `apps/desktop/test/daemon-release-left-out.test.ts`.
+The paragraph's `check:` line in both editions gains `apps/desktop/test/daemon-release-left-out.test.ts`. So does the line of the paragraph that opens "Where a repository's setting", which says that the settle is read without the work left out, since the cases that show it moved too.
 
 ## Removes
 
