@@ -430,12 +430,12 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
     expect([held(join(kept, "1", "files")), held(join(kept, "1", "staged"))]).toEqual([{ "c.txt": "more\n" }, { "c.txt": "half\n" }]);
   });
 
-  it("keeps the copy where the index alone lost a text it holds, as where the first try's repair staged the file over it and the second try failed", async () => {
+  it("keeps the copy where the index alone lost a text it holds, as where the take-back staged the file over it and git then failed", async () => {
     const { worktree, repo, kept } = await merging();
     write(worktree, "c.txt", "half\n");
     add(worktree, "c.txt");
     write(worktree, "c.txt", "more\n");
-    // Another git takes the lock once nothing is in conflict, which the repair's `git add` brings about.
+    // Another git takes the lock once nothing is in conflict, which the take-back's `git add` brings about.
     standIn(join(repo, ".git", "hooks", "post-index-change"), `git ls-files --unmerged | grep -q . || touch '${lockOf(worktree)}'`);
     const back = await takeMergeBack(worktree, kept);
     expect([back.failed, back.copies, underWay(worktree)]).toEqual([expect.stringContaining("index.lock': File exists."), [{ folder: join(kept, "1"), paths: ["c.txt"] }], true]);
