@@ -251,7 +251,7 @@ export class PullRequestSubject {
    * whose remote-tracking branch holds the work item's own `routing.md`
    * (`pull-request-find.ts#pushedTo`) and on which the person's `gh` lists
    * exactly one open pull request of the repository before the push. It
-   * writes that branch as the local branch's upstream, and takes that
+   * writes that branch as the local branch's upstream where the repository's `config` does not name it yet, and takes that
    * branch's open pull requests from the person's
    * `gh`, of which it keeps those of this repository and, of those GitHub
    * lists from another repository's fork, only the one the work item stores

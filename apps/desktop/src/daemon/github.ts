@@ -59,6 +59,7 @@ import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
+import { inConfigTurn } from "./config-turns";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
 import { testRunnerBodySays } from "../shared/test-runner-says";
@@ -328,8 +329,9 @@ export async function pullRequestTitle(worktree: string, title: string, baseComm
  * credential fails, and with the repository's own push hooks. The commit is
  * named by its id, so a commit that lands on the branch after the stage read
  * its head is not pushed. The remote's branch `as` is then written as the local
- * branch `branch`'s upstream (`writeUpstream`). It throws, with the second half
- * of a sentence, where the push or a `git config` did not end well, `cli.ended`
+ * branch `branch`'s upstream, where the repository's `config` does not name it
+ * yet (`writeUpstream`). It throws, with the second half of a sentence, where
+ * the push or a write of the upstream did not end well, `cli.ended`
  * ending each as it ends a call of `gh`: for a refused push, the sentence holds
  * git's first line that is not its `To <address>` line, which names the remote and not why it refused.
  */
@@ -355,15 +357,30 @@ export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" 
   }
 }
 
-/** Writes the remote's branch `as` as the local branch `branch`'s upstream with `git config`, which a push that names a commit does not set, in the folder and under the bounds given. It throws, with the second half of a sentence, where a `git config` did not end well. */
+/**
+ * Writes the remote's branch `as` as the local branch `branch`'s upstream with
+ * `git config`, which a push that names a commit does not set, in the folder
+ * and under the bounds given, in the turn of the repository's config
+ * (`config-turns.ts#inConfigTurn`). It reads each of the two keys first, from
+ * the repository's own `config`, which is the file the write goes to, and
+ * writes only a key whose one value there is not the one wanted: a read takes
+ * no lock, so where both stand already a git that holds the lock, such as the
+ * person's in a terminal, fails nothing. A key it could not read it writes. It
+ * throws, with the second half of a sentence, where a write did not end well.
+ */
 export async function writeUpstream(run: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, branch: string, as: string): Promise<void> {
-  for (const [key, value] of [
-    [`branch.${branch}.remote`, remote],
-    [`branch.${branch}.merge`, `refs/heads/${as}`],
-  ] as const) {
-    const failed = whyFailed(`git config ${key}`, await runProcess("git", ["config", key, value], { cwd: run.cwd, env: run.env, limitMs: run.limitMs, ended: run.ended }), run.limitMs);
-    if (failed !== null) throw new Error(failed);
-  }
+  const config = (args: readonly string[]): Promise<Ended> => runProcess("git", ["config", ...args], { cwd: run.cwd, env: run.env, limitMs: run.limitMs, ended: run.ended });
+  await inConfigTurn(run.cwd, async () => {
+    for (const [key, value] of [
+      [`branch.${branch}.remote`, remote],
+      [`branch.${branch}.merge`, `refs/heads/${as}`],
+    ] as const) {
+      const held = await config(["--local", "--get-all", key]);
+      if (held.code === 0 && held.out === `${value}\n`) continue;
+      const failed = whyFailed(`git config ${key}`, await config([key, value]), run.limitMs);
+      if (failed !== null) throw new Error(failed);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
