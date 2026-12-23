@@ -8,8 +8,8 @@
 // pane's agent does while the person reads, and has the daemon read it at once
 // through that client. The page's socket is wrapped: it
 // notes each read of the tab that waits for its answer and what the daemon
-// last said holds the work item, and it can hold the reads of the list back
-// and let them go one by one, and send one request under a type the daemon
+// last said holds the work item, and it can hold the reads of the list or the
+// acts of the staging controls back and let them go one by one, and send one request under a type the daemon
 // does not know, which the daemon refuses.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ const lines = (name: string, count: number, first = `${name} 1`): string => `${[
 
 /** The page's script that wraps its socket's `send`, as the head comment says. */
 const TAP = `(() => {
-  const tap = (window.__tap = { hold: false, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
+  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
   const heard = new WeakSet();
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
@@ -47,7 +47,7 @@ const TAP = `(() => {
       tap.unknown = null;
       return send.call(socket, JSON.stringify({ ...message, type: message.type + "OfALaterBuild" }));
     }
-    if (tap.hold && message.type === "readDiffFiles") return void tap.held.push(() => send.call(socket, data));
+    if (message.type === tap.hold) return void tap.held.push(() => send.call(socket, data));
     return send.call(socket, data);
   };
 })()`;
@@ -99,17 +99,17 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await read();
   };
 
-  /** Holds each read of the list back from now on. */
-  const hold = (): Promise<unknown> => app.evaluate(`window.__tap.hold = true`);
-  /** Waits until `count` reads of the list are held back. */
-  const heldBack = (count: number): Promise<void> => app.until(`window.__tap.held.length === ${String(count)}`, `${String(count)} reads of the list held back`);
+  /** Holds each read of the list back from now on, or each act of a staging control. */
+  const hold = (type: "readDiffFiles" | "changeIndex" = "readDiffFiles"): Promise<unknown> => app.evaluate(`window.__tap.hold = ${JSON.stringify(type)}`);
+  /** Waits until `count` requests are held back. */
+  const heldBack = (count: number): Promise<void> => app.until(`window.__tap.held.length === ${String(count)}`, `${String(count)} requests held back`);
   /** Lets the first read held back go, and waits for its answer. */
   const letOneGo = async (left: number): Promise<void> => {
     await app.evaluate(`window.__tap.held.shift()()`);
     await app.until(`window.__tap.waiting.size === ${String(left)}`, "the answer to the read that was held back");
   };
-  /** Holds no read back any more, and lets the ones held back go in their order. */
-  const letGo = (): Promise<unknown> => app.evaluate(`(() => { window.__tap.hold = false; for (const each of window.__tap.held.splice(0)) each(); })()`);
+  /** Holds nothing back any more, and lets what was held back go in its order. */
+  const letGo = (): Promise<unknown> => app.evaluate(`(() => { window.__tap.hold = null; for (const each of window.__tap.held.splice(0)) each(); })()`);
 
   /** Scrolls the tab so a file's top stands `above` pixels above the bar's edge, and waits until the files near the screen are drawn. */
   const scrollInto = async (path: string, above: number): Promise<void> => {
@@ -139,8 +139,9 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "b.txt"), lines("b", 2));
     git(made.repo, "add", "--all");
-    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records and a file of two lines");
     const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
@@ -162,7 +163,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
         if (found !== undefined) resolve(found);
       });
     });
-    commit({ "c.txt": lines("c", 6), "e.txt": lines("e", 40), "g.txt": lines("g", 60), "i.txt": lines("i", 60), "k.txt": lines("k", 60) });
+    commit({ "b.txt": lines("b", 2, "b, changed"), "c.txt": lines("c", 6), "e.txt": lines("e", 40), "g.txt": lines("g", 60), "i.txt": lines("i", 60), "k.txt": lines("k", 60) });
     await app.evaluate(TAP);
     await app.click(`#repositories button[data-work-item="${String(item.id)}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.changes") && ${atHead()}`, "the view at the branch's head");
@@ -188,8 +189,11 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await watch(control("e.txt", 3));
     const selected = await app.evaluate<string>(`getSelection().toString()`);
     expect(selected).toBe("5\ne 6".slice(0, selected.length));
-    commit({ "c.txt": lines("c", 6, "c, changed") });
+    const head = (path: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll('${file("X")} .file-head > *')].map((each) => each.textContent)`.replace("X", path));
+    expect([await head("b.txt"), await head("c.txt")]).toEqual([["b.txt", "Modified", "+1 −1", "Open file"], ["c.txt", "Added", "+6 −0", "Open file"]]);
+    commit({ "b.txt": null, "c.txt": lines("c", 7, "c, changed") });
     await read();
+    expect([await head("b.txt"), await head("c.txt")]).toEqual([["b.txt", "Deleted", "+0 −2"], ["c.txt", "Added", "+7 −0", "Open file"]]);
     expect(await watched()).toEqual({ keyboard: true, lost: 0 });
     expect(await app.evaluate(`getSelection().toString()`)).toBe(selected);
     expect(await app.evaluate(`window.__parts.map((each) => each.isConnected && document.getElementById("changes").contains(each))`)).toEqual([true, true, true, true]);
@@ -242,7 +246,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await paths()).toEqual(before);
     await letGo();
     await read();
-    expect(await paths()).toEqual(["c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "i.txt", "k.txt"]);
+    expect(await paths()).toEqual(["b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "i.txt", "k.txt"]);
 
     // The daemon refuses the next read of e.txt's lines alone.
     await app.evaluate(`window.__tap.unknown = { type: "readDiffFile", path: "e.txt" }`);
@@ -256,6 +260,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
   });
 
   it("leaves the file in sight where it stood as files are added and removed above it, puts the next one at the top where it goes itself, and stays at the list's start where it was not scrolled (#961, A6 to A8)", async () => {
+    await read();
     await scrollInto("g.txt", 70);
     const [, distance] = await inSight();
     await standsAt("g.txt", -70);
@@ -321,12 +326,19 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await watched()).toEqual({ keyboard: true, lost: 0 });
     await enter("o.txt");
     await app.until(`!${find(file("o.txt"))}`, "o.txt staged by the second press");
-    // The act on q.txt was done and the read after it waits, so its control still stands and holds its mark. Another hand changes the file, which so stays in the list, and once it is read its control can be pressed again.
-    await hold();
+    // While the act on q.txt is on its way, a read of the file takes no mark away.
+    const marked = (): Promise<[boolean, boolean]> => app.evaluate(`(() => { const control = ${find(staging("q.txt"))}; return [control.hasAttribute("aria-disabled"), document.activeElement === control]; })()`);
+    await hold("changeIndex");
     await app.evaluate(`${find(staging("q.txt"))}.focus()`);
     await enter("q.txt");
     await heldBack(1);
-    const marked = (): Promise<[boolean, boolean]> => app.evaluate(`(() => { const control = ${find(staging("q.txt"))}; return [control.hasAttribute("aria-disabled"), document.activeElement === control]; })()`);
+    await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
+    await read();
+    expect(await marked()).toEqual([true, true]);
+    // The act on q.txt was done and the read after it waits, so its control still stands and holds its mark. Another hand changes the file, which so stays in the list, and once it is read its control can be pressed again.
+    await hold();
+    await app.evaluate(`window.__tap.held.shift()()`);
+    await heldBack(1);
     expect(await marked()).toEqual([true, true]);
     writeFileSync(join(item.worktree, "q.txt"), lines("q.txt", 3, "q, changed meanwhile"));
     await letGo();
