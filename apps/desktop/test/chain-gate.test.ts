@@ -13,8 +13,10 @@ import { routingText } from "../src/daemon/chain/routing";
 import { GATE_STOPPED_BEFORE_START, earlierRunSays, gateAgainSays, stoppedSays } from "../src/daemon/chain/says";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
+import { Ledger } from "../src/daemon/ledger";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, standing, stageWorld } from "./chain-run";
@@ -684,6 +686,24 @@ describe("the broad gate of a work item's chain", () => {
     expect(again.stages[1]).not.toHaveProperty("pid");
     await pidsIn(out);
     expect(ledger()).toEqual(entries);
+  });
+
+  it("enters a run its daemon's close ended once, where the next daemon entered it while the command still ended (H4 of #141)", async () => {
+    const out = outside();
+    const stood = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const a = stood.workItems[0]!;
+    expect(await stood.c.startChain(a.id)).toBe("done");
+    await gateRuns(stood.c, a.id);
+    const pids = await pidsIn(out);
+    const { startedAt = 0, round = 0 } = stood.c.workItem(a.id)?.chain?.stages.at(-1) ?? {};
+    const closed = stood.d.close();
+    // The close has signalled the command and waits for its end, so the closing daemon's entry comes after this one, which the next daemon writes.
+    const ofNext: LedgerEntry = { workItemId: a.id, repo: stood.made.repo, branch: a.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt: startedAt + 7, state: "failed", stopped: "daemon", usage: null, account: null, model: null };
+    const ledger = new Ledger(stood.runDir);
+    ledger.add(ofNext);
+    await closed;
+    await gone(pids);
+    expect(ledger.read(a.id, 0).entries.filter(({ chain }) => chain?.kind === "gate")).toMatchObject([{ endedAt: startedAt + 7 }]);
   });
 
   it("ends a running command where the work item is archived, with what ended it in the chain's sentence, and removes what a work item's gate printed where the work item is deleted", async () => {

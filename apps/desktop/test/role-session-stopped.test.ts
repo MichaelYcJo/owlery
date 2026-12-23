@@ -8,11 +8,12 @@
 // (`cut-daemon.ts`) is ended with `SIGKILL` and another starts on its run
 // folder, once with the CLI left alone and once with the CLI killed too, as
 // a restart of the machine ends both. One more case has the next daemon start
-// while the first one closes, so both signal the CLI as it ends. Each session is cut in the call after
-// the ones that ended, whose answer the stand-in opens and never ends. It
-// shows what no fake shows: that the CLI writes its own total to its log as
-// the daemon's stop ends it, and that the ledger's entry holds that total's
-// cost. `OWLERY_ROLE_CLI` names another binary, as in `role-session.test.ts`.
+// while the first one closes, so both signal the CLI as it ends. Each session
+// is cut in the call after the ones that ended, whose answer the stand-in
+// opens and never ends. It shows what no fake shows: that the CLI writes its
+// own total to its log as the daemon's stop ends it, and that the ledger's
+// entry holds that total's cost. `OWLERY_ROLE_CLI` names another binary, as in
+// `role-session.test.ts`.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
