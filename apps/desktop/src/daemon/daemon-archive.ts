@@ -5,7 +5,9 @@
 // puts the worktree back at its folder and runs its setup again, the
 // stores a daemon finds in its run folder at its start, the records and the
 // issue such a store gives the daemon's readers while it stands, with the copy
-// of the records made in each store that holds none, and the work item's
+// of the records made in each store that holds none, the issue of each work
+// item whose folder is gone and that no store gives, read beside those copies
+// at the start (`start-reads.ts`), and the work item's
 // ports across them: an archive that removes the folder frees the work
 // item's block, and the restore takes one before its setup. The store itself
 // stands in `worktree-archive.ts`. The end of a work item's sessions, why
@@ -216,7 +218,7 @@ export class ArchiveSubject {
     } catch (error) {
       console.error(`the archives' stores were not read: ${error instanceof Error ? error.message : String(error)}`);
     }
-    // What the stores say is known from here on, so a work item one of them gives is not taken as one whose folder is gone by hand.
+    // The stores are known from here on, so a work item whose folder an archive removed is not taken as one whose folder is gone by hand.
     const all = this.store.workItems();
     const gone = all.flatMap((held) => {
       const asked = this.record.goneByHand(held) ? branchToAsk(held, all) : null;

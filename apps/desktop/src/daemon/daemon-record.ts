@@ -6,7 +6,8 @@
 // store of an archive that removed its folder stands, in that store's copy of
 // them, where nothing is written. Where the folder is gone and no such store
 // gives anything, as after a person removed it by hand, the work item keeps the
-// issue last read there. The root (`daemon.ts#Daemon`) builds it once, and passes it
+// issue it last named there, or, after a start of the daemon, the one its
+// branch named at that start. The root (`daemon.ts#Daemon`) builds it once, and passes it
 // by name the state it reads that other subjects share and the acts of
 // other subjects it calls (`RecordUses`).
 import { existsSync } from "node:fs";

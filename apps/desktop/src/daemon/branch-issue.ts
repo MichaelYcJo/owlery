@@ -1,7 +1,7 @@
 // The issue of a work item whose worktree folder is gone and that no store of
 // an archive gives, as after a person removed the folder by hand (issue #1877,
 // `frame/design.md` I1 to I8). While the daemon runs, the work item keeps the
-// issue last read from the folder (`daemon-record.ts#RecordSubject`). A daemon
+// issue its folder last named (`daemon-record.ts#RecordSubject`). A daemon
 // that starts holds none, and reads it here from the work item's branch, at its
 // start alone (`start-reads.ts#readAtStart`), so no timer asks git for it. It
 // reads what the branch holds, so an `issue.md` nobody committed is not found.
