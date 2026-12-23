@@ -4,13 +4,13 @@
 import type { Wiring } from "./daemon-parts";
 import { handlerTable } from "./daemon-handlers";
 import { ClientsSubject } from "./daemon-clients";
+import { storeNoticeOf } from "./state-file";
 
 /** Builds the table of the handlers and the clients' connection, in the order the root built them. */
 export function wireClients(root: Wiring): void {
   const { options, parts } = root;
   // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
   parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, reads: parts.reads, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
-  // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
   parts.clientsSubject = new ClientsSubject(options, {
     store: parts.store,
     clients: root.clients,
@@ -36,6 +36,8 @@ export function wireClients(root: Wiring): void {
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseMilestones: parts.releaseMilestones,
+    // Each store read its file as an earlier builder built it, and what became of the file does not change after. The status line says the repositories first.
+    storeNotice: storeNoticeOf([parts.store.setAside(), parts.releases.releases.setAside(), parts.comments.setAside(), parts.resume.setAside(), ...parts.unsavedEdits.setAside()]),
     releases: parts.releases,
     releaseClose: parts.releaseClose,
   });

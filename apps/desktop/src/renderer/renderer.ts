@@ -476,7 +476,7 @@ const HANDLERS: Handlers = {
     showScrollback();
     // A daemon of an earlier build sends no notice of its agent.
     held.agentNotice = message.agentNotice ?? null;
-    // A daemon that read its `repositories.json` or found none, and a daemon of an earlier build, send no notice of the store.
+    // A daemon that has no unread file to say, and a daemon of an earlier build, send no notice of the stores.
     held.storeNotice = message.storeNotice ?? null;
     held.releasesNotice = message.releasesNotice ?? null;
     // A daemon of an earlier build sends no accounts, and the window then shows no control of them.

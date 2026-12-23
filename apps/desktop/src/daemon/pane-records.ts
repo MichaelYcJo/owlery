@@ -4,12 +4,9 @@
 // "What a session survives" and "State lives in three places"). The resume
 // (`daemon-resume.ts`) says when a record is added, written again and taken
 // out; this module reads the file, gives the ids and writes it whole.
-import { renameSync } from "node:fs";
-import { join } from "node:path";
 import { TAB_COLOURS, type PaneKind, type TabColour } from "../shared/protocol-sessions";
 import { PANE_KINDS } from "./pane-kinds";
-import { keptPath, readJson } from "./repositories";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
 export const PANES_FILE = "panes.json";
 
@@ -63,14 +60,22 @@ interface Entry {
   record: PaneRecord | null;
 }
 
+/** What the store says of a `panes.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its list of the panes whose conversations can be resumed", did: "started with none", lost: "no way back to a pane's conversation" };
+
+/** The store's reading of its file (`state-file.ts#Reading`): an object whose `records` is a list. An entry of the list this build cannot read makes no file unread, since the store keeps it as it stands. */
+function storeRead(value: unknown): Taken<Record<string, unknown> & { records: unknown[] }> {
+  const records = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>).records : undefined;
+  return Array.isArray(records) ? { taken: { ...(value as Record<string, unknown>), records }, unread: false } : { taken: null, unread: true };
+}
+
 /**
  * The daemon's pane records. A missing file reads as no records. A file that
  * holds no JSON, or whose shape this build does not read, an object whose
- * `records` is a list, is kept aside in the run folder as
- * `panes-unread-<YYYYMMDDTHHMMSSZ>.json` at the store's start
- * (`repositories.ts#keptPath`), the store starts with no records, and its log
- * says so; where it cannot be moved, the store keeps its records in memory
- * alone, so nothing writes over it. A record this build cannot read, inside a
+ * `records` is a list, is kept aside at the store's start or, where it
+ * cannot be moved, never written over (`state-file.ts#StateFile`), the store
+ * starts with no records, and `setAside()` answers what became of the file.
+ * A record this build cannot read, inside a
  * file it reads, is kept in the file at each write and is in no list, and its
  * id is given no second time. A field this build does not know, in a record
  * or beside `records`, is kept as it stands. The next id stands beside the
@@ -84,20 +89,14 @@ export class PaneRecords {
   private readonly entries: Entry[] = [];
   private top: Record<string, unknown> = {};
   private nextId = 1;
-  private file: string | undefined;
+  private readonly file: StateFile;
   private unwritten = false;
 
   constructor(runDir: string | undefined, now: () => number = Date.now) {
-    if (runDir === undefined) return;
-    this.file = join(runDir, PANES_FILE);
-    const value = readJson(this.file);
-    if (value === undefined) return;
-    const records = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>).records : undefined;
-    if (!Array.isArray(records)) {
-      this.keepAside(runDir, this.file, now());
-      return;
-    }
-    const { records: _records, ...top } = value as Record<string, unknown>;
+    this.file = new StateFile(runDir, PANES_FILE);
+    const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), now);
+    if (read === null) return;
+    const { records, ...top } = read;
     this.top = top;
     for (const raw of records) this.entries.push({ raw, record: recordOf(raw) });
     // An id stands in an entry this build cannot read too, and is given no second time.
@@ -106,16 +105,9 @@ export class PaneRecords {
     this.nextId = Math.max(stated, ...ids.map((id) => id + 1));
   }
 
-  /** Moves the refused file to a name nothing stands at, and says so in the log. Where the move fails, the store writes no file. */
-  private keepAside(runDir: string, file: string, time: number): void {
-    try {
-      const path = keptPath(runDir, "panes", time);
-      renameSync(file, path);
-      console.error(`Owlery could not read its pane records, so it kept the file as ${path} and started with none.`);
-    } catch (error) {
-      this.file = undefined;
-      console.error(`Owlery could not read its pane records at ${file}, nor move them aside, so it started with none and keeps none past its end: ${error instanceof Error ? error.message : String(error)}`);
-    }
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The records this build reads, in the file's order. */
@@ -171,9 +163,9 @@ export class PaneRecords {
 
   /** Writes the whole file: the fields beside the records as they stood, the records, each as its entry holds it, and the next id. */
   private write(): void {
-    if (this.file === undefined) return;
+    if (this.file.path === undefined) return;
     try {
-      writeWholeFile(this.file, `${JSON.stringify({ ...this.top, records: this.entries.map(({ raw }) => raw), nextId: this.nextId }, null, 2)}\n`);
+      this.file.write(`${JSON.stringify({ ...this.top, records: this.entries.map(({ raw }) => raw), nextId: this.nextId }, null, 2)}\n`);
       this.unwritten = false;
     } catch (error) {
       if (!this.unwritten) console.error(`the pane records were not written, so the next daemon reads them as they last stood: ${error instanceof Error ? error.message : String(error)}`);

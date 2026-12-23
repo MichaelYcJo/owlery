@@ -554,13 +554,15 @@ describe("a release opened from a milestone's issues", () => {
     expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases.map((release: Release) => release.answers.releaseMerge.words)).toEqual([granted.words, releaseMergeWords("person", "main"), granted.words, earlier.words, "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them"]);
   });
 
-  it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready", async () => {
+  it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready, to the dialog and to the status line", async () => {
     const { runDir, options } = await releasing();
     writeFileSync(join(runDir, RELEASES_FILE), "{ not json");
     const { url } = await daemon(options);
     const ready = await (await client(url)).message("ready");
     expect(ready.releases).toEqual([]);
     expect(ready.releasesNotice).toMatch(/^Owlery could not read its list of releases, so it kept the file as .*releases-unread-[0-9TZ]+\.json and started with none\./u);
+    // The status line says it too, whether or not the dialog is opened.
+    expect(ready.storeNotice).toBe(ready.releasesNotice);
   });
 });
 

@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RepositoryStore, setAsideNotice } from "../src/daemon/repositories";
+import { RepositoryStore } from "../src/daemon/repositories";
 import { partialOf } from "../src/daemon/whole-file";
 import { cleanups, counts, file, OWN, PLACE, PLAIN, runDir, SETUP, UNSET, whole } from "./repositories-cases";
 import { git, temporaryRepository } from "./repositories";
@@ -114,8 +114,9 @@ describe("RepositoryStore", () => {
     // The store with no repository stands at the old path before any change.
     expect(whole(dir)).toEqual({ ...from, nextRequestId: 1, repositories: [] });
     const setAside = store.setAside();
-    expect(setAside).toEqual({ refused, keptAs: kept });
-    expect(setAside && setAsideNotice(setAside)).toBe(`Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`);
+    // What was taken of the file is its counts, where it states them.
+    expect(setAside).toMatchObject({ refused, keptAs: kept, partly: from !== FIRST });
+    expect(setAside?.says).toBe(`Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`);
     // No id the refused file gave is given again where the file states its counts.
     const { item, repository } = store.addWorkItem(PLACE);
     expect([item.id, repository.id]).toEqual([from.nextWorkItemId, from.nextRepositoryId]);
@@ -143,7 +144,7 @@ describe("RepositoryStore", () => {
     // A folder stands at the name of the partial file, so the write fails after the rename has succeeded.
     mkdirSync(partialOf(refused));
     const store = new RepositoryStore(dir, () => NOW);
-    expect(store.setAside()).toEqual({ refused, keptAs: join(dir, KEPT) });
+    expect(store.setAside()).toMatchObject({ refused, keptAs: join(dir, KEPT) });
     expect(readFileSync(join(dir, KEPT), "utf8")).toBe(LATER);
     expect(existsSync(refused)).toBe(false);
     expect(() => store.addWorkItem(PLACE)).toThrow(/EISDIR/);
@@ -184,8 +185,8 @@ describe("RepositoryStore", () => {
     expect(readdirSync(dir)).toEqual(["repositories.json"]);
     expect(readFileSync(refused, "utf8")).toBe(LATER);
     const setAside = store.setAside();
-    expect(setAside).toEqual({ refused, keptAs: null });
-    expect(setAside && setAsideNotice(setAside)).toBe(`Owlery could not read its list of repositories at ${refused}, nor move it aside. The file stays as it is, and no change to the repositories is kept once the daemon stops.`);
+    expect(setAside).toMatchObject({ refused, keptAs: null });
+    expect(setAside?.says).toBe(`Owlery could not read its list of repositories at ${refused}, nor move it aside. The file stays as it is, and no change to the repositories is kept once the daemon stops.`);
   });
 
   it("answers that it kept nothing aside, and renames nothing, where it read its file, one of no repository among them, or found none", () => {

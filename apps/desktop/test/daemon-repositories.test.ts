@@ -148,6 +148,32 @@ describe("repositories", () => {
     expect((await (await client(url)).message("ready")).storeNotice).toBe(notice);
   });
 
+  it("says in one text of `ready` each file it could not read at its start, the repositories first, and says nothing once a later start reads the new files", async () => {
+    const { base, root } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(join(runDir, "unsaved-edits"), { recursive: true });
+    const names = ["repositories", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9"];
+    for (const name of names) writeFileSync(join(runDir, `${name}.json`), "{ not json");
+    const options = { runDir, worktreesRoot: root, now: () => Date.UTC(2026, 10, 26, 12, 30, 5) };
+    const { daemon: first, url } = await daemon(options);
+    const { storeNotice } = await (await client(url)).message("ready");
+    const kept = names.map((name) => join(runDir, `${name}-unread-20261126T123005Z.json`));
+    const sentence = (what: string, at: number, started = "none"): string => `Owlery could not read ${what}, so it kept the file as ${kept[at]!} and started with ${started}. Nothing in that file was changed.`;
+    expect(storeNotice).toBe([
+      sentence("its list of repositories", 0),
+      sentence("its list of releases", 1),
+      sentence("its list of pending comments", 2),
+      sentence("its list of the panes whose conversations can be resumed", 3),
+      sentence("the unsaved edit of work item 7", 4, "no unsaved edit of it"),
+      sentence("the unsaved edit of work item 9", 5, "no unsaved edit of it"),
+    ].join(" "));
+    for (const path of kept) expect(readFileSync(path, "utf8")).toBe("{ not json");
+    await first.close();
+    const { url: again } = await daemon(options);
+    expect((await (await client(again)).message("ready")).storeNotice).toBeUndefined();
+    for (const path of kept) expect(readFileSync(path, "utf8")).toBe("{ not json");
+  });
+
   it("adds a repository it keeps no second time: the second add is answered, and no inbox follows it", async () => {
     const { repo, root } = repository();
     const { url } = await daemon({ worktreesRoot: root });

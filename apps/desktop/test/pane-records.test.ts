@@ -78,7 +78,7 @@ describe("the pane records", () => {
     expect(new PaneRecords(runDir).records().map((record) => record.workItemId)).toEqual([4]);
   });
 
-  it("keeps aside a file that holds no JSON, and one whose shape this build does not read, as panes-unread-<UTC time>.json, starts with no records, and says so in its log (S10)", () => {
+  it("keeps aside a file that holds no JSON, and one whose shape this build does not read, as panes-unread-<UTC time>.json, starts with no records, and says so in its log and to a person (S10)", () => {
     const said = logged();
     const runDir = runFolder();
     writeFileSync(join(runDir, PANES_FILE), "{ not json");
@@ -90,10 +90,30 @@ describe("the pane records", () => {
     expect(records.records()).toEqual([]);
     expect(readdirSync(runDir).sort()).toEqual(["panes-unread-20261205T120000Z-2.json", "panes-unread-20261205T120000Z.json"]);
     expect(said).toEqual([
-      `Owlery could not read its pane records, so it kept the file as ${join(runDir, "panes-unread-20261205T120000Z.json")} and started with none.`,
-      `Owlery could not read its pane records, so it kept the file as ${join(runDir, "panes-unread-20261205T120000Z-2.json")} and started with none.`,
+      `Owlery could not read its list of the panes whose conversations can be resumed, so it kept the file as ${join(runDir, "panes-unread-20261205T120000Z.json")} and started with none. Nothing in that file was changed.`,
+      `Owlery could not read its list of the panes whose conversations can be resumed, so it kept the file as ${join(runDir, "panes-unread-20261205T120000Z-2.json")} and started with none. Nothing in that file was changed.`,
     ]);
+    expect(records.setAside()?.says).toBe(said[1]);
     expect(records.add(FIELDS).id).toBe(1);
+    expect(new PaneRecords(runDir).setAside()).toBeNull();
+  });
+
+  it("keeps its records in memory alone where a file it could not read cannot be moved, writes nothing over it, and says so", () => {
+    const said = logged();
+    const runDir = runFolder();
+    const file = join(runDir, PANES_FILE);
+    writeFileSync(file, "{ not json");
+    chmodSync(runDir, 0o500);
+    cleanups.push(() => chmodSync(runDir, 0o700));
+    const records = new PaneRecords(runDir, () => NOON);
+    const says = `Owlery could not read its list of the panes whose conversations can be resumed at ${file}, nor move it aside. The file stays as it is, and no way back to a pane's conversation is kept once the daemon stops.`;
+    expect(records.setAside()).toEqual({ refused: file, keptAs: null, partly: false, says });
+    expect(said).toHaveLength(1);
+    expect(said[0]?.startsWith(`${says} The move failed: EACCES`)).toBe(true);
+    chmodSync(runDir, 0o700);
+    records.add(FIELDS);
+    expect(records.records()).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).toBe("{ not json");
   });
 
   it("keeps a record it cannot read at each write and offers it nowhere, gives its id no second time, and keeps a field it does not know, in a record and beside the records, as it stands (S10)", () => {

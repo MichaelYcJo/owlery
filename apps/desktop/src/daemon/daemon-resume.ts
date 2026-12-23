@@ -21,6 +21,7 @@ import { type ConversationAct, type Place, checkAfterListing, checkListing, chec
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
 import type { PaneRecords } from "./pane-records";
+import type { SetAside } from "./state-file";
 import type { RepositoryStore } from "./repositories";
 import { branchExists } from "./worktree-git";
 
@@ -74,6 +75,11 @@ export class ResumeSubject {
 
   private now(): number {
     return (this.options.now ?? Date.now)();
+  }
+
+  /** What became of a file of the pane records that the store could not read at the daemon's start (`pane-records.ts#PaneRecords.setAside`). */
+  setAside(): SetAside | null {
+    return this.uses.records.setAside();
   }
 
   /**

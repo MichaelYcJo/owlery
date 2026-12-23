@@ -15,6 +15,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { pathNamed } from "./diff-request";
 import { DIFF_FILE_BYTES } from "./diff-reads";
 import type { Held, RepositoryStore } from "./repositories";
+import type { SetAside } from "./state-file";
 import type { UnsavedEditStore } from "./unsaved-edits";
 
 /** The state of the daemon the unsaved edits read that other subjects share, and the acts of other subjects they call, each by name. */
@@ -66,6 +67,11 @@ export class UnsavedEditsSubject {
       const held = uses.store.workItem(id);
       if (held === undefined || held.item.archivedAt !== null) this.letGo([id]);
     }
+  }
+
+  /** What became of each file of an unsaved edit that the store could not read at the daemon's start (`unsaved-edits.ts#UnsavedEditStore.setAside`). */
+  setAside(): readonly SetAside[] {
+    return this.uses.edits.setAside();
   }
 
   /**

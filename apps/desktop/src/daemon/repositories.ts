@@ -1,4 +1,3 @@
-import { lstatSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
@@ -7,7 +6,7 @@ import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, readStateFile } from "./state-file";
 import { isPorts } from "./worktree-ports";
 import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
@@ -278,41 +277,20 @@ function setupRead(setup: WorktreeSetup | null | undefined): WorktreeSetup | nul
   return read.state === "running" ? { ...read, state: "failed", failure: DAEMON_STOPPED } : read;
 }
 
-/** What a store did with a `repositories.json` it could not read: the file's path, and the path it kept the file at, or null where the file could not be moved. */
-export interface SetAside {
-  refused: string;
-  keptAs: string | null;
+/** What the store says of a `repositories.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its list of repositories", did: "started with none", lost: "no change to the repositories" };
+
+/** What the store takes of its file: the repositories, and the counts where the file states them. */
+interface Read {
+  counts: Counts | null;
+  repositories: WrittenRepository[];
 }
 
-/** The sentence a person reads of a file the store set aside. */
-export function setAsideNotice({ refused, keptAs }: SetAside): string {
-  return keptAs === null
-    ? `Owlery could not read its list of repositories at ${refused}, nor move it aside. The file stays as it is, and no change to the repositories is kept once the daemon stops.`
-    : `Owlery could not read its list of repositories, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`;
-}
-
-/** The path in `runDir` a refused file named `<stem>.json` is kept at, for a store started at `time`: `<stem>-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. The pane records (`pane-records.ts`) keep a refused file the same way. */
-export function keptPath(runDir: string, stem: string, time: number): string {
-  const stamp = new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
-  for (let n = 1; ; n++) {
-    const path = join(runDir, `${stem}-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
-    if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return path;
-  }
-}
-
-/** The JSON a file holds, or undefined where no file stands there. A file that cannot be read, and one that is no JSON, gives null. */
-export function readJson(file: string): unknown {
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
+/** The store's reading of its file (`state-file.ts#Reading`): a store with its counts, or the list alone that a build before the counts wrote. Of a store it refuses, whose three counts it reads, it takes the counts alone. */
+function storeRead(value: unknown): Taken<Read> {
+  if (isStored(value)) return { taken: { counts: countsOf(value), repositories: value.repositories }, unread: false };
+  if (Array.isArray(value) && value.every(isStoredRepository)) return { taken: { counts: null, repositories: value }, unread: false };
+  return { taken: isCounted(value) ? { counts: countsOf(value), repositories: [] } : null, unread: true };
 }
 
 /**
@@ -325,22 +303,15 @@ export function readJson(file: string): unknown {
  * whole store, and none is given twice: each count only rises, whatever
  * leaves the store. A file that holds the list of repositories alone, which
  * a build before the counts wrote, is read with each count one past the
- * highest id of its kind. A file that is neither is refused, as is one the
- * store cannot open and one that holds no JSON: the store renames it in the
- * run directory to `repositories-unread-<YYYYMMDDTHHMMSSZ>.json`, at the UTC
- * time of its start, with `-2`, `-3` and on where a file or a folder stands
- * at that name, so no file kept earlier is replaced. It then starts with no
- * repository, does not read `work-items.json` in its place, and writes a new
- * `repositories.json`, with no repository, at once, so the next start reads
- * that file. A write that fails there throws nothing at the start, and the
- * next change writes again. A refused file that states the three counts
+ * highest id of its kind. A file that is neither is unread, and is kept
+ * aside or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), which `setAside()` answers. The store then
+ * starts with no repository, does not read `work-items.json` in its place,
+ * and writes a new `repositories.json`, with no repository, at once, so the
+ * next start reads that file. An unread file that states the three counts
  * keeps them, so no id it gave is given again; one that states none, such
- * as a file that holds no JSON, gives ids from 1 again. Where the rename
- * fails, the file stays as it stands and the store keeps its repositories
- * in memory alone, under the same counts, so nothing writes over the file
- * it refused. `setAside()` answers which it did, and `setAsideNotice` says
- * it to a person. A work item written before the setup was recorded is
- * read with none, and one whose setup was running is read with that setup
+ * as a file that holds no JSON, gives ids from 1 again. A work item written
+ * before the setup was recorded is read with none, and one whose setup was running is read with that setup
  * failed: its pane ended with the daemon that started it. Every setup is
  * read naming no pane, since the next daemon gives that pane's id to another. A work item
  * written before a chain was kept is read with none, and one whose chain was
@@ -370,9 +341,8 @@ export function readJson(file: string): unknown {
  */
 export class RepositoryStore {
   private readonly held: StoredRepository[] = [];
-  private file: string | undefined;
+  private readonly file: StateFile;
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
-  private setAsideFile: SetAside | null = null;
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
   // What is told of each change the store writes (`onWrite`), in the order given.
@@ -383,24 +353,22 @@ export class RepositoryStore {
     private readonly now: () => number = Date.now,
     repositoryOfOld: (folder: string) => string | null = repositoryOfSync,
   ) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined || runDir === undefined) return;
-    const value = readJson(this.file);
-    if (value === undefined) {
-      this.startFrom(readJson(join(runDir, OLD_FILE)), repositoryOfOld);
+    this.file = new StateFile(runDir, FILE);
+    if (runDir === undefined) return;
+    const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), this.now);
+    // The ids an unread file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
+    if (read !== null && read.counts !== null) this.counts = read.counts;
+    if (this.file.setAside() !== null) {
+      this.file.renew(() => this.text(), true);
+      return;
+    }
+    if (read === null) {
+      this.startFrom(readStateFile(join(runDir, OLD_FILE), (json) => ({ taken: json, unread: false })).taken, repositoryOfOld);
       this.countPast();
       return;
     }
-    const repositories = isStored(value) ? value.repositories : value;
-    if (!Array.isArray(repositories) || !repositories.every(isStoredRepository)) {
-      // The ids a refused file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
-      if (isCounted(value)) this.counts = countsOf(value);
-      this.keepAside(runDir, this.file);
-      return;
-    }
-    if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } of read.repositories) {
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
@@ -428,28 +396,9 @@ export class RepositoryStore {
     return this.cut;
   }
 
-  /** What the store did with a `repositories.json` it could not read at its start, or null where it read its file or found none. */
+  /** What became of a `repositories.json` the store could not read at its start, or null where it read its file or found none. */
   setAside(): SetAside | null {
-    return this.setAsideFile;
-  }
-
-  /** Renames the refused `file` to a name nothing stands at in `runDir`, and writes the empty store in its place, so the next start reads that store and not `work-items.json`. Where the rename fails, the store keeps no file, so nothing writes over the one it refused. */
-  private keepAside(runDir: string, file: string): void {
-    let keptAs: string | null = null;
-    try {
-      const path = keptPath(runDir, "repositories", this.now());
-      renameSync(file, path);
-      keptAs = path;
-    } catch {
-      this.file = undefined;
-    }
-    this.setAsideFile = { refused: file, keptAs };
-    // A store whose rename failed keeps no file, so the write writes nothing.
-    try {
-      this.write();
-    } catch {
-      // The kept file is whole either way. The next change writes again, and throws what refuses it, as any change does.
-    }
+    return this.file.setAside();
   }
 
   /** Raises each count that is not past every id of its kind the store holds. None is lowered. */
@@ -716,10 +665,14 @@ export class RepositoryStore {
     this.told.push(listener);
   }
 
+  /** The whole store as its file holds it. */
+  private text(): string {
+    return JSON.stringify({ ...this.counts, repositories: this.held } satisfies Stored);
+  }
+
   private write(): void {
     for (const tell of this.told) tell();
-    if (this.file === undefined) return;
     // A daemon that starts meanwhile never reads a half-written file, and a write that fails removes its partial file.
-    writeWholeFile(this.file, JSON.stringify({ ...this.counts, repositories: this.held } satisfies Stored));
+    this.file.write(this.text());
   }
 }

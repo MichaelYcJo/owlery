@@ -11,11 +11,10 @@
 // item, and not one file for every work item as `line-comments.json` is,
 // since a text changes at each hand-over while the person types, and a store
 // in one file would write every work item's text again at each.
-import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { UnsavedEdit } from "../shared/protocol-unsaved-edits";
-import { keptPath, readJson } from "./repositories";
-import { writeWholeFile } from "./whole-file";
+import { type Refused, type SetAside, StateFile, type Taken, asideSays, readStateFile } from "./state-file";
 
 /** The store's folder in the run folder. */
 export const UNSAVED_EDITS_FOLDER = "unsaved-edits";
@@ -31,6 +30,17 @@ export function editOf(value: unknown): UnsavedEdit | null {
   return typeof path === "string" && path !== "" && typeof text === "string" && typeof read === "string" ? { path, text, read } : null;
 }
 
+/** The store's reading of a work item's file (`state-file.ts#Reading`). */
+function editRead(value: unknown): Taken<UnsavedEdit> {
+  const edit = editOf(value);
+  return { taken: edit, unread: edit === null };
+}
+
+/** What the store says of the file of the work item `named` that it could not read. */
+function editSays(named: string, refused: Refused): string {
+  return asideSays({ what: `the unsaved edit of ${named}`, did: "started with no unsaved edit of it", lost: "no unsaved edit of the work item" }, refused);
+}
+
 /** What the store holds of one work item's edit: its path, and its whole edit only where no file of the run folder keeps it. */
 interface Held {
   path: string;
@@ -42,25 +52,26 @@ interface Held {
  * is absent reads as no edit. At its start the store reads each file of the
  * folder named for a work item; a file that holds no JSON, or a shape this
  * build does not read, as one a later build wrote, is kept aside in the same
- * folder as `<work item id>-unread-<YYYYMMDDTHHMMSSZ>.json`
- * (`repositories.ts#keptPath`), its work item holds no edit, and the log says
- * where the file went. Where it cannot be moved, the store keeps that work
- * item's edit in memory alone, so nothing writes over the file; where the
- * folder cannot be read, it keeps every edit in memory alone. Each hand-over
- * writes the work item's file whole before the store holds it, so a hand-over
- * whose write throws is refused with what refused the write, and the file
- * and the store hold the earlier edit. The store holds in memory the path of
+ * folder (`state-file.ts#StateFile`), and its work item holds no edit. Where
+ * it cannot be moved, the store keeps that work item's edit in memory alone,
+ * so nothing writes over the file; where the folder cannot be read, it keeps
+ * every edit in memory alone and moves nothing. `setAside()` answers each,
+ * a work item named by the title `titleOf` gives, or by its id where it
+ * gives none. Each hand-over writes the work item's file whole before the
+ * store holds it, so a hand-over whose write throws is refused with what
+ * refused the write, and the file and the store hold the earlier edit. The
+ * store holds in memory the path of
  * each edit a file keeps, and reads the text from the file when it is asked
  * for. Given no run folder, the store keeps each edit in memory alone.
  */
 export class UnsavedEditStore {
   private readonly held = new Map<number, Held>();
   private readonly folder: string | undefined;
-  // The work items whose file this build could neither read nor move aside.
-  private readonly stuck = new Set<number>();
-  private readonly kept: string[] = [];
+  // The file of each work item whose file this build could neither read nor move aside, which takes no write.
+  private readonly stuck = new Map<number, StateFile>();
+  private readonly asides: SetAside[] = [];
 
-  constructor(runDir: string | undefined, now: () => number = Date.now) {
+  constructor(runDir: string | undefined, now: () => number = Date.now, titleOf: (workItemId: number) => string | undefined = () => undefined) {
     if (runDir === undefined) return;
     const folder = join(runDir, UNSAVED_EDITS_FOLDER);
     let names: string[];
@@ -68,46 +79,37 @@ export class UnsavedEditStore {
       names = readdirSync(folder);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") this.folder = folder;
-      else console.error(`Owlery could not read its unsaved edits at ${folder}, so it started with none and keeps none past its end: ${error instanceof Error ? error.message : String(error)}`);
+      else {
+        const says = `Owlery could not read its unsaved edits in ${folder}. The folder stays as it is, and no unsaved edit is kept once the daemon stops.`;
+        this.asides.push({ refused: folder, keptAs: null, partly: false, says });
+        console.error(`${says} The read failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
       return;
     }
     this.folder = folder;
     for (const name of names.sort()) {
-      const id = WORK_ITEM_FILE.exec(name)?.[1];
-      if (id === undefined) continue;
-      const edit = editOf(readJson(join(folder, name)));
-      if (edit === null) this.keepAside(Number(id), now());
-      else this.held.set(Number(id), { path: edit.path, edit: null });
+      const id = Number(WORK_ITEM_FILE.exec(name)?.[1]);
+      if (Number.isNaN(id)) continue;
+      const title = titleOf(id);
+      const named = title === undefined ? `work item ${String(id)}` : `the work item "${title}"`;
+      const file = new StateFile(folder, name);
+      const edit = file.start(editRead, (refused) => editSays(named, refused), now);
+      if (edit !== null) this.held.set(id, { path: edit.path, edit: null });
+      const aside = file.setAside();
+      if (aside === null) continue;
+      this.asides.push(aside);
+      if (aside.keptAs === null) this.stuck.set(id, file);
     }
   }
 
-  /** The work item's file in the store's folder. */
-  private fileOf(workItemId: number): string {
-    return join(this.folder ?? "", `${String(workItemId)}.json`);
+  /** The work item's file in the store's folder, whose path is undefined where no file of the run folder keeps the work item's edit. */
+  private fileOf(workItemId: number): StateFile {
+    return this.stuck.get(workItemId) ?? new StateFile(this.folder, `${String(workItemId)}.json`);
   }
 
-  /** Whether a file of the run folder keeps the work item's edit. */
-  private filed(workItemId: number): boolean {
-    return this.folder !== undefined && !this.stuck.has(workItemId);
-  }
-
-  /** Moves a refused file to a name no work item's file takes, and says so in the log. Where the move fails, the store keeps the work item's edit in memory alone. */
-  private keepAside(workItemId: number, time: number): void {
-    const file = this.fileOf(workItemId);
-    try {
-      const path = keptPath(this.folder ?? "", String(workItemId), time);
-      renameSync(file, path);
-      this.kept.push(path);
-      console.error(`Owlery could not read the unsaved edit of work item ${String(workItemId)}, so it kept the file as ${path} and keeps no edit of the work item.`);
-    } catch (error) {
-      this.stuck.add(workItemId);
-      console.error(`Owlery could not read the unsaved edit of work item ${String(workItemId)} at ${file}, nor move it aside, so it keeps no edit of the work item past its end: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /** Where the store kept each file it could not read at its start, in the order of the files' names. */
-  keptAs(): string[] {
-    return [...this.kept];
+  /** What became of each file the store could not read at its start, in the order of the files' names, or of its folder where it could not read that. */
+  setAside(): SetAside[] {
+    return [...this.asides];
   }
 
   /** The ids of the work items the store holds an edit of. */
@@ -125,15 +127,17 @@ export class UnsavedEditStore {
     const held = this.held.get(workItemId);
     if (held === undefined) return null;
     if (held.edit !== null) return { ...held.edit };
-    return editOf(readJson(this.fileOf(workItemId)));
+    const { path } = this.fileOf(workItemId);
+    return path === undefined ? null : readStateFile(path, editRead).taken;
   }
 
   /** Holds the edit as the work item's, in place of the one held before, once its file is written. A write that throws leaves the file and the store as they were. */
   keep(workItemId: number, edit: UnsavedEdit): void {
     const { path, text, read } = edit;
-    if (this.filed(workItemId)) {
-      mkdirSync(this.folder ?? "", { recursive: true, mode: 0o700 });
-      writeWholeFile(this.fileOf(workItemId), `${JSON.stringify({ path, text, read })}\n`);
+    const file = this.fileOf(workItemId);
+    if (this.folder !== undefined && file.path !== undefined) {
+      mkdirSync(this.folder, { recursive: true, mode: 0o700 });
+      file.write(`${JSON.stringify({ path, text, read })}\n`);
       this.held.set(workItemId, { path, edit: null });
     } else this.held.set(workItemId, { path, edit: { path, text, read } });
   }
@@ -141,7 +145,8 @@ export class UnsavedEditStore {
   /** Lets go the work item's edit, its file first, and says whether the store held one. A removal that throws leaves the store holding the edit. */
   drop(workItemId: number): boolean {
     if (!this.held.has(workItemId)) return false;
-    if (this.filed(workItemId)) rmSync(this.fileOf(workItemId), { force: true });
+    const { path } = this.fileOf(workItemId);
+    if (path !== undefined) rmSync(path, { force: true });
     this.held.delete(workItemId);
     return true;
   }

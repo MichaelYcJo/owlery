@@ -112,8 +112,8 @@ export function untell(text: string): void {
 
 /**
  * Draws the status line: the window's own notice first, then what there is
- * to say of the daemon, then what the daemon said of a `repositories.json` it
- * kept aside, then what the daemon said of its agent, then the daemon's
+ * to say of the daemon, then what the daemon said of the files it could not
+ * read at its start, then what the daemon said of its agent, then the daemon's
  * state, once the daemon said it. Where the main process holds a newer
  * release, the line ends in the notice that names it, which the update's
  * part of the window draws (./update) and the actions hand over.
