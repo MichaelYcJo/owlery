@@ -51,14 +51,16 @@ export const atRest = (ms = STATE_MS): string => `(async () => {
 
 /**
  * Whether each pane on screen shows the lines the scene's stand-in prints
- * (`fixtures/sample-pane.sh`): seven, and the prompt under them, where it
- * leaves the cursor. The daemon sends a pane's lines after its terminal came
+ * (`fixtures/sample-pane.sh`): seven, and the prompt under them, behind which
+ * it leaves the cursor. The seventh line's end puts the cursor at the start of
+ * the prompt's row, so a cursor there says that the prompt is yet to come. The
+ * daemon sends a pane's lines after its terminal came
  * onto the stage. The terminal draws them on a canvas, so the page holds no
  * word of them, but its text area follows the cursor. A pane listed again from
  * its record offers its resume over a screen that printed nothing, so it is
  * not waited for.
  */
-export const PANES_PRINTED = `[...document.querySelectorAll("#stage .pane")].filter((pane) => pane.getClientRects().length > 0 && pane.querySelector(".pane-offer") === null).every((pane) => { const cursor = pane.querySelector(".xterm-helper-textarea")?.style; return cursor !== undefined && Math.round(parseFloat(cursor.top) / parseFloat(cursor.height)) >= 7; })`;
+export const PANES_PRINTED = `[...document.querySelectorAll("#stage .pane")].filter((pane) => pane.getClientRects().length > 0 && pane.querySelector(".pane-offer") === null).every((pane) => { const cursor = pane.querySelector(".xterm-helper-textarea")?.style; return cursor !== undefined && Math.round(parseFloat(cursor.top) / parseFloat(cursor.height)) >= 7 && parseFloat(cursor.left) > 0; })`;
 
 /** The page as the wait for a view reads it: `until` waits for an expression that `what` names, and `evaluate` gives an expression's value (`BuiltApp`'s). */
 export interface ViewPage {

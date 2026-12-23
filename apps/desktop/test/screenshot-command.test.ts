@@ -384,13 +384,14 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     }
   });
 
-  it("reads each pane on screen printed once its cursor stands under the seven lines of the scene's stand-in, and asks nothing of a pane that is not on screen or that offers its resume", () => {
-    const pane = (row: number | null, { shown = true, offers = false } = {}) => ({ getClientRects: () => (shown ? [{}] : []), querySelector: (selector: string) => (selector === ".pane-offer" ? (offers ? {} : null) : selector === ".xterm-helper-textarea" ? { style: row === null ? { top: "", height: "" } : { top: `${String(row * 14.4)}px`, height: "14.4px" } } : null) });
+  it("reads each pane on screen printed once its cursor stands behind the prompt under the seven lines of the scene's stand-in, and asks nothing of a pane that is not on screen or that offers its resume", () => {
+    const pane = (row: number | null, { shown = true, offers = false, left = "84px" } = {}) => ({ getClientRects: () => (shown ? [{}] : []), querySelector: (selector: string) => (selector === ".pane-offer" ? (offers ? {} : null) : selector === ".xterm-helper-textarea" ? { style: row === null ? { top: "", height: "", left: "" } : { top: `${String(row * 14.4)}px`, height: "14.4px", left } } : null) });
     const printed = (...panes: ReturnType<typeof pane>[]): unknown => runInNewContext(PANES_PRINTED, { document: { querySelectorAll: (selector: string) => (selector === "#stage .pane" ? panes : []) } });
     expect(printed()).toBe(true);
     expect(printed(pane(7))).toBe(true);
     expect(printed(pane(8), pane(7))).toBe(true);
     expect([pane(null), pane(0), pane(1), pane(6)].map((one) => printed(one))).toEqual([false, false, false, false]);
+    expect(printed(pane(7, { left: "0px" }))).toBe(false);
     expect(printed(pane(7), pane(0))).toBe(false);
     expect(printed(pane(0, { shown: false }), pane(0, { offers: true }))).toBe(true);
   });
