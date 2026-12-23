@@ -506,9 +506,9 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.click(`${CONTENT} .cm-line`);
     expect(await keyboardOn()).toBe("text");
     expect((await ring()).drawn).toBe(false);
-    const editor = "#files .file-head button[data-keyboard]";
-    await app.evaluate(`document.querySelector("${editor}").focus()`);
-    await app.key(editor, KEYS.Tab);
+    // Tab goes on from the last control of the head, which is "New inspection" where the branch has lapsed one and "Open in editor" otherwise.
+    await app.evaluate(`[...document.querySelectorAll("#files .file-head button")].filter((each) => each.offsetParent !== null).at(-1).focus()`);
+    await app.key("#files .file-head :focus", KEYS.Tab);
     expect(await keyboardOn()).toBe("text");
     const appearance = await app.evaluate<string>("document.documentElement.dataset.appearance");
     for (const each of ["dark", "light"]) {

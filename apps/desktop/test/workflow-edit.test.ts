@@ -459,8 +459,12 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(await reads.refuse(gone)).toEqual([]);
     expect(await reads.told(null)).toEqual([]);
     expect(await reads.told("one reason")).toEqual(asks);
+    // The reason changes under the last ask too, whose answer is a reading, so none follows it.
+    expect(await reads.told(null)).toEqual(asks);
+    const drafts = await reads.drafts();
     await reads.letGo();
     await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
+    expect(await reads.drafts()).toBe(drafts);
     await undoAll();
     await says(READS, false);
   });

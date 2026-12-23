@@ -22,7 +22,7 @@ export class KeptReads {
   async keep(): Promise<void> {
     await this.app.evaluate(`(() => {
       if (window.keptReads) { window.keptReads.keeping = true; return; }
-      const kept = (window.keptReads = { keeping: true, asks: [], socket: null, list: null, held: undefined });
+      const kept = (window.keptReads = { keeping: true, asks: [], socket: null, list: null, held: undefined, drafts: 0 });
       const parse = JSON.parse;
       const send = WebSocket.prototype.send;
       kept.send = send;
@@ -39,6 +39,7 @@ export class KeptReads {
         kept.socket = this;
         if (kept.keeping && ["readFolder", "readWorktreeFile", "readWorkflowDraft"].includes(type)) kept.asks.push({ type, path, requestId, data });
         else send.call(this, data);
+        if (type === "readWorkflowDraft") kept.drafts += 1;
       };
     })()`);
   }
@@ -46,6 +47,11 @@ export class KeptReads {
   /** The reads on their way, each by its type and its path. */
   asks(): Promise<string[]> {
     return this.app.evaluate(KEPT);
+  }
+
+  /** How many readings of the loaders the page has asked for since the first `keep`, those that went on to the daemon among them. */
+  drafts(): Promise<number> {
+    return this.app.evaluate("window.keptReads.drafts");
   }
 
   /** Waits until as many reads are on their way as `count`. */
