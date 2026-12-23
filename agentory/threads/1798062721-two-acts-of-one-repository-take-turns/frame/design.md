@@ -44,7 +44,7 @@ Out:
 
 ## User flow
 
-The work changes no flow a user follows: no control, no sentence and no order of steps changes. A start pressed during a press of "Open pull request" begins a little later.
+The work changes no flow a user follows: no control, no sentence and no order of steps changes. A start asked for during a press of "Open pull request" begins once the press has ended. Until then that start holds the daemon's one queue of changes, so creations, branch renames, archives that remove a folder, deletes and other chains' starts wait too, in every repository.
 
 ## Data & interfaces
 
