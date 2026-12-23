@@ -19,7 +19,7 @@ import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
-import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
+import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
@@ -486,7 +486,7 @@ export class GateSubject {
       if (failure !== null) failure = withLeftClause(failure, left);
       // The stage also keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
       const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
-      const done = gateEnded(withoutPid(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
+      const done = gateEnded(withoutLive(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
       enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });

@@ -107,7 +107,7 @@ export interface RoleSessionsUses {
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
-  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "broadcastAccounts">;
+  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "loggedUsage" | "broadcastAccounts">;
   /** The acts of the machine the role sessions call. */
   machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
   /** The check that no process runs a conversation. */
@@ -150,6 +150,10 @@ export interface HeadlessSession {
   refusals: RefusedCall[];
   /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
   named: { id: string; model: string | null } | null;
+  /** Settled with the session's own id once its adapter reported it, and never for a session whose agent names none. */
+  naming: Promise<string>;
+  /** Settles `naming`. */
+  name: (id: string) => void;
   /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
   head: string | null;
   /** The stage of the work item's workflow the session is launched from, as the worktree's head held the workflow when the session began, which the adapter is given, or null where the daemon read no workflow and the adapter reads its own. */
@@ -483,6 +487,7 @@ export class RoleSessionsSubject {
       if (info.state !== "working") return;
       if (event.type === "session") {
         session.named = { id: event.id, model: event.model };
+        session.name(event.id);
         return;
       }
       if (event.type === "permission") {
@@ -618,6 +623,10 @@ export class RoleSessionsSubject {
     const ended = new Promise<void>((resolve) => {
       end = resolve;
     });
+    let name = (_id: string): void => {};
+    const naming = new Promise<string>((resolve) => {
+      name = resolve;
+    });
     // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
     const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item ?? { accountId: null }, repository, this.accounts.defaultId()) : null;
     // The budgets are read before anything of the session is made, so a work item with nothing left of its budget begins none.
@@ -642,6 +651,8 @@ export class RoleSessionsSubject {
       end,
       refusals: [],
       named: null,
+      naming,
+      name,
       head: null,
       stage,
       given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
@@ -755,12 +766,8 @@ export class RoleSessionsSubject {
       this.ledger.add(entry);
       return undefined;
     }
-    const logged = async (): Promise<LoggedUsage | null> => {
-      const { configDir } = this.accountsSubject.foldersOf(info.accountId ?? null);
-      // A log names no login: the session's calls say how it is billed, and where none was reported, the account's latest turn.
-      const converted = session.calls?.converted ?? accountUnit(this.accounts.listed(), info.accountId ?? null) !== "usd";
-      return named === null || configDir === null ? null : ((await this.options.roleAdapter.loggedUsage?.(configDir, named.id, converted)) ?? null);
-    };
+    // The session's calls say how it is billed, and where none was reported, the account's latest turn does.
+    const logged = (): Promise<LoggedUsage | null> => (named === null ? Promise.resolve(null) : this.accountsSubject.loggedUsage(info.accountId ?? null, named.id, session.calls?.converted));
     return this.ledger.addLater(info.workItemId, usageOnceEnded(() => run.stop(), this.options.endWaitMs ?? END_WAIT_MS, logged, session).then((usage) => ({ ...entry, usage })));
   }
 

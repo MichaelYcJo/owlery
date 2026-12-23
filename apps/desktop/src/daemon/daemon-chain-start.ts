@@ -24,13 +24,14 @@ import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { cutStageRuns } from "./chain/store";
 import { READING_SAYS, chainStoppedSays } from "./chain/says";
-import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutPid } from "./chain-restart";
+import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
 import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
+import type { AccountsSubject } from "./daemon-accounts";
 import type { Ledger } from "./ledger";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
@@ -54,9 +55,9 @@ const CUT_WAIT_MS = 10_000;
 /** How often the daemon asks whether a cut stage's process group has ended. */
 const CUT_POLL_MS = 50;
 
-/** A stage with no process id: one whose process has ended, or is another's. */
-export function withoutPid(stage: ChainStage): ChainStage {
-  const { pid: _pid, ...rest } = stage;
+/** A stage without what it holds only while it works, its process id and its session: one whose process has ended, or is another's. */
+export function withoutLive(stage: ChainStage): ChainStage {
+  const { pid: _pid, session: _session, ...rest } = stage;
   return rest;
 }
 
@@ -83,6 +84,7 @@ export interface ChainStartUses {
   isClosed: () => boolean;
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf" | "paneStageOf">;
+  accountsSubject: Pick<AccountsSubject, "loggedUsage">;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends one client a message. */
@@ -107,6 +109,7 @@ export class ChainStartSubject {
   private readonly wordCommits: ChainStartUses["wordCommits"];
   private readonly isClosed: ChainStartUses["isClosed"];
   private readonly workItems: ChainStartUses["workItems"];
+  private readonly accountsSubject: ChainStartUses["accountsSubject"];
   private readonly broadcastInbox: ChainStartUses["broadcastInbox"];
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
@@ -122,6 +125,7 @@ export class ChainStartSubject {
     this.wordCommits = uses.wordCommits;
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
+    this.accountsSubject = uses.accountsSubject;
     this.broadcastInbox = uses.broadcastInbox;
     this.send = uses.send;
     this.queueChange = uses.queueChange;
@@ -493,8 +497,10 @@ export class ChainStartSubject {
    * `chain-restart.ts` decides it is owed, in this order: its process, where
    * the stage stored one and it is still the stage's own, is ended
    * (`chain-restart.ts#cutEnded`, `endCut`); the ledger entry
-   * `chain-restart.ts#cutEntry` gives is written; and the stage keeps no
-   * process id (`chain-restart.ts#withoutCutPid`). The chain then starts, and
+   * `chain-restart.ts#cutEntry` gives is written, with what the log of the
+   * stage's session then says it used (`daemon-accounts.ts#AccountsSubject.loggedUsage`);
+   * and the stage keeps neither its process id nor its session
+   * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
    * its run reads the step owed from the records. A chain that no longer
    * reads `stopped`, and a work item nothing runs in
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived
@@ -509,10 +515,10 @@ export class ChainStartSubject {
     const cut = cutStage(chain);
     if (cut !== undefined) {
       const ended = await cutEnded(cut, (pid, startedAt) => this.endCut(pid, startedAt));
-      const entry = cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, cut.startedAt).entries, ended, now: () => (this.options.now ?? Date.now)() });
+      const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, held.item.createdAt).entries, ended, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
       if (entry !== null) this.ledger.add(entry);
-      // The stage's process is ended or is another's, so its id is kept no longer. The write is no stop of the chain, which keeps its request.
-      const bare = withoutCutPid(this.store.workItem(workItemId)?.item.chain, cut, withoutPid);
+      // The stage's process is ended or is another's, so its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
+      const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutLive);
       if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
     }
     if (this.closed || this.workItems.whyNoRun(workItemId) !== null) return;
@@ -529,7 +535,8 @@ export class ChainStartSubject {
    * Ends the process group a cut stage stored the id of, where it still
    * runs and is the stage's own (`chain/store.ts#cutStageRuns`, read from
    * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
-   * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. It
+   * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. A
+   * process that is not shown to be the stage's own is left alone. It
    * gives whether it signalled the group. A daemon that closes meanwhile
    * waits no longer.
    */

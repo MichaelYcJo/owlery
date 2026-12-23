@@ -1,14 +1,15 @@
 // What a session used that ran and ended with no result, for its entry of the
 // ledger (docs/architecture.md, "State lives in three places"): one the
 // daemon stopped, at its limit, at its budget in tokens, at a request or at
-// the daemon's close, and one whose process ended by itself. Such a session's
+// the daemon's close, one whose process ended by itself, and one a crash of
+// the daemon cut, whose entry the next daemon writes. Such a session's
 // stream names no cost. The agent's own total in its log does, once the
 // session's process has ended, and it holds every start of the conversation.
 // Every value and every read is given, and nothing here names an agent.
-import type { Usage } from "../shared/protocol-ledger";
+import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { LoggedUsage } from "./adapters/adapter";
 import type { ResumedConversation } from "./session-resume";
-import { usageLess } from "./usage-sums";
+import { usageLess, usageSum } from "./usage-sums";
 
 /**
  * The usage of the session: the agent's total less what the conversation's
@@ -22,6 +23,18 @@ export function stoppedUsage(logged: LoggedUsage | null, resumed: Pick<ResumedCo
   if (logged?.of !== "conversation" || (resumed !== null && resumed.used === null)) return streamed;
   const own = usageLess(logged.usage, resumed?.used ?? null);
   return own.models.length === 0 ? streamed : own;
+}
+
+/**
+ * The usage of a session a crash of the daemon cut, whose stream nobody read
+ * to its end: the agent's total less what `earlier`, the entries of the same
+ * session, hold (`stoppedUsage`), or the calls the log holds after its newest
+ * total as they stand, which are the session's own, and null where the log
+ * gives neither.
+ */
+export function cutUsage(logged: LoggedUsage | null, earlier: readonly Pick<LedgerEntry, "usage">[]): Usage | null {
+  const used = usageSum(earlier.flatMap(({ usage }) => (usage === null ? [] : [usage])));
+  return stoppedUsage(logged, earlier.length === 0 ? null : { used }, logged?.of === "calls" ? logged.usage : null);
 }
 
 /**

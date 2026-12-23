@@ -136,12 +136,18 @@ describe("the conversation a stage goes on with", () => {
     expect(of([entry({ state: "failed", stopped: "request" })])).toBeNull();
     expect(of([entry(), entry({ ...next, resumed: "s-1", session: null, kept: null })])).toBeNull();
     expect(of([entry(), entry({ ...next, resumed: "s-1", stopped: "request" })])).toBeNull();
-    // An entry a daemon writes for a stage its crash cut names no session and no conversation.
+    // An entry a daemon writes for a stage its crash cut before the session named itself names no session and no conversation.
     const cut = { session: null, stopped: "daemon" as const, state: "failed" as const, kept: null, usage: null };
     expect(of([entry(), entry({ ...next, ...cut })])).toBeNull();
     expect(of([entry(), { ...FIX, ...cut }])).toBe("s-1");
     // A round that failed on a new session of its own says nothing of this one.
     expect(of([entry(), entry({ ...next, session: "s-9" })])).toBe("s-1");
+  });
+
+  it("is one after a crash cut a later round in a session of its own, and none where it cut that round in the same conversation (S17 of #141)", () => {
+    const cut = { chain: { kind: "round" as const, round: 2 }, head: null, state: "failed" as const, stopped: "daemon" as const, kept: null, usage: used(1) };
+    expect(of([entry(), entry({ ...cut, session: "s-9" })])).toBe("s-1");
+    expect(of([entry(), entry({ ...cut, session: "s-1", resumed: "s-1" })])).toBeNull();
   });
 
   it("is, for an inspection, the session its verdict names, found among the inspections alone whatever round they follow, and is none after a later inspection in that session, one that wrote no verdict among them, and after one the daemon's end cut (S4, S7)", () => {

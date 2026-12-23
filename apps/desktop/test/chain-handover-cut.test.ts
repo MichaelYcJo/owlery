@@ -12,7 +12,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
@@ -186,11 +186,11 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
  * shell that leads a process group of its own, ignores the signals
  * `ignores` names, the hangup among them, and reports nothing, and whose
  * run's stop ends nothing, as a daemon that crashes ends no process. It ends
- * by itself once the folder the session was started in is gone. Every
- * other session is `inner`'s. `pid` names the stand-in once it started; the
+ * by itself once the folder the session was started in is gone. It names
+ * itself `names` where that is given. Every other session is `inner`'s. `pid` names the stand-in once it started; the
  * case's cleanup kills its group.
  */
-function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM"): { adapter: RoleAdapter; pid: () => number | undefined } {
+function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM", names?: string): { adapter: RoleAdapter; pid: () => number | undefined } {
   let child: ChildProcess | undefined;
   cleanups.push(() => {
     try {
@@ -203,6 +203,8 @@ function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM"): { adapter: R
     if (given.role?.stage !== "build" || child !== undefined) return inner.start(given, listener);
     child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; while [ -d "$0" ]; do sleep 1; done`, given.cwd], { detached: true, stdio: "ignore" });
     child.unref();
+    // After the run is held, as an agent's first line arrives.
+    if (names !== undefined) setTimeout(() => listener({ type: "session", id: names, model: null }), 0);
     return Promise.resolve({ ...(child.pid === undefined ? {} : { pid: child.pid }), stop: () => Promise.resolve(), answer: () => undefined });
   };
   return { adapter: { ...inner, start }, pid: () => child?.pid };
@@ -289,6 +291,67 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(entries[0]?.endedAt).toBeGreaterThan(working.startedAt);
   });
 
+  /** The stored build stage once it holds its process's id and its session. */
+  const buildNamed = (stood: Awaited<ReturnType<typeof handing>>, id: number) =>
+    stood.c.until(() => {
+      const stage = stood.c.workItem(id)?.chain?.stages.at(-1);
+      return stage?.kind === "build" && stage.pid !== undefined && stage.session !== undefined ? stage : undefined;
+    });
+  /** What a log says of the cut session: the agent's own total. */
+  const TOTAL: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
+  /** What a log says of the calls of a session with no total, as after a process that was killed. */
+  const CALLS: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: null }] };
+  /** The adapter of a daemon that has just started: it knows the default login's folder half a second after it is asked for its agent, and its logs say what `says` gives. `asked` keeps what each read of a log was asked, with whether the cut stage's process still ran. */
+  function reads(says: () => LoggedUsage | null, pid: () => number | undefined) {
+    const asked: [string, string, boolean, boolean][] = [];
+    const inner = handed();
+    let folder: string | null = null;
+    const adapter: RoleAdapter = {
+      ...inner,
+      defaultLoginFolder: () => folder,
+      notice: async () => {
+        // A wait that measures time on purpose: the look for the agent outlasts the end of the cut stage's process.
+        await pause(500, "the adapter's look for its agent");
+        folder = "/a/login's/folder";
+        return null;
+      },
+      loggedUsage: (...given) => (asked.push([...given, groupRuns(pid() ?? 0)]), Promise.resolve(says())),
+    };
+    return { adapter, asked };
+  }
+
+  it("stores the build's session and its account while it works, and enters the cut stage with both and with what the session's log says once its process has ended, read under the default login's folder that the daemon waits to know (S15 of #141)", async () => {
+    const cut = cutBuild(handed(), "HUP", "cut-1");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildNamed(stood, id);
+    expect(working.session).toEqual({ id: "cut-1", account: { id: 0, name: "System default" } });
+    await crash(stood);
+    const { adapter, asked } = reads(() => ({ of: "conversation", usage: TOTAL }), cut.pid);
+    const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
+    const chain = await c.chain(id, "rested");
+    expect(asked).toEqual([["/a/login's/folder", "cut-1", true, false]]);
+    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: working.startedAt, state: "failed", stopped: "daemon", session: "cut-1", resumed: null, account: { id: 0, name: "System default" }, usage: TOTAL });
+    expect(chain.stages.filter((stage) => stage.pid !== undefined || stage.session !== undefined)).toEqual([]);
+  });
+
+  it("reads no log for a stage whose account the daemon keeps no more, and enters it with its session, that account and no usage (S15 of #141)", async () => {
+    const cut = cutBuild(handed(), "HUP", "cut-1");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    await buildNamed(stood, id);
+    const account = { id: 77, name: "Removed since" };
+    await crash(stood, (stored) => {
+      const session = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1)?.session;
+      if (session) session.account = account;
+    });
+    const { adapter, asked } = reads(() => ({ of: "conversation", usage: TOTAL }), cut.pid);
+    const c = await restart(stood, adapter);
+    await c.chain(id, "rested");
+    expect(asked).toEqual([]);
+    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ session: "cut-1", account, usage: null });
+  });
+
   it("sends KILL to the cut stage's process group where it outlives TERM past the wait", async () => {
     const cut = cutBuild(handed(), "HUP TERM");
     const stood = await handing(cut.adapter, { now: Date.now });
@@ -300,21 +363,23 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "gate", "inspection"]]);
   });
 
-  it("signals nothing where ps names a start of the stored process before the stage's start, enters the stage as ending at its start, and starts the chain again", async () => {
-    const cut = cutBuild(handed(), "HUP");
+  it("signals nothing where ps names a start of the stored process before the stage's start, since the id is another program's now, enters the stage as ending at its start with what its session's log says, and starts the chain again (S15 of #141)", async () => {
+    const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
-    const working = await buildWorks(stood, id);
+    const working = await buildNamed(stood, id);
     // The stage started an hour after the process that holds its id now.
     const later = working.startedAt + 3_600_000;
     await crash(stood, (stored) => {
       const stage = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1);
       if (stage) stage.startedAt = later;
     });
-    const c = await restart(stood, handed());
+    const { adapter, asked } = reads(() => ({ of: "calls", usage: CALLS }), cut.pid);
+    const c = await restart(stood, adapter);
     const chain = await c.chain(id, "rested");
     expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "gate", "inspection"]]);
-    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", usage: null });
+    expect(asked).toEqual([["/a/login's/folder", "cut-1", true, true]]);
+    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", session: "cut-1", usage: CALLS });
   });
 
   it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {

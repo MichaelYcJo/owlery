@@ -3,7 +3,7 @@
 // (`src/daemon/stopped-usage.ts`): the agent's own total less the earlier
 // starts of its conversation, or what its stream reported.
 import { describe, expect, it } from "vitest";
-import { stoppedUsage, usageOnceEnded } from "../src/daemon/stopped-usage";
+import { cutUsage, stoppedUsage, usageOnceEnded } from "../src/daemon/stopped-usage";
 import type { Usage } from "../src/shared/protocol-ledger";
 
 const usage = (tokens: number, costUsd: number | null): Usage => ({ costUsd, converted: true, models: [{ model: "owl-1", inputTokens: tokens, outputTokens: tokens, cacheReadTokens: tokens, cacheWriteTokens: tokens, costUsd }] });
@@ -21,6 +21,14 @@ describe("what a session that ended with no result used", () => {
     expect(stoppedUsage({ of: "conversation", usage: usage(5, 0.5) }, { used: usage(3, 0.3) }, STREAMED)).toEqual(usage(2, 0.2));
     expect(stoppedUsage({ of: "conversation", usage: usage(3, 0.3) }, { used: usage(3, 0.3) }, null)).toBeNull();
     expect(stoppedUsage({ of: "conversation", usage: usage(5, 0.5) }, { used: null }, STREAMED)).toBe(STREAMED);
+  });
+
+  it("is, for one a crash of the daemon cut, the agent's own total less what the session's earlier entries hold, the calls its log holds as they stand, and nothing where the log gives nothing, a total of no model or one whose earlier part nobody knows (H6)", () => {
+    const whole = { of: "conversation" as const, usage: usage(6, 0.6) };
+    expect(cutUsage(whole, [])).toEqual(usage(6, 0.6));
+    expect(cutUsage(whole, [{ usage: usage(1, 0.1) }, { usage: usage(3, 0.3) }])).toEqual(usage(2, 0.2));
+    expect(cutUsage({ of: "calls", usage: usage(2, null) }, [{ usage: usage(3, 0.3) }])).toEqual(usage(2, null));
+    expect([cutUsage(null, []), cutUsage(whole, [{ usage: usage(6, 0.6) }]), cutUsage(whole, [{ usage: null }]), cutUsage({ of: "conversation", usage: { costUsd: 0, converted: true, models: [] } }, [])]).toEqual([null, null, null, null]);
   });
 
   it("is read once the process has ended, and is what the stream reported where the stop or the read fails (S11)", async () => {
