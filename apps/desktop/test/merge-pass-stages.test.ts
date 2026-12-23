@@ -13,7 +13,7 @@
 // daemon's close during the pass, and a prompt that could not be written. The
 // reading of a pass's answer from values stands in `merge-record.test.ts`, and
 // what the daemon's chain does with the stage in `daemon-merge-pass.test.ts`.
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
@@ -25,6 +25,7 @@ import { readMergeRecord } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
 import type { Place } from "../src/daemon/stage-commit";
 import type { TakenBase } from "../src/daemon/take-base";
+import { UsageHeld } from "../src/daemon/usage-hold";
 import { underWay } from "../src/daemon/worktree-stands";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -112,7 +113,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const { repo, place, base, onto, korean, louder, noted } = await conflicted();
     // A change of a file the merge does not touch, which git lets stand beside it, is no path in conflict.
     write(repo, `${DIRECTORY}/routing.md`, "# Routing, changed\n");
-    const { prompt, merge } = await mergeStage(place, base, onto);
+    const { prompt, merge } = await mergeStage(place, base, { onto, drafts: [] });
     expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
     expect(prompt.diff).toBe("");
     for (const line of [
@@ -131,12 +132,20 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     expect(prompt.shown).not.toContain("docs: say what to read first");
     // With the merge taken back no merge is handed over, and a head that holds a merge record numbers the next one after it.
     git(repo, "merge", "--abort");
-    await expect(mergeStage(place, base, onto)).rejects.toThrow(new ChainStop("no merge of `main` stands under way in the worktree to hand to the crafter"));
+    await expect(mergeStage(place, base, { onto, drafts: [] })).rejects.toThrow(new ChainStop("no merge of `main` stands under way in the worktree to hand to the crafter"));
     write(repo, `${DIRECTORY}/trail/merges/merge-1.md`, "# Merge 1\n");
     write(repo, `${DIRECTORY}/trail/merges/notes.md`, "# Not a record\n");
     const recorded = commitAll(repo, "chore: record merge 1 of the base");
     startMerge(repo, noted);
-    expect((await mergeStage(place, base, recorded)).merge.number).toBe(2);
+    expect((await mergeStage(place, base, { onto: recorded, drafts: [] })).merge.number).toBe(2);
+  });
+
+  it("names each path outside the work item's directory that the worktree held uncommitted before the merge began, as one a stage or the person may have left, and names none where it held none there (#1738's A8, H3)", async () => {
+    const { place, base, onto } = await conflicted();
+    const says = "These paths outside the work item's own directory held a change no commit holds before this merge began. An earlier stage of this chain may have left them, and so may the person, and no party has read them. Read each. Commit the change where it belongs to this merge, in the merge commit or in a commit after it, and undo it where it is plainly a stage's draft you do not keep. Leave any other as it stands, delete no file you cannot tell is a stage's, and name it in your final message: the chain then stops on it for the person.";
+    const { prompt } = await mergeStage(place, base, { onto, drafts: ["test/meeting.test.ts", `${DIRECTORY}/decisions.md`, `${DIRECTORY}/my notes.md`, "a note.md"] });
+    expect(prompt.shown).toContain(`\n\n${says}\n- \`a note.md\`\n- \`test/meeting.test.ts\`\n\nEach path git left in conflict`);
+    for (const drafts of [[], [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/my notes.md`]]) expect((await mergeStage(place, base, { onto, drafts })).prompt.shown).not.toContain("before this merge began");
   });
 
   it("judges a merge made where the head's first-parent line holds the merge of the base's commit onto the head before it, the case added after it, and commits the record alone with the session that made it (H2 case 6, A3)", async () => {
@@ -168,12 +177,40 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
   it("takes back a merge still under way, with the reason the answer gives where it gives one (H2 case 2)", async () => {
     const { repo, place, base, onto, noted } = await conflicted();
     const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
-    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."))).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
+    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."))).toEqual({ case: "under way", refused: false, says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
     expect([await underWay(repo), head(repo), status(repo)]).toEqual([null, onto, []]);
     // A session that ended with no answer, as one stopped or at a usage limit.
     startMerge(repo, noted);
-    expect(await afterMergePass(place, merge, "")).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
+    expect(await afterMergePass(place, merge, "")).toEqual({ case: "under way", refused: false, says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
     expect(await underWay(repo)).toBe(null);
+  });
+
+  it("tells a take-back git refused over what the worktree holds from one that failed otherwise, and takes back a merge over a file written again with its own content, or deleted (#1738)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const judged = async (state: () => void) => {
+      if ((await underWay(repo)) === null) startMerge(repo, noted);
+      state();
+      const judgment = await afterMergePass(place, merge, "");
+      const found = [judgment.case === "under way" && judgment.refused, await underWay(repo)];
+      rmSync(join(repo, ".git", "index.lock"), { force: true });
+      git(repo, "reset", "--hard", "--quiet", onto);
+      git(repo, "clean", "--quiet", "-d", "--force");
+      return found;
+    };
+    const REFUSED = [true, "a merge"];
+    const BACK = [false, null];
+    const readme = join(repo, "README.md");
+    // The base changed README.md, which git merged by itself, and the two conflicting paths stand unmerged.
+    expect(await judged(() => writeFileSync(readme, "edited\n"))).toEqual(REFUSED);
+    expect(await judged(() => chmodSync(readme, 0o755))).toEqual(REFUSED);
+    expect(await judged(() => (git(repo, "add", "--", "src/greet.ts"), write(repo, "src/greet.ts", "edited\n")))).toEqual(REFUSED);
+    expect(await judged(() => (git(repo, "rm", "--quiet", "--force", "src/greet.ts"), write(repo, "src/greet.ts", "written again\n")))).toEqual(REFUSED);
+    expect(await judged(() => (write(repo, "src/new.ts", "new\n"), git(repo, "add", "--intent-to-add", "--", "src/new.ts")))).toEqual(REFUSED);
+    expect(await judged(() => writeFileSync(join(repo, ".git", "index.lock"), ""))).toEqual([false, "a merge"]);
+    expect(await judged(() => write(repo, "src/greet.ts", "edited while unmerged\n"))).toEqual(BACK);
+    expect(await judged(() => rmSync(readme))).toEqual(BACK);
+    expect(await judged(() => utimesSync(readme, new Date(0), new Date(0)))).toEqual(BACK);
   });
 
   it("names each commit the pass made where the head's first-parent line holds no merge of the base's commit onto the head before it, and leaves them on the branch (H2 case 3)", async () => {
@@ -254,7 +291,7 @@ async function passed(given: Awaited<ReturnType<typeof conflicted>>, runStage: (
     isClosed: () => closed,
     ruling: () => Promise.reject(new Error("the pass rules on no question in these cases")),
   };
-  const thrown = await runMergePass({ item } as unknown as Held, given.place.directory, { rounds: [{ round: 1 }] } as unknown as Standing, given.base, given.onto, uses).then(
+  const thrown = await runMergePass({ item } as unknown as Held, given.place.directory, { rounds: [{ round: 1 }] } as unknown as Standing, given.base, { onto: given.onto, drafts: [] }, uses).then(
     () => null,
     (error: unknown) => error,
   );
@@ -275,6 +312,39 @@ describe("the ends of the pass on a merge of the base that no daemon's case reac
     const { thrown } = await passed(copy, () => Promise.reject(closing), true);
     expect(thrown).toBe(closing);
     expect([await underWay(copy.repo), head(copy.repo)]).toEqual(["a merge", copy.onto]);
+  });
+
+  it("stops the chain with the judgment in place of the rest where a usage limit ended a pass that rewrote a commit of the branch, and rests it on the limit where the branch holds the head before the merge (#1738)", async () => {
+    const copy = await conflicted();
+    const limit = new UsageHeld("The chain waits for the usage limit.", 1);
+    expect((await passed(copy, () => Promise.reject(limit))).thrown).toBe(limit);
+    expect(await underWay(copy.repo)).toBe(null);
+    startMerge(copy.repo, copy.noted);
+    const { thrown } = await passed(copy, () => {
+      git(copy.repo, "merge", "--abort");
+      git(copy.repo, "reset", "--hard", "--quiet", copy.noted);
+      return Promise.reject(limit);
+    });
+    expect([thrown instanceof ChainStop, (thrown as Error).message]).toEqual([true, `${opened(copy.noted)}the branch's head ${copy.noted.slice(0, 7)} no longer holds ${copy.onto.slice(0, 7)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`]);
+    expect([head(copy.repo), status(copy.repo)]).toEqual([copy.noted, []]);
+  });
+
+  it("rests the chain on the usage limit where the pass ended with its merge made and no account, with a change no commit holds, with no merge, or in a branch git cannot read (#1738)", async () => {
+    const limit = new UsageHeld("The chain waits for the usage limit.", 1);
+    const ends: ((repo: string) => void)[] = [
+      (repo) => void resolve(repo),
+      (repo) => (resolve(repo), write(repo, "src/loose.ts", "export {};\n")),
+      (repo) => void git(repo, "merge", "--abort"),
+      (repo) => renameSync(join(repo, ".git"), join(repo, "git-away")),
+    ];
+    for (const end of ends) {
+      const copy = await conflicted();
+      const { thrown } = await passed(copy, () => {
+        end(copy.repo);
+        return Promise.reject(limit);
+      });
+      expect(thrown).toBe(limit);
+    }
   });
 
   it("takes back a merge under way and starts no stage where the pass's prompt cannot be written (A7)", async () => {

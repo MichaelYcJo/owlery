@@ -6,8 +6,8 @@
 // for a commit the base does not hold (`baseHoldsRead`), and the merge of the base, as the hold read
 // it, into the work item's branch in one commit of its own, which a merge in
 // conflict takes back, or leaves under way for the crafter's pass on it
-// (`mergeBase`, #920), and the take-back of a merge so left that a daemon's
-// end cut (`takeBackHanded`). The hold's subject
+// (`mergeBase`, #920), and the take-back of a merge so left that still
+// stands at a later start of the chain (`takeBackHanded`). The hold's subject
 // (`daemon-prerequisites.ts#PrerequisitesSubject`) asks for the fetch, and the
 // chain's run (`daemon-chain-run.ts#ChainRunSubject.runChain`) for the merge,
 // in the worktree's turn. Nothing here pushes.
@@ -150,12 +150,15 @@ export async function handedUnderWay(worktree: string, branch: string, base: str
 /**
  * Takes back, with `git merge --abort`, a merge `mergeBase` left under way in
  * the worktree for the crafter's pass on it, as `handedUnderWay` reads one,
- * which a daemon that ended during the pass leaves. A merge a person started
+ * which a daemon that ended during the pass leaves, and a take-back that
+ * failed at the pass's end. The index is refreshed first, so a file whose
+ * content did not change is not read as edited. A merge a person started
  * is never taken back. It gives whether it took one back, and throws git's
  * words where git refuses the take-back.
  */
 export async function takeBackHanded(worktree: string, branch: string, base: string, trailers: readonly string[]): Promise<boolean> {
   if (!(await handedUnderWay(worktree, branch, base, trailers))) return false;
+  await gitIn(worktree, ["update-index", "-q", "--refresh"]);
   const back = await gitIn(worktree, ["merge", "--abort"]);
   if (back.failed) throw new Error(`Owlery could not take back its merge of \`${base}\` left under way in the worktree: ${back.said.split("\n")[0] ?? ""}`);
   return true;
