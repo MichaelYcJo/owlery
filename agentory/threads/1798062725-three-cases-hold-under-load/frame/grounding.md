@@ -47,7 +47,7 @@
 | Approach | Failure scenario | Why dropped |
 |---|---|---|
 | A longer wait or case limit in any of the cases | In A8 the state has gone, so any wait runs out | It answers the symptom. What produces each failure is the case's own order (F1, F3, F5) or its count of processes (F7), which the work changes |
-| #1707: count the setup's call out by its order among the calls | The two plans leave the same call, so nothing tells them apart | The row's sentence is a state the case can read |
+| #1707: count the setup's call out by its order among the calls | The plan of the version typed leaves no call of `gh`, since the daemon refuses it while another release holds the branch, so the count would show no plan the dialog dropped | What the window sends names the version of each plan it asks, so the asks for the version typed are counted there. (Amended 2026-12-24 by the orchestrator, from round 1's finding 1.) |
 | A8: wait for the chain's stop alone, and drop the read of the hold | The case would pass where the second work item never waited behind the first | The title promises that the turn is freed for the other, which needs the wait seen |
 | A10: wait until the second work item has passed its first judgment | There is no sign to wait for (F6), and a pause would measure time | The assertion's fact is held by S4's case, whose order the stand-in fixes |
 | A10: a sign of the daemon's own for a merge that waits for its turn | Product code would exist for one case | The daemon is right as it stands |
