@@ -408,14 +408,17 @@ describe("the inspection sheet in the built app", () => {
           cells: marked.map((words) => words.parentElement.textContent),
           muted: ink(marked[0]) === ink(cell?.querySelector(".converted")) && ink(marked[0]) !== ink(cell),
           sum: document.querySelector("#back .back-foot .sum")?.textContent ?? null,
-          says: [...document.querySelectorAll("#back .back-foot .guessed-says")].map((each) => each.textContent),
+          says: [...document.querySelectorAll("#back .back-foot :is(.guessed-says, .stopped-says)")].map((each) => [each.textContent, ink(each) === ink(marked[0])]),
         };
       })()`),
     ).toEqual({
       cells: ["$12.34 converted (a guess)"],
       muted: true,
       sum: "The chain's stages cost $13.74 converted ($12.34 of it a guess).",
-      says: ["A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed."],
+      says: [
+        ["A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.", true],
+        ["A stopped stage's cost holds the model calls that ended before the stop, and not one the stop cut off.", true],
+      ],
     });
     await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(LEAST_WIDTH)}, ${String(WINDOW_SIZE.height)})`);
     await app.until(`innerWidth === ${String(LEAST_WIDTH)}`, `the window ${String(LEAST_WIDTH)} points wide`);

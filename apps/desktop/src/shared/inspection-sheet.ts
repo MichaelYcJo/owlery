@@ -133,6 +133,8 @@ export interface Back {
   converted: string | null;
   /** The sentence that says what a guess is, where a cost that is a guess is shown or counted in a sum. */
   guessed: string | null;
+  /** The sentence that says which model calls a stopped stage's cost holds, where a cost of a stopped stage is shown or counted in a sum. */
+  stopped: string | null;
   /** The sentence that says what the limit used is, where a stage's line shows one. */
   limitUsed: string | null;
   refused: string[];
@@ -163,6 +165,9 @@ const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
 const STOPPED_WORDS: Record<NonNullable<LedgerEntry["stopped"]>, string> = { limit: "Stopped at its limit", request: "Stopped", daemon: "Stopped with the daemon" };
 
 const CONVERTED_SAYS = "A converted cost is the usage priced at API prices, and it is not a charge.";
+
+/** What the back says of a stopped stage's cost: a model call the stop cut stands in no total of the agent's. */
+const STOPPED_SAYS = "A stopped stage's cost holds the model calls that ended before the stop, and not one the stop cut off.";
 
 /** What the back says of the limit used, where a stage's line shows one: the rise is the account's, and not the stage's alone. */
 const LIMIT_USED_SAYS = "The limit used is how far each usage window of the stage's account rose while the stage ran, and every session under that account in that time adds to it.";
@@ -483,6 +488,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
 
   const converted = entries.some(({ usage }) => usage !== null && usage.converted && usage.costUsd !== null) ? CONVERTED_SAYS : null;
   const guessed = entries.some(({ usage }) => usage?.guessed === true) ? GUESS_SAYS : null;
+  const stopped = entries.some((entry) => entry.stopped !== null && entry.usage !== null && entry.usage.costUsd !== null) ? STOPPED_SAYS : null;
   // A session outside the chain has no line, so only the lines of the chain's stages can show a limit used.
   const limitUsed = [before, ...rounds.map(({ stages }) => stages), after].some((lines) => lines.some((line) => line.limitUsed !== null)) ? LIMIT_USED_SAYS : null;
   const unread = [
@@ -501,6 +507,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     outside,
     converted,
     guessed,
+    stopped,
     limitUsed,
     refused: refusedOf(records.refusals),
     unread,

@@ -377,7 +377,7 @@ function backParts(back: Back | string, inspection: Inspection | null | undefine
     }
     parts.push(chain);
   }
-  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...(back.guessed === null ? [] : [withCode("guessed-says", back.guessed, "p")]), ...(back.limitUsed === null ? [] : [withCode("limit-used-says", back.limitUsed, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
+  const foot = [...back.sums.map((sentence) => withCode("sum", sentence, "p")), ...(back.outside === null ? [] : [withCode("outside", back.outside, "p")]), ...(back.converted === null ? [] : [withCode("converted-says", back.converted, "p")]), ...(back.guessed === null ? [] : [withCode("guessed-says", back.guessed, "p")]), ...(back.stopped === null ? [] : [withCode("stopped-says", back.stopped, "p")]), ...(back.limitUsed === null ? [] : [withCode("limit-used-says", back.limitUsed, "p")]), ...back.refused.map((line) => withCode("refused", line, "p")), ...back.unread.map((line) => withCode("unread", line, "p"))];
   if (foot.length > 0) {
     const element = document.createElement("div");
     element.className = "back-foot";

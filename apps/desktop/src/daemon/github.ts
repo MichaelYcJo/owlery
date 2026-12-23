@@ -656,7 +656,7 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
   }
   const stages = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
-  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted]), ...(back.guessed === null ? [] : [back.guessed]), ...(back.limitUsed === null ? [] : [back.limitUsed])];
+  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted]), ...(back.guessed === null ? [] : [back.guessed]), ...(back.stopped === null ? [] : [back.stopped]), ...(back.limitUsed === null ? [] : [back.limitUsed])];
   if (sums.length > 0) blocks.push(sums.join(" "));
   if (back.outside !== null) blocks.push(back.outside);
   if (back.refused.length > 0) blocks.push(back.refused.map((line) => `- ${line}`).join("\n"));

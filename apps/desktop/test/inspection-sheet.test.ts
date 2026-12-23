@@ -143,6 +143,19 @@ describe("the inspection sheet, composed", () => {
     expect(composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: usage(0.2, false) })], 0)).toMatchObject({ sums: ["The chain's stages cost $0.20 charged."], converted: null });
   });
 
+  it("shows what a stopped stage cost on its own line, beside how it ended and apart from the stage that replaced it, counts it in the sum, and says once which calls such a cost holds, and says nothing of it where no stopped stage reported a cost (S9 of #141)", () => {
+    const stopped = (more: Partial<LedgerEntry>) => entry({ kind: "fix-pass", round: 1 }, { state: "failed", stopped: "limit", ...more });
+    const back = composeBack(records([round(1)]), [stopped({ usage: usage(0.1) }), stopped({ stopped: "request", usage: usage(0.2) }), entry({ kind: "fix-pass", round: 1 })], 0);
+    expect(back.rounds[0]?.stages.map(({ name, ended, cost }) => [name, ended, costText(cost)])).toEqual([
+      ["Fix pass on round 1", "Stopped at its limit", "$0.10 converted"],
+      ["Fix pass on round 1", "Stopped", "$0.20 converted"],
+      ["Fix pass on round 1", null, "$0.28 converted"],
+    ]);
+    expect(back.sums).toEqual(["The chain's stages cost $0.58 converted."]);
+    expect(back.stopped).toBe("A stopped stage's cost holds the model calls that ended before the stop, and not one the stop cut off.");
+    expect(composeBack(records([round(1)]), [stopped({ usage: usage(null) }), stopped({ usage: null }), entry({ kind: "fix-pass", round: 1 })], 0)).toMatchObject({ stopped: null, sums: ["The chain's stages cost $0.28 converted.", "2 stages reported no cost."] });
+  });
+
   describe("where a cost is a guess (#141)", () => {
     const guess = (cost: number, converted = true): Usage => ({ ...usage(cost, converted), guessed: true });
     const GUESS = "A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.";

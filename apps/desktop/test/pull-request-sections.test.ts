@@ -74,6 +74,13 @@ describe("the inspection sheet in a pull request's body", () => {
     expect(BACK_PART).not.toContain("a guess");
   });
 
+  it("writes the sentence on a stopped stage's cost after the sums, where one is shown (S9 of #141)", () => {
+    const stopped = { ...entry("fix-pass", 1, 3, 0.3), state: "failed", stopped: "limit" } as const;
+    const section = backSection(composeBack(RECORDS, [entry("round", 1, 4, 0.28), stopped], 0), DIRECTORY);
+    expect(section).toContain("| Stopped at its limit |");
+    expect(section).toContain("it is not a charge. A stopped stage's cost holds the model calls that ended before the stop, and not one the stop cut off.\n");
+  });
+
   it("writes the frame's line and each phase's build's first in the table of the stages, before the rounds', as the window's sheet stands them, so the table holds every stage the sums count (#55, scenario 1)", () => {
     const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("build", 2, 4, 0.2), entry("round", 1, 4, 0.28), entry("inspection", 2, 3, 0.22)];
     const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)
