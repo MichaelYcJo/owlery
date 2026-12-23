@@ -160,7 +160,7 @@ export interface DaemonParts {
   /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
   diffs: DiffsSubject;
   lineComments: LineCommentsSubject;
-  /** The person's own git acts in the Changes tab: a file or a hunk staged or unstaged, in the worktree's turn (`wordCommits`), whose takers `daemon.ts#Daemon.wordCommits` lists, and which the close waits for. */
+  /** The person's own git acts of the Changes tab, and saves, in the worktree's turn (`wordCommits`), whose takers `daemon.ts#Daemon.wordCommits` lists, and which the close waits for. */
   handGit: HandGitSubject;
   /** The unsaved edits: each work item's unsaved edit of a file as a client last handed it over, kept in `unsaved-edits/` of the run folder, its path in the lists, and its read back. */
   unsavedEdits: UnsavedEditsSubject;

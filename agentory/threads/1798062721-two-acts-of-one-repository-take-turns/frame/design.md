@@ -58,7 +58,7 @@ The work changes no flow a user follows: no control, no sentence and no order of
   file: docs/architecture.ko.md
   section: 전체 구성
   from: PR 감시가 부르는 `gh`, 작업을 만들 때 이슈를 읽는 것, 워크트리를 재는 것, 기다림이 지난 베이스와 커밋의 fetch, 나눠 쓰는 워크플로의 출처를 읽는 것, 나눠 쓰는 워크플로를 GitHub에서 찾고 그 사본을 세고 저장소의 표시를 읽거나 다는 `gh` 호출이 그런 것입니다.
-  to: PR 감시가 부르는 `gh`, 작업을 만들 때 이슈를 읽는 것, 워크트리를 재는 것, 베이스의 fetch, 기다려도 끝나지 않은 커밋과 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름, 나눠 쓰는 워크플로의 출처를 읽는 것, 나눠 쓰는 워크플로를 GitHub에서 찾고 그 사본을 세고 저장소의 표시를 읽거나 다는 `gh` 호출이 그런 것입니다.
+  to: PR 감시가 부르는 `gh`, 작업을 만들 때 이슈를 읽는 것, 워크트리를 재는 것, 베이스의 fetch, 나눠 쓰는 워크플로의 출처를 읽는 것, 나눠 쓰는 워크플로를 GitHub에서 찾고 그 사본을 세고 저장소의 표시를 읽거나 다는 `gh` 호출이 그런 것입니다. 커밋, 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름에는 스스로 끝날 시간을 몇 초 준 다음, 그때까지 끝나지 않은 git의 쓰기와 `gh` 호출을 끝냅니다.
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
@@ -68,7 +68,7 @@ The work changes no flow a user follows: no control, no sentence and no order of
   file: docs/architecture.ko.md
   section: 전체 구성
   from: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다.
-  to: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다. 사람이 PR을 여는 누름도 끝날 때까지 같은 차례를 잡습니다. 그래서 누름이 도는 동안 청한 시작은 누름이 끝나기를 기다리고, 시작하는 동안 온 누름은 체인이 돌면 거절됩니다. 차례를 기다리는 시작은 데몬에 하나뿐인 변경의 대기열을 잡고 있으므로, 작업의 생성, 브랜치의 이름 변경, 삭제와 그 대기열의 다른 일도 모든 저장소에서 함께 기다립니다.
+  to: 푸시는 작업의 상태를 읽지 않으므로 검사가 끝난 뒤에 돕니다. 사람이 PR을 여는 누름도 끝날 때까지 같은 차례를 잡습니다. 그래서 누름이 도는 동안 청한 시작은 누름이 끝나기를 기다리고, 시작하는 동안 온 누름은 체인이 돌면 거절됩니다. 브랜치를 base까지 끌어올리는 시작은 차례를 기다리는 동안 그 base의 차례를 잡고, 그 밖의 시작은 데몬에 하나뿐인 변경의 대기열을 잡고 있으므로, 작업의 생성, 브랜치의 이름 변경, 삭제와 그 대기열의 다른 일도 모든 저장소에서 함께 기다립니다.
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
@@ -94,7 +94,7 @@ The work changes no flow a user follows: no control, no sentence and no order of
   file: docs/architecture.md
   section: Overall layout
   from: - **The daemon's close leaves no git or `gh` it started at work.** The close ends what the daemon started in the background, the pull request watch's calls of `gh`, a creation's read of its issue, a measure of a worktree, the fetches of a base and a commit past its wait, the reads of a shared workflow's source, and the calls of `gh` that search GitHub for shared workflows, count their copies and read or set a repository's mark among them, and waits until each process has exited, so no git or `gh` of the daemon writes into a repository, a worktree or the run folder after the close.
-  to: - **The daemon's close leaves no git or `gh` it started at work.** The close ends what the daemon started in the background, the pull request watch's calls of `gh`, a creation's read of its issue, a measure of a worktree, the fetches of a base, and, once the close has waited for them, a commit, a save, an act of the Changes tab and a press that opens a pull request, the reads of a shared workflow's source, and the calls of `gh` that search GitHub for shared workflows, count their copies and read or set a repository's mark among them, and waits until each process has exited, so no git or `gh` of the daemon writes into a repository, a worktree or the run folder after the close.
+  to: - **The daemon's close leaves no git or `gh` it started at work.** The close ends what the daemon started in the background, the pull request watch's calls of `gh`, a creation's read of its issue, a measure of a worktree, the fetches of a base, the reads of a shared workflow's source, and the calls of `gh` that search GitHub for shared workflows, count their copies and read or set a repository's mark among them. It gives a commit, a save, an act of the Changes tab and a press that opens a pull request a few seconds to end by themselves, and then ends their writes of git and their calls of `gh`. It waits until each process has exited, so no git or `gh` of the daemon writes into a repository, a worktree or the run folder after the close.
 - change
   file: docs/architecture.md
   section: Overall layout
@@ -104,7 +104,7 @@ The work changes no flow a user follows: no control, no sentence and no order of
   file: docs/architecture.md
   section: Overall layout
   from: A push reads nothing of the work item, and runs once the checks end.
-  to: A push reads nothing of the work item, and runs once the checks end. A person's press that opens the pull request takes the same turn until it has ended, so a start asked for during the press waits for it, and a press asked for during a start is refused once the chain runs. A start that waits for the turn holds the daemon's one queue of changes, so creations, branch renames, deletes and the other steps of that queue wait with it, in every repository.
+  to: A push reads nothing of the work item, and runs once the checks end. A person's press that opens the pull request takes the same turn until it has ended, so a start asked for during the press waits for it, and a press asked for during a start is refused once the chain runs. While it waits for the turn, every start but the one that brings a branch up to its base holds the daemon's one queue of changes, so creations, branch renames, deletes and the other steps of that queue wait with it, in every repository; that one holds its base's turn instead.
 - add
   file: docs/architecture.md
   section: Overall layout

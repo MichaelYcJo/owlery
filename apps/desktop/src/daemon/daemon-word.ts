@@ -30,7 +30,7 @@ import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, no
 import { wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 
-/** How long the daemon's close waits for the acts under way in the worktrees' turns before it ends what still runs of them, where the options name no time. */
+/** How long the daemon's close waits for the acts under way in the worktrees' turns before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
 
 /** How often the pass over the person's words that no commit holds turns while a work item owes one, where the options name no time. */
