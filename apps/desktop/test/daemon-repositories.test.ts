@@ -277,8 +277,10 @@ describe("repositories", () => {
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Made before");
     const { url } = await daemon({ runDir, worktreesRoot: made.root });
     const c = await client(url);
-    expect((await c.message("ready")).repositories).toEqual([{ id: 1, folder: made.repo, name: "project", ...PLAIN }]);
-    expect((await listsRead(c)).workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET, ports: FIRST_BLOCK }]);
+    await c.message("ready");
+    const lists = await listsRead(c);
+    expect(lists.repositories).toEqual([{ id: 1, folder: made.repo, name: "project", ...PLAIN }]);
+    expect(lists.workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET, ports: FIRST_BLOCK }]);
     // The block the start gave the work item is kept in the store's own file, and the file the earlier build wrote stays as it was.
     expect(readdirSync(runDir).sort()).toEqual(["repositories.json", "work-items.json"]);
   });
