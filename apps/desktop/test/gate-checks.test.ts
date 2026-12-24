@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkChanges, checksAt } from "../src/daemon/gate-checks";
+import { failureRecordText } from "../src/daemon/gate-failure-record";
 import { gateText } from "../src/daemon/inspection-records";
 import { standingOf } from "../src/daemon/chain/standing";
 import { checkOwed } from "../src/daemon/chain/step";
@@ -153,6 +154,25 @@ describe("whether each check's newest run holds at the head", () => {
     // The merge keeps the branch's tree, so the head lacks the base's `src/b.ts`.
     git(repo, "merge", "--quiet", "--no-edit", "-s", "ours", "main");
     expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ holds: false }], owed: "lint" });
+  });
+
+  it("holds each check, the broad gate and a failure record of a check where a merge brought a path of their inputs that the base's own commits changed and took back", async () => {
+    const { repo, directory, main } = twoChecks();
+    const failedOn = recordRun(repo, "lint", main);
+    recordRun(repo, null, main);
+    write(repo, `${DIRECTORY}/trail/gate-failures/failure-1.md`, failureRecordText({ workItem: NAME, number: 1, check: "lint", head: failedOn, exit: 1 }));
+    commitAll(repo, "chore: record failure 1 of a check");
+    git(repo, "checkout", "--quiet", "main");
+    write(repo, "src/b.ts", "export const b = 1;\n");
+    write(repo, "feature.txt", "Another greeting\n");
+    commitAll(repo, "feat: b on the base");
+    git(repo, "rm", "--quiet", "src/b.ts", "feature.txt");
+    commitAll(repo, "revert: b on the base");
+    git(repo, "checkout", "--quiet", "feat/two");
+    git(repo, "merge", "--quiet", "--no-edit", "main");
+    expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ name: "lint", holds: true }], owed: null });
+    const { sinceGate, failures } = await standingOf(repo, directory, head(repo), "main", "head");
+    expect([sinceGate, failures.map(({ holds }) => holds)]).toEqual([[], [true]]);
   });
 
   it("holds a check whose input selects the work item's directory where only a closing record changed after its run, the gate's record its run wrote among them", async () => {

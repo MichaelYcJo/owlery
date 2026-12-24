@@ -99,7 +99,7 @@ export async function basePrefix(folder: string, baseBranch: string | null): Pro
 }
 
 /**
- * The text of the file at `path` in the commit the name `name` gives, read
+ * The commit the name `name` gives, whole, and the text of the file at `path` in it, read
  * by one `git cat-file --batch` asked `<name>^{commit}` and
  * `<name>^{commit}:<path>`, each on a line of its input: null where the name
  * gives no commit and where it holds a line's end, which would be two lines
@@ -117,7 +117,7 @@ export async function basePrefix(folder: string, baseBranch: string | null): Pro
  * key `Committed env files` is read through it too
  * (`env-files.ts#baseCommittedEnv`).
  */
-export async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
+export async function fileAtName(worktree: string, name: string, path: string): Promise<{ commit: string; text: string | null } | null> {
   if (/[\r\n]/u.test(name)) return null;
   const printed = await new Promise<Buffer>((resolve, reject) => {
     const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
@@ -128,22 +128,22 @@ export async function fileAtName(worktree: string, name: string, path: string): 
     child.stdin?.on("error", () => {});
     child.stdin?.end(`${name}^{commit}\n${name}^{commit}:${path}\n`);
   });
-  const objects: { type: string; bytes: Buffer }[] = [];
+  const objects: { name: string; type: string; bytes: Buffer }[] = [];
   let at = 0;
   for (let line = 0; line < 2; line += 1) {
     const end = printed.indexOf(10, at);
     if (end < 0) return null;
-    const [, type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
+    const [name = "", type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
     if (!/^\d+$/u.test(size)) {
-      objects.push({ type: "", bytes: Buffer.alloc(0) });
+      objects.push({ name: "", type: "", bytes: Buffer.alloc(0) });
       at = end + 1;
       continue;
     }
-    objects.push({ type, bytes: printed.subarray(end + 1, end + 1 + Number(size)) });
+    objects.push({ name, type, bytes: printed.subarray(end + 1, end + 1 + Number(size)) });
     at = end + 1 + Number(size) + 1;
   }
   if (objects[0]?.type !== "commit") return null;
   // Git prints a type of "" here only for a line it answered `missing` or `ambiguous`: a path the commit lacks, or a submodule's commit the repository does not hold.
   const object = objects[1];
-  return { text: object === undefined || object.type === "" ? null : object.type === "blob" ? object.bytes.toString("utf8") : "" };
+  return { commit: objects[0].name, text: object === undefined || object.type === "" ? null : object.type === "blob" ? object.bytes.toString("utf8") : "" };
 }

@@ -109,7 +109,7 @@ describe("a verifying round's prompt", () => {
   /** The prompt `roundStage` writes for the verifying round after `target` at the head of `repo`. */
   async function prompt(repo: string, target: string, failuresAfter: string[] = []): Promise<{ shown: string; diff: string }> {
     const head = commitOf(repo, "HEAD");
-    const standing = { rounds: [], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter } as unknown as Standing;
+    const standing = { rounds: [], head, base: "main", baseHead: commitOf(repo, "main"), directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter } as unknown as Standing;
     const step: Extract<Step, { is: "round" }> = { is: "round", round: 2, target: `${head}, fixes ${target}..${head}`, from: target };
     return roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, standing, step, { named: "main", commit: commitOf(repo, "main"), reads: "main", branch: "main" });
   }
@@ -167,7 +167,7 @@ describe("the runs of lines a merge dropped, in a round's prompt (#825)", () => 
   /** The prompt `roundStage` writes at the head of `repo`: for the verifying round after `target`, or for round 1 where `target` is null. */
   async function promptOf(repo: string, target: string | null): Promise<{ shown: string; diff: string }> {
     const head = commitOf(repo, "HEAD");
-    const standing = { rounds: target === null ? [] : [{ round: 1 }], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter: [] } as unknown as Standing;
+    const standing = { rounds: target === null ? [] : [{ round: 1 }], head, base: "main", baseHead: commitOf(repo, "main"), directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter: [] } as unknown as Standing;
     const step: Extract<Step, { is: "round" }> = target === null ? { is: "round", round: 1, target: `${head} against main`, from: null } : { is: "round", round: 2, target: `${head}, fixes ${target}..${head}`, from: target };
     return roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, standing, step, { named: "main", commit: commitOf(repo, "main"), reads: "main", branch: "main" });
   }
