@@ -17,6 +17,7 @@ import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { type RunnerChanges, runnerChanges } from "../src/daemon/test-runner-changes";
+import { sharedState } from "../src/daemon/shared-state";
 import { refusedAt, routeAt, workItemInspection } from "../src/daemon/inspection-state";
 import { inspectionStage } from "../src/daemon/stage-records";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
@@ -25,6 +26,7 @@ import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, give
 import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
 import { DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
+import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -202,20 +204,11 @@ describe("the order where the base names the check that runs the suite (#1795)",
 
   /** Commits on `branch` what `change` does, dated so the one of two commits that is `newer` is the later one, and gives `BRANCH` back. */
   function datedOn(repo: string, branch: string, newer: boolean, change: () => void): void {
-    const [author, committer] = [process.env.GIT_AUTHOR_DATE, process.env.GIT_COMMITTER_DATE];
-    const date = newer ? "2040-01-02T00:00:00Z" : "2040-01-01T00:00:00Z";
-    process.env.GIT_AUTHOR_DATE = date;
-    process.env.GIT_COMMITTER_DATE = date;
-    try {
+    dated(newer ? "2040-01-02T00:00:00Z" : "2040-01-01T00:00:00Z", () => {
       git(repo, "checkout", "--quiet", branch);
       change();
       git(repo, "checkout", "--quiet", BRANCH);
-    } finally {
-      if (author === undefined) delete process.env.GIT_AUTHOR_DATE;
-      else process.env.GIT_AUTHOR_DATE = author;
-      if (committer === undefined) delete process.env.GIT_COMMITTER_DATE;
-      else process.env.GIT_COMMITTER_DATE = committer;
-    }
+    });
   }
 
   /**
@@ -223,16 +216,23 @@ describe("the order where the base names the check that runs the suite (#1795)",
    * too, and changes a workflow, while `main` holds a commit of its own that
    * names the check `suite`; the branch merged `main` before its inspection where
    * `held`, and after it otherwise. Then `main` takes `other`, so the branch and
-   * `main` share two commits. `common` writes the common commit. Gives the cleared commit.
+   * `main` share two commits. `common` writes the common commit, and `base` more of
+   * the base's own. `first` says which of the two git names first by its id, either
+   * where it is not given. Gives the cleared commit.
    */
-  async function sharing(given: { held: boolean; newer: "common" | "base"; common?: (repo: string) => void }) {
+  async function sharing(given: { held: boolean; newer: "common" | "base"; common?: (repo: string) => void; base?: (repo: string) => void; first?: "common" | "base" }) {
     const { repo, main } = await builtWork.copy(cleanups);
     datedOn(repo, BRANCH, given.newer === "common", () => {
       (given.common ?? ((at) => write(at, "common.txt", "A commit two branches hold\n")))(repo);
       commitAll(repo, "feat: the common commit");
     });
     git(repo, "branch", "other");
-    datedOn(repo, "main", given.newer === "base", () => setRunner(repo, "suite"));
+    datedOn(repo, "main", given.newer === "base", () => {
+      given.base?.(repo);
+      setRunner(repo, "suite");
+      const common = git(repo, "rev-parse", "other").trim();
+      for (let tries = 1; given.first !== undefined && (head(repo) < common) !== (given.first === "base"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: name the check, try ${String(tries)}`);
+    });
     write(repo, WORKFLOW, "name: check\n");
     commitAll(repo, "ci: change the check");
     const taken = (): void => void git(repo, "merge", "--quiet", "--no-edit", "-X", "theirs", "main");
@@ -260,9 +260,32 @@ describe("the order where the base names the check that runs the suite (#1795)",
     }
   });
 
+  /** Writes into the config a key at the line the base's commit writes the name at. */
+  const clash = (repo: string): void => writeFileSync(join(repo, CONFIG), `${JSON.stringify({ ...(JSON.parse(readFileSync(join(repo, CONFIG), "utf8")) as object), Other: "suite" }, null, 2)}\n`);
+
+  it("names the key's change against either of the two shared commits where they conflict at the config, whichever git names first (L7)", async () => {
+    for (const first of ["common", "base"] as const) {
+      // The branch holds the base's side, so the key differs from the common commit alone.
+      const { repo } = await sharing({ held: true, newer: "common", common: clash, first });
+      expect(await runnerChanges(repo, CONFIG, "HEAD", "main"), first).toEqual({ key: { before: null, after: JSON.stringify("suite") }, workflows: [WORKFLOW] });
+    }
+  });
+
+  it("names a workflow file the two shared commits add with two contents where the branch holds the side git's merge of them wrote whole, whichever git names first (L7)", async () => {
+    const LINT = ".github/workflows/lint.yml";
+    const sides = { common: "\0the common commit's\n", base: "\0the base's\n" };
+    for (const first of ["common", "base"] as const) {
+      const { repo } = await sharing({ held: true, newer: "common", common: (at) => write(at, LINT, sides.common), base: (at) => write(at, LINT, sides.base), first });
+      write(repo, LINT, sides[first]);
+      git(repo, "add", "--", LINT);
+      git(repo, "commit", "--quiet", "--allow-empty", "-m", "ci: hold one side of the lint");
+      const { state, conflicts } = await sharedState(repo, "HEAD", "main");
+      expect([git(repo, "show", `${state ?? ""}:${LINT}`), conflicts], first).toEqual([sides[first], [LINT]]);
+      expect(await runnerChanges(repo, CONFIG, "HEAD", "main"), first).toEqual({ key: null, workflows: [WORKFLOW, LINT] });
+    }
+  });
+
   it("lapses it by that name too where the two shared commits conflict at the config, and where git cannot merge them, and holds again once that head is inspected (L7, N2)", async () => {
-    // The common commit writes a key at the line the base's commit writes the name at.
-    const clash = (repo: string): void => writeFileSync(join(repo, CONFIG), `${JSON.stringify({ ...(JSON.parse(readFileSync(join(repo, CONFIG), "utf8")) as object), Other: "suite" }, null, 2)}\n`);
     const conflicting = await sharing({ held: false, newer: "common", common: clash });
     expect(await broughtTo(conflicting.repo)).toBe(`suite at ${WORKFLOW}`);
     commitVerdict(conflicting.repo, { workItem: NAME });
