@@ -150,7 +150,8 @@ describe("a pull request a person opened and merged between two looks", () => {
     await until(() => (on.stored()?.state === "merged" ? true : undefined), "the merge a later look found");
   });
 
-  it("is not stored for a work item archived while gh read it, nor where the daemon closed by then (S9)", async () => {
+  it("is not stored for a work item archived while gh read it, nor where the daemon closed by then, which logs nothing of it (S9)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     for (const act of ["archived", "closed"] as const) {
       const on = await resting();
       const { pull } = mergedByHand(on.a.worktree, on.remote, branchOf(on.a));
@@ -169,5 +170,6 @@ describe("a pull request a person opened and merged between two looks", () => {
       } else await started.d.close();
       expect([on.stored(), on.gh.calls().length], act).toEqual([null, 3]);
     }
+    expect(error.mock.calls.filter(([line]) => String(line).includes("merged pull request"))).toEqual([]);
   });
 });

@@ -317,7 +317,7 @@ describe("the read of a merged pull request found before a create", () => {
     expect([await found.adopt(() => true), found.on.stored.map(({ number, state, pushed, mergeCommit }) => [number, state, pushed, mergeCommit])]).toEqual([true, [[7, "merged", "", B]]]);
     const left = reading(null);
     expect([await left.adopt(() => false), left.gh.calls()]).toEqual([false, []]);
-    for (const act of ["left", "closed"] as const) {
+    for (const act of ["left", "closed", "closed, which ends the read"] as const) {
       const at = reading(null);
       const looked = { now: true };
       at.gh.answer("view", { ...viewed(7, "MERGED", at.at, B), held: true });
@@ -325,6 +325,7 @@ describe("the read of a merged pull request found before a create", () => {
       await until(() => (at.gh.calls().length === 1 ? true : undefined), "the read of the one found");
       if (act === "left") looked.now = false;
       else at.on.closed = true;
+      if (act === "closed, which ends the read") at.gh.answer("view", { exit: 1 });
       at.gh.release("view");
       expect([await asked, at.on.stored], act).toEqual([false, []]);
     }
