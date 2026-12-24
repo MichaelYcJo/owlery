@@ -284,7 +284,7 @@ export interface WorkItem {
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   machineWait?: MachineWait | null;
-  /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold. Null where it holds none, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold, or of the branch's new name, where the `routing.md` at that HEAD names another branch than the work item's (`WordOwed.of`). Null where neither is owed, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   wordOwed?: WordOwed | null;
   /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   routeOwed?: WordOwed | null;
@@ -364,11 +364,12 @@ export interface PaneStage {
 }
 
 /**
- * What the commit of a word of the person's, or of the person's change of
+ * What the commit of a word of the person's, of a renamed branch's new name
+ * in the work item's `routing.md`, or of the person's change of
  * a work item's route in its view, waits for. `session`: the work item's
  * chain is running or a session of it is working, and for the route also a
  * pane of it runs a stage or the worktree's broad gate stands, and the
- * daemon commits the word once that has ended, unless a commit made
+ * daemon makes the commit once that has ended, unless a commit made
  * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
  * again. `why` is the second half of a sentence: for `session`, "the work
  * item's chain is running" or "a session of the work item is working", and
@@ -377,11 +378,16 @@ export interface PaneStage {
  * of its chain" or "the worktree's broad gate is running or waits for its
  * turn"; for `retry`, the first line that is not empty of what the failed
  * commit said, or of why nothing was written, without the periods and the
- * colon at its end.
+ * colon at its end. `of` is `branch` in `WorkItem.wordOwed` where the
+ * branch's new name is all that waits, and absent where a word of the
+ * person's record waits, alone or beside it. `WorkItem.routeOwed` holds none.
+ * A daemon of an earlier build sends no such field, and commits no name on
+ * this path.
  */
 export interface WordOwed {
   waits: "session" | "retry";
   why: string;
+  of?: "branch";
 }
 
 /** A heavy command that waits for its turn on the machine: its name, when it asked, by the daemon's clock, and how many of those that wait go before it. */

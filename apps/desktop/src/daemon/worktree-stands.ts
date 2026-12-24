@@ -3,9 +3,10 @@
 // under its bounds (`commitPaths`, `commitRunner`). What is under way in a
 // worktree (`underWay`) is read here and by the making of a work item's
 // branch.
-import { spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { gitIn } from "./worktree-git";
 
 /** What git keeps in a worktree's git folder while each of these is under way there, with the words a refusal names it by. */
@@ -107,7 +108,7 @@ export interface BoundedGit {
  * it runs share it.
  *
  * Each git is started as the leader of a process group of its own, with no
- * input, so what the repository runs for it, a hook, a clean filter or a
+ * input but the text `input` where one is given, so what the repository runs for it, a hook, a clean filter or a
  * signer, is in that group and reads the end of its input at once. Where the
  * limit passes or `ended` fires while git runs, the group is sent SIGTERM,
  * and `COMMIT_END_GRACE_MS` later SIGKILL where git has not exited or the
@@ -122,18 +123,21 @@ export interface BoundedGit {
  * after the limit is ended as it starts. A git that is not ended is over
  * when the pipe closes, which is when all it printed has arrived.
  */
-export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[]) => Promise<BoundedGit> {
+export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string) => Promise<BoundedGit> {
   const limitMs = bounds.limitMs ?? COMMIT_LIMIT_MS;
   const until = Date.now() + limitMs;
   const { ended } = bounds;
-  return (folder, args) =>
+  return (folder, args, input) =>
     new Promise((resolve) => {
       const overdue = `git ${args[0] ?? ""} did not end in ${String(limitMs / 1000)} seconds and was ended`;
       if (ended?.aborted) {
         resolve({ code: null, said: "", ended: "the commit was ended" });
         return;
       }
-      const child = spawn("git", args, { cwd: folder, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(bounds.env === undefined ? {} : { env: bounds.env }) });
+      const child = spawn("git", args, { cwd: folder, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(bounds.env === undefined ? {} : { env: bounds.env }) }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+      // A git that exits before it read all of its input closes the pipe, and its exit code says why.
+      child.stdin?.on("error", () => undefined);
+      child.stdin?.end(input);
       let stdout = "";
       let stderr = "";
       let why: string | null = null;

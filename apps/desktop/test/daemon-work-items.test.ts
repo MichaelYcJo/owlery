@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchOf, commitFile, git, temporaryClone, writeStore } from "./repositories";
-import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter } from "./daemon-run";
+import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter, listsRead } from "./daemon-run";
 import { world } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
 import { pause, until } from "./waits";
@@ -156,7 +156,9 @@ describe("what a person sets on a work item", () => {
     commitFile(workItem.worktree, "more.txt");
     expect((await c.message("inbox", (m) => m.workItems[0]?.newCommits === 2)).workItems[0]?.branch).toBe("owlery/second-name");
     const later = await daemon({ runDir, worktreesRoot: made.root });
-    expect((await (await client(later.url)).message("ready")).workItems).toMatchObject([{ title: "Second name", branch: "owlery/second-name", newCommits: 2 }]);
+    const again = await client(later.url);
+    await again.message("ready");
+    expect((await listsRead(again)).workItems).toMatchObject([{ title: "Second name", branch: "owlery/second-name", newCommits: 2 }]);
   });
 
   it("answers a rename of the branch that git's plan blocks with the plan's reason, on a branch a remote holds under its name with no upstream, and the title and the branch are the ones they were", async () => {

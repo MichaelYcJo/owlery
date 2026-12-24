@@ -8,7 +8,8 @@
 // runs, with the read of a local branch several subjects share, stands in
 // `worktree-git.ts`; the repository of a folder in `worktree-repository.ts`;
 // the bases' refs and their fetch in `worktree-bases.ts`; what a branch
-// holds since its base in `branch-since-base.ts`; what a delete would lose,
+// holds since its base in `branch-since-base.ts`; the rename of a branch in
+// `branch-rename.ts`; what a delete would lose,
 // with the removal, in `worktree-loss.ts`; where a worktree stands, with the
 // bounded commit, in `worktree-stands.ts`; and the reads of commits a chain
 // makes in `commit-reads.ts`.
@@ -17,12 +18,12 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { generateName } from "../shared/names";
 import { holdsCommit } from "./commit-reads";
-import { inConfigTurn } from "./config-turns";
+import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
-import { listedWorktrees } from "./worktree-loss";
+import { listedWorktrees, removeBranch } from "./worktree-loss";
 import { MAIN_CHECKOUT, repositoryOf } from "./worktree-repository";
-import { underWay } from "./worktree-stands";
+import { commitRunner, underWay } from "./worktree-stands";
 
 const SLUG_LENGTH = 40;
 
@@ -249,6 +250,39 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
 }
 
 /**
+ * Makes the local branch `local` at the remote's branch `tracks`, a ref by
+ * its full name, and writes that branch as its upstream, by two commands of
+ * one turn of the repository's `config` (`config-turns.ts#inConfigTurn`),
+ * which share `limitMs`. Where git makes no branch, or was ended before it
+ * exited 0, it throws git's words, or that git was ended and whether the
+ * branch stands, and removes nothing: another process may have made it.
+ * Where the upstream is not written, it removes the branch it made and throws
+ * git's words. Where the removal did not end well, it adds why, and whether
+ * the branch still stands.
+ */
+async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number): Promise<void> {
+  await inConfigTurn(
+    repo,
+    async (run) => {
+      const made = await run(repo, ["branch", "--quiet", "--no-track", local, tracks]);
+      if (made.code !== 0) throw new Error(made.ended === null ? made.said || "git branch failed" : `${made.ended}.${(await branchExists(repo, local)) ? ` The branch ${local} stands, with no upstream.` : ""}`);
+      const set = await run(repo, ["branch", "--quiet", `--set-upstream-to=${tracks}`, local]);
+      if (set.code === 0) return;
+      const removed = await commitRunner({ limitMs })(repo, ["branch", "--quiet", "-D", local]);
+      // Git's hints name the branch that is removed here.
+      const words = set.ended ?? (set.said.split("\n").filter((line) => !line.startsWith("hint:")).join("\n") || "git branch --set-upstream-to failed");
+      if (removed.code === 0) throw new Error(words);
+      const why = removed.ended ?? removed.said;
+      // Git can end with an error, or be ended, after it took the branch away, so what stands says which it is.
+      const refs = await git(repo, ["for-each-ref", "--format=%(refname)", `refs/heads/${local}`]).catch(() => null);
+      const stands = refs === null || refs.split("\n").includes(`refs/heads/${local}`);
+      throw new Error(`${words}\n${stands ? `The branch ${local} was not removed again: ${why}` : `The branch ${local} is gone, but git did not say that it finished: ${why}`}`);
+    },
+    limitMs,
+  );
+}
+
+/**
  * Makes a new worktree under `root`, in the folder `folderFor` names, for
  * a work item that starts from a base. The base is the one `base` names,
  * read as `worktree-bases.ts#baseRef` reads it, or the repository's default base where none
@@ -276,9 +310,11 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  *
  * A folder that names no repository, as `worktree-repository.ts#repositoryOf` reads it, a `base`
  * that is none of the repository's, and a `branch` that `pickedBranch`
- * refuses, are refused before anything is created.
+ * refuses, are refused before anything is created. The branch made to track a
+ * remote's is made as `trackingBranch` states, under `configLimitMs`, and git
+ * is asked to remove it where it makes no worktree on it.
  */
-export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
+export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; configLimitMs?: number; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
   const repo = await repositoryOf(options.folder);
   const baseBranch = options.base ?? (await basesOf(repo, options.chosenBase)).defaultBase;
   let start = "HEAD";
@@ -301,13 +337,13 @@ export async function createWorktree(options: Naming & { folder: string; root: s
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };
   }
   const { local, tracks } = picked;
-  if (tracks !== null) await inConfigTurn(repo, () => git(repo, ["branch", "--quiet", "--track", local, tracks]));
+  if (tracks !== null) await trackingBranch(repo, local, tracks, options.configLimitMs ?? CONFIG_LIMIT_MS);
   try {
     // A name a local branch bears is checked out as that branch, never read as another ref.
     await git(repo, ["worktree", "add", "--quiet", worktree, local]);
   } catch (error) {
-    // The branch made for this creation goes with it.
-    if (tracks !== null) await inConfigTurn(repo, () => git(repo, ["branch", "--quiet", "-D", local])).catch(() => "");
+    // The branch made for this creation goes with it. Why one was not removed is the log's, and the creation answers with why git made no worktree.
+    if (tracks !== null) await removeBranch(repo, local, options.configLimitMs).then((said) => said !== null && console.error(said), (undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));
     throw error;
   }
   const tip = (await git(repo, ["rev-parse", "--verify", `refs/heads/${local}`])).trim();
@@ -380,19 +416,6 @@ export async function planBranchRename(repo: string, branch: string, title: stri
     if (holder !== undefined) return blocked(`The remote ${holder} holds a branch ${branch}, so the branch keeps its name.`);
   }
   return { branch: named, blocked: null };
-}
-
-/**
- * Renames a local branch in the repository, with `git branch -m`. A worktree
- * that has the branch checked out then stands on the new name, and its folder
- * is untouched. Git moves the branch's section of the repository's `config`
- * with it, so the rename takes that file's turn (`config-turns.ts#inConfigTurn`).
- * Git refuses a name another branch bears, and its sentence is the error.
- * Where another process holds the lock of `config`, git's sentence is the
- * error too, and git has renamed the branch by then.
- */
-export async function renameBranch(repo: string, from: string, to: string): Promise<void> {
-  await inConfigTurn(repo, () => git(repo, ["branch", "-m", from, to]));
 }
 
 /**

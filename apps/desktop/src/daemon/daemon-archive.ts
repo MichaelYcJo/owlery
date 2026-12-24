@@ -272,9 +272,10 @@ export class ArchiveSubject {
     void plan();
   }
 
-  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s. */
+  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s. While it is under way the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
   archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
     const archive = async (): Promise<void> => {
+      let begun = false;
       try {
         const taken = archiveTaken(message, { workItem: (id) => this.store.workItem(id), deleting: (id) => this.deleting.has(id), archiving: (id) => this.archiving.has(id), chainRuns: (id) => this.chains.has(id) });
         if ("refused" in taken) throw new Error(taken.refused);
@@ -282,6 +283,7 @@ export class ArchiveSubject {
         const { held, running, removal } = taken;
         const { id } = held.item;
         this.archiving.add(id);
+        begun = true;
         try {
           if (removal === null) {
             // An archive that keeps the folder touches nothing on disk, so a pane that outlives the wait holds nothing back: the work item is archived, and the pane is listed as exited once its process ends.
@@ -304,6 +306,7 @@ export class ArchiveSubject {
         if (held.item.request !== null) this.startRequest(held.item.request);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+        if (begun) this.broadcastInbox();
       }
     };
     // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind them, the restores and the deletes.

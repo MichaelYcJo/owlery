@@ -2,15 +2,11 @@
 // work items' subject (`daemon-work-items.ts#WorkItemsSubject`) reads:
 // whether a `setWorkItem` is taken and what it stores, whether a
 // `planRename` and a `renameWorkItem` are taken and which of git's plans
-// they ask for, what a plan git answered gives the rename, and what the
-// commit of a routing a rename rewrote does at its turn. Each function takes
+// they ask for, and what a plan git answered gives the rename. Each function takes
 // what the subject read, and each read it takes later as a function it
 // calls at the point and in the order the subject read it before the
 // decisions stood here. None of them reads git, writes, commits or sends a
 // message: the subject keeps each of those acts, and their order.
-import { basename, join, relative } from "node:path";
-import { ROUTING_TRAILER } from "./chain/record-names";
-import { ROUTING_FILE } from "./decision-record";
 import type { RenamePlan } from "./worktrees";
 
 /** A work item with its repository, as the decisions read it, each member as `repositories.ts#Held` holds it. */
@@ -122,35 +118,4 @@ export function renameTaken<H extends SetHeld>(message: { id: number; title: unk
 export function branchPlanned(plan: RenamePlan): { refused: string } | { branch: string } {
   if (plan.blocked !== null || plan.branch === null) return { refused: plan.blocked ?? "The name names no branch." };
   return { branch: plan.branch };
-}
-
-/** The subject of the commit of a routing a rename of the branch rewrote. */
-export const RENAMED_ROUTING_SUBJECT = "chore: name the renamed branch in the work item's routing";
-
-/** What the commit of a routing a rename rewrote reads at its turn, each where `routingCommitTurn` asks for it. */
-export interface RoutingTurnReads {
-  /** Whether the work item's chain runs at the turn. */
-  chainRuns: () => boolean;
-  /** Whether a live pane of the work item says it is working, or a headless session of it is working, at the turn (`daemon-work-items.ts#WorkItemsSubject.works`). */
-  works: () => boolean;
-}
-
-/** The commit of a routing a rename rewrote at its turn: held, or due on the branch, of the paths, under the subject and the trailers. */
-export type RoutingCommitTurn = { is: "held" } | { is: "due"; branch: string; paths: [string]; subject: string; trailers: [string] };
-
-/**
- * What the commit of the `routing.md` of the work item's directory, which a
- * rename of the branch rewrote, does at its turn in the worktree's queue of
- * commits. It is held, and nothing is committed, where the work item's
- * chain runs, which is at work in the worktree between two stages too, where
- * a session of the work item works, and where the work item has no branch,
- * since no routing names a directory of a work item with no branch. The
- * chain is read first, and the sessions only where it rests. Otherwise the
- * commit is due on the work item's branch, of that one file by its path in
- * the worktree, under `RENAMED_ROUTING_SUBJECT`, with the trailer that names
- * the work item's directory.
- */
-export function routingCommitTurn(item: { worktree: string; branch: string | null }, directory: string, reads: RoutingTurnReads): RoutingCommitTurn {
-  if (reads.chainRuns() || reads.works() || item.branch === null) return { is: "held" };
-  return { is: "due", branch: item.branch, paths: [relative(item.worktree, join(directory, ROUTING_FILE))], subject: RENAMED_ROUTING_SUBJECT, trailers: [`${ROUTING_TRAILER}: ${basename(directory)}`] };
 }

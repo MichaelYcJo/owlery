@@ -486,7 +486,7 @@ export class PullRequestSubject {
    * sentence that says why, and the next read is due after `prRestPollMs`.
    * The bring-up counts such a call too (`BringUpSubject.onUnanswered`), and `held` may gain or lose its sentence on the base's turn there (`heldAfter`).
    * That wait counts from this read whether or not the read stores what it
-   * gave, since it asked GitHub. Where `ClientsSubject.readOutside` made every pull request
+   * gave, since it asked GitHub. A read that ends while the work item's chain runs stores nothing and sets no wait: where the run set none either, the turn at its end reads again a pull request the watch still follows. Where `ClientsSubject.readOutside` made every pull request
    * due while `gh` was asked, or a stage, or the press that opens a pull
    * request, stored the work item's pull request and set its next read
    * meanwhile, that time stands. A read of an output that stored meanwhile
@@ -534,8 +534,8 @@ export class PullRequestSubject {
     }
     if (this.closed) return false;
     read = this.bringUp.heldAfter(item.id, read);
-    // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
-    if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
+    // The read asked GitHub, so its wait counts from it whether or not it stores, except where the work item's chain runs now: this read is dropped below, no turn reads the work item while its chain runs (`watched`), and the time it was due stands for the turn after the run. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
+    if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due && !this.chains.has(item.id)) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A read of an output stores the pull request with that event's output and title alone changed (`readOutput`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs, titles and hands and their comment events. Any other store replaced it: a stage's or the press that opens a pull request's, and the press of "Merge"'s, which sets the fields its own reads give.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
     const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, title: __, ...event }) => ({ ...event, output: "unread" as const }))), []));

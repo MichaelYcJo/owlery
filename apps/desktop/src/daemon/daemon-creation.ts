@@ -43,13 +43,14 @@ import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, wo
  * Removes what a creation from issue `number` made, once a later step of it
  * failed: the worktree, with every file the creation wrote there, and then
  * `owned`, the branch the creation made, where it made one, since git deletes
- * no branch a worktree has checked out. An undo that fails is logged, and the
- * failure that called it is what the creation answers.
+ * no branch a worktree has checked out. An undo that fails is logged, as is
+ * what git left of the branch's removal, and the failure that called it is what the creation answers.
  */
-async function undoCreation(place: Worktree, owned: string | null, number: number): Promise<void> {
+async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<void> {
   try {
     await removeWorktree(place.repo, place.worktree, true);
-    if (owned !== null) await removeBranch(place.repo, owned);
+    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs);
+    if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
@@ -83,6 +84,7 @@ export interface CreationOptions {
   random?: () => number;
   now?: () => number;
   ports?: PortsOptions;
+  configLimitMs?: number;
 }
 
 /** The state of the daemon a creation reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -226,7 +228,7 @@ export class CreationSubject {
         const chosen = await this.portsFor();
         // A creation that names no branch takes the ready worktree where it is still what this creation would make, with the command this creation was shown.
         const take = async (repo: string, commit: string, folder: string): Promise<boolean> => (took.taken = await this.ready.take(repo, commit, folder, shownCommand(message))) !== null;
-        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, take });
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, take });
         // A taken worktree keeps the block its setup ran with, where it holds one.
         const ports = took.taken?.ports ?? chosen;
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
@@ -446,7 +448,7 @@ export class CreationSubject {
       await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver, release === null ? null : routingSays(release, issue.number));
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
-      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
+      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number, this.options.configLimitMs);
       throw error;
     }
   }
@@ -519,13 +521,13 @@ export class CreationSubject {
       for (const issue of picked) {
         // Each block is chosen before its worktree is made, apart from the blocks this request chose already.
         const ports = await this.portsFor(places.map((chosen) => chosen.ports));
-        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches }));
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs }));
         const title = issue.title.trim() || basename(made.worktree);
         places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true, given.release)), title, number: issue.number, ports });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
-      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number);
+      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number, this.options.configLimitMs);
       throw error;
     }
     const request = this.store.newRequest();

@@ -193,6 +193,16 @@ describe("a word of the person's that no commit holds", () => {
     expect(decisionMark({ ...LOGIN, decisions: [decided], wordOwed: { waits: "session", why: "a session of the work item is working" } }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
+  it("says of the branch's new name, where it is all that waits, that no commit holds it, why, and what Owlery does, and marks no line with it, after a failed commit neither", () => {
+    const refused = { waits: "retry", why: "the hook says no", of: "branch" } as const;
+    expect(wordOwedSays({ ...LOGIN, wordOwed: refused })).toEqual({ text: "The branch's new name in routing.md was not committed: the hook says no. Owlery tries again.", failed: true });
+    expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working", of: "branch" } })).toEqual({
+      text: "The branch's new name in routing.md is in no commit yet: a session of the work item is working. Owlery commits it once that has ended.",
+      failed: false,
+    });
+    expect([wordOwedMark({ ...LOGIN, wordOwed: refused }), decisionMark({ ...LOGIN, wordOwed: refused }, null)]).toEqual(["", { text: "", title: "" }]);
+  });
+
   it("says nothing and marks nothing where nothing is owed, and reads a work item of a daemon of an earlier build, which sends no such field, as one that owes nothing", () => {
     expect(wordOwedSays({ ...LOGIN, wordOwed: null })).toBeNull();
     expect(wordOwedMark({ ...LOGIN, wordOwed: null })).toBe("");
