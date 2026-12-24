@@ -179,6 +179,13 @@ describe("a kept commit at the chain's next start", () => {
     write(committed.repo, ROUND, "The round, closed.\n");
     expect(await committed.finish()).toBe(false);
     expect([again(committed), committed.text(ROUND), existsSync(join(committed.runDir, "taken-back"))]).toEqual([[why(committed)], "A person's text.\n", false]);
+
+    // The branch holds the text the worktree does, so nothing is lost and no copy is made.
+    const both = cut();
+    write(both.repo, ROUND, "A person's text.\n");
+    git(both.repo, "commit", "--quiet", "-m", "docs: write the round again", "--", ROUND);
+    expect(await both.finish()).toBe(false);
+    expect([again(both), both.text(ROUND), existsSync(join(both.runDir, "taken-back"))]).toEqual([[why(both)], "A person's text.\n", false]);
   });
 
   it("stops the chain with the path, and writes nothing, where the other text cannot be copied, and keeps no copy where the decision's commit is refused (S8)", async () => {

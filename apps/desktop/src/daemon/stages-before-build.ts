@@ -95,8 +95,7 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
  * runs again after its first commit was taken back, which a decision by
  * Owlery in the record says (`cut-commit.ts#takesBack`), a record that holds
  * questions of the first batch gains each question below that it does not
- * hold, by its text or by what its answer sets, and it is null where none is
- * new. A reframe (`after` names its round) hands over no question. It appends a
+ * hold, by its text, and it is null where none is new. A reframe (`after` names its round) hands over no question. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
  * open row a person answers in the tables of `frame/questions.md`, as
  * `frame-questions.ts#framerQuestions` reads it, with the framer's named
@@ -114,7 +113,7 @@ export function batchAtFrame(record: string, questions: string, routing: string,
   const stands = readDecisionRecord(record);
   const again = after === null && stands.noBatch === null && stands.decisions.some(({ kind, heavy, decided }) => kind === "local" && heavy === null && decided.startsWith(stageName("frame", 0)));
   if (holdsBatch(stands) && !again) return null;
-  const held = (question: NewBatchQuestion): boolean => stands.questions.some(({ asks, sets }) => asks === oneLine(question.asks) || (sets !== null && sets === (question.sets ?? null)));
+  const held = (question: NewBatchQuestion): boolean => stands.questions.some(({ asks }) => asks === oneLine(question.asks));
   let next = record;
   for (const question of framerQuestions(questions)) if (!held(question)) next = withBatchQuestion(next, question);
   const route = routeQuestion(routing, skeleton);
