@@ -12,8 +12,8 @@ Three more changes come with the kept list:
 - A tab that said the work item's folder was gone reads the changes again once the daemon sees the folder.
 - The daemon no longer writes an older reading of a branch over a newer one. A slow read that began before a commit could end after a newer read, and the window showed the older state until the next read.
 
-#1000's case is fixed. A file that was never drawn was held 8 px shorter than its drawing, since its place left out the editor's own padding, and three such files add up to the 24 px the issue reports. An added file of fewer than 2,000 lines is now held at the height it is drawn at. A file that changed while it was off the screen is held by its new counts, and no longer at the height of its old diff.
+#1000's case is fixed. A file that was never drawn was held 8 px shorter than its drawing, since its place left out the editor's own padding, and three such files add up to the 24 px the issue reports. An added text file of fewer than 2,000 lines is now held at the height of its lines. A file whose counts changed while it was off the screen is held by its new counts.
 
-A file with lines of context or several hunks can still be held too short, since the list does not count those rows. Its first drawing then moves the files below it and the scroll bar. An exact height would need the whole patch from git at each read of the list, and `frame/questions.md` holds that choice as Q1 for the owner.
+The first drawing of a file can still move the files below it and the scroll bar, where it is drawn higher or lower than it was held. The list does not count lines of context or further hunks, a comment under a line adds its own height, a file too large to draw shows a sentence in place of its lines, and a file whose diff changed while its counts stayed is held at the height it was last drawn at. For lines of context and further hunks, an exact height would need the whole patch from git at each read of the list, and `frame/questions.md` holds that choice as Q1 for the owner.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

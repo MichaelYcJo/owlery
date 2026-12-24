@@ -54,7 +54,7 @@ Out:
 | A17 the person left | Given A16's line out of the page, when the person presses the pointer anywhere in the window or gives another element the keyboard, and the line comes back, then the gutter takes no keyboard | a built-app case |
 | A18 a press on the page | Given the keyboard on a drawn control, when the person presses a part of the page that takes no keyboard, then the keyboard stays on the page through a later drawing of the lines, as today | the case of #65 in `apps/desktop/test/line-comments-view.test.ts` |
 | A19 a hunk's staging control | Given the keyboard on a hunk's staging control, when a scroll takes its row out of the drawn lines and brings it back, then the control has the keyboard. When its act is answered in a file of many hunks, then the control of the hunk now at its place has it | a built-app case |
-| A20 the held height (#1000) | Given an added file of fewer than 2,000 lines that was never drawn, when it is first drawn, then its body keeps its height. Given a file let go off the screen, when its counts change, then it is held by the new counts, and otherwise at the height it was drawn at | a built-app case |
+| A20 the held height (#1000) | Given an added file of fewer than 2,000 lines that the tab draws and that holds no comment, and that was never drawn, when it is first drawn, then its body keeps its height. Given a file let go off the screen, when its counts change, then it is held by the new counts, and otherwise at the height it was drawn at | a built-app case |
 | B1 two reads cross | Given a slow read of a branch that began before a commit, and a read that began after it and ended first, when the slow one ends, then the daemon still holds the newer reading and tells no client the older one | a `process` case that orders the two reads |
 | B2 the branch is gone | Given a held reading, when the latest read finds no branch, then the reading goes, as today | the same file |
 
@@ -128,6 +128,6 @@ No message between the window and the daemon changes, and nothing stored does.
 - **Count the rows of each file's diff**, so the window holds the exact height of a file with lines of context or several hunks before it draws it. Not taken, for the cost in Q1.
 - **Mark the files that changed since the person last looked.** #913 holds it.
 
-Amended 2026-12-24 by the orchestrator: *Scope* items 2, 3 and 7 with the row "Stage hunk" taken from *Out*, A19, H1, the four last changes of `## Rule changes`, and the second case of `## Removes`, each by what the build found (`trail/phases/`); and by round 1 (`trail/rounds/round-1.md`) the opening paragraph, *Scope* items 3 and 10, the *Out* item on #1000, A20 and the second item of *What the daemon could do beyond the issue*.
+Amended 2026-12-24 by the orchestrator: *Scope* items 2, 3 and 7 with the row "Stage hunk" taken from *Out*, A19, H1, the four last changes of `## Rule changes`, and the second case of `## Removes`, each by what the build found (`trail/phases/`); and by round 1 (`trail/rounds/round-1.md`) the opening paragraph, *Scope* items 3 and 10, the *Out* item on #1000, A20 and the second item of *What the daemon could do beyond the issue*, and by round 2 (`trail/rounds/round-2.md`) A20.
 
 Framed 2026-12-24 by framer, before the build.
