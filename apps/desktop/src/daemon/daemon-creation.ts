@@ -16,7 +16,8 @@ import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { CommitBounds } from "./bounded-git";
-import { makeBranch } from "./branch-making";
+import { commitAt, makeBranch } from "./branch-making";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -34,7 +35,7 @@ import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
-import { withoutHooks } from "./worktree-git";
+import { closed, git, withoutHooks } from "./worktree-git";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
@@ -45,18 +46,41 @@ import { type Worktree, branchName, createWorktree, planWorktree, worktreesRoot 
  * Removes what a creation from issue `number` made, once a later step of it
  * failed: the worktree, with every file the creation wrote there, and then
  * `owned`, the branch the creation made, where it made one, since git deletes
- * no branch a worktree has checked out. No hook of the repository runs for either. An undo that fails is logged, as is
- * what git left of the branch's removal, and the failure that called it is what the creation answers.
+ * no branch a worktree has checked out. No hook of the repository runs for either.
+ *
+ * `owned` stays where it holds a commit that no other ref holds and that does
+ * not carry the trailer of the issue's commit (`stages-before-build.ts#recordIssue`):
+ * a hook of the repository can have made one. The undo then gives a sentence,
+ * with a space before it, that names the branch and the newest such commit,
+ * and logs it as well, since no window hears an answer the daemon's close cut
+ * off. It gives an empty text otherwise.
+ *
+ * An undo that fails is logged, as is what git left of the branch's removal,
+ * and the failure that called it is what the creation answers. Where git
+ * cannot say what the branch holds, that is such a failure, and the branch
+ * stays.
  */
-async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<void> {
+async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<string> {
   try {
     await removeWorktree(place.repo, place.worktree, true);
+    if (owned !== null && (await commitAt(place.repo, owned)) !== null) {
+      const [other] = (await git(place.repo, ["rev-list", "--max-count=1", "--invert-grep", `--grep=^${ROUTING_TRAILER}: `, `refs/heads/${owned}`, "--not", `--exclude=refs/heads/${owned}`, "--all"])).split("\n");
+      if (other !== undefined && other !== "") {
+        const left = ` The branch ${owned} was not removed: it holds the commit ${other}, which Owlery did not make.`;
+        console.error(`the creation from issue #${String(number)} was undone but for its branch.${left}`);
+        return left;
+      }
+    }
     const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, { env: await withoutHooks(place.repo) });
     if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
+  return "";
 }
+
+/** What a creation that failed answers: its failure, and after it what its undo left (`undoCreation`), where it left something. */
+const refusedWith = (error: unknown, left: string): unknown => (left === "" ? error : new Error(`${closed(error instanceof Error ? error.message : String(error))}${left}`));
 
 /** The workflow a new worktree with no branch chooses at the commit it was checked out at (`inspection-state.ts#workflowNamedAt`), and null where git could not say, which the log then says. */
 async function workflowOfNew(id: number, place: Worktree): Promise<WorkItemWorkflow | null> {
@@ -439,7 +463,9 @@ export class CreationSubject {
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays, and so does one the
-   * failed making of the branch left, since it is not the creation's.
+   * failed making of the branch left, since it is not the creation's. A
+   * branch that holds a commit Owlery did not make stays too, and what is
+   * thrown names it (`undoCreation`).
    */
   private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
@@ -459,8 +485,7 @@ export class CreationSubject {
       await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver, release === null ? null : routingSays(release, issue.number));
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
-      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number, this.options.configLimitMs);
-      throw error;
+      throw refusedWith(error, await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number, this.options.configLimitMs));
     }
   }
 
@@ -473,7 +498,7 @@ export class CreationSubject {
    * names: every worktree and its records' commit (`recordPicked`) before
    * any setup copies a path or runs a command. Where a step fails before the
    * first setup, it removes every worktree and every branch the creation
-   * made, keeps no work item, and throws a sentence that names the issue it
+   * made, except a branch `undoCreation` leaves and names, keeps no work item, and throws a sentence that names the issue it
    * failed at. Each routing names the framer and the crafter. Each work
    * item is then stored under one request, its setup runs as one creation's
    * does, and no pane of the creation's kind starts: the work is handed
@@ -538,8 +563,9 @@ export class CreationSubject {
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
-      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number, this.options.configLimitMs);
-      throw error;
+      let left = "";
+      for (const { place, number } of places.reverse()) left += await undoCreation(place, place.ownsBranch ? place.branch : null, number, this.options.configLimitMs);
+      throw refusedWith(error, left);
     }
     const request = this.store.newRequest();
     const stored: Held[] = [];

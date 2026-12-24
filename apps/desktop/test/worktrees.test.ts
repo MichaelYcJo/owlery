@@ -370,6 +370,27 @@ describe("createWorktree", () => {
       expect(spy.mock.calls.map((parts) => parts.join(" "))).toEqual([`the branch remote-only of a refused creation was not removed: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`]);
     });
 
+    it("leaves the branch where a commit landed on it before git refused its upstream, and names that commit", async () => {
+      const { repo, create, lock } = fromRemote();
+      standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "committed "*" refs/heads/remote-only") [ -e '${lock}' ] || { : > '${lock}'; git -c core.hooksPath=/dev/null update-ref refs/heads/remote-only "$(git commit-tree -p refs/heads/remote-only -m taken 'refs/heads/remote-only^{tree}')"; } ;; esac\nexit 0`);
+      const { message } = await create().then(() => new Error("made"), (error: Error) => error);
+      expect(message).toContain("could not lock config file");
+      expect(git(repo, "log", "-1", "--format=%s", "remote-only").trim()).toBe("taken");
+      expect(message).toContain(`\nThe branch remote-only was not removed again: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`);
+    });
+
+    it("removes no branch it made where git cannot say at which commit it stands: the refusal says so where the upstream was not written, and the log where git made no worktree", async () => {
+      const { base, repo, create, lock, logged } = await refusedAfterTheBranch();
+      gitThat(cleanups, base, '[ "$1" = for-each-ref ] && [ "$3" = refs/heads/remote-only ]', "refuse");
+      await expect(create()).rejects.toThrow("already registered");
+      expect(logged()).toEqual(["the branch remote-only of a refused creation was not removed: kept by the stand-in"]);
+      expect(localBranches(repo)).toEqual(["main", "remote-only"]);
+      git(repo, "branch", "--quiet", "-D", "remote-only");
+      writeFileSync(lock, "");
+      await expect(create()).rejects.toThrow(/could not lock config file[^]*\nThe branch remote-only was not removed again: kept by the stand-in$/u);
+      expect(localBranches(repo)).toEqual(["main", "remote-only"]);
+    });
+
     it("is ended by the caller's signal while git makes the branch, says so, and leaves no branch", async () => {
       const { base, repo, create, folder } = fromRemote();
       const ending = new AbortController();

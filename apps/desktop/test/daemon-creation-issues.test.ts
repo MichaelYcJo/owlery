@@ -342,6 +342,28 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
   });
 
+  it("leaves the branch where a hook committed on it and then refused, and names that commit", async () => {
+    const { repo, root, c } = await picking();
+    const branch = "owlery/start-from-an-issue";
+    standIn(join(repo, ".git", "hooks", "post-checkout"), '[ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ] && exit 0\ngit -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken\necho "refused by the hook" >&2\nexit 3');
+    c.send(create(repo, 1));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(git(repo, "log", "--format=%s", `main..${branch}`).trim()).toBe("taken");
+    expect(message).toBe(`refused by the hook. The branch ${branch} was not removed: it holds the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make.`);
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+  });
+
+  it("removes no branch of an undone creation where git cannot say what commits it holds, and logs that", async () => {
+    const { base, repo, c } = await picking();
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
+    gitThat(cleanups, base, '[ "$1" = rev-list ]', "refuse");
+    const said = logged();
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
+    expect(said).toEqual(["the creation from issue #7 was not undone: kept by the stand-in"]);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("owlery/start-from-an-issue");
+  });
+
   it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
     const { base, repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
@@ -442,6 +464,20 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect(git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree "))).toHaveLength(1);
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
+  it("leaves the branch of an undone hand-over that holds a commit a hook made beside the issue's, and names that commit with the issue it failed at", async () => {
+    const { repo, gh, c } = await picking();
+    gh.answer("view-8", { out: JSON.stringify(SECOND) });
+    const branch = "owlery/start-from-an-issue";
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'if git diff --cached --name-only | grep -q hand-over-a-second-issue; then echo "lint refused the second" >&2; exit 1; fi\nexit 0');
+    standIn(join(repo, ".git", "hooks", "post-commit"), "git -c core.hooksPath=/dev/null update-ref HEAD \"$(git commit-tree -p HEAD -m taken 'HEAD^{tree}')\"");
+    c.send(create(repo, 1, { issues: [7, 8] }));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(message).toMatch(/^Issue #8 could not be handed over, so no work item was created: [^]*lint refused the second/u);
+    expect(git(repo, "branch", "--list", "--format=%(refname:short)", "owlery/*").trim()).toBe(branch);
+    expect(git(repo, "log", "-1", "--format=%s", branch).trim()).toBe("taken");
+    expect(message).toContain(` The branch ${branch} was not removed: it holds the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make.`);
   });
 
   it("writes issue.md and the record of its batch, and no routing, into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {

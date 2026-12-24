@@ -39,7 +39,7 @@ export interface BranchOwed {
 }
 
 /** The commit a local branch stands at, or null where none bears the name. It throws git's words where git cannot say. */
-async function commitAt(folder: string, name: string): Promise<string | null> {
+export async function commitAt(folder: string, name: string): Promise<string | null> {
   // A pattern also matches the refs under it, so each line's ref is compared whole.
   const refs = (await git(folder, ["for-each-ref", "--format=%(objectname) %(refname)", `refs/heads/${name}`])).split("\n");
   return refs.find((line) => line.endsWith(` refs/heads/${name}`))?.split(" ")[0] ?? null;
