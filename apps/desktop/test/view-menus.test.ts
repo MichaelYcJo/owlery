@@ -181,6 +181,20 @@ describe("workItemMenu", () => {
     ]);
   });
 
+  it("holds for an archived work item whose folder an archive removed, in this order, Restore, the issue's item where it was picked from one, Copy branch name where it has a branch and Delete, with a rule above each but the first, and no Open in and no Copy path; and as before where the folder was kept, where a daemon of an earlier build sends no word of it and where the work item is not archived (M1, M2)", () => {
+    const removed: WorkItem = { ...LOGIN, archivedAt: 50, folderRemoved: 50, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } };
+    const restore = { label: "Restore", action: { do: "restore", id: 1 }, divides: false };
+    const link = { label: "Open issue #50 on GitHub", action: { do: "link", url: "https://github.com/owner/project/issues/50" }, divides: true };
+    const copy = { label: "Copy branch name", action: { do: "copy", text: "owlery/fix-the-login-bug" }, divides: true };
+    const remove = { label: "Delete", action: { do: "delete", id: 1 }, divides: true };
+    expect(plain(workItemMenu(removed, APPS, GROUPS))).toEqual([restore, link, copy, remove]);
+    expect(plain(workItemMenu({ ...removed, issue: null }, APPS, GROUPS))).toEqual([restore, copy, remove]);
+    expect(plain(workItemMenu({ ...removed, issue: null, branch: null }, APPS, GROUPS))).toEqual([restore, remove]);
+    const { folderRemoved: _, ...earlier } = removed;
+    for (const kept of [{ ...removed, folderRemoved: null }, earlier as WorkItem]) expect(workItemMenu(kept, APPS, GROUPS).map((entry) => entry.label)).toEqual(["Restore", "Open in", "Open issue #50 on GitHub", "Copy path", "Copy branch name", "Delete"]);
+    expect(workItemMenu({ ...removed, archivedAt: null }, APPS, [])).toEqual(workItemMenu({ ...removed, archivedAt: null, folderRemoved: null }, APPS, []));
+  });
+
   it("says that an archive keeps the folder or removes it with its work kept, and that a restore of a work item whose folder an archive removed puts the folder back and runs the setup again", () => {
     const described = (workItem: WorkItem, label: string): string | undefined => workItemMenu(workItem, [], []).find((entry) => entry.label === label)?.description;
     expect(described(LOGIN, "Archive")).toBe("Take the work item off the lists and end its sessions. Its dialog can remove its folder to free the disk, with its work kept for a restore, or keep the folder. Its branch stays on disk.");

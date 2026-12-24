@@ -10,7 +10,11 @@
 //
 // The record of the worktree, or of its copy in the store of an archive that
 // removed the folder, is the one the daemon last read for the lists, so this
-// module asks git for the merged commit's record alone. A commit
+// module asks git for the merged commit's record alone. Where a person removed
+// the folder by hand that is the record the branch holds, once a read of the
+// branch gave it (`daemon-record.ts`), and it is compared with a merged commit
+// read while the folder stood: with no directory in a worktree or a store, this
+// module reads none. A commit
 // never changes, so a reading of one the clone holds is kept in memory for as
 // long as the work item stores that head and has that directory, and asks git
 // nothing more. Nothing is stored: a daemon that starts reads it again. A
