@@ -148,7 +148,7 @@ describe("a kept commit at the chain's next start", () => {
     expect([readKept(on.runDir, 1), on.state.chain.stages, on.state.read]).toEqual([{ is: "none" }, [{ ...STAGE, failure: "Owlery took back the commit of its record, and the stage runs again. The branch no longer holds that commit", endedAt: NOW }], 1]);
   });
 
-  it("leaves each block that carries the person's word and each question and decision the head holds, takes back a step the head holds and the block of a batch with no question, and removes a record the head does not hold (S7, H4)", async () => {
+  it("leaves each block that carries the person's word and each step, question and decision the head holds, takes back the block of a batch with no question, and removes a record the head does not hold (S7, H4)", async () => {
     const worded = cut();
     write(worded.repo, DECISIONS, withStepTaken(worded.text(DECISIONS), 2));
     git(worded.repo, "rm", "--quiet", "--cached", "--", ROUND);
@@ -162,7 +162,7 @@ describe("a kept commit at the chain's next start", () => {
     write(held.repo, DECISIONS, added(STOOD));
     git(held.repo, "commit", "--quiet", "--amend", "-m", "chore: carry the record", "--", DECISIONS);
     expect(await held.finish()).toBe(false);
-    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toEqual([[], ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
+    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toEqual([[{ id: 2, ...LEFT, state: "left" }], ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
 
     const none = withNoBatch(STOOD, "The framer left no question.");
     const batch = cut({ blocks: addedBlocks(STOOD, none), applied: [] });
@@ -417,6 +417,18 @@ describe("a stage whose record the branch holds in another text", () => {
     const theirs = head(build.repo);
     rmSync(join(build.repo, PLAN));
     expect([await build.finish(), recordedNow(build), git(build.repo, "show", `HEAD:${PLAN}`)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]], `${planOf([`\`${theirs.slice(0, 8)}\``])}\n`]);
+  });
+
+  it("is owed still where the person committed some of the pass's closes and not all, with the step their commit holds left as it stands, whether or not the commit was refused before (H4)", async () => {
+    const both = closedRecord(1, `${"a".repeat(40)} against main`, { 1: `fixed ${"b".repeat(7)}`, 2: `fixed ${"c".repeat(7)}` });
+    for (const refused of ["the hook refuses", null]) {
+      const on = cut({ texts: [{ path: ROUND, before: OPEN, after: both }], refused });
+      write(on.repo, ROUND, CLOSED);
+      git(on.repo, "add", "--", ROUND, DECISIONS);
+      git(on.repo, "commit", "--quiet", "-m", "docs: by hand");
+      expect([await on.finish(), recordedNow(on)]).toEqual([false, [["docs: by hand", CUT_STAGE_SUBJECT], 1, ["Publish the page."]]]);
+      expect(on.text(ROUND)).toBe(CLOSED);
+    }
   });
 
   it("is owed still where the branch's text closes no finding the pass closed, and of a pass that closed none where the head lacks a reversal it took in", async () => {

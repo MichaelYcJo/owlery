@@ -429,15 +429,16 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
 
 /**
  * The text of the record of decisions without what the kept commit wrote
- * there, with the text the head holds, where the records still owe the
- * stage (`landed`). Of the blocks the commit adds, these stay:
+ * there and no commit of the branch holds. Of the blocks the commit adds,
+ * these stay:
  *
  * - One that carries a person's word: a step that stands `taken`, an
  *   answered question, a decision in another state than it was written in.
- * - A question or a decision the head holds, as where a commit of a person's
- *   word carried the record. A step the head holds goes, since the stage
- *   leaves it again, and so does the block of a batch that held no question,
- *   since the frame writes its batch again.
+ * - One the head holds, as where a commit of a person's word carried the
+ *   record. A stage that runs again leaves no step that stands there in the
+ *   same words (`stage-outcome.ts#stageChange`). The block of a batch that
+ *   held no question goes all the same: it names nothing for the person, and
+ *   the frame that runs again could write no question beside it.
  * - The decision on an edit of a `.env` file, since the edit stands whatever
  *   became of the commit.
  * - Each block of a pass whose merge stands (`merges`), since no later
@@ -449,7 +450,7 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
  */
 function withoutKept(text: string, committed: string, { blocks, applied }: KeptCommit, merges: boolean): { stood: string; written: string } {
   const always = (block: AddedBlock): boolean => merges || (block.is === "decision" && readDecisionRecord(block.text).decisions.some(({ kind }) => kind === "local"));
-  const stays = (block: AddedBlock): boolean => always(block) || addedBlockIn(text, block) === "worded" || ((block.is === "question" || block.is === "decision") && addedBlockIn(committed, block) !== null);
+  const stays = (block: AddedBlock): boolean => always(block) || addedBlockIn(text, block) === "worded" || (block.is !== "batch" && addedBlockIn(committed, block) !== null);
   const without = blocks.filter((block) => !stays(block)).reduce(withoutAddedBlock, text);
   return { stood: withReversalsBack(without, applied), written: withReversalsBack(withAddedBlocks(without, blocks.filter(always)).text, applied) };
 }

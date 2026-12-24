@@ -97,7 +97,7 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     expect([under(worktree, cut.subject).length, steps(worktree), status(worktree)]).toEqual([1, STEP(), []]);
   });
 
-  it("leaves each of its steps once where a word of the person's on one of them was committed between two refusals, the one marked taken beside the one the stage leaves again (S9, H4)", async () => {
+  it("leaves each of its steps once where a word of the person's on one of them was committed between two refusals, the one marked taken beside the one the stage leaves again, and the one the head holds left where it stands (S9, H4)", async () => {
     const cut: Cut = { ...CUTS.round, given: { proofer: (given) => `${LEAVES}\n${leavesBlock("Tell the readers.", "By mail.", "It leaves the machine.")}\n${clean(given)}` } };
     const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" })) });
     const { c } = await next();
@@ -106,7 +106,7 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     refuseOnce(worktree, cut.subject);
     expect(await c.startChain(1)).toBe("done");
     await ended(c);
-    expect(steps(worktree)).toEqual([["Publish the page.", "taken"], ["Publish the page.", "left"], ["Tell the readers.", "left"]]);
+    expect(steps(worktree)).toEqual([["Publish the page.", "taken"], ["Tell the readers.", "left"], ["Publish the page.", "left"]]);
   });
 
   it("is committed on the head as it stands where the branch gained a commit, with its step once under the next id where another block took its own, though a daemon closed as it finished it (S6)", async () => {
