@@ -3,7 +3,7 @@ under any person's or repository's git configuration.
 
 **This module is the one place that holds what a script reads of git against
 a configuration: the keys that reshape it, with the subcommands they reshape,
-and the rule on submodules below, which no key can hold.** A configuration can put
+and the rule on submodules below, which takes an option.** A configuration can put
 text into the fields a script parses, take a commit's paths out of a
 listing, or follow a path into another path's history. `argv` sets each key
 measured to do that with `-c`, which outranks every configuration file and
@@ -27,9 +27,10 @@ the path with `-z`, which quotes none.
 **A submodule pointer a commit or the index moved is named whatever the
 settings say.** Git leaves it out of what it prints under
 `diff.ignoreSubmodules` and under `ignore` of `.gitmodules`. A branch can
-write the second itself, and it stands over the first, so no key undoes it.
-`argv` gives the option `--ignore-submodules`, which stands over both,
-directly after the subcommand's name:
+write the second itself, and it stands over the first, so only a key that
+names the submodule undoes it. `argv` gives the option
+`--ignore-submodules`, which stands over both, directly after the
+subcommand's name:
 
   diff-tree, diff-index,     `none`
   log, show

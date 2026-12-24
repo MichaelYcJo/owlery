@@ -2,8 +2,9 @@
 // commit or the index moved is named whatever the settings say (#783). Git
 // leaves such a pointer out of what it prints under `diff.ignoreSubmodules` of
 // its configuration and under `ignore` of `.gitmodules`. A branch can write
-// the second itself, and no setting undoes it, so a command that prints such a
-// move is given the option `--ignore-submodules`, which stands over both.
+// the second itself, and only a setting that names the submodule undoes it, so
+// a command that prints such a move is given the option `--ignore-submodules`,
+// which stands over both.
 //
 // The rule stands here alone in the daemon, and two starts of git apply it
 // (`bounded-git.ts#start` and `release-close-github.ts#releaseGit`), so no

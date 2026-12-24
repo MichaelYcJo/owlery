@@ -25,7 +25,7 @@ const example = (told: Told, command: readonly [string, ...string[]], before: re
 const ID = "1".repeat(40);
 const OTHER = "2".repeat(40);
 
-/** The examples. The first of each group are commands the daemon runs, and the last are the forms a reading of the arguments could take for another. */
+/** The examples, in groups by what the command is told: commands the daemon runs, and forms a reading of the arguments could take for another. */
 export const POINTER_EXAMPLES: readonly PointerExample[] = [
   // What commits hold, whatever the arguments.
   example("none", ["diff-tree", "--no-commit-id", "--numstat", "-z", "-r", "--root", "--no-renames", ID, "--", ".", ":(exclude,glob)**/test/**"]),
