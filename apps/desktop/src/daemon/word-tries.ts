@@ -11,10 +11,10 @@
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { cutText } from "./daemon-text";
 
-/** How long after a failed try to commit a word of the person's, or a change of the route, the daemon tries again, where the options name no time. Each further failure doubles the wait, to `WORD_RETRY_MAX_MS` at most. */
+/** How long after a failed try to commit a word of the person's, a branch's new name, or a change of the route, the daemon tries again, where the options name no time. Each further failure doubles the wait, to `WORD_RETRY_MAX_MS` at most. */
 export const WORD_RETRY_MS = 60_000;
 
-/** The longest wait between two tries to commit a word of the person's, or a change of the route. */
+/** The longest wait between two tries to commit a word of the person's, a branch's new name, or a change of the route. */
 export const WORD_RETRY_MAX_MS = 60 * 60_000;
 
 /** The failed tries to commit a work item's owed words and its branch's new name, or its change of the route: how many failed one after another, what the last said, as the log holds it and as the lists carry it, when the next is due, by the daemon's clock, and the text of what the commit holds and the branch's head the last one was made at. */

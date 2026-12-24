@@ -87,9 +87,9 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   configLimitMs?: number;
   /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
-  /** How often the pass over the person's words that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
+  /** How often the pass over the person's words, the branches' new names and the changes of a route that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
   wordPassMs?: number;
-  /** How long after the first failed try to commit a word of the person's the daemon tries again; `word-tries.ts#WORD_RETRY_MS` when absent. */
+  /** How long after the first failed try to commit a word of the person's, a branch's new name or a change of the route the daemon tries again; `word-tries.ts#WORD_RETRY_MS` when absent. */
   wordRetryMs?: number;
   /** How long a hello's answer waits for the read of the work items' new commits. It stays under the second the app gives a daemon to answer (`answers` of src/main/daemon-client.ts). */
   readyWaitMs?: number;

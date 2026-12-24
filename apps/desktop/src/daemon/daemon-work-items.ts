@@ -297,7 +297,7 @@ export class WorkItemsSubject {
         let { branch, ownsBranch } = held.item;
         // Whether the rename wrote the new branch into the routing of the work item's directory.
         let routed = false;
-        // What git left of the branch's rename, where it did not end well and the branch bears its new name.
+        // What `branch-rename.ts#renameBranch` says of a rename that was carried out: what git left where it did not end well, and a branch of the old name that stands again.
         let said: string | null = null;
         if (asked !== null) {
           // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses. Where git does not end well, `branch-rename.ts#renameBranch` says whether the branch bears its new name, and the rename is answered by that.
