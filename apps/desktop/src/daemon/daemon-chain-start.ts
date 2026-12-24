@@ -112,7 +112,7 @@ export interface ChainStartUses {
 export class ChainStartSubject {
   // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each finishes the commit of a stage's record the end cut, where one is kept, and goes on from its records once the root has built every subject (`resumeCuts`).
   private readonly cut: ReadonlySet<number>;
-  // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
+  // The work items that are not archived, stand in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
   private readonly withoutFolder: readonly number[];
   // The requests whose turn waits in the queue of changes and has not begun (`startRequest`).
   private readonly turnsQueued = new Set<number>();
@@ -785,7 +785,7 @@ export class ChainStartSubject {
     return holdSays(this.othersOfRequest(workItemId), (id) => this.store.workItem(id)?.item.title ?? String(id));
   }
 
-  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as `batchItemOf` reads them, or null where it was handed over in no request. */
+  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as `batchItemOf` reads them, or null where it stands in no request. */
   private othersOfRequest(workItemId: number): RequestBatch<BatchItem> | null {
     const request = this.store.workItem(workItemId)?.item.request ?? null;
     if (request === null) return null;

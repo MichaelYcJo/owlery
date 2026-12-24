@@ -36,7 +36,7 @@ export function needsWord(item: BatchItem): boolean {
 /**
  * Why a start of a work item that holds its batch waits for its request,
  * from the batch of the other work items of its request
- * (`batch.ts#requestBatch`), or null where it was handed over in no
+ * (`batch.ts#requestBatch`), or null where it stands in no
  * request: the sentence that names each of them that holds an open question
  * of its batch, "The work item waits for its request's answers: <titles>.";
  * where none does, the one that names each of them that holds no batch yet,
@@ -90,7 +90,7 @@ export interface RequestItem {
 /**
  * Whether the write of a chain gives its work item a request of its own
  * (`ChainStartSubject.chainSet`): the chain is `stopped`, and the work item,
- * as the store holds it before the write, was handed over in a request and
+ * as the store holds it before the write, stands in a request and
  * holds no batch, so it leaves the request for good. A work item that holds
  * its batch keeps its request at a stop, since its batch is part of the
  * request's answers. The work item is read only for a chain that stops, and
