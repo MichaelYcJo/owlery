@@ -172,6 +172,59 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const state of ["skipped", "failed", "pending"] as const) expect(mergeOwed(given({}, { inspected: false, inspectionCheck: { state, link: null } })), state).toEqual({ owed: false, why: none });
   });
 
+  describe("for a pull request in conflict with its base, for which GitHub starts no workflow of the event pull_request (#1903)", () => {
+    const CONFLICT: PullRequest["mergeState"] = { mergeable: "CONFLICTING", status: "DIRTY" };
+    const NO_INSPECTION = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+    const suite: BaseTestRunner = { is: "named", name: "suite" };
+    const behind = { holds: false, behind: 2, why: "The pull request's head lacks 2 commits of release/x." } as const;
+    type Read = Parameters<typeof given>[1];
+    /** Each way a check the merge needs is missing with nothing else among the checks holding it, and the hold of the missing check. */
+    const missing: [string, BaseTestRunner, Read, string][] = [
+      ["no check", { is: "local" }, { checks: "none", list: [], inspected: false }, NO_INSPECTION],
+      ["no inspection among passed checks", { is: "local" }, { list: [passed("build")], inspected: false }, NO_INSPECTION],
+      ["no named check", suite, { list: [passed("inspection")], testRunner: { name: "suite", state: "absent" } }, testRunnerHeldSays("suite", "absent")],
+      ["neither the named check nor the inspection", suite, { checks: "none", list: [], inspected: false, testRunner: { name: "suite", state: "absent" } }, testRunnerHeldSays("suite", "absent")],
+    ];
+
+    it("goes on past a check GitHub does not list to the base's tip, and is held there as a head that lacks the tip (S1, S2)", () => {
+      for (const [name, testRunner, read] of missing) {
+        expect(mergeOwed(given({ testRunner, reads: null }, { ...read, mergeState: CONFLICT })), name).toEqual({ owed: "read" });
+        expect(mergeOwed(given({ testRunner, reads: { ...READS, tip: behind } }, { ...read, mergeState: CONFLICT })), name).toEqual({ owed: false, why: behind.why, tip: true });
+      }
+      // The conditions between the checks and the tip hold as ever.
+      const [, , none] = missing[0]!;
+      expect(mergeOwed(given({ reads: null, unread: { heavy: 1, steps: 0 } }, { ...none, mergeState: CONFLICT }))).toEqual({ owed: false, why: heavyUnreadSays });
+    });
+
+    it("merges nothing where the head holds the base's tip, and holds with the missing check's sentence (S3)", () => {
+      for (const [name, testRunner, read, why] of missing) expect(mergeOwed(given({ testRunner }, { ...read, mergeState: CONFLICT })), name).toEqual({ owed: false, why });
+    });
+
+    it("holds on the missing check with no read asked where GitHub has not worked the merge out, says it merges, or said nothing of it", () => {
+      const states: PullRequest["mergeState"][] = [{ mergeable: "UNKNOWN", status: "UNKNOWN" }, { mergeable: "MERGEABLE", status: "BLOCKED" }, undefined];
+      for (const mergeState of states) for (const [name, testRunner, read, why] of missing) expect(mergeOwed(given({ testRunner, reads: null }, { ...read, mergeState })), `${name}, ${String(mergeState?.mergeable)}`).toEqual({ owed: false, why });
+    });
+
+    it("holds as without the conflict on a check that failed, still runs or judged nothing, though the other needed check is missing (S2)", () => {
+      const why = (testRunner: BaseTestRunner, read: Read): unknown => {
+        const [held, without] = [CONFLICT, undefined].map((mergeState) => mergeOwed(given({ testRunner, reads: null }, { ...read, mergeState })));
+        expect(held).toEqual(without);
+        return held;
+      };
+      expect(why({ is: "local" }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }], inspected: false })).toMatchObject({ owed: false, why: expect.stringMatching(/^A check on the pull request's head still runs/u) as string });
+      expect(why({ is: "local" }, { checks: "failed", list: [{ name: "build", state: "failed", link: null }], inspected: false })).toEqual({ owed: false, why: "The check build failed on the pull request's head, so Owlery does not merge it." });
+      for (const state of ["failed", "pending", "neutral", "skipped"] as const) expect(why(suite, { inspected: false, testRunner: { name: "suite", state } }), state).toEqual({ owed: false, why: testRunnerHeldSays("suite", state) });
+      expect(why({ is: "local" }, { inspected: false, inspectionCheck: { state: "skipped", link: null } })).toEqual({ owed: false, why: NO_INSPECTION });
+      expect(why({ is: "local" }, { inspected: false, inspectionCheck: { state: "neutral", link: null } })).toMatchObject({ owed: false, why: expect.stringContaining("judged nothing") as string });
+    });
+
+    it("holds on a check that failed or still runs beside a named check GitHub does not list (S2)", () => {
+      const testRunner = { name: "suite", state: "absent" } as const;
+      expect(mergeOwed(given({ testRunner: suite, reads: null }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }], testRunner, mergeState: CONFLICT }))).toMatchObject({ owed: false, why: expect.stringMatching(/^A check on the pull request's head still runs/u) as string });
+      expect(mergeOwed(given({ testRunner: suite, reads: null }, { checks: "failed", list: [{ name: "build", state: "failed", link: null }], testRunner, mergeState: CONFLICT }))).toMatchObject({ owed: false, why: "The check build failed on the pull request's head, so Owlery does not merge it." });
+    });
+  });
+
   it("holds a head whose inspection reads neutral, a hotfix branch's status that GitHub lists success among them, with the sentence that the check judged nothing, and one whose verdict reads passed while the head is not inspected with the sentence that Owlery could not read it (round 1 of #1640, H3)", () => {
     // A hotfix branch whose head holds a cleared inspection while another arm of the check refuses it: GitHub lists the status inspection success, titled "Skipped for a hotfix branch: cleared at the head commit, with other refusals", which Owlery reads neutral.
     const neutral = given({}, { list: [passed("build"), { name: "inspection", state: "neutral", link: null }], inspectionCheck: { state: "neutral", link: null }, inspected: false });

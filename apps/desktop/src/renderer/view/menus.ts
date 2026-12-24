@@ -141,17 +141,19 @@ function openEntries(folder: string, whose: string, apps: readonly InstalledApp[
  * choice of account (`offersAccounts`); Pin or Unpin, and Mute notifications or Unmute notifications; "Move
  * to" for each of `groups`, the groups of its repository, but the one it
  * stands in, and "Move out of" that one; Archive and Delete. The menu of an
- * archived work item holds Restore, "Open in", the issue's item, the two copies and Delete.
+ * archived work item holds Restore, "Open in", the issue's item, the two copies and Delete,
+ * and leaves out "Open in" and Copy path where an archive removed its folder (`WorkItem.folderRemoved`).
  * The folder that is opened and copied is the work item's worktree.
  */
 export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], groups: readonly Group[], accounts = false): MenuEntry[] {
   const { id, worktree: folder } = workItem;
   const mark = issueMark(workItem);
-  const open: MenuEntry[] = [openEntries(folder, "the work item's", apps), ...(mark === null ? [] : [{ label: mark.says, description: `Open ${mark.url} in the browser.`, action: { do: "link" as const, url: mark.url }, divides: false }])];
+  const removed = workItem.archivedAt !== null && (workItem.folderRemoved ?? null) !== null;
+  const open: MenuEntry[] = [...(removed ? [] : [openEntries(folder, "the work item's", apps)]), ...(mark === null ? [] : [{ label: mark.says, description: `Open ${mark.url} in the browser.`, action: { do: "link" as const, url: mark.url }, divides: removed }])];
   const { branch } = workItem;
   const copies: MenuItem[] = [
-    { label: "Copy path", description: "Put the worktree folder's whole path on the clipboard.", action: { do: "copy", text: folder }, divides: true },
-    ...(branch === null ? [] : [{ label: "Copy branch name", description: `Put ${branch} on the clipboard.`, action: { do: "copy" as const, text: branch }, divides: false }]),
+    ...(removed ? [] : [{ label: "Copy path", description: "Put the worktree folder's whole path on the clipboard.", action: { do: "copy" as const, text: folder }, divides: true }]),
+    ...(branch === null ? [] : [{ label: "Copy branch name", description: `Put ${branch} on the clipboard.`, action: { do: "copy" as const, text: branch }, divides: removed }]),
   ];
   // A delete removes the branch only where Owlery made it, which a daemon of an earlier build, sending no `ownsBranch`, did for every work item. A work item with no branch has none Owlery made.
   const removes = workItem.ownsBranch !== false ? "Remove the work item's worktree and its local branch from disk" : "Remove the work item's worktree from disk";
@@ -164,7 +166,7 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
     ...(own ? [{ label: `Move out of ${own.name}`, description: "List the work item among its repository's ungrouped work items again.", action: { do: "set" as const, id, groupId: null }, divides: false }] : []),
   ].map((entry, at) => ({ ...entry, divides: at === 0 }));
   // A restore of a work item whose folder an archive removed opens the restore dialog (../restore).
-  const restores = (workItem.folderRemoved ?? null) === null ? "Put the work item back among the repository's work items, with the panes it had." : "Put the work item's folder back as it was, run its setup again, and put the work item back among the repository's work items, after a dialog names what comes back.";
+  const restores = removed ? "Put the work item's folder back as it was, run its setup again, and put the work item back among the repository's work items, after a dialog names what comes back." : "Put the work item back among the repository's work items, with the panes it had.";
   if (workItem.archivedAt !== null) return [{ label: "Restore", description: restores, action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },

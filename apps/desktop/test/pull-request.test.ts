@@ -438,6 +438,32 @@ describe("where the branch goes", () => {
     expect(git(bare, "rev-parse", "refs/heads/feat-2").trim()).toBe(later);
   });
 
+  it("writes nothing where the repository's config names the upstream already, so a git that holds the config's lock fails no such push, and writes a key that differs (T5)", async () => {
+    const made = repository();
+    const bare = bareRemote(made.base, made.repo);
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    const pushed = (as: string, commit: string, given: Record<string, string> = env): Promise<void> => pushBranch({ gh: ["gh"], env: given, cwd: made.repo, limitMs: 20_000 }, "origin", "feat", commit, as);
+    const upstream = (): string[] => ["remote", "merge"].map((key) => git(made.repo, "config", "--local", "--get-all", `branch.feat.${key}`).trim());
+    const lock = join(made.repo, ".git", "config.lock");
+    git(made.repo, "switch", "--quiet", "-c", "feat");
+    write(made.repo, "a.txt", "a\n");
+    // An upstream another config gives is not the repository's own, so the push writes it there.
+    const elsewhere = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "branch.feat.remote", GIT_CONFIG_VALUE_0: "origin", GIT_CONFIG_KEY_1: "branch.feat.merge", GIT_CONFIG_VALUE_1: "refs/heads/feat" };
+    await pushed("feat", commitAll(made.repo, "feat: greet the person"), { ...env, ...elsewhere });
+    expect(upstream()).toEqual(["origin", "refs/heads/feat"]);
+    write(made.repo, "b.txt", "b\n");
+    const second = commitAll(made.repo, "feat: a later change");
+    // The person's git in a terminal holds the lock.
+    writeFileSync(lock, "");
+    await pushed("feat", second);
+    expect(git(bare, "rev-parse", "refs/heads/feat").trim()).toBe(second);
+    expect(await refusal(pushed("person-named", second))).toMatch(/^git config branch\.feat\.merge exited with code \d+: error: could not lock config file /u);
+    rmSync(lock);
+    // A second value beside the one wanted is no upstream git reads as that branch alone.
+    git(made.repo, "config", "--add", "branch.feat.remote", "origin");
+    expect(await refusal(pushed("feat", second))).toMatch(/^git config branch\.feat\.remote exited with code \d+: /u);
+  });
+
   it("pushes the commit to the branch it is told to push to, and writes that branch as the local branch's upstream", async () => {
     const made = repository();
     const bare = bareRemote(made.base, made.repo);

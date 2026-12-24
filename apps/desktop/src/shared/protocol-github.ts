@@ -134,7 +134,7 @@ export interface PullRequest {
   base?: string;
   /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
   draft?: boolean;
-  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, and after it, or alone, that the work item no longer holds its base's turn (`daemon/base-bring-up.ts#passedOverSays`), as text the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
   held?: string | null;
   /** Each author whose request for changes held Owlery's delegated merge at the watch's last read of the pull request, as a login, or as null for a review GitHub gives no login for, oldest first by the time of that request (`shared/changes-requested.ts#changesRequested`). It stands only where that read held the merge for requests for changes, beside `held`, and the watch's read and a person's press drop it where they drop `held`. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
   changesHold?: (string | null)[];
@@ -254,7 +254,7 @@ export interface FailedCheckRef {
   name: string;
 }
 
-/** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and no merge reads it. */
+/** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and the daemon's delegated merge reads from it whether the pull request conflicts with its base, where GitHub does not list a check that merge needs (`daemon/chain/pull-request.ts#mergeOwed`). */
 export interface MergeState {
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   status: "DIRTY" | "UNKNOWN" | "BLOCKED" | "BEHIND" | "UNSTABLE" | "HAS_HOOKS" | "CLEAN";

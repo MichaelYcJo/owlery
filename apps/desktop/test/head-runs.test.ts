@@ -3,10 +3,11 @@
 // #918's H3): whether the newest run of each workflow ended and passed, from
 // answers of the form the frame's probe of #1326's head printed, and the one
 // call of the person's `gh` that reads them, given here as a function that
-// answers the call and notes it, so no case starts a command.
+// answers the call and notes it, so no case starts a command; and whether a
+// run of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns } from "../src/daemon/head-runs";
+import { headRunsOf, readHeadRuns, readRunUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -86,5 +87,21 @@ describe("the read of the runs through the person's gh (H3)", () => {
   it("holds the merge, with the call's own words in the sentence, where the call fails or prints no JSON", async () => {
     expect(await readHeadRuns(gh(new Error("gh api exited with code 1: HTTP 502")), HEAD)).toEqual({ ended: false, reason: "unread", why: "Owlery could not read the workflow runs of the pull request's head, so it does not merge it: gh api exited with code 1: HTTP 502." });
     expect(await readHeadRuns(gh("<html>"), HEAD)).toMatchObject({ ended: false, reason: "unread" });
+  });
+});
+
+describe("whether a run of the head has not ended, for the turn of a base (#1903 H1)", () => {
+  it("is so where any run listed has not ended, one beside a failed run and an earlier run of a workflow among them, and not where each ended, however, or none stands", async () => {
+    const failed = run(1, 10, "check", "completed", "failure");
+    expect(await readRunUnended(gh(answer([failed, run(2, 11, "inspection", "queued", null)])), HEAD)).toBe(true);
+    expect(await readRunUnended(gh(answer([run(9, 10, "check", "completed", "success"), run(2, 10, "check", "in_progress", null)])), HEAD)).toBe(true);
+    expect(await readRunUnended(gh(answer([failed, run(2, 11, "inspection", "completed", "success")])), HEAD)).toBe(false);
+    const none = gh(answer([]));
+    expect(await readRunUnended(none, HEAD)).toBe(false);
+    expect(none.calls).toEqual([["api", `repos/{owner}/{repo}/actions/runs?head_sha=${HEAD}&per_page=100`]]);
+  });
+
+  it("counts as so where the call fails, or the answer is no list of runs or lists fewer than stand", async () => {
+    for (const bad of [new Error("HTTP 502"), "<html>", {}, answer([], 101), answer([null]), { workflow_runs: [] }, { total_count: 0 }]) expect(await readRunUnended(gh(bad), HEAD), String(bad)).toBe(true);
   });
 });

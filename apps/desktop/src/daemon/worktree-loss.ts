@@ -10,6 +10,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
+import { inConfigTurn } from "./config-turns";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
@@ -172,8 +173,8 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
   await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
 }
 
-/** Removes a local branch of the repository, with `git branch -D`, where it exists. No ref of a remote is named to git, and nothing is pushed. */
+/** Removes a local branch of the repository, with `git branch -D`, where it exists. Git removes the branch's section of the repository's `config` with it, so the removal takes that file's turn (`config-turns.ts#inConfigTurn`). No ref of a remote is named to git, and nothing is pushed. */
 export async function removeBranch(repo: string, branch: string): Promise<void> {
   if (!(await branchExists(repo, branch))) return;
-  await git(repo, ["branch", "-D", "--", branch]);
+  await inConfigTurn(repo, () => git(repo, ["branch", "-D", "--", branch]));
 }

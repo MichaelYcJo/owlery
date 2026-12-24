@@ -31,7 +31,8 @@
 // agent or a pane. What each answer of the test owes, and its sentence,
 // stands in `base-bring-up.test.ts`, and the test itself in
 // `merge-tree.test.ts`.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
@@ -45,6 +46,7 @@ import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingO
 import { repoView, viewAt } from "./chain-delegated";
 import { PULL_REQUEST_URL, client, standing } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -119,6 +121,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
+      storeHeld: () => undefined,
       hands: (workItemId, at) => {
         asked.push([workItemId, at]);
         return Promise.resolve(hands(workItemId));
@@ -445,7 +448,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says.startsWith(chainStoppedSays(`Owlery's merge of \`${STORED_BASE}\` into the branch failed: `).replace(/\.$/u, ""))).toBe(true);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), pushedHead(stood)]).toEqual([at, [], false, null]);
-    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which no merge reads, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
+    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
     rmSync(hook);
     gh.answer("view", viewAt(at, { mergeable: "MERGEABLE", mergeStateStatus: "BEHIND" }));
     c.send({ type: "readLists", requestId: 7 });
@@ -644,8 +647,12 @@ describe("the turn of a base among the delegated work items that wait on its tip
   });
 
   it("stops the chain where the broad gate fails at the merged head, pushes nothing, leaves the pull request at the head it had, and frees the turn for the other (A8)", async () => {
-    const w = await waiting("false", { [`${GATE_INPUT}input.txt`]: "Input of the gate\n" });
+    // The first's stopped chain frees the turn, so its gate fails only once the case has read the second's hold, which could otherwise come too late to be said (#1772). The gate also ends once its folder is gone, which this case's cleanup removes.
+    const gate = realpathSync(mkdtempSync(join(tmpdir(), "owlery-held-gate-")));
+    cleanups.push(() => removeFolder(gate));
+    const w = await waiting(`while [ -d '${gate}' ] && [ ! -e '${gate}/released' ]; do sleep 0.05; done; exit 1`, { [`${GATE_INPUT}input.txt`]: "Input of the gate\n" });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    writeFileSync(join(gate, "released"), "");
     const stopped = await w.c.chain(w.first.id, "stopped");
     expect(stopped.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["gate failed"]);
     expect([w.merged(w.first), w.pushed(w.first), w.c.workItem(w.first.id)?.pullRequest?.head]).toEqual([[w.at.first, w.moved], w.at.first, w.at.first]);

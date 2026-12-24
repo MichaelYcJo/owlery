@@ -217,8 +217,7 @@ export type MergeTurn = { holds: string | null; release?: string } | { reads: st
  * answer (`owed`), at the branch's head it read (`head`) and the checks GitHub
  * listed (`viewed`): where the merge is not owed, the hold `mergeOwed` gives, with
  * the release whose close it names, which is none where nothing was asked of
- * Owlery; where it is owed, or owed
- * on every condition but those `MergeReads` gives, and a merge was asked
+ * Owlery; where it is owed, or waits on `MergeReads`, and a merge was asked
  * before at the same head and checks (`earlier`), the hold that merge left,
  * whether it went through or not, so a merge is asked again only once the
  * head or the checks change; and otherwise it reads for the merge.

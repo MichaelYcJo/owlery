@@ -37,7 +37,7 @@ export class UpstreamUnlisted extends Error {
 
 /**
  * The branch of the remote a push of the work item's branch `branch` goes to,
- * read before the push, which writes the upstream it reads. It reads the
+ * read before the push, which can write the upstream it reads. It reads the
  * branch the upstream names (`pull-request-find.ts#pushedTo`), which gives the
  * local name for an upstream of another name that stands on another remote, or
  * whose remote-tracking branch does not hold the work item's records, as a

@@ -30,6 +30,11 @@ export function wirePullRequest(root: Wiring): void {
       return item !== undefined && handsMergeAt(item, head, (worktree, directory, at) => parts.chainStage.skeletonAt(worktree, directory, at));
     },
     listing: (folder, base, commit) => mergeLeaves.says(folder, base, commit),
+    storeHeld: (workItemId, pullRequest) => {
+      parts.store.setWorkItem(workItemId, { pullRequest });
+      parts.clientsSubject.broadcastInbox();
+    },
+    checksLimitMs: options.checksLimitMs,
   });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
@@ -59,5 +64,5 @@ export function wirePullRequest(root: Wiring): void {
       : null;
   parts.releaseClose = new ReleaseCloseSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), mergeTurns: parts.pullRequest.mergeTurns, personMergesOf: (folder) => parts.repositories.personMergesOf(folder), holdEnded: (repositoryId, branch) => parts.pullRequest.readBase(repositoryId, branch), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), roleSessions: parts.roleSessions, numbers: parts.releaseNumber, issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held) });
   parts.mergePullRequest = new MergePullRequestSubject(options, { store: parts.store, chains: root.chains, branches: root.branches, workItems: parts.workItems, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), mergeTurns: parts.pullRequest.mergeTurns });
-  parts.openPullRequest = new OpenPullRequestSubject(options, { store: parts.store, ledger: parts.ledger, chains: root.chains, branches: root.branches, pullRequestDue: root.pullRequestDue, ending: root.ending, isClosed: root.isClosed, workItems: parts.workItems, pullRequest: parts.pullRequest, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.openPullRequest = new OpenPullRequestSubject(options, { store: parts.store, ledger: parts.ledger, chains: root.chains, branches: root.branches, pullRequestDue: root.pullRequestDue, ending: root.ending, isClosed: root.isClosed, workItems: parts.workItems, pullRequest: parts.pullRequest, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
 }
