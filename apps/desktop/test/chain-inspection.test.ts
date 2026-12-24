@@ -165,7 +165,7 @@ describe("the inspection of a work item's chain", () => {
       { subject: "chore: record the orchestrator's ruling on the inspector's question", body: TRAILER, paths: [DECISIONS] },
       INSPECTION_COMMIT,
     ]);
-    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({ decisions: [{ id: 1, kind: "answered", decided: "Item 4 covers a renamed branch.", grounds: "Read in `frame/design.md`.", by: "orchestrator", state: { is: "decided" } }], questions: [] });
+    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({ decisions: [{ id: 1, kind: "answered", decided: "Item 4 covers a renamed branch.", grounds: `On the inspector's question of run 1, inspection.md at blob ${git(a.worktree, "rev-parse", `HEAD~1:${DIRECTORY}/inspection.md`).slice(0, 12)}: Read in \`frame/design.md\`.`, by: "orchestrator", state: { is: "decided" } }], questions: [] });
     // The second verdict names the commit that holds the decision, and its prompt names the gate's one run, at the commit before it.
     const ruled = git(a.worktree, "rev-parse", "HEAD~1").trim();
     const gated = git(a.worktree, "rev-parse", "HEAD~4").trim();
@@ -193,7 +193,7 @@ describe("the inspection of a work item's chain", () => {
     expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({
       decisions: [],
       questions: [],
-      steps: [{ id: 1, does: "Push the branch to `origin`.", how: "`git push origin HEAD`", grounds: "A push to a branch the person merges leaves the machine.", by: "orchestrator", state: "left" }],
+      steps: [{ id: 1, does: "Push the branch to `origin`.", how: "`git push origin HEAD`", grounds: expect.stringMatching(/^On the inspector's question of run 1, inspection\.md at blob [0-9a-f]{12}: A push to a branch the person merges leaves the machine\.$/u) as string, by: "orchestrator", state: "left" }],
     });
     expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the inspector's verdict", "chore: record the orchestrator's ruling on the inspector's question", "chore: record the inspector's verdict"]);
     expect(started.map(({ role }) => role?.role)).toEqual(["inspector", "orchestrator", "inspector"]);
@@ -218,7 +218,7 @@ describe("the inspection of a work item's chain", () => {
     expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => prompt.includes("step or defer>"))).toEqual([false, false, true]);
     const record = readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"));
     expect(record.decisions.map(({ id, kind, by }) => [id, kind, by])).toEqual([[1, "answered", "orchestrator"], [2, "answered", "orchestrator"], [3, "route", "orchestrator"]]);
-    expect(record.decisions[2]).toMatchObject({ decided: `The inspector's question is carried to the person: ${question(3)}`, grounds: "Neither the frame nor a policy says whether the build may read the frame so.", heavy: "The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it." });
+    expect(record.decisions[2]).toMatchObject({ decided: `The inspector's question is carried to the person: ${question(3)}`, grounds: expect.stringMatching(/^On the inspector's question of run 3, inspection\.md at blob [0-9a-f]{12}: Neither the frame nor a policy says whether the build may read the frame so\.$/u) as string, heavy: "The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it." });
     expect(carriedOf(record.decisions)).toEqual([{ id: 3, question: question(3) }]);
     // The inspection after the carried question names its decision and offers `cleared` and `withheld` alone, and the ones before it say nothing of that.
     const alone = "verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone";

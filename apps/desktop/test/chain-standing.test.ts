@@ -18,12 +18,13 @@ import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, recordedBase, standingOf,
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
-import { withDecision } from "../src/daemon/decision-record-text";
+import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { routingText } from "../src/daemon/chain/routing";
 import { readsAt } from "../src/daemon/commit-reads";
 import { type Settled, UNDECIDED_CEILING, inspectionBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided } from "../src/daemon/chain/carried";
+import { rulingGrounds } from "../src/daemon/chain/inspector-ruling";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { REVIEW_ALONE, closeFinding, commitFix, commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, gateRecord, inspectionWith, linedRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -557,5 +558,22 @@ describe("an inspector's verdict as the standing reads whether it is ruled on", 
     write(made.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "answered", decided: "It may.", grounds: "The frame says so.", by: "orchestrator" }));
     commitAll(made.repo, INSPECTION_RULING_SUBJECT);
     expect(await read()).toEqual([["undecided"], false, "inspect"]);
+  });
+
+  it("owes the newest `undecided` verdict no ruling where another commit carried the ruling on that verdict's run to the head, a decision or a step, and still owes it where the worktree alone holds the ruling or the head holds another run's (#1807, S7)", async () => {
+    const file = `${DIRECTORY}/decisions.md`;
+    const ruling = (run: number) => ({ kind: "answered" as const, decided: `Run ${String(run)} may.`, grounds: rulingGrounds({ run, blob: blob() }, "The frame says so."), by: "orchestrator" });
+    const repo = await askedOnce();
+    const blob = (): string => git(repo, "rev-parse", `HEAD:${DIRECTORY}/inspection.md`).slice(0, 12);
+    const decided = withDecision("", ruling(1));
+    write(repo, file, decided);
+    expect((await read(repo)).unruled).toBe(true);
+    commitAll(repo, "chore: record that the person took step 9");
+    expect((await read(repo)).unruled).toBe(false);
+    commitVerdict(repo, { workItem: NAME, verdict: `undecided question: ${question(2)}` });
+    expect((await read(repo)).unruled).toBe(true);
+    write(repo, file, withStep(decided, { does: "Push it.", how: "By hand.", grounds: rulingGrounds({ run: 2, blob: blob() }, "It leaves the machine."), by: "orchestrator" }));
+    commitAll(repo, "chore: record something else");
+    expect((await read(repo)).unruled).toBe(false);
   });
 });
