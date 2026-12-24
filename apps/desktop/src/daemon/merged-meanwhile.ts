@@ -90,10 +90,10 @@ export class MergedMeanwhile {
     await this.storedUnmerged(workItemId);
     const held = this.uses.store.workItem(workItemId);
     if (held === undefined) throw new Error("the daemon no longer keeps the work item");
-    const { worktree, baseCommit, pullRequest } = held.item;
+    const { worktree, baseCommit, createdAt, pullRequest } = held.item;
     let found: Awaited<ReturnType<typeof mergedOfBranch>>;
     try {
-      found = await mergedOfBranch({ cli: await this.uses.cli(held), worktree, names: sent.names, head: sent.head, start: baseCommit });
+      found = await mergedOfBranch({ cli: await this.uses.cli(held), worktree, names: sent.names, head: sent.head, start: baseCommit, made: createdAt });
     } catch (error) {
       throw new Error(`Owlery could not tell whether a pull request of the branch merged already, so it opens none: ${whyOf(error)}`);
     }

@@ -40,8 +40,8 @@ const clearedWork = world(() => stageWorld("cleared"));
 const BY_HAND_URL = "https://github.com/owner/project/pull/7";
 const OPENS_NO_OTHER = "the branch's pull request #7 merged, so Owlery opens no other";
 
-/** What `gh pr list --state merged` prints of a pull request that holds the commits given, the last its head, and merged as `merge`. */
-const merged = (commits: readonly string[], merge: string, given: object = {}): object => ({ number: 7, url: BY_HAND_URL, isCrossRepository: false, headRefOid: commits.at(-1), commits: commits.map((oid) => ({ oid })), mergeCommit: { oid: merge }, ...given });
+/** What `gh pr list --state merged` prints of a pull request that holds the commits given, the last its head, and merged as `merge`, after each work item of these cases was made. */
+const merged = (commits: readonly string[], merge: string, given: object = {}): object => ({ number: 7, url: BY_HAND_URL, isCrossRepository: false, headRefOid: commits.at(-1), commits: commits.map((oid) => ({ oid })), mergeCommit: { oid: merge }, mergedAt: "2099-01-01T00:00:00Z", ...given });
 
 /** What `gh pr view` prints of pull request #`number` in the state given, at its head, with its merge commit where it merged. */
 const viewed = (number: number, state: "CLOSED" | "MERGED" | "OPEN", at: string, merge: string | null = null): GhAnswer => ({ out: JSON.stringify({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state, isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, mergeCommit: merge === null ? null : { oid: merge }, statusCheckRollup: [] }) });
@@ -126,11 +126,11 @@ describe("a pull request a person opened and merged while the daemon looked for 
     expect(await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).toMatchObject({ number: 7, state: "merged", mergeCommit: merge, pushed: "" });
   });
 
-  it("opens the work item's own pull request where the merged ones of the name are an earlier part's, whose merge the branch holds, an earlier branch's, whose commits the work's start holds, and a stranger's fork's, with one call of gh more than the list, the create and the view (S3, S4, S9)", async () => {
+  it("opens the work item's own pull request where the merged ones of the name are an earlier part's, whose merge the branch holds, an earlier branch's, whose commits the work's start holds, one of the branch's commits that merged before the work item was made, and a stranger's fork's, with one call of gh more than the list, the create and the view (S3, S4, S9)", async () => {
     const { c, a, gh, remote } = await storing("none", { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     // The first part is the branch's first commit, and the commit after it stands for its merge, which the branch holds.
     const [first = "", second = ""] = git(a.worktree, "rev-list", "--reverse", "main..HEAD").trim().split("\n");
-    gh.answer("merged", { out: JSON.stringify([merged([first], B, { isCrossRepository: true, number: 6 }), merged([first], second), merged([git(a.worktree, "rev-parse", "main").trim()], B, { number: 5 })]) });
+    gh.answer("merged", { out: JSON.stringify([merged([first], B, { isCrossRepository: true, number: 6 }), merged([first], second), merged([git(a.worktree, "rev-parse", "main").trim()], B, { number: 5 }), merged([first, second], B, { number: 4, mergedAt: "1970-01-01T00:00:00Z" })]) });
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     expect(kindsOf(gh.calls())).toEqual(["list", "merged", "create", "view"]);
@@ -215,7 +215,7 @@ describe("the read of a merged pull request found before a create", () => {
     const at = commitFile(repo, "feature.txt");
     const gh = ghStandIn(cleanups, base);
     gh.answer("merged", { out: JSON.stringify([merged([at], B)]) });
-    const item = { id: 1, worktree: repo, baseBranch: null, baseCommit: start, archivedAt: null as number | null, pullRequest };
+    const item = { id: 1, worktree: repo, baseBranch: null, baseCommit: start, createdAt: 1, archivedAt: null as number | null, pullRequest };
     const on = { kept: true, closed: false, stored: [] as PullRequest[], sent: 0 };
     const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: repo, limitMs: 20_000 };
     const reads = new MergedMeanwhile({

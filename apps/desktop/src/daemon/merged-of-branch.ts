@@ -9,25 +9,27 @@
 import { type GitHubCli, ghCall } from "./github";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** The fields of a merged pull request the list asks for: what names it, whether its branch stands in another repository, its head, its commits, of which `gh pr list` gives the first 100, and the commit it merged as. */
-export const MERGED_FIELDS = "number,url,isCrossRepository,headRefOid,commits,mergeCommit";
+/** The fields of a merged pull request the list asks for: what names it, whether its branch stands in another repository, its head, its commits, of which `gh pr list` gives the first 100, the commit it merged as, and when it merged. */
+export const MERGED_FIELDS = "number,url,isCrossRepository,headRefOid,commits,mergeCommit,mergedAt";
 
-/** A merged pull request as the list gives it: `commits` holds its listed commits and its head, and `mergeCommit` is null where GitHub names none. */
+/** A merged pull request as the list gives it: `commits` holds its listed commits and its head, `mergeCommit` is null where GitHub names none, and `mergedAt` is GitHub's time of the merge in milliseconds, which GitHub gives to the second. */
 export interface ListedMerged {
   number: number;
   url: string;
   fromFork: boolean;
   commits: string[];
   mergeCommit: string | null;
+  mergedAt: number;
 }
 
-/** What tells the branch's own merged work: the person's `gh`, the worktree git is asked in, the names of the branch on the remote, the head to be sent, and the commit the work item starts from, or null where none is recorded. */
+/** What tells the branch's own merged work: the person's `gh`, the worktree git is asked in, the names of the branch on the remote, the head to be sent, the commit the work item starts from, or null where none is recorded, and when the work item was made, on the Mac's clock (`made`). */
 export interface MergedAsk {
   cli: GitHubCli;
   worktree: string;
   names: readonly string[];
   head: string;
   start: string | null;
+  made: number;
 }
 
 /** The id of the commit an `oid` field names, or null where the value holds none. The ids go to git as arguments, so a text that is no id is none. */
@@ -46,27 +48,32 @@ export function listedMerged(printed: string): ListedMerged[] {
   }
   if (!Array.isArray(value)) throw new Error("gh pr list printed no list Owlery reads");
   return value.map((entry: unknown): ListedMerged => {
-    const { number, url, isCrossRepository, headRefOid, commits, mergeCommit } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    const { number, url, isCrossRepository, headRefOid, commits, mergeCommit, mergedAt } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
     const held = Array.isArray(commits) ? [...commits.map(oidOf), oidOf(headRefOid)] : [null];
     const merged = mergeCommit === null ? null : oidOf(mergeCommit);
-    if (typeof number !== "number" || typeof url !== "string" || typeof isCrossRepository !== "boolean" || held.includes(null) || (mergeCommit !== null && merged === null)) throw new Error("gh pr list printed a merged pull request Owlery does not read");
-    return { number, url, fromFork: isCrossRepository, commits: held.filter((oid) => oid !== null), mergeCommit: merged };
+    const at = typeof mergedAt === "string" ? Date.parse(mergedAt) : Number.NaN;
+    if (typeof number !== "number" || typeof url !== "string" || typeof isCrossRepository !== "boolean" || held.includes(null) || (mergeCommit !== null && merged === null) || Number.isNaN(at)) throw new Error("gh pr list printed a merged pull request Owlery does not read");
+    return { number, url, fromFork: isCrossRepository, commits: held.filter((oid) => oid !== null), mergeCommit: merged, mergedAt: at };
   });
 }
 
 /**
  * The first of the listed pull requests that is the merged work of the branch
  * whose head is `head`, or null where none is. One is where it is this
- * repository's, not a fork's; where the head holds a commit of it that
- * `start` does not hold; and where the head does not hold its merge commit,
- * since a branch that does goes on from the merge, as the next part of a work
- * merged in parts. A commit the clone does not hold is one the head does not
+ * repository's, not a fork's; where it did not merge before the work item was
+ * made (`made`), since a work item made on the branch of an earlier part that
+ * merged by a squash or a rebase starts from before that part, so its branch
+ * holds that part's commits past the start and not the merge; where the head
+ * holds a commit of it that `start` does not hold; and where the head does
+ * not hold its merge commit, since a branch that does goes on from the merge,
+ * as the next part of a work merged in parts. A commit the clone does not hold is one the head does not
  * hold. With no `start`, or one the clone does not hold, each commit of a
- * pull request that the head holds counts. It throws git's words where git
- * fails.
+ * pull request that the head holds counts. GitHub's clock gives the merge and
+ * the Mac's `made`, so a merge within their difference of the work item's
+ * making can fall on the wrong side. It throws git's words where git fails.
  */
-export async function ownMerged(listed: readonly ListedMerged[], { worktree, head, start }: Pick<MergedAsk, "worktree" | "head" | "start">): Promise<ListedMerged | null> {
-  const own = listed.filter(({ fromFork }) => !fromFork);
+export async function ownMerged(listed: readonly ListedMerged[], { worktree, head, start, made }: Pick<MergedAsk, "worktree" | "head" | "start" | "made">): Promise<ListedMerged | null> {
+  const own = listed.filter(({ fromFork, mergedAt }) => !fromFork && mergedAt >= made);
   // `--ignore-missing` passes over an id the clone has no object of, which git otherwise fails on.
   const lines = async (args: string[]): Promise<string[]> => (await git(worktree, ["rev-list", "--ignore-missing", ...args, "--"], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const asked = [...new Set(own.flatMap(({ commits, mergeCommit }) => [...commits, ...(mergeCommit === null ? [] : [mergeCommit])]))];
