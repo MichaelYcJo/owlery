@@ -16,8 +16,8 @@
 // `daemon-pull-request-comments.ts`, a subject this one makes and tells of
 // each pull request its stage, the watch or its own adoption stored; and the reads
 // that find a merge made on GitHub while the watch does not read, in
-// `merged-meanwhile.ts` for a work item whose chain runs or that a press opens
-// a pull request for, and in `archived-pull-request.ts` for an archived work
+// `merged-meanwhile.ts` for a work item whose chain runs, that a press opens
+// a pull request for or whose merged one the look found, and in `archived-pull-request.ts` for an archived work
 // item that a resting chain waits for, whose pull request that module also
 // stores and tells the comments' subject nothing of. This subject keeps the watch's
 // reads of a pull request and its adoption of one the look found for a work
@@ -72,6 +72,7 @@ import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
+import { mergedInRepository } from "./merged-of-branch";
 import { type RecordPlace, placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
@@ -178,7 +179,7 @@ export class PullRequestSubject {
   private readonly bringUp: PullRequestUses["bringUp"];
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
   private readonly watchReads: WatchReads;
-  // The look for the open pull request of each work item that stores none, among its repository's open pull requests.
+  // The look for the pull request of each work item that stores no open one, among its repository's open pull requests and then its newest merged ones.
   private readonly find: PullRequestFind;
   // The reads of the pull requests of the archived work items a resting chain waits for.
   private readonly archived: ArchivedPullRequest;
@@ -214,7 +215,7 @@ export class PullRequestSubject {
     this.inspectionOf = uses.inspectionOf;
     this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
-    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)) });
+    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
     this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new KeptOutputs(options.runDir);

@@ -4,19 +4,29 @@
 // and a name can also be an earlier part's of a work merged in parts, an
 // earlier branch's, a stranger's fork's, one that merged into another branch
 // than the work item's base (#1953), or a shared branch's that the work item's
-// branch was cut from. The list of the merged pull requests of a name, its
-// reading, and the test, on what the list gives and on git's commits, stand
-// here.
-// `merged-meanwhile.ts#MergedMeanwhile.beforeCreate` asks right before a pull
-// request is opened, and reads and stores the one found. Nothing here stores.
+// branch was cut from. The list of the merged pull requests of a name, the one
+// of a repository's newest merged ones, their reading, and the test, on what a
+// list gives and on git's commits, stand here.
+// Two places ask: `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`, right
+// before a pull request is opened, by the branch's names (`mergedOfBranch`),
+// and the look, at most once each rest wait, for the work items of a
+// repository together (`mergedInRepository`,
+// `pull-request-find.ts#PullRequestFind`, #1943). Nothing here stores.
 import { ROUTING_FILE } from "./decision-record";
-import { type GitHubCli, ghCall } from "./github";
+import { type GitHubCli, ghCall, pushTarget } from "./github";
+import { branchHead } from "./branch-since-base";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** The fields of a merged pull request the list asks for: what names it, whether its branch stands in another repository, the branch it merged into, its head, its commits, of which `gh pr list` gives the first 100, the commit it merged as, and when it merged. */
+/** The fields of a merged pull request that the list by a branch's name and the read of one by its address ask for: what names it, whether its branch stands in another repository, the branch it merged into, its head, its commits, of which `gh` gives the first 100, the commit it merged as, and when it merged. */
 export const MERGED_FIELDS = "number,url,isCrossRepository,baseRefName,headRefOid,commits,mergeCommit,mergedAt";
 
-/** A merged pull request as the list gives it: `base` is the branch it merged into, as GitHub names it, `commits` holds its listed commits and its head, `mergeCommit` is null where GitHub names none, and `mergedAt` is GitHub's time of the merge in milliseconds, which GitHub gives to the second. */
+/** How many of a repository's merged pull requests the look lists, those opened last first: one page of GitHub's, so the list is one request. */
+export const NEWEST_MERGED = 100;
+
+/** The arguments after `gh pr list` of the look's list of merged pull requests: the repository's newest, with each mark of `ownMerged` that needs no commit. The commits are read of the few that bear these marks (`mergedInRepository`), since GitHub's quota counts a list with them many times over. */
+export const NEWEST_MERGED_ARGS: readonly string[] = ["--state", "merged", "--limit", String(NEWEST_MERGED), "--json", "url,headRefName,isCrossRepository,baseRefName,mergedAt"];
+
+/** A merged pull request as the list by a branch's name and the read by its address give it: `base` is the branch it merged into, as GitHub names it, `commits` holds its listed commits and its head, `mergeCommit` is null where GitHub names none, and `mergedAt` is GitHub's time of the merge in milliseconds, which GitHub gives to the second. */
 export interface ListedMerged {
   number: number;
   url: string;
@@ -51,24 +61,58 @@ function oidOf(value: unknown): string | null {
   return typeof oid === "string" && /^[0-9a-f]{40,64}$/u.test(oid) ? oid : null;
 }
 
-/** The merged pull requests `gh pr list` printed (`MERGED_FIELDS`), in its order. It throws where the text is no list, and where a pull request of it lacks a field or holds one of another shape, a `mergeCommit` that is null aside. */
-export function listedMerged(printed: string): ListedMerged[] {
-  let value: unknown;
+/** The value a text of JSON holds, or undefined where it is none. */
+function parsed(printed: string): unknown {
   try {
-    value = JSON.parse(printed);
+    return JSON.parse(printed);
   } catch {
-    value = undefined;
+    return undefined;
   }
+}
+
+/** The fields of an entry `gh` printed, none where it is no object. */
+const fieldsOf = (entry: unknown): Record<string, unknown> => (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+
+/** GitHub's time of a merge in milliseconds, or NaN where the value is no time. */
+const timeOf = (value: unknown): number => (typeof value === "string" ? Date.parse(value) : Number.NaN);
+
+/** A merged pull request `gh` printed with `MERGED_FIELDS`, or null where it lacks a field or holds one of another shape, a `mergeCommit` that is null aside. */
+function mergedOf(entry: unknown): ListedMerged | null {
+  const { number, url, isCrossRepository, baseRefName, headRefOid, commits, mergeCommit, mergedAt } = fieldsOf(entry);
+  const held = Array.isArray(commits) ? [...commits.map(oidOf), oidOf(headRefOid)] : [null];
+  const merged = mergeCommit === null ? null : oidOf(mergeCommit);
+  const at = timeOf(mergedAt);
+  if (typeof number !== "number" || typeof url !== "string" || typeof isCrossRepository !== "boolean" || typeof baseRefName !== "string" || held.includes(null) || (mergeCommit !== null && merged === null) || Number.isNaN(at)) return null;
+  return { number, url, fromFork: isCrossRepository, base: baseRefName, commits: held.filter((oid) => oid !== null), mergeCommit: merged, mergedAt: at };
+}
+
+/** Each entry of the list `gh pr list` printed as `read` gives it, in its order. It throws where the text is no list, and where `read` gives null of an entry. */
+function listOf<Entry>(printed: string, read: (entry: unknown) => Entry | null): Entry[] {
+  const value = parsed(printed);
   if (!Array.isArray(value)) throw new Error("gh pr list printed no list Owlery reads");
-  return value.map((entry: unknown): ListedMerged => {
-    const { number, url, isCrossRepository, baseRefName, headRefOid, commits, mergeCommit, mergedAt } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
-    const held = Array.isArray(commits) ? [...commits.map(oidOf), oidOf(headRefOid)] : [null];
-    const merged = mergeCommit === null ? null : oidOf(mergeCommit);
-    const at = typeof mergedAt === "string" ? Date.parse(mergedAt) : Number.NaN;
-    if (typeof number !== "number" || typeof url !== "string" || typeof isCrossRepository !== "boolean" || typeof baseRefName !== "string" || held.includes(null) || (mergeCommit !== null && merged === null) || Number.isNaN(at)) throw new Error("gh pr list printed a merged pull request Owlery does not read");
-    return { number, url, fromFork: isCrossRepository, base: baseRefName, commits: held.filter((oid) => oid !== null), mergeCommit: merged, mergedAt: at };
+  return value.map((entry: unknown) => {
+    const one = read(entry);
+    if (one === null) throw new Error("gh pr list printed a merged pull request Owlery does not read");
+    return one;
   });
 }
+
+/** The merged pull requests `gh pr list` printed with `MERGED_FIELDS` (`mergedOf`, `listOf`). */
+export const listedMerged = (printed: string): ListedMerged[] => listOf(printed, mergedOf);
+
+/** A merged pull request as the look's list gives it (`NEWEST_MERGED_ARGS`): its address, the name of its head branch, and whether that branch stands in another repository, the branch it merged into and the time of the merge as `ListedMerged` holds them. */
+export interface NewestMerged extends Pick<ListedMerged, "url" | "fromFork" | "base" | "mergedAt"> {
+  headBranch: string;
+}
+
+/** The merged pull requests `gh pr list` printed for the look (`NEWEST_MERGED_ARGS`, `listOf`), each with every field of it. */
+export const newestMerged = (printed: string): NewestMerged[] =>
+  listOf(printed, (entry) => {
+    const { url, headRefName, isCrossRepository, baseRefName, mergedAt } = fieldsOf(entry);
+    const at = timeOf(mergedAt);
+    if (typeof url !== "string" || typeof headRefName !== "string" || typeof isCrossRepository !== "boolean" || typeof baseRefName !== "string" || Number.isNaN(at)) return null;
+    return { url, headBranch: headRefName, fromFork: isCrossRepository, base: baseRefName, mergedAt: at };
+  });
 
 /**
  * The first of the listed pull requests that is the merged work of the branch
@@ -133,4 +177,57 @@ export async function mergedOfBranch(ask: MergedAsk): Promise<ListedMerged | nul
     if (found !== null) return found;
   }
   return null;
+}
+
+/** A work item's branch as the look asks for its merged pull request: its name in the clone, the names of it on the remote, the name a pruned upstream gives, or null (`pruned`), the commit the work item starts from, or null where none is recorded, when the work item was made (`made`), and its base as `repositories.ts#StoredWorkItem.baseBranch` holds it. */
+export interface LookedBranch extends Pick<MergedAsk, "names" | "pruned" | "start" | "made"> {
+  branch: string;
+  baseBranch: string | null;
+}
+
+/**
+ * The look's question for the work items of one repository (#1943), whose
+ * folder `cli` calls `gh` and this calls git in: it lists the repository's
+ * newest merged pull requests with one `gh pr list`, and gives what tells, for
+ * one work item's branch, the address of the listed one that is the branch's
+ * own merged work, or null where none is. That reads each listed one that is
+ * the repository's own, bears one of the branch's names, did not merge before
+ * the work item was made and merged into its base, by its address with its
+ * commits, until one passes `ownMerged` against the branch's head in the
+ * clone; one a look read is not read again for another work item of it. The
+ * base is the one GitHub names (`github.ts#pushTarget`), or the stored name
+ * where the clone's remotes do not tell which one is pushed to. A branch the
+ * clone holds no more has no head to tell by, so nothing is read for it. The
+ * list throws, with the second half of a sentence, where it fails or does not
+ * read; what it gives throws so where a read does, and git's words where git
+ * fails.
+ */
+export async function mergedInRepository(cli: GitHubCli): Promise<(ask: LookedBranch) => Promise<string | null>> {
+  const listed = newestMerged(await ghCall(cli, "pr", "list", NEWEST_MERGED_ARGS));
+  const reads = new Map<string, Promise<ListedMerged>>();
+  const read = (url: string): Promise<ListedMerged> => {
+    const under = reads.get(url) ?? readMerged(cli, url);
+    reads.set(url, under);
+    return under;
+  };
+  return async ({ branch, names, pruned, start, made, baseBranch }) => {
+    const asked = [...names.map((name) => ({ name, directory: null })), ...(pruned === null ? [] : [pruned])];
+    const named = asked.flatMap(({ name, directory }) => listed.filter((each) => !each.fromFork && each.headBranch === name && each.mergedAt >= made).map((each) => ({ ...each, directory })));
+    if (named.length === 0) return null;
+    const head = await branchHead(cli.cwd, branch);
+    if (head === null) return null;
+    const base = await pushTarget(cli.cwd, baseBranch).then((target) => target.base, () => baseBranch);
+    for (const { url, base: into, directory } of named) {
+      if (base !== null && into !== base) continue;
+      if ((await ownMerged([await read(url)], { worktree: cli.cwd, head, start, made, base }, directory)) !== null) return url;
+    }
+    return null;
+  };
+}
+
+/** Reads a merged pull request by its address, with its commits (`MERGED_FIELDS`). It throws, with the second half of a sentence, where the call fails or its answer does not read. */
+async function readMerged(cli: GitHubCli, url: string): Promise<ListedMerged> {
+  const one = mergedOf(parsed(await ghCall(cli, "pr", "view", [url, "--json", MERGED_FIELDS])));
+  if (one === null) throw new Error("gh pr view printed no merged pull request Owlery reads");
+  return one;
 }

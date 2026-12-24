@@ -4,15 +4,17 @@
 // pull request was merged as each of GitHub's three merges leaves the base,
 // and how the list `gh` prints is read. The list goes to a stand-in for `gh`,
 // so nothing reaches GitHub. The read and the store of the one found, and the
-// stage and the press that ask, stand in `chain-merged-by-hand.test.ts`.
+// stage and the press that ask, stand in `chain-merged-by-hand.test.ts`, and
+// the look that asks for a repository's work items together in
+// `look-merged-by-hand.test.ts`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
-import { MERGED_FIELDS, listedMerged, mergedOfBranch, ownMerged } from "../src/daemon/merged-of-branch";
+import { type LookedBranch, MERGED_FIELDS, NEWEST_MERGED_ARGS, listedMerged, mergedInRepository, mergedOfBranch, newestMerged, ownMerged } from "../src/daemon/merged-of-branch";
 import { createWorktree } from "../src/daemon/worktrees";
-import { ghStandIn } from "./chain-run";
+import { bareRemote, ghStandIn } from "./chain-run";
 import { A, B, type Cleanups, head } from "./chain-work-item";
 import { commitFile, git, temporaryRepository } from "./repositories";
 
@@ -205,5 +207,76 @@ describe("the list of a branch's merged pull requests", () => {
     expect(gh.calls().slice(5)).toEqual([call("feat"), call("pruned-name")]);
     gh.answer("merged", { err: "HTTP 502\n", exit: 1 });
     await expect(mergedOfBranch(ask)).rejects.toThrow("gh pr list exited with code 1: HTTP 502");
+  });
+});
+
+describe("the look's question among a repository's newest merged pull requests (#1943)", () => {
+  const url = (number: number): string => `https://github.com/owner/project/pull/${String(number)}`;
+  const LIST = ["pr", "list", ...NEWEST_MERGED_ARGS];
+  const read = (number: number): string[] => ["pr", "view", url(number), "--json", MERGED_FIELDS];
+
+  it("lists the newest hundred, one page of GitHub's, with no commit, and reads no list where one lacks a field or holds one of another shape", () => {
+    expect(NEWEST_MERGED_ARGS).toEqual(["--state", "merged", "--limit", "100", "--json", "url,headRefName,isCrossRepository,baseRefName,mergedAt"]);
+    const entry = (given: object = {}): object => ({ url: url(7), headRefName: "feat", isCrossRepository: false, baseRefName: "main", mergedAt: "2026-12-24T03:00:00Z", ...given });
+    expect(newestMerged(JSON.stringify([entry(), entry({ isCrossRepository: true })]))).toEqual([false, true].map((fromFork) => ({ url: url(7), headBranch: "feat", fromFork, base: "main", mergedAt: MERGED_AT })));
+    expect(() => newestMerged("{}")).toThrow("gh pr list printed no list Owlery reads");
+    for (const given of [{ url: undefined }, { headRefName: undefined }, { isCrossRepository: undefined }, { baseRefName: undefined }, { mergedAt: null }, { mergedAt: "soon" }]) expect(() => newestMerged(JSON.stringify([entry(given)])), JSON.stringify(given)).toThrow("gh pr list printed a merged pull request Owlery does not read");
+  });
+
+  /** The look's question on `merged("squash")`, whose list holds the pull requests given, each with its head branch, and what `gh pr view` prints of any of them. */
+  async function asking(pulls: (on: ReturnType<typeof merged>) => { list: object[]; view: object | null }) {
+    const on = merged("squash");
+    const gh = ghStandIn(cleanups, on.repo);
+    const { list, view } = pulls(on);
+    gh.answer("merged", { out: JSON.stringify(list.map((given) => printed({ headRefName: "feat", ...given }))) });
+    gh.answer("view", view === null ? { err: "HTTP 502\n", exit: 1 } : { out: JSON.stringify(printed(view)) });
+    const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: on.repo, limitMs: 20_000 };
+    const own = await mergedInRepository(cli);
+    const ask = (given: Partial<LookedBranch> = {}): Promise<string | null> => own({ branch: "feat", names: ["feat"], pruned: null, start: on.start, made: 0, baseBranch: "main", ...given });
+    return { on, gh, ask };
+  }
+  const whole = (on: ReturnType<typeof merged>): object => ({ commits: [{ oid: on.one }], headRefOid: on.two, mergeCommit: { oid: on.merge } });
+
+  it("reads with its commits only a listed one that is the repository's own, bears a name of the branch, did not merge before the work item was made and merged into its base, and gives the address of the first that is the branch's own merged work (S1, S5, S8)", async () => {
+    const { gh, ask } = await asking((on) => ({ list: [{ url: url(1), isCrossRepository: true }, { url: url(2), headRefName: "other" }, { url: url(3), mergedAt: "2026-12-24T02:59:59Z" }, { url: url(4), baseRefName: "develop" }, { url: url(5) }, { url: url(6) }], view: whole(on) }));
+    expect(gh.calls()).toEqual([LIST]);
+    expect(await ask({ made: MERGED_AT })).toBe(url(5));
+    expect(gh.calls().slice(1)).toEqual([read(5)]);
+    // The second work item of the look that asks for the name reads nothing again.
+    expect(await ask({ made: MERGED_AT })).toBe(url(5));
+    expect(await ask({ names: ["gone"] })).toBeNull();
+    expect(gh.calls()).toHaveLength(2);
+  });
+
+  it("reads each that bears the marks, and gives none, where the branch's head holds none of its commits or holds its merge (S2, S8)", async () => {
+    const { on, gh, ask } = await asking((on) => ({ list: [{ url: url(5) }, { url: url(6) }], view: whole(on) }));
+    git(on.repo, "branch", "--quiet", "part-two", on.cut(on.merge));
+    expect(await ask({ branch: "part-two" })).toBeNull();
+    expect(gh.calls().slice(1)).toEqual([read(5), read(6)]);
+    git(on.repo, "branch", "--quiet", "earlier", on.cut(on.start));
+    expect(await ask({ branch: "earlier" })).toBeNull();
+  });
+
+  it("takes the base by GitHub's name for a stored `<remote>/<branch>`, by the stored name where the clone's remotes tell none to push to, and any base for a work item with none (S5)", async () => {
+    const { on, ask } = await asking((on) => ({ list: [{ url: url(4), baseRefName: "develop" }, { url: url(5) }], view: whole(on) }));
+    // The clone holds no remote yet, so none tells the base.
+    expect([await ask(), await ask({ baseBranch: null })]).toEqual([url(5), url(4)]);
+    bareRemote(on.repo, on.repo);
+    git(on.repo, "push", "--quiet", "origin", "main");
+    expect(await ask({ baseBranch: "origin/main" })).toBe(url(5));
+  });
+
+  it("asks a pull request of a pruned upstream's name for the work item's record, and tells nothing with no read for a branch the clone holds no more (S6, S7)", async () => {
+    const { gh, ask } = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
+    expect(await ask({ names: [], pruned: { name: "feat", directory: "agentory/threads/1-work" } })).toBeNull();
+    expect(gh.calls()).toHaveLength(2);
+    const gone = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
+    expect(await gone.ask({ branch: "deleted" })).toBeNull();
+    expect(gone.gh.calls()).toHaveLength(1);
+  });
+
+  it("throws where the read of one fails or prints none (S10)", async () => {
+    await expect((await asking(() => ({ list: [{ url: url(5) }], view: null }))).ask()).rejects.toThrow("gh pr view exited with code 1: HTTP 502");
+    await expect((await asking(() => ({ list: [{ url: url(5) }], view: { commits: undefined } }))).ask()).rejects.toThrow("gh pr view printed no merged pull request Owlery reads");
   });
 });

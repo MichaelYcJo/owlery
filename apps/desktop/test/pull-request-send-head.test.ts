@@ -223,7 +223,7 @@ describe("the sending of a cleared head", () => {
       const urls: string[] = [];
       const item = { id: 1, archivedAt: null, branch: BRANCH, baseBranch: "main", worktree: on.repo, pullRequest: null };
       const listed = JSON.stringify([{ number: 3, url: "https://github.com/owner/project/pull/3", headRefName: BRANCH, isCrossRepository: false }]);
-      await new PullRequestFind({ workItems: () => [{ item, repository: { folder: on.repo } } as unknown as Held], chainRuns: () => false, waitedFor: () => new Set(), restMs: () => 0, placeOf: () => null, refs, list: () => Promise.resolve(listed), adopt: (_held, url) => (urls.push(url), Promise.resolve(true)) }).look();
+      await new PullRequestFind({ workItems: () => [{ item, repository: { folder: on.repo } } as unknown as Held], chainRuns: () => false, waitedFor: () => new Set(), restMs: () => 0, placeOf: () => null, refs, list: () => Promise.resolve(listed), adopt: (_held, url) => (urls.push(url), Promise.resolve(true)), merged: () => Promise.resolve(() => Promise.resolve(null)), adoptMerged: () => Promise.resolve(false), isClosed: () => false }).look();
       return urls;
     };
     const theirs = git(on.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: another person's").trim();

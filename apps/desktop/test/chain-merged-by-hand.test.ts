@@ -13,15 +13,16 @@
 // `chain-merged-meanwhile.test.ts`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { MergedMeanwhile } from "../src/daemon/merged-meanwhile";
 import type { Held } from "../src/daemon/repositories";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { pullRequestRetry } from "../src/shared/pull-request-retry";
 import { clean, roles } from "./chain-roles";
-import { type GhAnswer, HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
+import { HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
 import { A, B, type Cleanups, head } from "./chain-work-item";
+import { BY_HAND_URL, merged, mergedByHand, viewed } from "./merged-by-hand";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -29,6 +30,7 @@ import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -37,29 +39,13 @@ const builtWork = world(() => stageWorld("built"));
 /** The same work item once its chain was cleared, so a chain started on it runs the pull request stage alone. */
 const clearedWork = world(() => stageWorld("cleared"));
 
-const BY_HAND_URL = "https://github.com/owner/project/pull/7";
 const OPENS_NO_OTHER = "the branch's pull request #7 merged into `main`, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand";
-
-/** What `gh pr list --state merged` prints of a pull request that holds the commits given, the last its head, and merged into `main` as `merge`, after each work item of these cases was made. */
-const merged = (commits: readonly string[], merge: string, given: object = {}): object => ({ number: 7, url: BY_HAND_URL, isCrossRepository: false, baseRefName: "main", headRefOid: commits.at(-1), commits: commits.map((oid) => ({ oid })), mergeCommit: { oid: merge }, mergedAt: "2099-01-01T00:00:00Z", ...given });
-
-/** What `gh pr view` prints of pull request #`number` in the state given, at its head, with its merge commit where it merged. */
-const viewed = (number: number, state: "CLOSED" | "MERGED" | "OPEN", at: string, merge: string | null = null): GhAnswer => ({ out: JSON.stringify({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state, isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, mergeCommit: merge === null ? null : { oid: merge }, statusCheckRollup: [] }) });
 
 /** Pull request #1 as a work item stores it once the person closed it. */
 const closedAt = (at: string): PullRequest => ({ number: 1, url: PULL_REQUEST_URL, state: "closed", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false });
 
 /** Each call of the stand-in for gh by its subcommand, the list of merged pull requests as `merged`. The look's list of a repository's open pull requests, which names no branch and runs at a daemon's start beside what a case asks, is left out. */
 const kindsOf = (calls: string[][]): string[] => calls.filter((call) => call[1] !== "list" || call[2] === "--head").map((call) => (call.includes("merged") ? "merged" : (call[1] ?? "")));
-
-/** The person's push of the branch to the remote under the name given, and the squash merge of it that GitHub commits there, which the clone does not fetch: what the list of merged pull requests prints of it, its head and its merge commit. */
-function mergedByHand(worktree: string, remote: string, name: string) {
-  const at = head(worktree);
-  git(worktree, "push", "--quiet", "origin", "main:refs/heads/main", `${at}:refs/heads/${name}`);
-  const merge = git(remote, "commit-tree", `${at}^{tree}`, "-p", "main", "-m", "feat: greet (#7)").trim();
-  git(remote, "update-ref", "refs/heads/main", merge);
-  return { at, merge, pull: merged(git(worktree, "rev-list", "--reverse", `main..${at}`).trim().split("\n"), merge) };
-}
 
 describe("a pull request a person opened and merged while the daemon looked for none", () => {
   type Stood = Awaited<ReturnType<typeof standing>>;
@@ -283,7 +269,9 @@ describe("the read of a merged pull request found before a create", () => {
     });
     /** What the reads before a create throw, or null where the create goes on. */
     const before = (): Promise<string | null> => reads.beforeCreate(1, { head: at, names: ["feature"], pruned: null, base: "main" }).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)));
-    return { at, gh, item, on, before };
+    /** The store of pull request #7 for the look, while the work item is what `stands` says. */
+    const adopt = (stands: () => boolean): Promise<boolean> => reads.adopt({ item: { ...item }, repository: { folder: repo } } as unknown as Held, BY_HAND_URL, stands);
+    return { at, gh, item, on, before, adopt };
   }
 
   it("stores the merge once and nowhere else: not where the work item was archived, deleted, or stores another pull request by the time GitHub answered, and no create goes on in any of them (S8)", async () => {
@@ -320,6 +308,31 @@ describe("the read of a merged pull request found before a create", () => {
       expect(await asked).toBe(OPENS_NO_OTHER);
       expect(at.on.stored.map(({ state, pushed }) => [state, pushed]), String(meanwhile)).toEqual(meanwhile ? [] : [["merged", A]]);
     }
+  });
+
+  it("stores the merged one the look found once and answers so, and stores none where the work item left the look before or during the read, where the daemon closed, and where the read fails, which the log says (#1943, S9, S10)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const found = reading(null);
+    found.gh.answer("view", viewed(7, "MERGED", found.at, B));
+    expect([await found.adopt(() => true), found.on.stored.map(({ number, state, pushed, mergeCommit }) => [number, state, pushed, mergeCommit])]).toEqual([true, [[7, "merged", "", B]]]);
+    const left = reading(null);
+    expect([await left.adopt(() => false), left.gh.calls()]).toEqual([false, []]);
+    for (const act of ["left", "closed"] as const) {
+      const at = reading(null);
+      const looked = { now: true };
+      at.gh.answer("view", { ...viewed(7, "MERGED", at.at, B), held: true });
+      const asked = at.adopt(() => looked.now);
+      await until(() => (at.gh.calls().length === 1 ? true : undefined), "the read of the one found");
+      if (act === "left") looked.now = false;
+      else at.on.closed = true;
+      at.gh.release("view");
+      expect([await asked, at.on.stored], act).toEqual([false, []]);
+    }
+    expect(error).not.toHaveBeenCalled();
+    const failing = reading(null);
+    failing.gh.answer("view", { err: "HTTP 502\n", exit: 1 });
+    expect([await failing.adopt(() => true), failing.on.stored]).toEqual([false, []]);
+    expect(error).toHaveBeenCalledWith("the merged pull request of work item 1 was not read: gh pr view exited with code 1: HTTP 502");
   });
 
   it("asks for no merged pull request, and lets no create go on, where the daemon keeps the work item no more; and reads none where it closed while the list was asked (S8)", async () => {

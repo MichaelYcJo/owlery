@@ -17,7 +17,9 @@
 // (`daemon-pull-request.ts#PullRequestSubject.storeRead`), and a read that
 // finds none stores nothing. A merge of an archived work item is not stored
 // here: `archived-pull-request.ts` finds one while a resting chain waits for
-// it. The pull request's subject
+// it. The look for a repository's pull requests has the merged one it found of
+// a work item's branch read and stored here too (`MergedMeanwhile.adopt`,
+// `pull-request-find.ts#PullRequestFind`, #1943). The pull request's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) builds it once.
 import type { PullRequest } from "../shared/protocol-github";
 import { ChainStop } from "./chain/says";
@@ -102,8 +104,13 @@ export class MergedMeanwhile {
     }
     if (this.uses.isClosed()) throw new Error("the daemon closed");
     if (found === null) return;
+    const began = pullRequest?.url;
     try {
-      await this.readFound(held, found.url, pullRequest?.url);
+      const stored = await this.readFound(held, found.url, () => {
+        const item = this.uses.store.workItem(workItemId)?.item;
+        return item?.archivedAt === null && item.pullRequest?.url === began;
+      });
+      if (stored) this.uses.broadcastInbox();
     } catch (error) {
       throw new Error(`the branch's pull request ${mergedSays(found)} and was not read, so Owlery opens no other: ${whyOf(error)}`);
     }
@@ -165,25 +172,43 @@ export class MergedMeanwhile {
   }
 
   /**
-   * Reads the merged pull request at the address, which the list found of the
-   * work item's branch, from GitHub, stores it with the work item and sends
-   * the lists. The commit pushed is the empty string, as the look stores one
+   * Reads and stores the merged pull request at the address that the look
+   * found for a work item that is not archived, and answers whether it stored
+   * it (`readFound`): the look's turn sends the lists after one was. It asks
+   * nothing where `stands` does not hold, as where the work item left the
+   * look. It throws nothing: where the read fails, the log says why unless the
+   * daemon closed, and nothing is stored.
+   */
+  async adopt(held: Held, url: string, stands: () => boolean): Promise<boolean> {
+    if (!stands()) return false;
+    try {
+      return await this.readFound(held, url, stands);
+    } catch (error) {
+      if (!this.uses.isClosed()) console.error(`the merged pull request of work item ${String(held.item.id)} was not read: ${whyOf(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Reads the merged pull request at the address, which a list found of the
+   * work item's branch, from GitHub, stores it with the work item, and answers
+   * whether it did. The commit pushed is the empty string, as the look stores one
    * Owlery sent nothing to, and the stored one's where that is at the same
-   * address. It stores nothing where the daemon closed, or the work item was
-   * archived, deleted or stores a merged pull request or another than `began`,
-   * the address it stored when the list was asked, by then.
+   * address. It stores nothing where, by then, the daemon closed, the work
+   * item was deleted or stores a merged pull request, or `stands`, which says
+   * whether the work item is as it was when the list was asked, does not hold.
    * It throws where the call fails, its answer does not read or gives a pull
    * request that is not merged.
    */
-  private async readFound(held: Held, url: string, began: string | undefined): Promise<void> {
+  private async readFound(held: Held, url: string, stands: () => boolean): Promise<boolean> {
     const { id } = held.item;
     const { inspected: _, ...viewed } = await viewPullRequest(await this.uses.cli(held), url, (base) => baseTestRunner(held.item, base));
     if (viewed.state !== "merged") throw new Error(`gh pr view gave it ${viewed.state}`);
     const item = this.uses.store.workItem(id)?.item;
     const current = item?.pullRequest;
-    if (this.uses.isClosed() || item?.archivedAt !== null || current?.url !== began || current?.state === "merged") return;
+    if (this.uses.isClosed() || item === undefined || current?.state === "merged" || !stands()) return false;
     this.uses.storeRead(id, { ...viewed, pushed: current?.url === url ? current.pushed : "", readAt: this.uses.now(), failure: null });
-    this.uses.broadcastInbox();
+    return true;
   }
 }
 

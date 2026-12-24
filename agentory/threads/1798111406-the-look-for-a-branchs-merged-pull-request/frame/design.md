@@ -78,7 +78,7 @@ The work changes no flow a user follows: every press stays where it is, and the 
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다.
-  to: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다. 이렇게 찾는 작업 가운데 이 저장소의 열린 PR이 없는 작업이 있으면, 데몬은 같은 때에 `gh pr list`를 한 번 더 불러 저장소의 머지된 PR을 최근에 연 것부터 100개까지 봅니다. 그 브랜치의 이름으로 작업의 base에 머지된 PR마다 `gh`로 커밋을 읽고, 위의 기준으로 그 브랜치의 작업이 머지된 것이면 머지된 PR로 저장합니다. 사람이 두 번 찾는 사이에 PR을 열고 머지할 수 있기 때문입니다.
+  to: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다. 이렇게 찾는 작업이나 upstream이 위처럼 클론에 없는 브랜치의 이름을 아직 가리키는 작업 가운데 이 저장소의 열린 PR이 없는 작업이 있으면, 데몬은 같은 때에 `gh pr list`를 한 번 더 불러 저장소의 머지된 PR을 최근에 연 것부터 100개까지 봅니다. 그 브랜치의 이름으로 작업의 base에 머지된 PR마다 `gh`로 커밋을 읽고, 위의 기준으로 그 브랜치의 작업이 머지된 것이면 머지된 PR로 저장합니다. 사람이 두 번 찾는 사이에 PR을 열고 머지할 수 있기 때문입니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -103,7 +103,7 @@ The work changes no flow a user follows: every press stays where it is, and the 
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: the upstream's is looked for first, and then the branch's own where the first gave none.
-  to: the upstream's is looked for first, and then the branch's own where the first gave none. Where one of these work items has no open pull request of this repository, the same look lists the repository's 100 newest merged pull requests with one more `gh pr list`. It reads the commits of each that bears a name of the branch and merged into the work item's base, and stores the one that is the branch's own merged work by the marks above as merged, since a person can open a pull request and merge it between two looks.
+  to: the upstream's is looked for first, and then the branch's own where the first gave none. Where one of these work items, or one whose upstream still gives the name of a branch the clone no longer holds as above, has no open pull request of this repository, the same look lists the repository's 100 newest merged pull requests with one more `gh pr list`. It reads the commits of each that bears a name of the branch and merged into the work item's base, and stores the one that is the branch's own merged work by the marks above as merged, since a person can open a pull request and merge it between two looks.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
