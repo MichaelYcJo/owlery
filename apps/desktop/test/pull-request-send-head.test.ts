@@ -159,6 +159,8 @@ describe("the sending of a cleared head", () => {
     const both = { head: head(other.repo), names: [BRANCH, "person-named"] };
     expect(await other.send("main", null, "none may open")).toBe("none may open");
     expect([other.upstream(), other.gh.calls().some((call) => call[1] === "create")]).toEqual(["refs/heads/person-named", false]);
+    // The look then finds a pull request the person opens from either branch, the pushed one among them (round 1 finding 3).
+    expect(pushedAs(BRANCH, await branchRefs(other.repo, [{ branch: BRANCH, baseBranch: "main", worktree: other.repo }]), "main")).toEqual(["person-named", BRANCH]);
     expect(await other.send()).toBe("sent");
     expect([other.asked, other.upstream()]).toEqual([[both, both], `refs/heads/${BRANCH}`]);
 
@@ -212,8 +214,8 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "push", "--quiet", "upstream", `${recordsAt}:refs/heads/person-named`);
     git(on.repo, "config", `branch.${BRANCH}.remote`, "upstream");
     git(on.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/person-named");
-    const read = async (baseBranch: string): Promise<string | null> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, worktree: on.repo }]), baseBranch);
-    expect([await read("main"), await read("upstream/main")]).toEqual([null, "person-named"]);
+    const read = async (baseBranch: string): Promise<string[]> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, worktree: on.repo }]), baseBranch);
+    expect([await read("main"), await read("upstream/main")]).toEqual([[], ["person-named"]]);
     expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: recordsAt, body: "The person's words\n", isCrossRepository: false }], "upstream/main")).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
     expect(on.gh.calls().map(heads)).toEqual(["pr list --head person-named", "pr edit https://github.com/owner/project/pull/4 --body-file", "pr view https://github.com/owner/project/pull/4 --json"]);
@@ -249,7 +251,7 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "branch", "--quiet", "-D", "built");
     expect([on.upstream(), git(on.repo, "reflog", "show", "--format=%gs", `refs/heads/${BRANCH}`, "--").trim().split("\n").at(-1)]).toEqual(["refs/heads/release", "branch: Created from HEAD"]);
     // The look reads the same name, so it takes the branch as never pushed and adopts no pull request of `release` for the work item.
-    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", worktree: on.repo }]), "main")).toBeNull();
+    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", worktree: on.repo }]), "main")).toEqual([]);
     expect(await on.sendListing("release", [{ number: 9, url: "https://github.com/owner/project/pull/9", headRefOid: greeted, body: "The release\n", isCrossRepository: false }])).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${at}`, `main ${on.main}`, `release ${greeted}`]);
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);

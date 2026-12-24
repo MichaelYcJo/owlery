@@ -191,6 +191,33 @@ describe("a pull request a person opened and merged while the daemon looked for 
     expect(kindsOf(gh.calls())).toEqual(["list", "list", "merged", "list", "list", "merged", "view"]);
   });
 
+  it("follows the pull request the person opens from the branch a failed stage pushed while the upstream names another, and lists and names the branch it stands on for the rewrite of its body (round 1 finding 3)", async () => {
+    const stood = await storing("none", { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
+    const { a, gh } = stood;
+    const branch = branchOf(a);
+    const at = head(a.worktree);
+    await stood.d.close();
+    git(a.worktree, "push", "--quiet", "--set-upstream", "origin", "HEAD~1:refs/heads/person-named");
+    const own = { number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false, headRefOid: at, body: "" };
+    // A gh that lists open pull requests by their head branch, those of the branch's own name from a file the case writes, fails each list of merged ones, and leaves every other call to the stand-in.
+    const byHead = join(stood.made.base, "gh-by-head");
+    const answer = join(stood.made.base, "open-of-own-name");
+    writeFileSync(answer, "[]");
+    standIn(byHead, `case "$2 $3 $4 $6" in "list --head "*" merged") echo "HTTP 502" >&2; exit 1 ;; "list --head person-named open") echo "[]" ;; "list --head ${branch} open") exec cat '${answer}' ;; *) exec '${gh.gh[0]}' "$@" ;; esac`);
+    const started = await stood.start({ gh: [byHead], prPollMs: 100, prRestPollMs: 200 });
+    const c = await client(started, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain("Owlery could not tell whether a pull request of the branch merged already");
+    writeFileSync(answer, JSON.stringify([own, { ...own, number: 2, url: "https://github.com/owner/project/pull/2" }]));
+    gh.answer("view", viewed(1, "OPEN", at));
+    gh.answer("list", { out: JSON.stringify([own]) });
+    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.rewriteFailure)).toBe(`Owlery did not rewrite the pull request's body for its head on GitHub, \`${at.slice(0, 7)}\`: GitHub lists 2 open pull requests of the branch \`${branch}\`, and Owlery rewrites the body only where it lists one.`);
+    writeFileSync(answer, JSON.stringify([own]));
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.pushed === at ? true : undefined));
+    expect(gh.calls().filter((call) => call[1] === "edit").map((call) => call[2])).toEqual([PULL_REQUEST_URL]);
+  });
+
   it.each(["merged", "view"] as const)("stores nothing and opens none where the daemon closes during the call `%s` before a create (S8)", async (during) => {
     const { c, d, a, gh, remote, runDir } = await storing("none", { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const { at, merge, pull } = mergedByHand(a.worktree, remote, branchOf(a));

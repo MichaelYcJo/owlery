@@ -562,10 +562,10 @@ export class PullRequestSubject {
    * no pull request carries the newest cleared inspection once its head
    * does, as one the chain opened. It gives the pull request with that head
    * as the commit sent where the body went, and as it was given otherwise.
-   * It lists the branch's open pull requests under the name the remote holds
+   * It lists the branch's open pull requests under the names the remote holds
    * the branch under, as the look finds a pull request
-   * (`pull-request-find.ts#pushedAs`), and under the local name where git
-   * holds none, and sets aside a fork's pull request of that name other than
+   * (`pull-request-find.ts#pushedAs`), up to the one the pull request it
+   * follows stands on, and under the local name where git holds none, and sets aside a fork's pull request of that name other than
    * the one it follows, as the look sets a fork's aside. Where it is left
    * with other than one it rewrites none and reads again at the next read.
    * A failure is logged, the body stays as it was, and that head is tried
@@ -600,9 +600,9 @@ export class PullRequestSubject {
     if (head === undefined && (await branchHead(repository.folder, branch)) !== read.head) return read;
     const body = this.pullRequestBodyFile(item.id);
     try {
-      // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const remote = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch) ?? branch;
-      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit]))) });
+      // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`), or is one of two, as where a stage pushed the local name and failed before it wrote the upstream. Where git holds no name of it on a remote, the local name is the one left to ask by.
+      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch);
+      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit]))) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });

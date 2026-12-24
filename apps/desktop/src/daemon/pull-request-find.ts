@@ -2,7 +2,7 @@
 // pull requests, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
-// under which name the remote holds it, and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
+// under which names the remote holds it (`pushedAs`), and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
 // a work item, and the look, one `gh pr list` of a repository at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
@@ -81,21 +81,23 @@ export interface BranchRefs {
 }
 
 /**
- * The name the remote holds a work item's branch under, or null where the
- * branch was not pushed: the name of the branch's upstream on its remote,
- * where `upstreamOf` takes that upstream; and otherwise the branch's own
- * name, where a remote of the clone holds a remote-tracking branch of that
- * name, as a push of the branch by a commit's id leaves it. A branch whose
+ * The names the remote holds a work item's branch under, as the clone's refs
+ * tell them, none where the branch was not pushed: first the name of the
+ * branch's upstream on its remote, where `upstreamOf` takes that upstream;
+ * and then the branch's own name, where a remote of the clone holds a
+ * remote-tracking branch of that name, as a push of the branch by a commit's
+ * id leaves it. A sending that pushed the own name and failed before it wrote
+ * that name as the upstream (`pull-request-send.ts#sendHead`) leaves both. A branch whose
  * upstream is another local branch has no upstream on a remote. A branch cut
  * from a remote's branch, which git's defaults have track that branch, was
  * not pushed by that alone, whether it is the base's or another's, and a
  * branch pushed without setting its upstream keeps that branch as its
  * upstream and is read by its remote-tracking branch.
  */
-export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string | null {
+export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string[] {
   const upstream = upstreamOf(branch, refs, base);
-  if (upstream !== null) return upstream.name;
-  return refs.remotes.some((each) => refs.lines.some((line) => line.split("\t")[0] === `refs/remotes/${each}/${branch}`)) ? branch : null;
+  const own = refs.remotes.some((each) => refs.lines.some((line) => line.split("\t")[0] === `refs/remotes/${each}/${branch}`));
+  return [...new Set([...(upstream === null ? [] : [upstream.name]), ...(own ? [branch] : [])])];
 }
 
 /**
@@ -236,7 +238,8 @@ export function listOpen(cli: GitHubCli): Promise<string> {
  * (`FindUses.refs`), and where a branch of a work item looked for was pushed
  * (`pushedAs`), lists the repository's open pull requests with one `gh pr
  * list` there (`FindUses.list`). Each work item that one listed pull request
- * belongs to (`belonging`) has it adopted. A look that fails is logged, and
+ * belongs to (`belonging`), under the first of its branch's names where one
+ * does, has it adopted. A look that fails is logged, and
  * stores nothing.
  */
 export class PullRequestFind {
@@ -275,15 +278,15 @@ export class PullRequestFind {
     try {
       const refs = await this.uses.refs(folder, held.map(({ item }) => ({ ...item, branch: item.branch ?? "" })));
       const pushed = held.flatMap((each) => {
-        const as = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
-        return as === null ? [] : [{ each, as }];
+        const names = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
+        return names.length === 0 ? [] : [{ each, names }];
       });
       // A branch that never left the Mac has no pull request, so no call of gh is made for it.
       if (pushed.length === 0) return false;
       const listed = listedOpen(await this.uses.list(folder));
-      const adopted = await Promise.all(pushed.map(({ each, as }) => {
-        const one = belonging(listed, as);
-        return one === null ? false : this.uses.adopt(each, one.url);
+      const adopted = await Promise.all(pushed.map(({ each, names }) => {
+        const one = names.map((name) => belonging(listed, name)).find((found) => found !== null);
+        return one === undefined ? false : this.uses.adopt(each, one.url);
       }));
       return adopted.includes(true);
     } catch (error) {

@@ -198,21 +198,30 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
  * Rewrites the sections of the branch's open pull request for the cleared
  * head `head`, which its head on GitHub already is, and pushes nothing: the
  * watch's answer to a head the person pushed. It lists the open pull
- * requests of `branch`, the name the watch gives as the remote holds the
- * branch (`daemon-pull-request.ts#PullRequestSubject.followHead`), for the
- * body, and keeps the work item's (`workItemsOwn`), `url` being the one the
- * watch follows, as `sendHead` keeps them, so a fork's pull request of that
+ * requests of each of `branches` in turn, the names the watch gives as the
+ * remote holds the branch (`daemon-pull-request.ts#PullRequestSubject.followHead`),
+ * for the body, up to the first whose list holds `url`, the pull request the
+ * watch follows, and goes by that list, or by the first name's where none
+ * holds it. It keeps the work item's of that list (`workItemsOwn`), as
+ * `sendHead` keeps them, so a fork's pull request of that
  * name other than `url` is set aside and a person who works from a fork
  * follows their own. It rewrites only where one is left, as `sendHead` ties
- * no more than one, and answers how many are left, so it sent a body where
- * that is one, and the watch says how many where it is not
+ * no more than one, and answers how many are left and of which name, so it
+ * sent a body where that is one, and the watch says how many where it is not
  * (`pull-request-watch.ts#rewriteFailureSays`). It throws, with the second
  * half of a sentence, where a step fails.
  */
-export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; url: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<number> {
-  const listed = workItemsOwn(await openPullRequests(given.cli, given.branch), given.url);
+export async function followCleared(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<{ listed: number; branch: string }> {
+  let [branch] = given.branches;
+  let listed: Listed[] = [];
+  for (const [index, name] of given.branches.entries()) {
+    const own = workItemsOwn(await openPullRequests(given.cli, name), given.url);
+    const holds = own.some(({ url }) => url === given.url);
+    if (index === 0 || holds) [branch, listed] = [name, own];
+    if (holds) break;
+  }
   const [open] = listed;
-  if (listed.length !== 1 || open === undefined) return listed.length;
+  if (listed.length !== 1 || open === undefined) return { listed: listed.length, branch };
   await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);
-  return 1;
+  return { listed: 1, branch };
 }
