@@ -9,16 +9,21 @@
 // loaders' reading of the text drawn, the menus that choose its values and
 // which work items a save changes (./workflow-edit). An answer of the daemon
 // that draws the file or its head again waits while the mouse's button is down or a menu of the head stands
-// open (./draws). It reads its folders and its file again where the work item's head
-// or changes move or a pane of it changes its state, and at "Refresh", and a
-// read never replaces an unsaved text; it lets everything go when another
-// part comes in front or the view is left, but an unsaved edit, which
-// ./file-edit keeps for the work item and the tab draws again, at the line
-// that was in sight, when it comes back. Where the page holds no edit of the
-// work item and the daemon's lists name one the daemon keeps, as after a load
-// of the page, the tab takes that edit back as it starts (./unsaved-edits)
-// and draws its file at its top with the kept text unsaved (./file-edit,
-// `drawTakenBack`). What it says is ./view/files.
+// open (./draws). It reads its folders and its file again where the work item's
+// head or changes move or a pane of it changes its state, and at "Refresh", and
+// a folder or a file whose read was refused where the daemon's reason that the
+// work item is held has changed since the ask, as where the worktree's folder
+// came back. A read never replaces an unsaved text; where a refused read
+// takes the place of a text that has the keyboard, the sentence of the refusal
+// takes it, and the text of a file that can be edited, drawn while the sentence
+// has it, takes it back; it lets everything go when another part comes in front
+// or the view is left, but an unsaved edit, which ./file-edit keeps for the work
+// item and the tab draws again, at the line that was in sight, when it comes
+// back. Where the page holds no edit of the work item and the daemon's lists
+// name one the daemon keeps, as after a load of the page, the tab takes that
+// edit back as it starts (./unsaved-edits) and draws its file at its top with
+// the kept text unsaved (./file-edit, `drawTakenBack`). What it says is
+// ./view/files.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
@@ -27,10 +32,10 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import type { TextDrawing } from "./diff-editor";
 import { fileDraws } from "./draws";
 import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
-import { askTree, drawTree, dropTree, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
+import { askTree, drawTree, dropTree, readRefusedFoldersAgain, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
 import { keepKeyboard } from "./keyboard";
-import { byId, codeNodes, held, part, request, send, withCode } from "./shared";
+import { byId, codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { lettingGo, readKept } from "./unsaved-edits";
 import { changesKey, REFRESH } from "./view/diff";
@@ -42,16 +47,20 @@ import { holdDraft, hostReading, readDraftAgain, releaseReading, takeReadingRefu
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
 
-/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, the daemon's answer or refusal, and the line to keep at the top of what is in sight once a read again is drawn. */
+/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, what held the work item as it was asked, whether that has changed since and whether that ask was refused, the daemon's answer or the refusal in the file's place, the line to keep at the top of what is in sight once a read again is drawn, and the line the cursor was on where the sentence of the last refusal took the text's place with its keyboard, null where none did. */
 interface FileShown {
   workItemId: number;
   path: string;
   line: Lines | null;
   since: DiffSide | null;
   request: number | null;
+  handHeld: string | null | undefined;
+  moved: boolean;
+  refused: boolean;
   read: WorktreeFileRead | null;
   refusal: string | null;
   keep: number | null;
+  cursor: number | null;
 }
 
 /** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, the edit the daemon kept that the tab takes back, undefined while its read waits and null where none is taken back or once its file is drawn with it, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
@@ -109,11 +118,11 @@ function begin(workItem: WorkItem): NonNullable<typeof tab> {
   askTree(workItem.id);
   const back = takeKept(workItem.id);
   if (back !== undefined) {
-    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, read: back.read, refusal: null, keep: back.top };
+    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, handHeld: workItem.handHeld, moved: false, refused: false, read: back.read, refusal: null, keep: back.top, cursor: null };
     askFile(current, back.path, back.line, back.since, back.top);
   } else if (listsMark(workItem, lettingGo(workItem.id))) {
     current.back = undefined;
-    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, read: null, refusal: null, keep: null };
+    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, handHeld: workItem.handHeld, moved: false, refused: false, read: null, refusal: null, keep: null, cursor: null };
     readKept(workItem.id, (answer) => takeBack(current, answer));
   }
   return current;
@@ -132,7 +141,7 @@ function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null |
   const named = current.file !== null && current.file.request === null && current.file.read === null && current.file.refusal === null ? current.file : null;
   if (answer === null || "refusal" in answer || lettingGo(current.workItemId)) {
     current.back = null;
-    if (named !== null) current.file = answer !== null && "refusal" in answer ? { ...named, refusal: answer.refusal } : null;
+    if (named !== null) current.file = answer !== null && "refusal" in answer ? { ...named, refused: true, refusal: answer.refusal } : null;
   } else {
     current.back = answer;
     if (named !== null || current.file?.path !== answer.path) askFile(current, answer.path, null, null, null);
@@ -145,7 +154,7 @@ function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null |
 function askFile(current: NonNullable<typeof tab>, path: string, line: Lines | null, since: DiffSide | null, keep: number | null): void {
   if (current.file?.request != null) letGoAsks.add(current.file.request);
   const same = current.file?.path === path && keep !== null;
-  current.file = { workItemId: current.workItemId, path, line, since, request: request(), read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep };
+  current.file = { workItemId: current.workItemId, path, line, since, request: request(), handHeld: handHeldNow(current.workItemId), moved: false, refused: false, read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep, cursor: same ? current.file!.cursor : null };
   // A file asked anew is drawn as read; a read again keeps the drawing until its answer comes.
   if (!same) current.fileVersion += 1;
   send({ type: "readWorktreeFile", requestId: current.file.request!, workItemId: current.workItemId, path, since });
@@ -157,19 +166,35 @@ function readAgain(workItemId: number): void {
   if (tab === undefined || tab.workItemId !== workItemId || workItem === undefined) return;
   tab.key = changesKey(workItem, held.sessions);
   readTreeAgain();
-  const file = tab.file;
-  if (file !== null) askFile(tab, file.path, file.line, file.since, drawing?.lineInSight() ?? file.keep ?? file.line?.first ?? 1);
+  readFileAgain(tab);
+}
+
+/** Reads the tab's file again, where it holds one, keeping its line in sight. */
+function readFileAgain(current: NonNullable<typeof tab>): void {
+  const { file } = current;
+  if (file !== null) askFile(current, file.path, file.line, file.since, drawing?.lineInSight() ?? file.keep ?? file.line?.first ?? 1);
+}
+
+/** Reads again what was refused, each folder of the tree and the file on its own, where what holds the work item has changed since the ask, a change seen while the ask is on its way among them. What was read stands as it is, so a hold that starts or ends takes nothing the person has open. */
+function readRefusedAgain(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+  readRefusedFoldersAgain();
+  const { file } = current;
+  if (file === null) return;
+  if (file.handHeld !== workItem.handHeld) file.moved = true;
+  if (file.refused && file.moved) readFileAgain(current);
 }
 
 /**
  * Draws the Files tab of the view's work item in its place: the bar's
  * sentence, the tree and the file, each only where what it shows changed.
- * It starts the tab where it holds another work item or none, and reads it
- * again where the work item's key moved.
+ * It starts the tab where it holds another work item or none, reads it again
+ * where the work item's key moved, and otherwise what was refused of it where
+ * what holds the work item changed since (`readRefusedAgain`).
  */
 export function showFiles(workItem: WorkItem): void {
   const current = begin(workItem);
   if (current.key !== changesKey(workItem, held.sessions)) readAgain(workItem.id);
+  else readRefusedAgain(workItem, current);
   const says = marksSays(treeFrom(), workItem);
   const selected = current.file?.path ?? null;
   const treeKey = JSON.stringify([treeVersion(), selected]);
@@ -222,11 +247,16 @@ function keepingKeyboard(draw: () => void): void {
   after.scrollTop += holding.getBoundingClientRect().top - after.getBoundingClientRect().top - stoodAt;
 }
 
-/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. Where the keyboard is in the text and a read again of the file draws another, the new text has it, with the cursor on the line of the same number or on the last line of a shorter one. */
+/** Whether the keyboard is on the sentence of a refused read that stands in the file's place. */
+function refusalHasKeyboard(current: NonNullable<typeof tab>): boolean {
+  return document.activeElement !== null && document.activeElement === current.shown.querySelector(":scope > .file-text > .file-refused");
+}
+
+/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. Where the keyboard is in the text and a read again of the file draws another, the new text has it where the file can be edited, with the cursor on the line of the same number or on the last line of a shorter one. Where that read is refused, the sentence of the refusal has the keyboard, and gives it the same way to the text a later read draws, where the keyboard is on the sentence then. */
 function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   const file = current.file;
   // A read again keeps the line in sight, and an opening asks for none, whose text starts with no keyboard.
-  const cursor = file === null || file.keep === null ? null : (drawing?.cursorLine() ?? null);
+  const cursor = file === null || file.keep === null ? null : drawing !== null ? drawing.cursorLine() : refusalHasKeyboard(current) ? file.cursor : null;
   releaseReading();
   drawing?.destroy();
   drawing = null;
@@ -252,7 +282,16 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     return;
   }
   if (waiting || file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
-  if (file.refusal !== null) body.append(withCode("file-refused", file.refusal, "p"));
+  if (file.refusal !== null) {
+    const refused = withCode("file-refused", file.refusal, "p");
+    body.append(refused);
+    file.cursor = cursor;
+    if (cursor !== null) {
+      // It takes the keyboard from the page's code and from a press on it, and is no stop of Tab.
+      refused.tabIndex = -1;
+      refused.focus({ preventScroll: true });
+    }
+  }
   else if (waiting || file.read === null) body.append(part("file-reading", FILE_READING));
   else if (file.read.text === null) body.append(withCode("file-not-drawn", fileNotDrawnSays(file.path, file.read) ?? "", "p"));
   else {
@@ -331,10 +370,12 @@ function takeReadRefused(requestId: number, said: string): void {
   if (letGoAsks.delete(requestId) || tab === undefined || file == null || file.request !== requestId) return;
   // A refused read of a file that holds an unsaved text leaves the drawing as it stands.
   if (editUnsaved(file.path)) {
-    tab.file = { ...file, request: null };
+    tab.file = { ...file, request: null, refused: true };
+    // What holds the work item may have changed while the read was on its way.
+    redraw();
     return;
   }
-  tab.file = { ...file, request: null, read: null, refusal: said };
+  tab.file = { ...file, request: null, refused: true, read: null, refusal: said };
   tab.fileVersion += 1;
   redraw();
 }
