@@ -24,7 +24,7 @@ Each phase is one crafter's spawn, and the two are one pull request.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | *Scope* item 1 with its comments of item 4: a work item without a folder shows the facts of its branch's head, its sheet and its late reversals, and its pull request is found (R1 to R8). H1 and H2. The first four items of `## Rule changes`, but the words on the route's change, which phase 2 writes. | The narrow runs. The module's own test file for each place of H1 and the rows of R6; daemon cases on the real path for R1 to R5 and R8; R7 in its file. | |
+| 1 | nothing | *Scope* item 1 with its comments of item 4: a work item without a folder shows the facts of its branch's head, its sheet and its late reversals, and its pull request is found (R1 to R8). H1 and H2. The first four items of `## Rule changes`, but the words on the route's change, which phase 2 writes. | The narrow runs. The module's own test file for each place of H1 and the rows of R6; daemon cases on the real path for R1 to R5 and R8; R7 in its file. | 30e04f373 |
 | 2 | H1, H2 | *Scope* items 2 and 3 with their comments of item 4: a request goes on where the member without a folder holds its answered batch, and a change of its route is refused (Q1 to Q5, C1, C2). The last two items of `## Rule changes`, and the words on the route's change. | The narrow runs. Daemon cases on the real path for each of Q1 to Q5, C1 and C2, where Q2 waits for the chain's start and sends nothing. | |
 
 Where the work has to be cut, phase 1 merges first.
