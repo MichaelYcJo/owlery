@@ -353,6 +353,24 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
   });
 
+  it("undoes a creation from an issue on a branch that follows a remote's: the branch goes with the remote's own commits on it, and stays with a commit a hook made on it, which the answer names", async () => {
+    const { base, repo, c } = await picking();
+    git(repo, "clone", "--quiet", "--bare", repo, join(base, "origin.git"));
+    git(repo, "remote", "add", "origin", join(base, "origin.git"));
+    git(repo, "push", "--quiet", "origin", `${git(repo, "commit-tree", "-p", "main", "-m", "theirs", "main^{tree}").trim()}:refs/heads/remote-only`);
+    git(repo, "fetch", "--quiet", "origin");
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
+    c.send(create(repo, 1, { base: "main", branch: "origin/remote-only" }));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toMatch(/lint refused the commit$/u);
+    expect(git(repo, "branch", "--list", "remote-only").trim()).toBe("");
+    // The hook passes, so the creation goes on until the commit is refused.
+    standIn(join(repo, ".git", "hooks", "post-checkout"), "git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken");
+    c.send(create(repo, 2, { base: "main", branch: "origin/remote-only" }));
+    const { message } = await c.message("error", (m) => m.requestId === 2);
+    expect(git(repo, "log", "--format=%s", "origin/remote-only..remote-only").trim()).toBe("taken");
+    expect(message).toContain(`lint refused the commit. The branch remote-only was not removed: it holds the commit ${git(repo, "rev-parse", "remote-only").trim()}, which Owlery did not make.`);
+  });
+
   it("logs nothing of the branch of an undone creation that a hook removed before", async () => {
     const { repo, root, c } = await picking();
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'git -c core.hooksPath=/dev/null update-ref -d refs/heads/owlery/start-from-an-issue\necho "lint refused the commit" >&2\nexit 1');

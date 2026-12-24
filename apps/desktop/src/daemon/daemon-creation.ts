@@ -464,7 +464,7 @@ export class CreationSubject {
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays, and so does one the
    * failed making of the branch left, since it is not the creation's. A
-   * branch that holds a commit Owlery did not make stays too, and what is
+   * branch that gained a commit Owlery did not make stays too, and what is
    * thrown names it (`undoCreation`).
    */
   private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
