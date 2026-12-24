@@ -18,7 +18,7 @@ import { git } from "./repositories";
 
 /** A repository and the commits of `feature` its records name: `targets` and `fixes` of rounds 1 and 2, `fixes[1]` the one that touched the work item's records alone. */
 export type Part = { base: string; repo: string; targets: string[]; fixes: string[] };
-export type Finding = { at: string; verdict: string; closedAt?: string };
+type Finding = { at: string; verdict: string; closedAt?: string };
 
 export const NOTES = `${DIRECTORY}/notes.md`;
 export const roundPath = (number: number): string => `${DIRECTORY}/trail/rounds/round-${String(number)}.md`;
