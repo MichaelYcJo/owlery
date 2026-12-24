@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
 import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, planBranchRename, planWorktree } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
@@ -333,6 +333,33 @@ describe("createWorktree", () => {
       rmSync(gone.worktree, { recursive: true, force: true });
       await expect(createWorktree({ folder: repo, title: "Refused", root, branch: "origin/remote-only" })).rejects.toThrow("already registered");
       expect(localBranches(repo)).toEqual(["main"]);
+    });
+
+    /** A clone as `fromRemote` gives it, whose creation makes the branch and is then refused by git over a folder that is still registered, and what the daemon logs until the case's end. */
+    async function refusedAfterTheBranch() {
+      const made = fromRemote(SHORT_LIMIT_MS);
+      rmSync((await createWorktree({ folder: made.repo, title: "Picked", root: made.root })).worktree, { recursive: true, force: true });
+      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      cleanups.push(() => spy.mockRestore());
+      return { ...made, logged: () => spy.mock.calls.map((parts) => parts.join(" ")) };
+    }
+    /** The test of a `reference-transaction` hook's call that removes `remote-only`: the making's call names a commit there. */
+    const REMOVES = 'case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/remote-only") true ;; *) false ;; esac';
+
+    it("logs what git left where the removal of a refused creation's branch did not end, and refuses with why git made no worktree", async () => {
+      const { repo, create, logged } = await refusedAfterTheBranch();
+      const { hung } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
+      await expect(create()).rejects.toThrow("already registered");
+      expect(logged()).toEqual([`The branch remote-only is gone, but git did not say that it finished: ${NOT_ENDED}.`]);
+      expect([hung().length, hung().filter(runs), localBranches(repo)]).toEqual([1, [], ["main"]]);
+    });
+
+    it("logs that the branch of a refused creation was not removed where the repository refuses its removal", async () => {
+      const { repo, create, logged } = await refusedAfterTheBranch();
+      standIn(join(repo, ".git", "hooks", "reference-transaction"), `refs=$(cat)\nif ${REMOVES}; then echo "kept by the hook" >&2; exit 1; fi\nexit 0`);
+      await expect(create()).rejects.toThrow("already registered");
+      expect(logged()).toEqual([expect.stringMatching(/^the branch remote-only of a refused creation was not removed: [^]*kept by the hook/u)]);
+      expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
     /** A clone whose `origin` holds `remote-only`, which no local branch of the clone names, and a creation from it. */

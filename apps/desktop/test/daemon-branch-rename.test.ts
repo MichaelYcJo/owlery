@@ -87,4 +87,16 @@ describe("a delete of a work item whose branch's removal does not end", () => {
     expect(await answered(c, { type: "removeRepository", requestId: 1, id: workItem.repoId, workItems: [workItem.id], running: NONE_RUNNING, delete: { stamps: { [workItem.id]: stamp }, force: true } })).toEqual({ type: "done", requestId: 1, said: `First name: The branch ${OLD} is gone, but git did not say that it finished: ${NOT_ENDED}.` });
     expect(branches(made.repo)).toEqual([]);
   });
+
+  it("is said before the refusal of a later work item at such a removal, which that refusal ends", async () => {
+    const made = repository();
+    const { c, workItem } = await withWorkItem(made, { configLimitMs: SHORT_LIMIT_MS }, null);
+    c.send({ type: "createWorkItem", requestId: 10, repo: made.repo, title: "Later", cols: 80, rows: 24 });
+    const { workItem: later } = await c.message("workItemCreated", (m) => m.requestId === 10);
+    expect(await answered(c, { type: "renameWorkItem", requestId: 11, id: later.id, title: "Later", branch: true })).toEqual({ type: "done", requestId: 11 });
+    const stamps = { [workItem.id]: (await lossOf(c, workItem.id)).stamp, [later.id]: (await lossOf(c, later.id)).stamp };
+    hangingHook(cleanups, made.repo, `${at("committed", `refs/heads/${OLD}`)} || { ${at("preparing", "refs/heads/owlery/later")}; }`);
+    expect(await answered(c, { type: "removeRepository", requestId: 1, id: workItem.repoId, workItems: [workItem.id, later.id], running: NONE_RUNNING, delete: { stamps, force: true } })).toEqual({ type: "error", requestId: 1, message: `First name: The branch ${OLD} is gone, but git did not say that it finished: ${NOT_ENDED}. Later: ${NOT_ENDED}` });
+    expect(branches(made.repo)).toEqual(["owlery/later"]);
+  });
 });
