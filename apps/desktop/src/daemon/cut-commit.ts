@@ -13,8 +13,9 @@
 import { rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
-import { CUT_STAGE_SUBJECT, FRAME_FOLDER, ROUTING_TRAILER } from "./chain/record-names";
+import { CUT_STAGE_SUBJECT, FRAME_FOLDER, MERGES_FOLDER, ROUTING_TRAILER } from "./chain/record-names";
 import { ChainStop, StageStopped, commitAgainSays, stageName, stoppedSays } from "./chain/says";
+import { inFolder } from "./chain/step";
 import { withStageReplaced } from "./chain/store";
 import { fileAt, holdsCommit, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
@@ -23,6 +24,7 @@ import { withoutLive } from "./daemon-chain-start";
 import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
 import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withAppliedReversals, withDecision, withReversalsBack, withoutAddedBlock, withoutBlock } from "./decision-record-text";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
+import { withClosed } from "./plan-record";
 import { writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -65,7 +67,9 @@ interface Unfinished {
  * Where the commit stands, the chain lists the stage as finished, or as
  * failed with the sentence the stage would have failed with, which it then
  * throws as a `StageStopped`, and the questions the stage asked get their
- * ruling. Where it is refused for the first time, as one the daemon's end
+ * ruling. An inspection whose verdict is `withheld` is listed as finished,
+ * and the chain stops with that verdict's sentence, as after a commit
+ * nothing cut. Where it is refused for the first time, as one the daemon's end
  * cut is, it stays kept with the refusal, the chain lists the stage as failed
  * with it, and it throws a `StageStopped` with git's first words.
  *
@@ -74,7 +78,9 @@ interface Unfinished {
  * back and a decision by Owlery that says why is committed alone
  * (`takesBack`). The chain then lists the stage as failed with that, the
  * kept commit is removed, and it gives false, so the stage runs again as the
- * records owe it. A kept commit that does not read names nothing to take
+ * records owe it. The pass on a merge of the base does not run again, since
+ * the branch holds its merge, which the records owe a round
+ * (`tookMerge`). A kept commit that does not read names nothing to take
  * back: the decision is made of the chain's newest stage where that is one
  * that keeps its commit and has not finished, and otherwise the file is
  * removed and the log says so.
@@ -132,7 +138,7 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   };
   if (ended.is === "said" || ended.is === "moved") {
     // The next session of the stage is told why the last one stopped, from the stage as the chain lists it (`chain/step.ts#failedPass`).
-    if (ended.is === "moved") lists(afterFailure(`the commit of its record was taken back, and the stage runs again. ${ended.why}`));
+    if (ended.is === "moved") lists(afterFailure(`the commit of its record was taken back, and ${tookMerge(kept) ? "the merge it made stays on the branch with no record" : "the stage runs again"}. ${ended.why}`));
     dropKeptCommit(acts.runDir, item.id);
     return false;
   }
@@ -142,9 +148,11 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     throw new StageStopped(stoppedSays(kind, round, failure));
   }
   const { asks, stops } = kept.then;
-  lists(stops === null ? null : afterFailure(stops));
+  // A `withheld` verdict is what its inspection came to and no failure of it, and its sentence is the chain's whole one (`stage-records.ts#recordVerdict`).
+  const withheld = kind === "inspection";
+  lists(stops === null || withheld ? null : afterFailure(stops));
   dropKeptCommit(acts.runDir, item.id);
-  if (stops !== null) throw new StageStopped(stoppedSays(kind, round, afterFailure(stops)));
+  if (stops !== null) throw new StageStopped(withheld ? stops : stoppedSays(kind, round, afterFailure(stops)));
   if (asks !== null) await acts.ruling(held, directory, relative(item.worktree, directory), asks);
   return true;
 }
@@ -152,6 +160,16 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
 /** Whether a listed stage is the one a kept commit records. */
 function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
   return listed !== undefined && listed.kind === stage.kind && listed.round === stage.round && listed.startedAt === stage.startedAt;
+}
+
+/** Whether a kept commit is the one of a merge record (`merge-pass-stages.ts#recordMerge`), whose pass made its merge before it. */
+const tookMerge = ({ directory, texts }: KeptCommit): boolean => texts.some(({ path }) => inFolder(path, `${directory}/${MERGES_FOLDER.split("\\").join("/")}`));
+
+/** The kept commit of a build with its phase's Status cell naming `head`, the commit it is made on now, and any other as it is. */
+function onHeadNow(kept: KeptCommit, head: string): KeptCommit {
+  const { cell } = kept;
+  if (cell === null) return kept;
+  return { ...kept, texts: kept.texts.map((text) => (text.path === cell.path ? { ...text, after: withClosed(text.before ?? "", cell.phase, head) } : text)) };
 }
 
 /** The text at a file of the worktree, null where none stands, and undefined where what stands cannot be read as a text of a record. */
@@ -174,14 +192,17 @@ function textAt(file: string): string | null | undefined {
  * a text there no commit holds, and the worktree holds it once a take-back
  * whose decision was refused put it there (`takesBack`). It is refused where
  * the record of decisions takes no block and where a write or git refuses it.
- * Otherwise it writes what the worktree lacks: each text, each block and each
- * reversal once (`decision-record-text.ts#withAddedBlocks`), so what the
- * person wrote meanwhile stays, and each row an answer of the person's owes
- * the frame, as every stage's commit does. It then commits the kept paths
- * that differ from the head, with the record of decisions, on the head as it
- * stands. Where a block took another id, the kept commit is written with it
- * before the worktree is, so an end of the daemon meanwhile adds it no
- * second time.
+ * Otherwise it writes what the worktree lacks: each text, a build's Status
+ * cell naming the head the commit is now made on (`onHeadNow`), each block
+ * and each reversal once (`decision-record-text.ts#withAddedBlocks`), so what
+ * the person wrote meanwhile stays, and each row an answer of the person's
+ * owes the frame, as every stage's commit does. It then commits the kept
+ * paths that differ from the head, with the record of decisions, on the head
+ * as it stands. Where a block took another id, or the Status cell names another
+ * commit, the kept commit is written with it before the worktree is, so an
+ * end of the daemon meanwhile adds the block no second time and leaves no
+ * text of the plan that the kept commit does not name: the plan first goes
+ * back to the text that stood before the stage.
  */
 async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<Unfinished | null> {
   const { worktree, branch, directory } = place;
@@ -203,10 +224,13 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
       blocks = added.blocks;
       return withAppliedReversals(added.text, kept.applied);
     });
-    if (blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, blocks });
+    const { texts } = onHeadNow(kept, head);
+    const moved = kept.texts.filter(({ after }, at) => after !== texts[at]?.after);
+    for (const { path, before, after } of moved) if (before !== null && textAt(join(worktree, path)) === after) writeRecordFile(worktree, join(worktree, path), before);
+    if (moved.length > 0 || blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, texts, blocks });
     if (before === null ? kept.blocks.length > 0 : after !== before) writeRecordFile(worktree, record, after);
     if (kept.applied.length > 0) acts.readsRecord();
-    for (const { path, after } of kept.texts) if (after !== null && textAt(join(worktree, path)) !== after) writeRecordFile(worktree, join(worktree, path), after);
+    for (const { path, after } of texts) if (after !== null && textAt(join(worktree, path)) !== after) writeRecordFile(worktree, join(worktree, path), after);
     await commitsLoose(place, kept.paths, kept.subject, kept.trailers);
   } catch (error) {
     return { is: "refused", why: firstWords(error) };
@@ -227,11 +251,12 @@ async function commitsLoose({ worktree, branch, directory, bounds }: Place, path
 /** How the grounds of the decision on a kept commit open: they name the commit it was to be made on, which no other run of the stage was to be made on. */
 const onHead = (kept: KeptCommit): string => `Its commit was to be made on ${kept.head.slice(0, 7)}.`;
 
-/** The decision that says why a stage runs again: that its first answer was not committed, what first kept the commit from standing, and `why`, one sentence on what then did, or, for a kept commit that does not read (`kept` null), that it does not. */
+/** The decision that says why a stage runs again, or, for the pass on a merge of the base, that its merge stands with no record: that its first answer was not committed, what first kept the commit from standing, and `why`, one sentence on what then did, or, for a kept commit that does not read (`kept` null), that it does not. */
 function againDecision(stage: Pick<KeptStage, "kind" | "round">, kept: KeptCommit | null, why: string): LocalDecision {
   const first = kept?.refused == null ? "The daemon ended before the commit stood." : `The commit was refused: ${kept.refused.replace(/\.+$/u, "")}.`;
   const grounds = kept === null ? "The daemon's end or a refusal kept its commit from standing, and what Owlery kept of that commit does not read." : `${onHead(kept)} ${first} ${why.replace(/\.+$/u, "")}.`;
-  return { kind: "local", decided: `${stageName(stage.kind, stage.round)} runs again whole, since its first answer was not committed.`, grounds, by: OWLERY_DECIDES };
+  const decided = kept !== null && tookMerge(kept) ? `The merge of the base that a pass of round ${String(stage.round)} made stands with no record, since the pass's answer was not committed.` : `${stageName(stage.kind, stage.round)} runs again whole, since its first answer was not committed.`;
+  return { kind: "local", decided, grounds, by: OWLERY_DECIDES };
 }
 
 /** The ids of the decisions a text holds that say why the stage of this kept commit runs again. */

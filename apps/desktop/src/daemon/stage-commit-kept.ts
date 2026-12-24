@@ -52,7 +52,7 @@ export interface KeptCommit {
   texts: KeptText[];
   /** Every path the commit names, those of `texts`, the record of decisions and the files a session left in the worktree among them. */
   paths: string[];
-  /** The plan whose Status cell of a build's phase names the head the commit is made on, or null. */
+  /** The plan, one of `texts`, whose Status cell of a build's phase names the head the commit is made on, or null. */
   cell: { path: string; phase: number } | null;
   /** The blocks the commit adds to the record of decisions. */
   blocks: AddedBlock[];

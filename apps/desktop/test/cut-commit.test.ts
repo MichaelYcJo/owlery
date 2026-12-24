@@ -4,9 +4,9 @@
 // acts of a daemon the case gives: what is taken back and what stays, the
 // decision that says why the stage runs again, and what a refusal leaves for
 // the next start. The chain that finishes one stands in
-// `chain-stage-cut.test.ts` and `chain-stage-refused.test.ts`, and the kept
-// file's form in `stage-commit-kept.test.ts`.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+// `chain-stage-cut.test.ts` and the files it names, and the kept file's form in
+// `stage-commit-kept.test.ts`.
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ import { AT_ONCE } from "../src/daemon/stage-commit";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
+import { planOf } from "./chain-roles";
 import { DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
@@ -33,6 +34,7 @@ afterEach(() => {
 
 const DECISIONS = `${DIRECTORY}/decisions.md`;
 const ROUND = `${DIRECTORY}/trail/rounds/round-1.md`;
+const PLAN = `${DIRECTORY}/frame/plan.md`;
 const GAPS = `${DIRECTORY}/gaps.md`;
 const SUBJECT = "chore: record the fix pass of round 1";
 const STAGE = { kind: "fix-pass", round: 1, state: "failed", failure: "the daemon ended", startedAt: 5, endedAt: 6, headlessId: null, refusals: 0, gate: null } as unknown as ChainStage;
@@ -170,6 +172,41 @@ describe("a kept commit at the chain's next start", () => {
   it("is finished where the head holds a text of its record that is neither the one that stood when the stage began nor the one kept, as where an earlier run left the first with no commit (S8)", async () => {
     const on = cut({ texts: [{ path: ROUND, before: "An earlier run's text.\n", after: "The round, closed.\n" }] });
     expect([await on.finish(), commits(on).at(-1), on.text(ROUND)]).toEqual([true, [SUBJECT, [DECISIONS, GAPS, ROUND]], "The round, closed.\n"]);
+  });
+
+  it("holds the phase's Status cell with the head it is made on, and at a refusal the kept commit names the plan as the worktree holds it, so the next start finishes it on another head again and leaves nothing to a person (S2, S6)", async () => {
+    const named = (commit: string): string => planOf([`\`${commit.slice(0, 8)}\``]);
+    const on = cut({ cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: planOf([""]), after: named("0123456789") }], paths: [PLAN, DECISIONS, GAPS] });
+    write(on.repo, PLAN, planOf([""]));
+    git(on.repo, "add", "--", PLAN);
+    git(on.repo, "commit", "--quiet", "-m", "docs: plan", "--", PLAN);
+    write(on.repo, PLAN, named("0123456789"));
+    const first = head(on.repo);
+    on.refuses(SUBJECT);
+    await expect(on.finish()).rejects.toThrow(StageStopped);
+    expect([on.text(PLAN), readKept(on.runDir, 1)]).toMatchObject([named(first), { is: "kept", kept: { refused: "the hook refuses", texts: [{ path: PLAN, before: planOf([""]), after: named(first) }] } }]);
+    on.refuses(null);
+    write(on.repo, "note.md", "A note.\n");
+    git(on.repo, "add", "--", "note.md");
+    git(on.repo, "commit", "--quiet", "-m", "docs: note", "--", "note.md");
+    const second = head(on.repo);
+    expect([await on.finish(), git(on.repo, "show", `HEAD:${PLAN}`), git(on.repo, "rev-parse", "HEAD~1").trim() === second]).toEqual([true, named(second), true]);
+  });
+
+  it("leaves a plan the next start knows wherever the daemon ends as it names another head: the plan goes back to the text that stood before the kept commit names the new one (S2)", async () => {
+    const [stood, old] = [planOf([""]), planOf(["`01234567`"])];
+    const on = cut({ cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: stood, after: old }], paths: [PLAN, DECISIONS, GAPS] });
+    write(on.repo, PLAN, stood);
+    git(on.repo, "add", "--", PLAN);
+    git(on.repo, "commit", "--quiet", "-m", "docs: plan", "--", PLAN);
+    write(on.repo, PLAN, old);
+    // The kept file takes no write, as where the daemon ends right before it.
+    const folder = join(on.runDir, "stage-commits");
+    chmodSync(folder, 0o555);
+    await expect(on.finish()).rejects.toThrow();
+    chmodSync(folder, 0o755);
+    expect([on.text(PLAN), readKept(on.runDir, 1)]).toEqual([stood, { is: "kept", kept: on.kept }]);
+    expect(await on.finish()).toBe(true);
   });
 
   it("is said so once, though the daemon ended while the decision's commit was made: a commit that then stood is the last word, and one that did not leaves no decision behind once the kept commit is finished (H2)", async () => {

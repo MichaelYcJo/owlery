@@ -24,6 +24,7 @@ import { SHOTS_FOLDER } from "./shot-links";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { withClosed } from "./plan-record";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper, KeptThen } from "./stage-commit-kept";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
@@ -71,6 +72,8 @@ export interface StageRecords {
   write?: () => void;
   /** Each file whose whole text Owlery gives, with that text. */
   texts?: readonly (readonly [file: string, text: string])[];
+  /** The plan whose Status cell of the phase given is written with the head the commit is made on (`plan-record.ts#withClosed`), read in the worktree's turn: a build's. */
+  cell?: { plan: string; phase: number };
   /** The change of the record of decisions the stage itself makes, before the place's `left`. */
   change?: RecordChange;
   /** Runs once the texts and the record are written, before the commit. */
@@ -100,7 +103,7 @@ export function firstWords(error: unknown): string {
  * the file, nothing is kept, the log says why, and the stage commits as it
  * would with no keeper.
  */
-async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; change: RecordChange | null; subject: string; trailers: string[]; then?: KeptThen }): Promise<boolean> {
+async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; then?: KeptThen }): Promise<boolean> {
   const { worktree, directory } = place;
   const path = (file: string): string => relative(worktree, file).split("\\").join("/");
   try {
@@ -114,7 +117,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
       head,
       texts,
       paths: [...new Set([...named, ...texts.map((text) => text.path)])],
-      cell: null,
+      cell: commit.cell === undefined ? null : { path: path(commit.cell.plan), phase: commit.cell.phase },
       blocks: addedBlocks(changed.before ?? "", changed.after),
       applied: appliedReversals(changed.before ?? "", changed.after),
       subject: commit.subject,
@@ -131,7 +134,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
 
 /**
  * Makes one commit of a chain in a work item's worktree: it runs `write` and
- * writes each of `texts`,
+ * writes each of `texts` and the plan's Status cell `cell` names,
  * applies the stage's `change` and the place's `left` to the record of decisions, written into the
  * file only where they change it, runs `written`, appends one row to `trail/refusals.md` for each call the stage's role's
  * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
@@ -175,8 +178,9 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
     const { change: changes, refused } = stage;
     const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
-    const texts = (): (readonly [file: string, text: string])[] => [...(stage.texts ?? []), ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
-    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, change, subject, trailers, then: stage.then }));
+    const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
+    const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
+    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, then: stage.then }));
     const refuses = (says: string, why: string): never => {
       if (!kept) throw new ChainStop(says);
       keep.refused(why);
@@ -185,13 +189,13 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     let framed: string[] = [];
     try {
       stage.write?.();
-      for (const [file, text] of stage.texts ?? []) writeRecordFile(worktree, file, text);
+      for (const [file, text] of whole) writeRecordFile(worktree, file, text);
       if (change !== null) {
         const changed = changedRecord(directory, change);
         if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
       }
       stage.written?.();
-      for (const [file, text] of texts().slice(stage.texts?.length ?? 0)) writeRecordFile(worktree, file, text);
+      for (const [file, text] of texts().slice(whole.length)) writeRecordFile(worktree, file, text);
       // An answer of the person's to a framer's question that the record carries owes its row of the frame's `questions.md`, which the commit then carries too (`frame-answers.ts#writeFrameAnswers`), as the commit of the person's words does.
       if (await writeFrameAnswers(worktree, directory, Date.now())) framed = [join(directory, FRAME_FOLDER, QUESTIONS_FILE)];
     } catch (error) {
@@ -206,6 +210,15 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
       refuses(`${relative(worktree, files[0])} was written and not committed: ${said}`, said);
     }
   });
+}
+
+/** The plan's file with its text, the Status cell of the phase closed by the head given. It throws a `ChainStop` with the reader's words where the plan does not take it. */
+function closedPlan({ plan, phase }: NonNullable<StageRecords["cell"]>, head: string): readonly [file: string, text: string] {
+  try {
+    return [plan, withClosed(repositoryFileText(plan) ?? "", phase, head)];
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** What ends the stop over a memo that does not read or was removed (`memo-hold.ts#MemoStop`). */

@@ -25,7 +25,6 @@ import { type Standing, type Step, closingRecord, inFolder } from "./chain/step"
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
-import { withClosed } from "./plan-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
@@ -310,9 +309,10 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * of it stops the commit (`stage-commit.ts#memoStops`), so a memo an earlier stage of
  * the phase removed by a commit is read as removed, whatever commit of the
  * plan stands after it.
- * In the worktree's turn, before the commit, it writes the phase's
- * Status cell of `frame/plan.md` as the head's first eight characters
- * between backticks (`plan-record.ts#withClosed`), and the commit holds the
+ * In the worktree's turn, before the commit, the phase's
+ * Status cell of `frame/plan.md` is written as the first eight characters,
+ * between backticks, of the head the commit is made on
+ * (`stage-commit.ts#StageRecords.cell`), and the commit holds the
  * plan and each path of the directory no commit holds. Where one check does
  * not hold it throws a `ChainStop` whose sentence says which, nothing is
  * committed, and what the stage left stays. The check of the records runs
@@ -349,10 +349,8 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const { kinds } = walk(lines);
   if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
   const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
-  // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
-  const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, then: keptThen("build", step.phase, asks), refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 

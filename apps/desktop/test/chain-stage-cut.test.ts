@@ -9,7 +9,10 @@
 // them when it asked git for the commit, let the hook refuse, close the
 // daemon, and put that copy back, which is what such an end leaves
 // (`cut-stages.ts#cutStages`). Each then starts another daemon on the same
-// run folder. The kept file's form stands in `stage-commit-kept.test.ts`, a
+// run folder. The frame's cut commits stand in `chain-frame-cut.test.ts`, a
+// build's in `chain-build-cut.test.ts`, the inspection's in
+// `chain-inspection-cut.test.ts` and a merge pass's in
+// `chain-merge-cut.test.ts`. The kept file's form stands in `stage-commit-kept.test.ts`, a
 // commit that is refused in `chain-stage-refused.test.ts`, and one that
 // cannot be finished in `cut-commit.test.ts`. Every session runs on the fake
 // adapter, and no case starts an agent.

@@ -416,6 +416,8 @@ export interface Roles {
   proofer?: (given: { round: number; heading: string; target: string }, prompt: string) => string;
   /** The crafter's work in the worktree, which may give the crafter's answer. Absent, it commits a fix, and its answer closes each open finding (`fixes`). */
   crafter?: CrafterWork;
+  /** The framer's work in the worktree, which may give what its answer ends with. Absent, it writes nothing. */
+  framer?: CrafterWork;
   /** What the crafter's answer opens with, before what its work gave, such as a question. Absent, that the pass is done. */
   crafterSays?: (prompt: string) => string;
   /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open `should` a weighing names is weighed `fix`, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
@@ -540,7 +542,7 @@ export function workedAnswers(): { keep: (prompt: string, said: string | undefin
   };
 }
 
-/** A fake adapter whose proofer, crafter, orchestrator and inspector act as the roles given, with every other option of the fake adapter. */
+/** A fake adapter whose framer, proofer, crafter, orchestrator and inspector act as the roles given, with every other option of the fake adapter. */
 export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): RoleAdapter {
   const answers = workedAnswers();
   return fakeAdapter({
@@ -552,6 +554,7 @@ export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): Role
     },
     work: async (cwd, prompt, role) => {
       if (role?.role === "crafter") answers.keep(prompt, await (given.crafter ?? fixes)(cwd, prompt));
+      else if (role?.role === "framer") answers.keep(prompt, await given.framer?.(cwd, prompt));
     },
     ...options,
   });
