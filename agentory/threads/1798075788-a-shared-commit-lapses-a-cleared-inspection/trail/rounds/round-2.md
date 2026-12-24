@@ -28,8 +28,8 @@ The behaviour is right as it stands: the daemon's other reads of commits run und
 ```
 
 ```aicd
-verdict: fixed 8a1929395
-answer: the comment names what changes the answer and what does not.
+verdict: fixed 2f5809007
+answer: the comment names what changes the answer and what does not. `8a1929395` was the first try, and the inspection found it false.
 ```
 
 ## Confirmations
