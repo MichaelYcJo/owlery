@@ -112,4 +112,6 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 
 Amended 2026-12-24 by the orchestrator after phase 1 (`trail/phases/phase-1.md` *Departures from the frame, for the framer and the round*): N2, the paragraph under the scenarios, H1 and *Scope* *Out*.
 
+Amended 2026-12-24 by the orchestrator after phase 2 (`trail/phases/phase-2.md`): F6 of `frame/grounding.md`, on which commits of the base owed a round.
+
 Framed 2026-12-24 by framer, before the build.
