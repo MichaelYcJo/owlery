@@ -33,6 +33,9 @@ export const DIRECT_NO_INSPECTION = "The work item's route makes no AICD records
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
 
+/** Why no chain starts for a work item whose record holds an open question outside its batch. */
+export const QUESTIONS_WAIT = "The work item waits for the answers to its open questions. Answer them first.";
+
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {
   worktree: string;
@@ -132,7 +135,7 @@ export interface StartReads<H extends RefusedHeld> {
  * its record holds an open question of that batch (`BATCH_WAITS`), or
  * another work item of its request holds an open question of its own batch
  * or holds no batch yet (`StartReads.batchHeld`); or its record holds an
- * open question that parks it. A work item that holds no batch yet is held
+ * open question that parks it (`QUESTIONS_WAIT`). A work item that holds no batch yet is held
  * by none of the batch's sentences, so the judgment of its route and its
  * frame, whose commits write its batch
  * (`stages-before-build.ts#recordRouteJudgment`, `#recordFrame`), run while
@@ -190,7 +193,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
     const requestWaits = reads.batchHeld(workItemId);
     if (requestWaits !== null) return requestWaits;
   }
-  if (record !== null && record.questions.some((question) => question.state.is === "open")) return "The work item waits for the answers to its open questions. Answer them first.";
+  if (record !== null && record.questions.some((question) => question.state.is === "open")) return QUESTIONS_WAIT;
   return null;
 }
 

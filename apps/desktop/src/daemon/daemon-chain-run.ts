@@ -59,7 +59,7 @@ import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { takenBackFolder } from "./taken-back-copies";
-import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
+import { commitLeftRoute, declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
 
@@ -233,7 +233,9 @@ export class ChainRunSubject {
    * (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), and rests with that stage's sentence once it ended
    * well. These two rests, at the end of the route, alone set `Chain.atEnd`.
    * Where the records owe the step `route`, it runs the orchestrator's
-   * judgment of the route (`runRoute`) and goes on with the step the judged
+   * judgment of the route (`runRoute`), or commits the one an earlier run left
+   * in the worktree and starts no session for it
+   * (`stages-before-build.ts#commitLeftRoute`), and goes on with the step the judged
    * rows owe. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
    * the judgment's commit wrote the route question of the batch, whether or not
    * the branch holds a build, and `rested` with it where the judgment was
@@ -392,7 +394,8 @@ export class ChainRunSubject {
         takes = null;
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
-          const judged = await this.runRoute(held, directory, standing, base);
+          // A judgment an earlier run wrote and did not commit is committed in place of a new one, and a person's change of the routing no commit holds stops the chain before a session starts.
+          const judged = (await commitLeftRoute(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item))) ?? (await this.runRoute(held, directory, standing, base));
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request; with nothing built and no framer, the chain waits for the build (`chain-turn.ts#judgedAct`).
           const after = judgedAct(judged, act.step.built, standing.planning, alone === "route");
           if (after.is === "rests") return rest(after.state, after.says, after.marks);
