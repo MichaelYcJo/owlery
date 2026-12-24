@@ -4,8 +4,15 @@
 
 ```aicd
 unverified: 1
-item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at phase 1's head
+item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at the branch's head
 answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 2
+item: T3: ten hosted unit jobs in a row pass chain-pull-request.test.ts
+answerer: before the preflight: the orchestrator, which pushes the probe branch as the Verified by cell of phase 2 in frame/plan.md states, once the rounds have settled (skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path)
 state: open
 ```
 
