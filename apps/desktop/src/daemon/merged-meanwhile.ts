@@ -9,7 +9,8 @@
 // a run of a check (`daemon-gate.ts#GateSubject.gateRun`), and the one the sending of the pull request stage and of a person's press
 // makes right before it opens a pull request (`pull-request-send.ts#sendHead`).
 // That last one also lists the merged pull requests of the branch's name, and
-// which of them is the branch's own is `merged-of-branch.ts`'s to say.
+// of the branch its upstream names where that is another. Which of them is the
+// branch's own is `merged-of-branch.ts`'s to say.
 // Which stored pull requests are read, the reads, what a read that fails gives
 // and the sentences stand here. A merge a read finds is stored through the
 // store the stage, the look and the press use

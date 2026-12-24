@@ -155,8 +155,9 @@ export class OpenPullRequestSubject {
    * branch the hotfix body. Where the sending would open a pull request while
    * the work item stores one, it reads the stored one again first, and, whether
    * or not it stores one, it then lists the merged pull requests of the
-   * branch's name. A merge of the branch's own it finds refuses the press, as
-   * a read or a list that fails does
+   * branch's name, and of the branch its upstream names where that is another.
+   * A merge of the branch's own it finds refuses the press, as a read or a
+   * list that fails does
    * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`, which stores the merge). It stores the pull request it opened or tied with the work item, with the comment
    * events and the failed-check events of the one it stored where both have
    * one address, judged against what it read, has the watch read

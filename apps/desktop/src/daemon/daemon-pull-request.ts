@@ -266,8 +266,9 @@ export class PullRequestSubject {
    * the work item's title, its base and the body `github.ts#pullRequestBody`
    * composes. Before it sends either body, it counts the body's links
    * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
-   * the pull request the work item stores again, where it stores one
-   * and lists the merged pull requests of the branch's name for the branch's
+   * the pull request the work item stores again, where it stores one, and,
+   * whether or not it stores one, lists the merged ones of the branch's name,
+   * and of the branch its upstream names where that is another, for the branch's
    * own (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`). It then reads the pull request
    * with `gh pr view` and stores it with the work item. `gh` is the
    * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
