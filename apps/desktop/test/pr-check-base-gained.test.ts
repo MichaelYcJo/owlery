@@ -205,8 +205,11 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     return { ...made, cleared: at };
   }
 
-  it("lapses at a path where the commits the head shares with the base conflict (S14)", async () => {
-    expect(await readAt(await conflicting())).toEqual(["places.txt: base", "whole.txt: base"]);
+  it("lapses at a path where the commits the head shares with the base conflict, and names it once after a merge that keeps the branch's side (S14)", async () => {
+    const made = await conflicting();
+    expect(await readAt(made)).toEqual(["places.txt: base", "whole.txt: base"]);
+    merge(made.repo, "main", [], () => write(made.repo, "places.txt", nine("one, by the branch", "nine, by the other work")));
+    expect(await lapsedAt(made)).toEqual(["places.txt: base", "whole.txt: base"]);
   }, 60_000);
 
   it("lapses at a path where the commits the inspected commit shared with the recorded base conflict (S14)", async () => {
