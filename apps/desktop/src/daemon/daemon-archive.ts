@@ -188,13 +188,14 @@ export class ArchiveSubject {
    * read from its branch (`branch-record.ts`), all within one limit
    * (`start-reads.ts#readAtStart`), and the records of the archived work items
    * whose folder stands or whose store stands are read once the stores are
-   * known (`daemon-record.ts#RecordSubject.readArchived`),
-   * so the first lists a client is sent carry them. Then the requests of the
-   * work items that had no folder are judged
-   * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The removals the read leaves to
-   * the daemon, which have no bound, are queued behind it, so the daemon
-   * listens once the stores are owned and before those removals end, and a
-   * creation, an archive, a restore or a delete queued after waits for them.
+   * known (`daemon-record.ts#RecordSubject.readArchived`), so the first lists
+   * a client is sent carry them. Then the requests of the work items that had
+   * no folder are judged
+   * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The
+   * removals the read leaves to the daemon, which have no bound, are queued
+   * behind it, so the daemon listens once the stores are owned and before
+   * those removals end, and a creation, an archive, a restore or a delete
+   * queued after waits for them.
    */
   private async recover(): Promise<void> {
     const { archives } = this;
