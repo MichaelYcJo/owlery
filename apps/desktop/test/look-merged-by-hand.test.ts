@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { MERGED_FIELDS, NEWEST_MERGED_ARGS } from "../src/daemon/merged-of-branch";
+import { MERGED_FIELDS } from "../src/daemon/merged-of-branch";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
@@ -34,7 +34,7 @@ afterEach(async () => {
 const work = world(() => stageWorld("cleared"));
 
 /** The calls of a look that asks for merged ones: the list of the open ones and the list of the merged ones. */
-const LISTS = [["pr", "list", ...LIST_ARGS], ["pr", "list", ...NEWEST_MERGED_ARGS]];
+const LISTS = [["pr", "list", ...LIST_ARGS], ["pr", "list", "--state", "merged", "--limit", "100", "--json", "url,headRefName,isCrossRepository,baseRefName,mergedAt"]];
 /** The read of pull request #7 with its commits, and the one that is stored. */
 const COMMITS = ["pr", "view", BY_HAND_URL, "--json", MERGED_FIELDS];
 const VIEW = ["pr", "view", BY_HAND_URL, "--json", VIEW_FIELDS];
