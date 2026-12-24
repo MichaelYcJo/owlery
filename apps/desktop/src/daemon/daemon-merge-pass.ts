@@ -132,12 +132,12 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       { role: "crafter", stage: "fix-pass" },
       item.worktree,
       staged.prompt,
-      async (answer, refused, named, left) => {
+      async (answer, refused, named, left, keep) => {
         judged = true;
         const judgment = await afterMergePass(place, handed, answer, uses.kept);
         logsCopy(judgment, uses.left());
         if (judgment.case !== "made") throw new ChainStop(judgment.says);
-        return recordMerge({ ...place, left }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
+        return recordMerge({ ...place, left, keep }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused, round }, uses.turnOf(item));
       },
       mergePassSays(base),
     );
