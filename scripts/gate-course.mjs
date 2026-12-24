@@ -1,6 +1,6 @@
-// What a run of the broad gate takes, after the documents' leg and the
-// notice of `scripts/gate.mjs`: one course for every run of a work item's
-// gate (`course`).
+// What a run of the broad gate takes, after the documents' leg, the notice and
+// the check of the records of `scripts/gate.mjs`: one course for every run of
+// a work item's gate (`course`).
 //
 // The record is the `trail/gate.md`, as the working tree holds it, of the one
 // work item whose `routing.md` names HEAD's branch in its one `Branch` row,
@@ -16,8 +16,8 @@
 // differs between the last run's commit and HEAD, with each path the working
 // tree changes or does not track. With no last run it is read from the merge
 // base of HEAD with the remote-tracking branch, of `origin/main` and each
-// `origin/release/*`, that leaves the fewest commits to HEAD, and with no such
-// branch no change is read.
+// `origin/release/*`, that leaves the fewest commits to HEAD (`nearestBase`),
+// and with no such branch no change is read.
 //
 // The typecheck runs where the change holds a path that is no document, or a
 // document the suite reads (`scripts/suite-reads.mjs`), and where no change
@@ -188,7 +188,7 @@ function told(/** @type {string[]} */ paths, /** @type {string} */ named, /** @t
  */
 export const decide = (/** @type {string} */ ref, /** @type {string} */ sha, named = ref) => told(changedPaths(ref), named, sha);
 
-/** The remote-tracking branch of `origin/main` and each `origin/release/*` that leaves the fewest commits to HEAD, with its commit, or null where none stands. */
+/** The remote-tracking branch of `origin/main` and each `origin/release/*` that leaves the fewest commits to HEAD, with its commit, or null where none stands. A release branch wins a tie with `origin/main`: a work item merges into the release branch, and one cut at a release's last commit leaves as many commits to both. */
 export function nearestBase() {
   /** @type {{ ref: string; sha: string; count: number } | null} */
   let nearest = null;
@@ -197,7 +197,8 @@ export function nearestBase() {
     // A pattern of for-each-ref also takes the refs below a name, such as origin/main/x.
     if (refname !== "refs/remotes/origin/main" && !refname.startsWith("refs/remotes/origin/release/")) continue;
     const count = Number(git(["rev-list", "--count", `${refname}..HEAD`]).trim());
-    if (nearest === null || count < nearest.count) nearest = { ref: refname.slice("refs/remotes/".length), sha, count };
+    // Git lists origin/main before each origin/release/*, so the later of two equal counts is a release branch.
+    if (nearest === null || count <= nearest.count) nearest = { ref: refname.slice("refs/remotes/".length), sha, count };
   }
   return nearest;
 }

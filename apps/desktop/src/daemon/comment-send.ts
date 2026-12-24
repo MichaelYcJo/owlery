@@ -56,7 +56,7 @@ export function batchOpenSays(batch: number): string {
 
 /** What runs in the work item, as the send reads it from the daemon without git, each where `runsSays` asks for it. */
 export interface RunsReads {
-  /** Why nothing can run in the work item, as an archive or a delete under way, or null (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
+  /** Why nothing can run in the work item, as an archive or a delete under way or a removal of its repository, or null (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: () => string | null;
   /** Whether the work item's chain is running or waits before a stage: the daemon's map of chains holds it. */
   chainRuns: () => boolean;
@@ -69,8 +69,8 @@ export interface RunsReads {
 /**
  * Why a send is refused for what runs in the work item, read in this order,
  * or null where nothing that runs refuses it: an archive or a delete under
- * way, with its own sentence; the work item's chain running or waiting
- * before a stage; a session of it working; and a pane of it running a stage
+ * way or a removal of its repository, with its own sentence; the work item's
+ * chain running or waiting before a stage; a session of it working; and a pane of it running a stage
  * of its chain, or its worktree's broad gate running or waiting for its turn.
  */
 export function runsSays(reads: RunsReads): string | null {
