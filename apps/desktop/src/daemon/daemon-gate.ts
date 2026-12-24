@@ -376,7 +376,7 @@ export class GateSubject {
       throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const env = await this.pullRequest.commandEnvironment();
-    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted or lost its folder while the shell was asked.
+    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted, lost its folder or is in a repository being removed while the shell was asked.
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(item.id);
     if (gone !== null) throw new ChainStop(gone);

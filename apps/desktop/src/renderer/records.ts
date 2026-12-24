@@ -1,12 +1,15 @@
 // The dialog of a repository's records place: the plan of what a setup
 // would write, which it asks the daemon for with the broad gate command the
 // person types or the daemon proposes, and the setup it sends with the stamp
-// of the plan it shows. What it says is ./view/records's `recordsDialog`.
+// of the plan it shows. What it says is ./view/records's `recordsDialog`. An
+// answer to the plan is taken through the window's hold (./press), so a press
+// in the dialog acts on what the person saw under it.
 import { byId, request, send } from "./shared";
 import { recordsDialog, type RecordsPlanned } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { type Asking, repositoryOf, waiting, opened, ask, PLAN_WAIT_MS } from "./dialog";
 import { namedLines } from "./dialog-lists";
+import type { DrawHold } from "./press";
 
 export const recordsPlaceDialog = byId<HTMLDialogElement>("records-dialog");
 const recordsGate = byId<HTMLInputElement>("records-gate");
@@ -23,12 +26,13 @@ let recordsPlan: RecordsPlanned | null = null;
 let recordsPlannedFor: string | null = null;
 let recordsDrawn: RecordsPlanned | null | undefined;
 let recordsPlanTimer: ReturnType<typeof setTimeout> | undefined;
+let hold: DrawHold;
 
 /**
  * Draws the dialog of the records place, from the daemon's lists as they are
  * now and from the plan the daemon answered with, in the words of ./view/records's
- * `recordsDialog`: what is out of scope, the versions of a move, the
- * commit, each file with its text, the work items whose records the
+ * `recordsDialog`: what is out of scope, that it reads until its first plan is
+ * there, the versions of a move, the commit, each file with its text, the work items whose records the
  * daemon's readers refuse or did not read, the field of the broad gate command, how an
  * administrator makes the inspection check required, and the buttons. It closes
  * the dialog where the window's lists no longer hold the repository.
@@ -46,6 +50,7 @@ export function showRecords(): void {
   };
   byId("records-head").textContent = words.head;
   byId("records-scope").textContent = words.scope;
+  say("records-reading", words.reading);
   say("records-move", words.move);
   say("records-commit", words.commit);
   say("records-blocked", words.blocked);
@@ -109,21 +114,25 @@ export function askRecordsPlan(): void {
 
 /**
  * Takes the daemon's answer to the plan the dialog of the records place
- * waits on: a plan, which the dialog then shows, or a refusal. A command the
+ * waits on: a plan, which the dialog then shows, or a refusal. While a press
+ * is held the dialog keeps the plan it shows, and takes the answer after the
+ * click, unless the dialog closed or asked another plan by then. A command the
  * daemon proposes fills the field where the person typed none, and the plan
  * is asked again for it. It answers whether the plan was the dialog's.
  */
 export function takeRecordsPlan(requestId: number, answered: RecordsPlanned): boolean {
   if (requestId !== recordsPlanRequest) return false;
-  recordsPlanRequest = undefined;
-  if (!recordsPlaceDialog.open) return true;
-  recordsPlan = answered;
-  recordsPlannedFor = recordsAskedFor;
-  if (!("error" in answered) && answered.proposedBroadGate !== null && !recordsTyped && recordsCommand === "") {
-    recordsCommand = answered.proposedBroadGate;
-    askRecordsPlan();
-  }
-  showRecords();
+  hold.draw(() => {
+    if (requestId !== recordsPlanRequest || !recordsPlaceDialog.open) return;
+    recordsPlanRequest = undefined;
+    recordsPlan = answered;
+    recordsPlannedFor = recordsAskedFor;
+    if (!("error" in answered) && answered.proposedBroadGate !== null && !recordsTyped && recordsCommand === "") {
+      recordsCommand = answered.proposedBroadGate;
+      askRecordsPlan();
+    }
+    showRecords();
+  });
   return true;
 }
 
@@ -151,8 +160,9 @@ function setUpRecordsPlace(): void {
   ask(RECORDS, (requestId) => ({ type: "setUpRecords", requestId, id: repository.id, broadGate: command, stamp: plan.stamp }));
 }
 
-/** Wires the field and the buttons of the dialog of the records place. */
-export function initRecords(): void {
+/** Wires the field and the buttons of the dialog of the records place, with the window's hold. */
+export function initRecords(draws: DrawHold): void {
+  hold = draws;
   byId("records-cancel").addEventListener("click", () => recordsPlaceDialog.close());
   recordsGate.addEventListener("input", () => {
     recordsCommand = recordsGate.value;
