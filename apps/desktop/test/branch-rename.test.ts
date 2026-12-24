@@ -22,6 +22,19 @@ afterEach(() => {
 const OLD = "owlery/first-name";
 const NEW = "owlery/second-name";
 
+/** The test of the shell for a `git branch -m` to the name. */
+const movesTo = (name: string): string => `[ "$1 $2 $4" = 'branch -m ${name.replaceAll("'", "'\\''")}' ]`;
+
+/** Puts a `git` before the real one until the case's end, which first runs `body` in the shell where `when` holds for its arguments, with the real git and no hook of the repository. Where `body` fails, that git exits 1 and does nothing. */
+function beforeGit(root: string, when: string, body: string): void {
+  const bin = join(root, "..", "git-first-bin");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  standIn(join(bin, "git"), `PATH='${path}'\nif ${when}; then ( export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null; ${body} ) || exit 1; fi\nexec git "$@"`);
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => (process.env.PATH = path));
+}
+
 /** A repository with a worktree on `OLD`, a commit made there, and the reads a case compares. */
 async function renaming() {
   const { repo, root } = repository();
@@ -53,19 +66,17 @@ async function renaming() {
       git(worktree, "reset", "--quiet", "--hard", commit);
       return dropped;
     },
-    /** Runs `body` in the shell before each `git branch -m` to the name given, with the real git and no hook of the repository, until the case's end. */
-    beforeMoveTo: (name: string, body: string): void => {
-      const bin = join(root, "..", "git-first-bin");
-      const path = process.env.PATH ?? "";
-      mkdirSync(bin);
-      standIn(join(bin, "git"), `PATH='${path}'\nif [ "$1 $2 $4" = "branch -m ${name}" ]; then ( export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null; ${body} ) || exit 1; fi\nexec git "$@"`);
-      process.env.PATH = `${bin}:${path}`;
-      cleanups.push(() => (process.env.PATH = path));
-    },
+    /** Runs `body` in the shell before each `git branch -m` to the name given, as `beforeGit` does. */
+    beforeMoveTo: (name: string, body: string): void => beforeGit(root, movesTo(name), body),
+    /** Runs `body` before each git for whose arguments `when`, a test of the shell, holds. */
+    beforeGit: (when: string, body: string): void => beforeGit(root, when, body),
     /** Holds the lock of a file of a worktree's git folder until the case's end. */
     locks: (folder: string, file: string): void => writeFileSync(`${git(folder, "rev-parse", "--path-format=absolute", "--git-path", file).trim()}.lock`, ""),
   };
 }
+
+/** For `beforeGit`: fails the first read of the refs after the rename. */
+const unreadOnce = (repo: string): string => `ran='${join(repo, ".git", "ran")}'; if ${movesTo(NEW)}; then : > "$ran"; elif [ "$1" = for-each-ref ] && [ -e "$ran" ]; then rm "$ran"; exit 1; fi`;
 
 /** What stands where the branch bears a name whole: that branch alone, at the commit, with its worktree on it and nothing changed there. */
 const whole = (name: string, commit: string) => ({ branches: { [name]: commit }, on: `refs/heads/${name}`, status: "" });
@@ -157,6 +168,103 @@ describe("a rename git ends by itself", () => {
     expect(stands().branches).toEqual({ [OLD]: ahead, [NEW]: commit });
   });
 
+  it.each([
+    ["moved the new name", `git update-ref refs/heads/${NEW} main`],
+    ["made the old name and took the new one away", `git update-ref refs/heads/${OLD} main; git update-ref -d refs/heads/${NEW}`],
+  ])("says where the old name stands, and names the branch's commit, where another process %s before the putting back", async (_, act) => {
+    const { repo, commit, refused, stands, worktree, locks, beforeMoveTo } = await renaming();
+    const main = commitOf(repo, "refs/heads/main");
+    locks(worktree, "HEAD");
+    beforeMoveTo(OLD, act);
+    const said = await refused();
+    expect(said).toContain(` The branch ${OLD} stands at the commit ${main}, which does not hold the branch's commit ${commit}.`);
+    expect(said).not.toContain("Owlery put the branch back");
+    expect(stands().branches).toEqual({ [OLD]: main });
+  });
+
+  it.each([
+    ["at the setting aside alone", movesTo(OLD), `branch.${OLD}`, `branch.${OLD}, after its own, so git takes them over its own`],
+    ["at the way back alone", "false", `owlery-kept.${NEW}`, `owlery-kept.${NEW}`],
+  ])("says where the config then holds the new name's settings where another process holds its lock %s", async (_, frees, section, named) => {
+    const { repo, commit, refused, stands, worktree, locks, beforeGit } = await renaming();
+    git(repo, "config", `branch.${OLD}.description`, "the branch's");
+    git(repo, "config", `branch.${NEW}.description`, "the other's");
+    locks(worktree, "HEAD");
+    const lock = join(repo, ".git", "config.lock");
+    const taken = section === `branch.${OLD}` ? `branch.${NEW}` : section;
+    beforeGit("true", `if [ "$3 $4" = '--rename-section ${taken}' ]; then : > '${lock}'; elif ${frees}; then rm -f '${lock}'; fi`);
+    const said = await refused();
+    expect(said).toContain(`Owlery put the branch back under its name ${OLD}. The settings the repository's config held for the branch ${NEW} now stand under ${named}.`);
+    expect(git(repo, "config", "--get", `${section}.description`).trim()).toBe("the other's");
+    expect(stands()).toEqual(whole(OLD, commit));
+  });
+
+  it("says where the settings stand beside the refusal too, where the lock on the config came at the way back and the old name could not be put back", async () => {
+    const { repo, refused, worktree, locks, beforeGit } = await renaming();
+    git(repo, "config", `branch.${NEW}.description`, "the other's");
+    locks(worktree, "HEAD");
+    beforeGit("true", `if [ "$3 $4" = '--rename-section owlery-kept.${NEW}' ]; then : > '${join(repo, ".git", "config.lock")}'; elif ${movesTo(OLD)}; then git update-ref refs/heads/${OLD} main; fi`);
+    const said = await refused();
+    expect(said).toContain(`Owlery could not put the branch back under its name ${OLD}: `);
+    expect(said).toContain(` The settings the repository's config held for the branch ${NEW} now stand under owlery-kept.${NEW}. The branch's commit is `);
+  });
+
+  it("leaves no worktree on a name that is gone where another process switched one to the new name and holds the lock of its HEAD: the new name is made again, and the answer says that the putting back is not whole", async () => {
+    const { repo, root, commit, refused, stands, worktree, locks, beforeMoveTo } = await renaming();
+    const theirs = join(root, "theirs");
+    git(repo, "worktree", "add", "--quiet", "--detach", theirs, commit);
+    locks(worktree, "HEAD");
+    const lock = `${git(theirs, "rev-parse", "--path-format=absolute", "--git-path", "HEAD").trim()}.lock`;
+    beforeMoveTo(OLD, `git -C '${theirs}' switch --quiet ${NEW}; : > '${lock}'`);
+    const said = await refused();
+    expect(said).toContain(`Owlery could not put the branch back under its name ${OLD}: `);
+    expect(stands()).toEqual({ ...whole(OLD, commit), branches: { [OLD]: commit, [NEW]: commit } });
+    expect([worktrees(repo)[theirs], git(theirs, "status", "--porcelain")]).toEqual([`refs/heads/${NEW}`, ""]);
+  });
+
+  it("leaves a worktree on another branch of the new name that was made once the putting back had taken that name away", async () => {
+    const { repo, root, commit, refused, stands, worktree, locks, beforeGit } = await renaming();
+    const theirs = join(root, "theirs");
+    git(repo, "worktree", "add", "--quiet", "--detach", theirs, "main");
+    locks(worktree, "HEAD");
+    const moved = join(repo, ".git", "moved-back");
+    beforeGit("true", `if ${movesTo(OLD)}; then : > '${moved}'; elif [ "$1" = for-each-ref ] && [ -e '${moved}' ]; then git -C '${theirs}' switch --quiet -c ${NEW} 2>/dev/null || :; fi`);
+    expect(await refused()).toContain(`Owlery put the branch back under its name ${OLD}.`);
+    expect(stands()).toEqual({ ...whole(OLD, commit), branches: { [OLD]: commit, [NEW]: commitOf(repo, "refs/heads/main") } });
+    expect(worktrees(repo)[theirs]).toBe(`refs/heads/${NEW}`);
+  });
+
+  it("takes the new name for the rename's own by the commit where the repository keeps no log of the branch", async () => {
+    const { repo, commit, refused, stands, worktree, locks } = await renaming();
+    git(repo, "config", "core.logAllRefUpdates", "false");
+    rmSync(join(repo, ".git", "logs", "refs", "heads", OLD));
+    locks(worktree, "HEAD");
+    expect(await refused()).toContain(`Owlery put the branch back under its name ${OLD}.`);
+    expect(stands()).toEqual(whole(OLD, commit));
+  });
+
+  it("answers a rename git ended well as done where what stands after it cannot be read", async () => {
+    const { repo, commit, rename, stands, beforeGit } = await renaming();
+    beforeGit("true", unreadOnce(repo));
+    expect(await rename()).toBeNull();
+    expect(stands()).toEqual(whole(NEW, commit));
+  });
+
+  it("names the branch's commit where git ended with an error and what stands after it cannot be read", async () => {
+    const { repo, commit, refused, locks, beforeGit } = await renaming();
+    locks(repo, "config");
+    beforeGit("true", unreadOnce(repo));
+    const said = await refused();
+    expect(said).toContain("could not lock config file");
+    expect(said).toContain("Owlery could not read what stands after it: ");
+    expect(said).toContain(` The branch ${OLD} stood at the commit ${commit}.`);
+  });
+
+  it("shows git's words alone for a branch that does not stand", async () => {
+    const { repo } = await renaming();
+    await expect(renameBranch(repo, "owlery/none", NEW)).rejects.toThrow(/^fatal: no branch named 'owlery\/none'$/u);
+  });
+
   it("puts the old name back at a commit made on the new one, in a worktree git had moved, before the putting back", async () => {
     const { repo, root, commit, refused, stands, locks, worktree, beforeMoveTo } = await renaming();
     const other = join(root, "other");
@@ -211,7 +319,7 @@ describe("a rename git ends by itself", () => {
     expect(git(repo, "log", "-1", "--format=%s", NEW).trim()).toBe("amended");
     expect(stands()).toEqual(whole(NEW, tip));
     expect(said).toContain(`The branch is now ${NEW}, but git did not say`);
-    expect(said).toContain(` It stands at the commit ${tip}, which does not hold ${commit}, the commit read before the rename.`);
+    expect(said).toContain(` When git ended, the branch stood at the commit ${tip}, which does not hold ${commit}, the commit read before the rename.`);
   });
 
   it("shows git's words alone where git refused the rename and the branch holds a commit made just before it", async () => {
@@ -319,6 +427,38 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     const main = commitOf(from.repo, "refs/heads/main");
     await held(from, at("committed", `refs/heads/${OLD}`), `if ${at("committed", `refs/heads/${OLD}`)}; then git -c core.hooksPath=/dev/null update-ref refs/heads/${NEW} ${main}; fi`);
     expect(from.stands()).toEqual({ ...whole(OLD, from.commit), branches: { [OLD]: from.commit, [NEW]: main } });
+  });
+
+  it("leaves a branch of the new name that another worktree made from the branch's commit while neither name stood", async () => {
+    const from = await renaming();
+    const theirs = join(from.root, "theirs");
+    git(from.repo, "worktree", "add", "--quiet", "--detach", theirs, from.commit);
+    const gone = at("committed", `refs/heads/${OLD}`);
+    const { said, refused } = await held(from, gone, `if ${gone}; then (cd '${theirs}' && unset GIT_DIR && export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null && git switch --quiet -c ${NEW} && git commit --quiet --allow-empty -m theirs); fi`);
+    const tip = commitOf(from.repo, `refs/heads/${NEW}`);
+    expect(git(from.repo, "log", "-1", "--format=%s %P", NEW).trim()).toBe(`theirs ${from.commit}`);
+    expect({ said, refused }).toEqual({ said: `${NOT_ENDED}. Owlery put the branch back under its name ${OLD}.`, refused: true });
+    expect(from.stands()).toEqual({ ...whole(OLD, from.commit), branches: { [OLD]: from.commit, [NEW]: tip } });
+    expect([worktrees(from.repo)[theirs], git(theirs, "status", "--porcelain")]).toEqual([`refs/heads/${NEW}`, ""]);
+  });
+
+  it.each(["files", "reftable"])("knows the rename's own new name by git's line in its log, not by the commit, over the ref format %s, with names that hold characters git escapes and a log encoding of the repository's", async (format) => {
+    const before = process.env.GIT_DEFAULT_REF_FORMAT;
+    cleanups.push(() => (before === undefined ? delete process.env.GIT_DEFAULT_REF_FORMAT : (process.env.GIT_DEFAULT_REF_FORMAT = before)));
+    process.env.GIT_DEFAULT_REF_FORMAT = format;
+    const { repo, worktree, commit, stands, beforeMoveTo } = await renaming();
+    expect(git(repo, "rev-parse", "--show-ref-format").trim()).toBe(format);
+    const [old, next] = [`owlery/"50%"&'s-첫`, `owlery/"60%"&'s-é`];
+    await renameBranch(repo, OLD, old);
+    git(repo, "config", "i18n.logOutputEncoding", "ISO-8859-1");
+    const { ended } = hangingHook(cleanups, repo, at("preparing", "HEAD"));
+    // The amended commit does not hold the one the rename read, so the log alone tells.
+    beforeMoveTo(next, `git -C '${worktree}' commit --quiet --amend -m amended`);
+    const said = await renameBranch(repo, old, next, SHORT_LIMIT_MS).then(String, (error: Error) => error.message);
+    expect(await ended()).toBe(1);
+    const amended = commitOf(repo, `refs/heads/${old}`);
+    expect(said).toBe(`${NOT_ENDED}. Owlery put the branch back under its name ${old}. When git ended, the branch stood at the commit ${amended}, which does not hold ${commit}, the commit read before the rename.`);
+    expect(stands()).toEqual(whole(old, amended));
   });
 
   it("does not take another branch of the new name, which the worktree was switched to meanwhile, for the branch: it makes the old name at the branch's commit, and says where the worktree stands", async () => {
