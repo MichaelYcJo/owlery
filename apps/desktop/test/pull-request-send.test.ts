@@ -32,8 +32,9 @@ describe("the sending of a work item's head and its pull request", () => {
       return call.filter((_, index) => call[index - 1] !== "--body-file");
     };
     expect(created(pressed)).toEqual(created(staged));
-    expect(pressed.gh.bodies()[1]).toBe(staged.gh.bodies()[1]);
-    expect(pressed.gh.bodies()[1]).toMatch(/^<!-- owlery:inspection -->\n/u);
+    const written = (stood: typeof staged) => stood.gh.bodies()[stood.gh.calls().findIndex((args) => args[1] === "create")];
+    expect(written(pressed)).toBe(written(staged));
+    expect(written(pressed)).toMatch(/^<!-- owlery:inspection -->\n/u);
     expect(pressed.gh.environments()).toEqual(staged.gh.environments());
   });
 });
