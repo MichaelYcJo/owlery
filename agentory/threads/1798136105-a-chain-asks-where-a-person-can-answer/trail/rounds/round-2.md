@@ -42,6 +42,11 @@ apps/desktop/src/renderer/column.ts, the comment of `sendAnswers`, in place of
   which ends the park where no question of its batch stands open, and
 ```
 
+```aicd
+verdict: fixed a3c304fae
+answer: the comments of `answerQuestions` and `sendAnswers` hold the record's text. The comment of `Chain.state` is in other words, since the record's text kept a statement `resumeChain` contradicts: a parked chain in whose work item nothing runs is `stopped` after the answers to the questions that park, and rests on the hold only at its request's turn. Every line of `apps` and `docs` that holds `park`, every `"parked"` and `"stopped"` literal of `apps/desktop/src` and each mention of the units that store or word a refused start were listed and read, the tests as a sample. No other sentence read contradicts the code.
+```
+
 ## Confirmations
 
 ```aicd
