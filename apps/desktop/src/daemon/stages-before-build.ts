@@ -1,7 +1,8 @@
 // The steps of a work item before its build: its directory with its routing,
 // the record of the issue it is made from, the batch of questions for the
 // person, the orchestrator's judgment of a route left to it, with the commit
-// of one an earlier run left uncommitted, and the frame.
+// of one an earlier run left uncommitted and of what one at the head still
+// owes the record of decisions, and the frame.
 // It gives the prompts of the route's and the frame's stages, and commits
 // what each step leaves. The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
 // command (`chain-command.ts`) share them, and the daemon's creation of a
@@ -18,7 +19,7 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, PLAN_FILE, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
+import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, PLAN_FILE, REFUSALS_FILE, ROUTE_OWES_SUBJECT, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type Fold, type Standing, inFolder } from "./chain/step";
@@ -38,7 +39,7 @@ import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prereq
 import type { Release } from "../shared/protocol-release";
 import { releaseOrderSays, versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
-import { type LeftRoute, lookOwed, routingLeft } from "./route-left";
+import { type LeftRoute, judgmentOf, lookOwed, routingLeft } from "./route-left";
 import type { PickedIssue } from "./issues";
 import { framerQuestions } from "./frame-questions";
 import { writeRecordFile } from "./record-writer";
@@ -393,7 +394,12 @@ function overEditSays(worktree: string, file: string): string {
 
 /** The questions of the batch a judgment of the route owes, from the judged routing's text: the route question and one for each model recommended, for the first judgment of a work item handed over from an issue, unless a frame writes that batch, and none otherwise. */
 async function routeAsks(worktree: string, standing: Standing, skeleton: SkeletonName, text: string): Promise<NewBatchQuestion[]> {
-  if (standing.left?.judged !== null || standing.planning === "framer" || (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) === null) return [];
+  return standing.left?.judged !== null ? [] : routeBatch(worktree, standing, skeleton, text);
+}
+
+/** The questions of the batch that ask a judged route, from the judged routing's text: the route question and one for each model recommended, for a work item handed over from an issue, unless a frame writes that batch or the skeleton holds no such route, and none otherwise. */
+async function routeBatch(worktree: string, standing: Standing, skeleton: SkeletonName, text: string): Promise<NewBatchQuestion[]> {
+  if (standing.planning === "framer" || (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) === null) return [];
   const route = routeQuestion(text, skeleton);
   return route === null ? [] : [route, ...modelQuestions(text)];
 }
@@ -469,6 +475,44 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write }, inTurn);
   return { route: left.judgment.route, asked };
+}
+
+/**
+ * Commits what the judgment of the route the head holds still owes the
+ * record of decisions, and gives whether it made that commit. The daemon
+ * writes a judgment into `routing.md` first and into `decisions.md` second,
+ * so where it ended between the two and another commit took `routing.md` to
+ * the head, no left judgment stands for `commitLeftRoute`, and the record
+ * lacks the judgment's part. That part is the questions of the batch
+ * (`routeBatch`), where the work item stands in a request, as `requested`
+ * says, and the worktree's record holds no batch, and the step to look at the
+ * change (`route-left.ts#lookOwed`), where the head's record holds none. A
+ * question of the batch is answered through the request alone, so one written
+ * for a work item in none would park its chain with no way on. A step that
+ * stands in the worktree alone is committed as it stands, and none is added.
+ *
+ * Its caller asks it at each turn of the daemon's chain, before the turn
+ * acts on the step the records owe. It does nothing where the head holds no
+ * judgment, at the step `parked`, whose answers come first, and at the step
+ * `route`, whose judgment on the built diff rewrites the route the questions
+ * would name. It throws what `commitRecords` throws, a record that cannot be
+ * read among the causes, with nothing committed.
+ */
+export async function commitRouteOwes(place: Place, standing: Standing, skeleton: SkeletonName, requested: boolean, inTurn: InTurn = AT_ONCE): Promise<boolean> {
+  const judgment = judgmentOf(standing);
+  if (judgment === null || ["parked", "route"].includes(stepUnder(skeleton, standing).is)) return false;
+  const { worktree, directory } = place;
+  const file = join(directory, RECORD_FILE);
+  const atHead = async (name: string): Promise<string> => (await fileAt(worktree, standing.head, join(standing.directory, name))) ?? "";
+  const asks = !requested || holdsBatch(readDecisionRecord(repositoryFileText(file) ?? "")) ? [] : await routeBatch(worktree, standing, skeleton, await atHead(ROUTING_FILE));
+  const looks = judgment.route === "direct" && lookOwed(judgment, await atHead(RECORD_FILE)) !== null;
+  if (asks.length === 0 && !looks) return false;
+  const write = (): void => {
+    const owes = routeOwes(directory, asks, (record) => lookOwed(judgment, record));
+    if (owes.text !== null) writeRecordFile(worktree, file, owes.text);
+  };
+  await commitRecords(place, [file], ROUTE_OWES_SUBJECT, { write }, inTurn);
+  return true;
 }
 
 // ---------------------------------------------------------------------------

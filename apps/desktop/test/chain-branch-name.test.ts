@@ -1,0 +1,276 @@
+// layer: daemon
+// A branch's new name that no commit holds, as the work item's chain meets it
+// (#1959): the chain commits it at the top of its turn before any stage, or
+// stops and says why it could not, and what a judgment of the route owed the
+// record of decisions is written where that commit, or another, took the
+// judgment to the head first. The daemon's own tries of the name stand in
+// `daemon-branch-name.test.ts`, the turn's decision in `word-commit.test.ts`,
+// what a judgment at the head owes in `stages-before-build.test.ts`, and a
+// press of "Open pull request" in `daemon-open-pull-request.test.ts`. The
+// daemon's next try is a minute away in every case, so a commit a case waits
+// for is the chain's. Every session runs on the fake adapter, and `gh` is a
+// stand-in.
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { DaemonOptions } from "../src/daemon/daemon";
+import { lookStep } from "../src/daemon/chain/judgments";
+import { ROUTE_CHANGE_SUBJECT, ROUTE_OWES_SUBJECT, ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
+import { routingText } from "../src/daemon/chain/routing";
+import { PARKED_SAYS, PULL_REQUEST_NOT_OWED_SAYS, paneWorksSays, reviewedSays } from "../src/daemon/chain/says";
+import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { issueRecordText } from "../src/daemon/issue-record";
+import type { RouteAnswer } from "../src/daemon/chain/routing";
+import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { onOwlChain } from "./chain-delegated";
+import { clean, judgesRoute, noted, roles } from "./chain-roles";
+import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
+import { logged } from "./daemon-run";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The work item `Cleared work` with its branch's code alone, and once its chain was cleared, each built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+const clearedWork = world(() => stageWorld("cleared"));
+
+const NEW = "owlery/second-name";
+const ROUTING = `${DIRECTORY}/routing.md`;
+const RECORD = `${DIRECTORY}/decisions.md`;
+/** What the lists carry after a commit of the name that the hook of `refusing` refused. */
+const REFUSED = { waits: "retry", why: "the hook says no", of: "branch" } as const;
+/** A pass that turns often, with the daemon's own first wait of a minute after a failure. */
+const WAITS = { wordPassMs: 50 } as const;
+const STOPPED = `The chain stopped: the branch's new name in ${ROUTING} was not committed: the hook says no.`;
+
+type Client = Awaited<ReturnType<typeof client>>;
+
+/** Has the repository refuse every commit with a line of its hook, after `body`, and gives the act that takes the hook out. */
+const refusing = (repo: string, body = ":"): (() => void) => {
+  const hook = join(repo, ".git", "hooks", "pre-commit");
+  standIn(hook, `${body}\necho 'the hook says no.' >&2\nexit 1`);
+  return () => rmSync(hook);
+};
+const owed = (c: Client, id: number, wordOwed: WorkItem["wordOwed"]): Promise<true> => c.until(() => (JSON.stringify(c.workItem(id)?.wordOwed ?? null) === JSON.stringify(wordOwed) ? true : undefined));
+/** Renames the work item with its branch while `refusing`'s hook stands, and waits until the lists say the name waits. */
+const renamed = async (c: Client, id: number): Promise<void> => {
+  expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
+  await owed(c, id, REFUSED);
+};
+const subjects = (worktree: string): string[] => commitsAfterMain(worktree).map(({ subject }) => subject);
+const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
+
+const DECLARED = "chore: declare the work item's routing";
+const TO_THE_VERDICT = ["chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"];
+
+/** The prompt of a session of the work item that is none of its chain's. */
+const WORKS = "Work until the case ends you.";
+
+/** The work item with its routing committed, and a proofer that finds nothing; `started` holds each session of the chain with the branch's commits as it started, and a session whose prompt holds `WORKS` works until `end`. */
+async function declared(options: Partial<DaemonOptions> = {}, answer: RouteAnswer | null = null) {
+  const started: string[][] = [];
+  let worktree = "";
+  let end = (): void => undefined;
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  const roleAdapter = roles({ proofer: clean }, { work: (_cwd, prompt) => (prompt.includes(WORKS) ? ended : void started.push(subjects(worktree))) });
+  const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter, ...WAITS, ...options });
+  const made = stood.workItems[0]!;
+  worktree = made.worktree;
+  write(worktree, ROUTING, routingText(NAME, branchOf(made), TODAY, null, answer));
+  commitAll(worktree, DECLARED);
+  return { ...stood, repo: stood.made.repo, id: made.id, worktree, started, roleAdapter, end };
+}
+
+describe("a branch's new name that no commit holds, once the work item's chain starts", () => {
+  it("is committed alone before the first session, and the chain opens the pull request at a head whose routing names the new branch, with no commit but the chain's records after the inspector's verdict (#1959, C1)", async () => {
+    const { c, id, repo, worktree, started, gh, remote } = await declared();
+    const gone = refusing(repo);
+    await renamed(c, id);
+    gone();
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(started[0]).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT]);
+    expect(commitsAfterMain(worktree)[2]).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: TRAILER, paths: [ROUTING] });
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+    expect(gh.calls().find((call) => call[1] === "create")?.slice(0, 4)).toEqual(["pr", "create", "--head", NEW]);
+    expect(git(remote, "show", `${NEW}:${ROUTING}`)).toContain(`| Branch | ${NEW} |`);
+    await owed(c, id, null);
+  });
+
+  it("stops the chain with git's reason before any stage where a hook still refuses it, the lists go on saying that the name waits, and a later start commits it (#1959, C2)", async () => {
+    const { c, id, repo, worktree, started, gh } = await declared();
+    const gone = refusing(repo);
+    await renamed(c, id);
+    expect(await c.startChain(id)).toBe("done");
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: STOPPED, stages: [] });
+    await owed(c, id, REFUSED);
+    expect([started, subjects(worktree), gh.calls()]).toEqual([[], ["feat: greet", DECLARED], []]);
+    gone();
+    c.messages.length = 0;
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+  });
+
+  it("is committed without a word of the person's that waits beside it, which the next stage's commit carries (#1959, C3)", async () => {
+    const { c, id, repo, worktree } = await declared();
+    write(worktree, RECORD, withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), 1, "Start from the release branch."));
+    const gone = refusing(repo);
+    expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
+    await owed(c, id, { waits: "retry", why: "the hook says no" });
+    gone();
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(commitsAfterMain(worktree).slice(2, 4).map(({ subject, paths }) => [subject, paths])).toEqual([
+      [RENAMED_ROUTING_SUBJECT, [ROUTING]],
+      ["chore: record review round 1", [RECORD, `${DIRECTORY}/trail/rounds/round-1.md`]],
+    ]);
+  });
+
+  it("goes with a change of the route that waits too, in one commit under the change's subject, with no commit of the name after it (#1959, C4)", async () => {
+    // No pass turns here: one that read `routing.md` while the change's refused commit held its text there would try the name again on its own.
+    const { c, id, repo, worktree } = await declared({ wordPassMs: 60_000 });
+    onOwlChain(repo);
+    const gone = refusing(repo);
+    await renamed(c, id);
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
+    await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
+    gone();
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, ROUTE_CHANGE_SUBJECT, ...TO_THE_VERDICT.slice(1)]);
+    const routing = git(worktree, "show", `HEAD~2:${ROUTING}`);
+    expect([routing.includes(`| Branch | ${NEW} |`), routing.includes("| Review | straight to the PR |")]).toEqual([true, true]);
+  });
+
+  it("waits for a session that began to work once the chain's turn had opened, with no stage started, and is committed before the first one once that session has ended (#1959, C6)", async () => {
+    const { c, d, id, made, repo, worktree, started, end } = await declared();
+    const gone = refusing(repo);
+    await renamed(c, id);
+    gone();
+    // The chain is held where it reads the head's routing for the name, after the turn's check of the sessions.
+    const held = heldGit(cleanups, made.base, `[ "$1" = show ] && [ "$2" = "HEAD:${ROUTING}" ]`);
+    expect(await c.startChain(id)).toBe("done");
+    await c.until(() => (held.waiting() ? true : undefined));
+    await d.startRoleSession(id, WORKS, { role: "proofer", stage: "round" });
+    held.release();
+    await c.until(() => (started.length > 0 || c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    expect([started, subjects(worktree), c.workItem(id)?.chain?.state]).toEqual([[], ["feat: greet", DECLARED], "running"]);
+    end();
+    await c.chain(id, "rested");
+    expect(started[0]).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT]);
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+  });
+
+  it("is committed by the chain of the next daemon where the first one ended during that commit, before any read of the lists there and with no failed try counted (#1959, C7)", async () => {
+    const { c, d, id, repo, worktree, started, start } = await declared({ commitCloseWaitMs: 50 });
+    const gone = refusing(repo);
+    await renamed(c, id);
+    gone();
+    const arrived = join(repo, ".git", "arrived");
+    const hangs = refusing(repo, `touch '${arrived}'; exec sleep 60`);
+    const said = logged();
+    expect(await c.startChain(id)).toBe("done");
+    await until(() => existsSync(arrived) || undefined, "the hook that holds the name's commit");
+    await d.close();
+    expect([started, subjects(worktree), said.filter((line) => line.includes("was not committed"))]).toEqual([[], ["feat: greet", DECLARED], []]);
+    hangs();
+    // The next daemon starts the chain its store holds as running, with no client and no press.
+    await start();
+    await until(() => (subjects(worktree).length === 6 ? true : undefined), "the chain's commits up to the verdict", { read: () => subjects(worktree) });
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+  });
+
+  it("is committed at a cleared head whose pull request stage a person starts again, which owes the inspection again, so the chain rests and opens no pull request (#1959, C8)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), ...WAITS });
+    const { c, gh, made, remote } = stood;
+    const { id, worktree } = stood.workItems[0]!;
+    // A branch that was never pushed can be renamed, so the stage fails at the push.
+    const closed = join(remote, "hooks", "pre-receive");
+    standIn(closed, "echo 'pushes are closed' >&2\nexit 1");
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "stopped");
+    rmSync(closed);
+    const gone = refusing(made.repo);
+    await renamed(c, id);
+    gone();
+    const [cleared, calls] = [head(worktree), gh.calls().length];
+    expect(await c.asked({ type: "startPullRequestStage", requestId: 71, workItemId: id })).toEqual({ type: "done", requestId: 71 });
+    expect((await c.chain(id, "rested")).says).toBe(PULL_REQUEST_NOT_OWED_SAYS);
+    expect(git(worktree, "log", "--format=%s", `${cleared}..HEAD`).trim()).toBe(RENAMED_ROUTING_SUBJECT);
+    expect(gh.calls().slice(calls).filter((call) => call[1] === "create")).toEqual([]);
+  });
+});
+
+describe("a judgment of the route the daemon's end cut before its part of the record, once another commit took it to the head", () => {
+  const ISSUE = { number: 7, url: "https://github.com/owner/project/issues/7", title: "Cleared work", state: "open" as const, labels: [], assignees: [], updatedAt: "", body: "Greet the person.", author: null, createdAt: "2026-11-20T09:00:00Z", comments: [] };
+
+  /** The work item with a judgment of `route` in its worktree that no commit holds and whose part of the record was not written, in a daemon that would judge the route `whole`. The branch holds an issue's record where `issued`, and the work item stands in the request given, or in none. */
+  async function cut(route: "inspection" | "direct", issued: boolean, request: number | null = issued ? 41 : null) {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ orchestrator: judgesRoute(route) }), ...WAITS });
+    const made = stood.workItems[0]!;
+    const { id, worktree } = made;
+    if (issued) write(worktree, `${DIRECTORY}/issue.md`, issueRecordText(ISSUE, NOW));
+    write(worktree, ROUTING, routingText(NAME, branchOf(made), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    commitAll(worktree, DECLARED);
+    refuseOnce(worktree, ROUTE_SUBJECT);
+    expect(await stood.c.startChain(id)).toBe("done");
+    await stood.c.chain(id, "stopped");
+    await stood.d.close();
+    rmSync(join(worktree, RECORD));
+    const file = join(stood.runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { request?: number | null }[] }[] };
+    store.repositories[0]!.workItems[0]!.request = request;
+    writeFileSync(file, JSON.stringify({ ...store, nextRequestId: 42 }));
+    const { adapter, started } = noted(roles({ orchestrator: judgesRoute("whole") }));
+    const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
+    await c.message("ready");
+    return { c, id, worktree, repo: stood.made.repo, started };
+  }
+
+  it("has the questions of the batch it owes written and committed after the commit of a branch's new name took it there, is not asked again, and rests the chain parked for the answers (#1959, J1)", async () => {
+    const { c, id, worktree, repo, started } = await cut("inspection", true);
+    const gone = refusing(repo);
+    await renamed(c, id);
+    gone();
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "parked")).says).toBe(PARKED_SAYS);
+    expect(commitsAfterMain(worktree).slice(2)).toEqual([
+      { subject: RENAMED_ROUTING_SUBJECT, body: TRAILER, paths: [ROUTING] },
+      { subject: ROUTE_OWES_SUBJECT, body: TRAILER, paths: [RECORD] },
+    ]);
+    expect(atHead(worktree, ROUTING)).toContain("\nby: orchestrator\n");
+    const record = readDecisionRecord(atHead(worktree, RECORD));
+    expect([record.noBatch, record.questions.map(({ sets, default: taken, state }) => [sets, taken, state.is])]).toEqual([null, [["route", "Inspection only", "open"]]]);
+    expect([started, status(worktree)]).toEqual([[], []]);
+  });
+
+  it("is asked nothing in a work item that stands in no request, as one made on a picked branch, whose chain goes on to its pull request (#1959, round 1 finding 1)", async () => {
+    const { c, id, worktree } = await cut("inspection", true, null);
+    git(worktree, "commit", "--quiet", "-m", "chore: the person's commit", "--", ROUTING);
+    expect(await c.startChain(id)).toBe("done");
+    expect(await c.until(() => (["rested", "parked"].includes(c.workItem(id)?.chain?.state ?? "") ? c.workItem(id)?.chain?.state : undefined))).toBe("rested");
+    expect(subjects(worktree).slice(2)).toEqual(["chore: the person's commit", ...TO_THE_VERDICT.slice(1)]);
+    expect(c.workItem(id)?.pullRequest?.number).toBe(1);
+    expect(status(worktree)).toEqual([]);
+  });
+
+  it("has the step to look at the change it owes committed after a person's commit took a judgment of direct there, before the chain rests at the end of its route (#1959, J3)", async () => {
+    const { c, id, worktree, started } = await cut("direct", false);
+    git(worktree, "commit", "--quiet", "-m", "chore: the person's commit", "--", ROUTING);
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "rested")).says).toBe(reviewedSays(0));
+    expect(subjects(worktree).slice(2)).toEqual(["chore: the person's commit", ROUTE_OWES_SUBJECT]);
+    const { does } = lookStep({ route: "direct", grounds: "", look: null });
+    expect(readDecisionRecord(atHead(worktree, RECORD)).steps.map((step) => [step.does, step.state])).toEqual([[does, "left"]]);
+    expect([started, status(worktree)]).toEqual([[], []]);
+  });
+});

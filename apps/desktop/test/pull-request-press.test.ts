@@ -37,13 +37,14 @@ const turnReads = (read: string[], given: { item?: Partial<PressedItem> | null; 
 });
 
 /** What the press reads once it was taken, as the subject would read it, each read noted in `read` by its name. */
-const planReads = (read: string[], given: { head?: string | null; inspection?: Inspection | null; prefix?: HotfixPrefix; reading?: { head: string; marks: { commit: string; by: "lapse" }[] }; listed?: Partial<WorkItem>; directory?: string | null; named?: string | null } = {}): PlanReads => ({
+const planReads = (read: string[], given: { head?: string | null; inspection?: Inspection | null; prefix?: HotfixPrefix; reading?: { head: string; marks: { commit: string; by: "lapse" }[] }; listed?: Partial<WorkItem>; directory?: string | null; routing?: () => Promise<string | null>; named?: string | null } = {}): PlanReads => ({
   head: async () => (read.push("head"), given.head === undefined ? HEAD : given.head),
   inspection: async (at) => (read.push(`inspection ${at}`), given.inspection === undefined ? CLEARED : given.inspection),
   prefix: async () => (read.push("prefix"), given.prefix ?? NO_PREFIX),
   reading: () => (read.push("reading"), given.reading),
   listed: () => (read.push("listed"), { ...LOGIN, branch: BRANCH, pullRequest: null, archivedAt: null, ...given.listed }),
   directory: () => (read.push("directory"), given.directory === undefined ? DIRECTORY : given.directory),
+  routing: async (directory, at) => (read.push(`routing ${directory} ${at}`), given.routing === undefined ? `| Axis | Answer |\n|---|---|\n| Branch | ${BRANCH} |\n` : given.routing()),
   commitNamed: async (name) => (read.push(`commitNamed ${name}`), given.named === undefined ? "a".repeat(40) : given.named),
 });
 
@@ -93,10 +94,10 @@ describe("whether the press sends, and what, once it was taken", () => {
     expect(read).toEqual(["head"]);
   });
 
-  it("sends a cleared head with its records' directory, reading the inspection at the head it read and the prefix before the reading and the listed work item, and then the directory and the base", async () => {
+  it("sends a cleared head with its records' directory, reading the inspection at the head it read and the prefix before the reading and the listed work item, and then the directory, its routing at that head and the base", async () => {
     const read: string[] = [];
     expect(await pressPlan(ITEM, BRANCH, planReads(read))).toEqual({ head: HEAD, from: "main", under: "cleared", directory: DIRECTORY });
-    expect(read).toEqual(["head", `inspection ${HEAD}`, "prefix", "reading", "listed", "directory", "commitNamed main"]);
+    expect(read).toEqual(["head", `inspection ${HEAD}`, "prefix", "reading", "listed", "directory", `routing ${DIRECTORY} ${HEAD}`, "commitNamed main"]);
   });
 
   it("sends a hotfix branch with its prefix where the head holds no cleared inspection, though the worktree holds no directory of its records", async () => {
@@ -166,7 +167,27 @@ describe("whether the press sends, and what, once it was taken", () => {
     const read: string[] = [];
     expect(await from({ baseBranch: null }, "a".repeat(40), read)).toBe(ITEM.baseCommit);
     expect(read).not.toContain("commitNamed main");
-    expect(read.at(-1)).toBe("directory");
+    expect(read.at(-1)).toBe(`routing ${DIRECTORY} ${HEAD}`);
+  });
+
+  /** A `routing.md` that names the branch given. */
+  const naming = (branch: string) => async (): Promise<string> => `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`;
+  const PATH = "agentory/threads/1795925900-login/routing.md";
+
+  it("refuses a head whose routing names another branch, names the file and the old branch, asks for the name's commit, and says what lets a pull request through: a new inspection at a cleared head, and a second press on a hotfix branch; it reads no base (#1959, H4)", async () => {
+    const read: string[] = [];
+    expect(await pressPlan(ITEM, BRANCH, planReads(read, { routing: naming("owlery/old") }))).toEqual({ refused: `The pull request does not open: ${PATH} at the branch's head still names the old branch owlery/old. Owlery now tries to commit the new name: that commit lapses the cleared inspection, so the pull request opens after a new inspection.`, nameWaits: true });
+    expect(read.at(-1)).toBe(`routing ${DIRECTORY} ${HEAD}`);
+    expect(await pressPlan(ITEM, BRANCH, planReads([], { inspection: null, prefix: { is: "set", prefix: "owlery/" }, routing: naming("owlery/old") }))).toEqual({ refused: `The pull request does not open: ${PATH} at the branch's head still names the old branch owlery/old. Owlery now tries to commit the new name: press again once a commit holds it.`, nameWaits: true });
+  });
+
+  it("says to press again on a hotfix branch whose head is cleared too, since the name's commit lapses that inspection and the branch then opens with none (#1959, round 1 finding 2)", async () => {
+    expect(await pressPlan(ITEM, BRANCH, planReads([], { prefix: { is: "set", prefix: "owlery/" }, routing: naming("owlery/old") }))).toEqual({ refused: `The pull request does not open: ${PATH} at the branch's head still names the old branch owlery/old. Owlery now tries to commit the new name: press again once a commit holds it.`, nameWaits: true });
+  });
+
+  it("refuses with git's reason, and asks for no commit, where git cannot read the routing at the head, and sends a head that holds no routing or one that names the branch (#1959, P4)", async () => {
+    expect(await pressPlan(ITEM, BRANCH, planReads([], { routing: () => Promise.reject(new Error("fatal: bad object cccc")) }))).toEqual({ refused: "The pull request does not open: fatal: bad object cccc." });
+    for (const routing of [naming(BRANCH), () => Promise.resolve(null)]) expect(await pressPlan(ITEM, BRANCH, planReads([], { routing }))).toMatchObject({ under: "cleared" });
   });
 });
 
