@@ -21,3 +21,21 @@ agentic red: red (exit 1 with the paths as 11d6c87a7 holds them, exit 0 at HEAD 
 agentic mutate apps/desktop/src/daemon/daemon-reads.ts --timeout 1500 --out <scratch>/n1 --tests "<D>" (5 --replace pairs)
 agentic mutate: 5 mutants, 5 red, 0 SURVIVED, 0 with no verdict (11.0s)
 ```
+
+### The merge of `release/next` at `17e0f5ff5`
+
+The merge conflicted in `ReadsSubject.readBranch` alone, with #1902 (`f2827f3cc`). The merged read holds both rules: a read that began before a read already taken writes nothing, and a head read without the work item's directory or its `.git` is read again once both stand. The base's prefix is asked of the repository's folder in both places that read it.
+
+- **A dropped read leaves no wrong mark that the directory was missing.** `withoutDirectory` is a field of the reading, so `take` writes it with the facts it speaks of or writes neither. Where an earlier read found the directory and ended behind a later one that did not, its facts are dropped with its mark, the mark held stays set, and the next read reads the head again. The fourth case of `apps/desktop/test/daemon-reads-order.test.ts` holds that.
+- **One crossing costs a read more.** A later read that finds only the distance changed reads the changed files again and then writes the other facts as it found them at its start. An earlier read that read those facts again in between, since the folder came back, is written over. The mark written with the older facts is still set, so the next read brings them back. Read in the code and not run.
+- **The read of a record from the branch needs no turn** (`ReadsSubject.readFromBranch`). `RecordSubject.readAtHead` is called there alone, that is called by `readCommits` alone, and `readCommitsNow` starts no pass while one is under way, so two such reads of a work item never cross. The reads of one branch that `readBranchNow` and a creation start read no record. The read at the daemon's start ends before the daemon listens (`apps/desktop/src/daemon/daemon.ts#Daemon.listen`), and a pass begins only once a client is connected. A record read from the folder is written without a wait, and `readAtHead` asks again after git answered whether the folder is gone, so it writes nothing over a folder that stands. A pass can read the record at a head the branch has left since, and the next pass reads it at the new one. Read in the code and not run.
+- **#1903 and #1569 change no read of a branch.** They change the turns of a worktree and of a repository's `config`, and the reads of a pull request's checks. No comment of this work speaks of those.
+
+`<E>` is `<D>` with `test/daemon-reads-records.test.ts` beside its file. The mutants are, in order: the turn not checked, the head never read again, the directory looked for only before the reading, only after it, the mark cleared by a read that changed no head, and the prefix asked of the worktree in each of the two places. The first is this work's rule, and the others are #1902's.
+
+```
+agentic mutate apps/desktop/src/daemon/daemon-reads.ts --timeout 1500 --out <scratch>/m --tests "<E>" (7 --replace pairs, at ca0485e6d)
+agentic mutate: 7 mutants, 7 red, 0 SURVIVED, 0 with no verdict (232.4s)
+```
+
+The new case ended at its time limit under the second mutant, since it waits for a read that then never comes, and failed by its own assertion under the first and the fifth.
