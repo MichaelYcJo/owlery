@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, filesAt, heldCommit, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, fileReadAt, filesAt, heldCommit, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
 import { commitFile, git, traced } from "./repositories";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
@@ -169,6 +169,17 @@ describe("the work a branch took from another work item's branch before its base
     git(repo, "checkout", "--quiet", "-b", "c", base);
     git(repo, "merge", "--quiet", "--ff-only", "a");
     expect(await takenWork(repo, [base, "main"], second, null, KEYS)).toEqual({ at: first, commit: first, workItem: "1-a" });
+  });
+});
+
+describe("the text of a file at a commit, for a caller a failed read must stop", () => {
+  it("is the file's text, null where the commit holds nothing at the path, and git's words thrown where git cannot read the commit, which `fileAt` gives as null", async () => {
+    const { repo } = repository();
+    const commit = commitFile(repo, "a file.txt");
+    expect([await fileReadAt(repo, commit, "a file.txt"), await fileReadAt(repo, commit, "none.txt")]).toEqual(["a file.txt\n", null]);
+    const none = "0123456789".repeat(4);
+    await expect(fileReadAt(repo, none, "a file.txt")).rejects.toThrow("fatal: not a tree object");
+    expect(await fileAt(repo, none, "a file.txt")).toBeNull();
   });
 });
 

@@ -13,22 +13,23 @@
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`OpenPullRequestUses`).
+import { join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { OpenPullRequest, PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { ServerMessage } from "../shared/protocol";
 import { branchHead } from "./branch-since-base";
 import { recordedBase } from "./chain/standing";
-import { commitNamed } from "./commit-reads";
+import { commitNamed, fileReadAt } from "./commit-reads";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
-import { workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { PR_POLL_MS } from "./github";
 import { basePrefix } from "./hotfix-prefix";
 import type { Ledger } from "./ledger";
 import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-press";
 import { type SendBody, clearedBody, sendHead } from "./pull-request-send";
-import type { RepositoryStore } from "./repositories";
+import type { Held, RepositoryStore } from "./repositories";
 import { testRunnerAt } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -59,6 +60,8 @@ export interface OpenPullRequestUses {
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: (worktree: string, act: () => Promise<void>) => Promise<void>;
+  /** Has what the work item owes a commit of, its branch's new name among it, tried in the worktree's turn (`daemon-word.ts#WordSubject.tryWord`). */
+  tryWord: (held: Held) => void;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -82,6 +85,7 @@ export class OpenPullRequestSubject {
   private readonly pullRequest: OpenPullRequestUses["pullRequest"];
   private readonly inspectionOf: OpenPullRequestUses["inspectionOf"];
   private readonly inWorktree: OpenPullRequestUses["inWorktree"];
+  private readonly tryWord: OpenPullRequestUses["tryWord"];
   private readonly send: OpenPullRequestUses["send"];
   private readonly broadcastInbox: OpenPullRequestUses["broadcastInbox"];
 
@@ -100,6 +104,7 @@ export class OpenPullRequestSubject {
     this.pullRequest = uses.pullRequest;
     this.inspectionOf = uses.inspectionOf;
     this.inWorktree = uses.inWorktree;
+    this.tryWord = uses.tryWord;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
   }
@@ -148,7 +153,10 @@ export class OpenPullRequestSubject {
    * no branch, one whose daemon's chain runs and one for which a pane's stage
    * stands. It then reads the branch's head, the inspection there and the
    * base's hotfix prefix again, and refuses where
-   * `pull-request-press.ts#pressPlan` refuses from them. At a cleared head
+   * `pull-request-press.ts#pressPlan` refuses from them, and from the
+   * `routing.md` that head holds. Where the refusal is for a branch's new name
+   * no commit holds, it has that commit tried, which the worktree's turn makes
+   * once this press has ended, with no wait for the pass. At a cleared head
    * it sends the body the chain's pull request stage sends
    * (`pull-request-send.ts#clearedBody`), which names the check that the base
    * the chain reads the branch against names in `Test runner`, and on a hotfix
@@ -180,9 +188,13 @@ export class OpenPullRequestSubject {
       reading: () => this.branches.get(item.id),
       listed: () => this.workItems.workItemOf(held),
       directory: () => workItemDirectory(item.worktree, branch),
+      routing: (directory, at) => fileReadAt(item.worktree, at, relative(item.worktree, join(directory, ROUTING_FILE))),
       commitNamed: (name) => commitNamed(item.worktree, name),
     });
-    if ("refused" in sends) throw new Error(sends.refused);
+    if ("refused" in sends) {
+      if (sends.nameWaits === true) this.tryWord(held);
+      throw new Error(sends.refused);
+    }
     const { head, from, under } = sends;
     const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner));
     const file = this.pullRequest.pullRequestBodyFile(item.id);

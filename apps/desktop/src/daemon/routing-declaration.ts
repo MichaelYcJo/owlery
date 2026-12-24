@@ -436,7 +436,7 @@ export function withRoute(given: string, route: RouteChange, day: string): strin
   const merged = view.merge === null ? withoutRows(destined, "Merge") : routingRows(destined).has("Merge") ? withRow(destined, "Merge", view.merge) : withRowAfter(destined, "Inspection", "Merge", view.merge);
   const before = routingRows(merged).has(MODELS_LABEL) ? MODELS_LABEL : "Branch";
   const automated = !view.left ? merged : routingRows(merged).has("Automation") ? withRow(merged, "Automation", "yes") : withRowBefore(merged, before, "Automation", "yes");
-  const said = withWhyLine(withoutRouteBlocks(automated), `Changed ${day} by the person, in the work item's view: ${oneLine(route.words)}. ${groundsSaid(view.grounds)}`);
+  const said = withWhyLine(withoutRouteBlocks(automated), inViewSaid(route.words, view.grounds, day));
   const end = LINE_END.exec(said)?.[0] ?? "\n";
   // The block stands at the file's end after a blank line, as `chain/routing.ts#routingText` writes it.
   const next = view.left ? `${said}${LINE_END.test(said.slice(-1)) ? "" : end}${end}${assemble([["route:", "left to the orchestrator"]], [ROUTE_BLOCK]).replace(/\n/gu, end)}` : said;
@@ -557,6 +557,11 @@ function withWhyLine(text: string, said: string): string {
   const tail = kept[last] ?? "";
   if (!LINE_END.test(tail)) kept[last] = `${tail}${end}`;
   return [...kept, end, `${said}${end}`, ...(next === -1 ? [] : [end, ...lines.slice(stop)])].join("");
+}
+
+/** The line that says a change of the route in the work item's view, in the route's words, with the person's grounds. */
+export function inViewSaid(words: string, grounds: string, day: string): string {
+  return `Changed ${day} by the person, in the work item's view: ${oneLine(words)}. ${groundsSaid(grounds)}`;
 }
 
 /** The sentence a routing says the person's grounds in, `Grounds: <grounds>`, the grounds on one line (`oneLine`), with a full stop after them where they end with none of `.`, `!` and `?`. */

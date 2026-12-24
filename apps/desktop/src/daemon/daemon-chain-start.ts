@@ -799,8 +799,9 @@ export class ChainStartSubject {
    * `request-hold.ts#batchOwed` decides it: the work item was handed over in a
    * request, and its record, as its worktree holds it, holds no batch, so its
    * records owed none of the steps whose commits write one, as after a
-   * person's edit took the routing's `route` block out before the judgment,
-   * or on a picked branch whose routing holds a `route` block judged before.
+   * person's edit took the routing's `route` block out before the judgment.
+   * A record whose judgment of the route stands at the head without the batch
+   * it owed has it written before this is asked (`stages-before-build.ts#commitRouteOwes`).
    */
   batchOwedBeforeBuild(held: Held): boolean {
     return batchOwed(held.item, () => holdsBatch(this.batchItemOf(held)));

@@ -2,16 +2,16 @@
 // The commit of the person's words and of the branch's new name in the work
 // item's `routing.md`, decided from what the word's subject reads
 // (`src/daemon/word-commit.ts`): whether the name is owed, what the commit's turn does before the record
-// is read and after it, and what the commit writes: its paths, its subject and
+// is read and after it, what the chain's turn does with the name, and what the commit writes: its paths, its subject and
 // its trailer. Each case gives the functions what the subject reads, notes
 // each read a function asks for, and reads what they answer; none starts a
 // command. The cases that run the commit end to end through a daemon stand in
-// `daemon-word.test.ts`, `daemon-word-panes.test.ts` and
-// `daemon-branch-name.test.ts`.
+// `daemon-word.test.ts`, `daemon-word-panes.test.ts`,
+// `daemon-branch-name.test.ts` and `chain-branch-name.test.ts`.
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { OwedWords } from "../src/daemon/decision-record-text";
-import { nameOwed, RENAMED_ROUTING_SUBJECT, wordCommit, wordSubject, wordTurn, wordTurnOpens } from "../src/daemon/word-commit";
+import { nameOwed, nameRefusedSays, nameTurn, RENAMED_ROUTING_SUBJECT, wordCommit, wordSubject, wordTurn, wordTurnOpens } from "../src/daemon/word-commit";
 import type { WhatRuns } from "../src/daemon/word-tries";
 
 const WORKTREE = "/worktrees/worded";
@@ -78,6 +78,25 @@ describe("what the commit's turn does once it read what the record owes", () => 
     expect(wordTurn(READ, BRANCH, DIRECTORY, runs(read))).toEqual(due);
     expect(wordTurn(READ, BRANCH, DIRECTORY, runs([], { paneStage: { kind: "gate", round: 1, since: 0 } }))).toEqual(due);
     expect(read).toEqual(["runs"]);
+  });
+});
+
+describe("what the chain does at the top of its turn with the branch's new name", () => {
+  const runs = (read: string[], works: boolean) => () => (read.push("runs"), { chain: true, works, paneStage: null });
+
+  it("goes on where no name is owed, or the work item has no directory of its own or no branch, without reading what runs", () => {
+    const read: string[] = [];
+    expect([nameTurn(false, BRANCH, DIRECTORY, runs(read, true)), nameTurn(true, BRANCH, null, runs(read, true)), nameTurn(true, null, DIRECTORY, runs(read, true))]).toEqual([{ is: "goes on" }, { is: "goes on" }, { is: "goes on" }]);
+    expect(read).toEqual([]);
+  });
+
+  it("commits the name though the chain itself runs, and turns to wait where a session of the work item began to work, with no stop and no stage (#1959, C6)", () => {
+    expect(nameTurn(true, BRANCH, DIRECTORY, runs([], false))).toEqual({ is: "due", directory: DIRECTORY, branch: BRANCH });
+    expect(nameTurn(true, BRANCH, DIRECTORY, runs([], true))).toEqual({ is: "turns" });
+  });
+
+  it("names the `routing.md` and what git said where the commit failed (#1959, C2)", () => {
+    expect(nameRefusedSays(WORKTREE, DIRECTORY, "the hook says no")).toBe(`the branch's new name in ${PLACE}/routing.md was not committed: the hook says no`);
   });
 });
 

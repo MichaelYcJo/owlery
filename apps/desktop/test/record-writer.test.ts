@@ -51,6 +51,13 @@ describe("the writer of a work item's records", () => {
     expect(readdirSync(join(made.worktree, ITEM, "trail", "rounds"))).toEqual(["round-1.md"]);
   });
 
+  it("makes no folder for a worktree that is gone, and throws", () => {
+    const made = worktree();
+    const gone = join(made.outside, "gone");
+    expect(() => writeRecordFile(gone, join(gone, ROUND), TEXT)).toThrow("ENOENT");
+    expect(existsSync(gone)).toBe(false);
+  });
+
   it("refuses a round record and a decision where the work item's directory is a link to a folder outside the worktree, with a sentence that names the path, and writes nothing there", () => {
     const made = worktree();
     symlinkSync(made.outside, join(made.worktree, ITEM));
