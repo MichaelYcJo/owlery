@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole desktop suite, the repository-wide lint and the typecheck at the work item's last commit | the broad run |
+| closed The whole desktop suite, the repository-wide lint and the typecheck at the work item's last commit | recorded in `trail/gate.md` |
 | closed The views the change draws, by `pnpm --filter @owlery/desktop run screenshots` | ran `OWLERY_SCREENSHOT_THEMES=night-watch pnpm run screenshots` at `f8d190c7f`: passed, 202 views, the work item's menu and its rename among them, and none that is captured reads otherwise, so no shot is committed. Since then the work changed comments and one row of the design document alone among the paths the entry selects |
 
 ## Not done

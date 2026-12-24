@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit | the broad run: the repository's `Broad gate` |
+| closed The desktop suite, the repository-wide lint and the typecheck at the work item's last commit | recorded in `trail/gate.md` |
 | closed The screenshot run, which the change of comments in `apps/desktop/src/shared/` selects | ran `OWLERY_SCREENSHOT_THEMES=night-watch pnpm run screenshots` at `cd9c6c4bb`: passed, 202 views, and none reads otherwise. Since then the work changed only comments among the paths the entry selects |
 
 ## Not done

@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite whole, with the repository-wide lint and typecheck, over the tree both phases leave | the broad run: the orchestrator, once the rounds end |
+| closed The desktop suite whole, with the repository-wide lint and typecheck, over the tree both phases leave | recorded in `trail/gate.md` |
 
 ## Not done
 
