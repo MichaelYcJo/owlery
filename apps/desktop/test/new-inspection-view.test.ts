@@ -181,7 +181,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     const firstHand = git(twice, "rev-parse", "HEAD").trim();
     const offered = (where: string): Promise<{ words: string; offered: string; shown: boolean; says: string }> =>
       app.evaluate(`(() => { const control = document.querySelector("${where} .new-inspection"); const button = control.querySelector("button"); return { words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(control).display !== "none", says: control.closest("[data-way-back]")?.querySelector(".way-back-says")?.textContent ?? "" }; })()`);
-    expect(await offered(BAR)).toEqual({ words: "New inspection", offered: "new", shown: true, says: `A commit after the cleared commit ${twiceCleared.slice(0, 7)} lapsed the inspection.` });
+    expect(await offered(BAR)).toEqual({ words: "New inspection", offered: "new", shown: true, says: `The inspection that cleared ${twiceCleared.slice(0, 7)} lapsed.` });
     expect(await offered("#view-inspection")).toMatchObject({ words: "New inspection", offered: "new", shown: true });
 
     // A press while the other hunk stands is refused, and the sentence stands under the control in both places.

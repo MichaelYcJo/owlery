@@ -5,8 +5,9 @@
 // reached the base by a merge commit after this branch had merged the base.
 // The pull request check reads the same answer for the same two names
 // (`pr-check/lib/shared_state.py`), and the reading of a lapsed inspection
-// (`commit-reads.ts#pathsSinceCleared`) and the reading of the check that runs
-// the suite (`test-runner-changes.ts`) compare with it.
+// (`commit-reads.ts#pathsSinceCleared`), its part on the work the base gained
+// (`base-gained.ts`) and the reading of the check that runs the suite
+// (`test-runner-changes.ts`) compare with it.
 //
 // With more than one shared commit the state is git's own merge of them, made
 // under the environment a merge's resolution is read under

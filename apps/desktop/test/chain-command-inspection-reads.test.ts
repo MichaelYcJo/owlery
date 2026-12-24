@@ -6,7 +6,8 @@
 // commits after that record's target that change a path outside the work
 // item's directory, and the rows of the closing memo closed, removed or
 // rewritten since that target. A case holds too that the command hands and
-// takes no inspection before the gate's run holds. Each case calls the subcommands in a temporary repository
+// takes no inspection before the gate's run holds, and with which target line
+// it takes an answer once the base moved. Each case calls the subcommands in a temporary repository
 // and reads the prompt file `owed` names. No case starts an agent.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -222,5 +223,31 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(await on.run(["gate"])).toMatchObject({ code: 1 });
     expect(head(on.repo)).toBe(broken);
     await refused("after the gate failed", target);
+  });
+});
+
+describe("the target line of a verdict given in a pane, where the base gains a commit while the inspector reads (S8 of #1948)", () => {
+  it("records the verdict with the target line the prompt gave, and refuses, with nothing committed, a line that names another inspected commit, another base, a commit of the base cut short or a commit the base does not hold, and one that names no commit of the base", async () => {
+    const on = await commandOn(cleanups, {});
+    await on.said(["start"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read((await on.said(["owed"])).prompt))))]);
+    await on.said(["gate"]);
+    const given = givenInspection(read((await on.said(["owed"])).prompt));
+    const [inspected = ""] = given.target.split(" ");
+    expect(given.target).toBe(`${inspected} against main@${on.main}`);
+    git(on.repo, "checkout", "--quiet", "main");
+    write(on.repo, "base.txt", "The base moved\n");
+    const moved = commitAll(on.repo, "feat: the base moves");
+    git(on.repo, "checkout", "--quiet", "feat/greet");
+    const before = head(on.repo);
+    const inspect = (target: string) => on.run(["inspect", on.answer("inspection.md", runSection({ ...given, target })), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    for (const target of [`${on.built} against main@${on.main}`, `${inspected} against other@${on.main}`, `${inspected} against main@${on.main.slice(0, 12)}`, `${inspected} against main@${on.built}`, `${inspected} against main@${"a".repeat(40)}`, `${inspected} against main`, `${inspected} against ${on.main}`]) {
+      const refused = await inspect(target);
+      expect([refused.code, refused.out], target).toEqual([1, ""]);
+      expect(refused.err, target).toContain(`its verdict's target line reads \`${target}\`, and the run was given \`${inspected} against main@${moved}\``);
+    }
+    expect([head(on.repo), status(on.repo)]).toEqual([before, []]);
+    expect(await inspect(given.target)).toMatchObject({ code: 0 });
+    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(`\ntarget: ${given.target}\nVerdict: cleared\n`);
   });
 });

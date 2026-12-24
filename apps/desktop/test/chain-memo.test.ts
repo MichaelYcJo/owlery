@@ -16,6 +16,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { MEMO, clean, fixes, givenInspection, memoOf, noted, planOf, roles } from "./chain-roles";
 import { GATE_GIVEN, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -81,7 +82,7 @@ describe("the closing memo's open rows before the gate and the inspection of a w
     const mend = commitAll(worktree, "docs: spell the closing memo's row");
     expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO]);
     expect(kinds(await started(c, id, "rested"))).toEqual([["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(givenInspection(sessions[0]?.prompt ?? "").target).toBe(`${mend} against main`);
+    expect(givenInspection(sessions[0]?.prompt ?? "").target).toBe(`${mend} against main@${git(worktree, "rev-parse", "main").trim()}`);
   });
 
   it("runs the crafter's pass a failed gate owes over a memo whose row says no kind, in place of the stop, so the crafter whose record commit the row stopped mends it in the next pass (S2 and S6 of #1792)", async () => {

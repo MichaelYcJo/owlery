@@ -51,7 +51,7 @@ export function newInspectionShown(workItem: WorkItem, press: InspectionPress | 
   return { offered: offer.offers, words: offer.offers === "new" ? NEW_INSPECTION : FIRST_INSPECTION, title: TITLES[offer.offers], waiting: own !== null && own.requestId !== null, refusal: own?.refusal ?? "" };
 }
 
-/** Whether the commit bar's place of the way back stands for the work item: where it says that a commit lapsed the inspection, or where the work item offers an inspection, whose control it then holds, alone where no lapse is said. */
+/** Whether the commit bar's place of the way back stands for the work item: where it says that the inspection lapsed, or where the work item offers an inspection, whose control it then holds, alone where no lapse is said. */
 export function wayBackStands(workItem: WorkItem): boolean {
   return wayBackSays(workItem.inspection) !== null || !("refused" in inspectionOffer(workItem));
 }

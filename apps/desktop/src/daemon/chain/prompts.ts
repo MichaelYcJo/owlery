@@ -22,6 +22,8 @@ import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
 import type { RunnerChanges } from "../test-runner-changes";
+import { LAPSED_WITH_BASE_DIFF, type LapsedWithBase, lapsedWithBaseLines } from "./base-gained-lines";
+import { sharedConflictLines } from "./shared-conflict-lines";
 import { runnerChangeLines, runnerLine } from "./test-runner-lines";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
@@ -52,10 +54,10 @@ export function promptText(prompt: StagePrompt): string {
   return prompt.diff === "" ? prompt.shown : `${prompt.shown}\n${prompt.diff}`;
 }
 
-/** A diff as a stage's prompt carries it below what a window shows: under a line that says it is theirs, cut at `PROMPT_DIFF_CHARS` characters with a line that says how much of it stands, and nothing for an empty one. */
-export function diffGiven(diff: string): string {
+/** A diff as a stage's prompt carries it below what a window shows: under a line that says it is theirs, or what `named` says it is, cut at `PROMPT_DIFF_CHARS` characters with a line that says how much of it stands, and nothing for an empty one. */
+export function diffGiven(diff: string, named = "Their diff"): string {
   if (diff === "") return "";
-  const head = diff.length > PROMPT_DIFF_CHARS ? `Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(diff.length)}. Read the files for the rest.` : "Their diff:";
+  const head = diff.length > PROMPT_DIFF_CHARS ? `${named}, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(diff.length)}. Read the files for the rest.` : `${named}:`;
   return `${head}\n\n${diff.slice(0, PROMPT_DIFF_CHARS)}`;
 }
 
@@ -135,7 +137,9 @@ export const MERGES_READ =
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
  * decisions where one stands, the inspection the round follows where
- * `lapsed` names one, the paths the reviewed commits changed, the merges
+ * `lapsed` names one, the paths the reviewed commits changed, those at
+ * which the commits the branch and its base share conflict where `conflicts`
+ * names any (`shared-conflict-lines.ts#sharedConflictLines`), the merges
  * among them (`mergesLines`) and the runs of lines a merge dropped where
  * `dropped` names any, the
  * files of the work item's workflow the branch changed where `changed` names
@@ -184,7 +188,7 @@ export const MERGES_READ =
  * account against the merge's resolution, which the diff holds
  * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
@@ -209,6 +213,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     given.paths.length === 0 ? "The reviewed commits changed no path." : "The reviewed commits changed these paths:",
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...sharedConflictLines(given.conflicts ?? []),
     ...mergesLines(given.merges ?? []),
     ...droppedLines(given.dropped ?? []),
     ...workflowChangedLines(given.changed ?? null),
@@ -384,16 +389,19 @@ function checkLines(checks: readonly { name: string; commit: string | null; afte
  * The lines of the inspection's prompt that name each value of `config.json`,
  * at `config`, a check of the inspector module runs or reads that the branch
  * changed (`gate-checks.ts#checkChanges`): the check, the key and both
- * values, `absent` where a commit's file lacks the key. None where nothing
+ * values, `absent` where a commit's file lacks the key, and in the place of
+ * the first the value at each shared commit where those conflict in the
+ * file. None where nothing
  * changed, so an inspection under the Owl Chain's module whose branch changed
  * no such value reads as it always has.
  */
 function checkChangeLines(changes: readonly CheckChange[], config: string): string[] {
   if (changes.length === 0) return [];
   const value = (said: string | null): string => (said === null ? "absent" : `\`${said}\``);
+  const was = (before: CheckChange["before"]): string => (before === null || typeof before === "string" ? `${value(before)} at that commit` : `${before.map((each) => `${value(each.value)} at \`${each.commit.slice(0, 7)}\``).join(" and ")}, the commits it last shared with its base, which conflict in that file`);
   return [
     `The branch changed these values of \`${config}\` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own \`config.json\` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:`,
-    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${value(before)} at that commit, ${value(after)} at your target`),
+    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${was(before)}, ${value(after)} at your target`),
     "",
   ];
 }
@@ -408,7 +416,9 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * (`issue-record.ts#ISSUE_FILE`), and that the work item names no issue
  * where none does, the paths the branch changed, the files of the work
  * item's workflow the branch changed where `changed` names any
- * (`workflowChangedLines`), and the branch's diff, cut at
+ * (`workflowChangedLines`), the paths at which the commits the branch and its
+ * base share conflict where `conflicts` names any
+ * (`shared-conflict-lines.ts#sharedConflictLines`), and the branch's diff, cut at
  * `PROMPT_DIFF_CHARS` characters with a line that says so. Every path but the worktree's is from the top of the worktree
  * the prompt names (`openingLine`). The form of the answer is named by the
  * inspector's definition, whose paths are the bundle's, so the prompt gives
@@ -418,7 +428,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * Where `rounds` is empty, the route took no review round (`stepOwed` under
  * `straight to the PR`), and the prompt says so in place of the list.
  *
- * `earlier` is the inspection a later commit lapsed, where the run follows
+ * `earlier` is the inspection a later commit or the base lapsed, where the run follows
  * one: its run and its cleared commit, which the prompt names. The paths and the diff
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict
@@ -436,6 +446,12 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * the inspection the run follows, and says that each comment is the person's
  * finding and each close the crafter's answer (`batchesLine`). Absent or
  * empty gives no line.
+ *
+ * `withBase` is the paths at which the inspection the run follows lapsed
+ * with the base, and their diff from the state the branch and its base last
+ * shared (`base-gained-lines.ts`): the prompt names them, and carries that
+ * diff below the one of what changed since the cleared commit. Absent, null
+ * and with no path, neither stands.
  *
  * `gate` is the commit the gate's newest run passed on where it is not the
  * inspected commit, and null where it is: the prompt then names it under the
@@ -490,12 +506,13 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; withBase?: LapsedWithBase | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const read = given.read ?? null;
+  const withBase = given.withBase?.paths ?? [];
   const since = given.earlier !== null ? `since the commit run ${String(given.earlier.run)} cleared` : read !== null ? `since \`${read.commit}\`, the commit run ${String(read.run)} read` : "since it left its base";
   const shown = [
     openingLine(`Run ${String(given.run)} of the inspector on the work item \`${workItem}\``, given.worktree),
@@ -513,7 +530,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.phases ? [`- The phase records: \`${given.directory}/trail/phases/\``] : []),
     ...(given.changelog ? [`- The changelog fragment: \`${given.directory}/changelog.md\``] : []),
     given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
-    ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
+    ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and ${withBase.length === 0 ? "a commit after it lapsed that inspection" : "that inspection lapsed since, with the base at the paths named below"}`]),
     ...((given.batches ?? []).length === 0 ? [] : [batchesLine("no review round and no cleared inspection has", given.batches ?? [], "")]),
     ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
@@ -529,11 +546,13 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.paths.length === 0 ? `The branch changed no path ${since}.` : `The branch changed these paths ${since}:`,
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...lapsedWithBaseLines(withBase),
+    ...sharedConflictLines(given.conflicts ?? []),
     ...workflowChangedLines(given.changed ?? null),
     ...checkChangeLines(given.checkChanges ?? [], config),
     ...(given.runnerChanges ? runnerChangeLines(given.runnerChanges, given.testRunner ?? null, config) : []),
   ].join("\n");
-  return { shown, diff: diffGiven(given.diff) };
+  return { shown, diff: [diffGiven(given.diff), diffGiven(given.withBase?.diff ?? "", LAPSED_WITH_BASE_DIFF)].filter((diff) => diff !== "").join("\n") };
 }
 
 /** The lines of an inspection's prompt past the ceiling of rulings: the verdicts it offers, and each question the orchestrator carried to the person, which the person reads before the merge and which is no ground for `undecided`, with the id of its decision. */

@@ -167,7 +167,7 @@ describe("the records of the inspection sheet", () => {
   });
 
   it("reads the inspection's record from the newest verdict block where it is an inspection: the cleared commit, the branch, the base, the item, the gate's commit, the rounds the cleared commit holds, who built, who judged, the model and the rules", async () => {
-    const { repo, gate, read } = clearedBranch({
+    const { repo, base, gate, read } = clearedBranch({
       before: (folder) => {
         write(folder, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${head(folder)} against main`));
         write(folder, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), `${head(folder)} against main`));
@@ -181,6 +181,10 @@ describe("the records of the inspection sheet", () => {
     const got = await read({ state: "lapsed", commit: gate, why: "A sentence of the inspection." });
     expect(got.record).toEqual({ commit: gate, branch: BRANCH, base: "main", item: NAME, gate, rounds: 3, builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: `owlery ${VERSION}` });
     expect(got.rounds.map(({ round }) => round)).toEqual([1, 2, 3, 4]);
+    // The row "Base" shows the base's name, without the commit of it the newest verdict's target line holds (S6 of #1948).
+    write(repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, 2, `${gate} against main@${base}`));
+    commitAll(repo, "chore: record the inspector's verdict");
+    expect((await read(null)).record).toEqual(got.record);
   });
 
   it("gives no record where the newest verdict block is no inspection, where no `inspection.md` stands and where the reader refuses a line of it, and still gives the rounds", async () => {
