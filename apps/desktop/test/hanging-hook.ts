@@ -10,10 +10,10 @@ import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
 
 /** The limit the cases give a turn, in milliseconds: long enough that git ends by itself in it where no hook hangs, on a slow machine too. */
-export const SHORT_LIMIT_MS = 3000;
+export const SHORT_LIMIT_MS = 2000;
 
 /** The sentence a git ended at `SHORT_LIMIT_MS` is told with. */
-export const NOT_ENDED = "git branch did not end in 3 seconds and was ended";
+export const NOT_ENDED = "git branch did not end in 2 seconds and was ended";
 
 /**
  * Makes the hook in the repository, whose `.git` is a folder. It hangs at each

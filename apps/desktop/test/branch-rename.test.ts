@@ -4,7 +4,7 @@
 // lock stopped, and one a hook of the repository held until the limit ended
 // git, and that the branch's commits stand in each. What a running daemon
 // answers of it is `daemon-branch-rename.test.ts`'s.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
@@ -166,10 +166,14 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
   });
 
   it.each([
-    ["neither name stands", at("committed", `refs/heads/${OLD}`)],
-    ["the new name stands", at("preparing", "HEAD")],
-  ])("puts the old name back at a commit made after the rename read the branch and before git did, where %s", async (_, when) => {
+    ["neither name stands", at("committed", `refs/heads/${OLD}`), true],
+    ["the new name stands and git keeps no log of HEAD", at("preparing", "HEAD"), false],
+  ])("puts the old name back at a commit made after the rename read the branch and before git did, where %s", async (_, when, logs) => {
     const from = await renaming();
+    if (!logs) {
+      git(from.repo, "config", "core.logAllRefUpdates", "false");
+      rmSync(git(from.worktree, "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD").trim());
+    }
     const bin = join(from.root, "..", "commits-first-bin");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
