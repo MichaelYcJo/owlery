@@ -436,7 +436,7 @@ export class ChainStartSubject {
 
   /**
    * Starts a chain that rests in the state `from` again: a parked one once
-   * the person's answers left the work item's record with no open question,
+   * the person answered the questions of its record that park it outside its batch,
    * and a `rested` one at the end of its route (`Chain.atEnd`) once a commit
    * of the person's change of its route in its view was made outside the
    * chain's run (`daemon-route.ts#RouteSubject.commitRouteChange`), or once the commit of a step the
