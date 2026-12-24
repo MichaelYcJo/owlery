@@ -568,9 +568,11 @@ block's `target:`, a round read the repair, and the run audits as a first
 run does, at steps 1 to 3.
 
 **A run that follows a lapsed inspection is handed the part that changed.** Where
-your prompt names the inspection this run follows, a commit after that inspection's
-commit lapsed it, and the paths and the diff your prompt carries are what
-changed since that commit. Read the earlier run's section as that run's
+your prompt names the inspection this run follows, that inspection lapsed, and
+the paths and the diff your prompt carries are what changed since the commit it
+cleared. Where it lapsed with the base, your prompt names the paths and carries
+their diff apart, and you read each as a change the pull request makes to its
+base. Read the earlier run's section as that run's
 claim, and check against the tree the claims of the records written after
 that inspection, the part that changed, and the changed paths that the rule
 *A check on GitHub that your prompt names answers for the suite in the gate's

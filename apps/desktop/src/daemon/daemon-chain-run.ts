@@ -883,7 +883,7 @@ export class ChainRunSubject {
    * (`stage-records.ts#inspectionStage`), and the paths the branch changed
    * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
-   * which a later commit lapsed, and otherwise since the branch left its base.
+   * where that inspection lapsed, and otherwise since the branch left its base.
    * A session that goes on from the newest inspection is handed what changed
    * since the commit that one read, whatever its verdict.
    * Its answer is its run's section of the inspection. The daemon takes the

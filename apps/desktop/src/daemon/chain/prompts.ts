@@ -428,7 +428,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * Where `rounds` is empty, the route took no review round (`stepOwed` under
  * `straight to the PR`), and the prompt says so in place of the list.
  *
- * `earlier` is the inspection a later commit lapsed, where the run follows
+ * `earlier` is the inspection a later commit or the base lapsed, where the run follows
  * one: its run and its cleared commit, which the prompt names. The paths and the diff
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict

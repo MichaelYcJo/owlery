@@ -14,8 +14,8 @@ gate has written `trail/gate.md`. Where the work item's base names in
 broad gate, no such run is owed, and that check runs on the pull request's
 head after the inspection. The inspector reads the record that stands and
 never runs the broad gate itself, and its order of work and where its commands run are
-`agents/inspector.md`'s. Where a later commit lapsed
-an earlier inspection, the inspector's prompt hands it the part that changed since
+`agents/inspector.md`'s. Where an earlier inspection
+lapsed, the inspector's prompt hands it the part that changed since
 that inspection's commit, it stands on the earlier run's section for the rest,
 and its verdict still covers the whole branch against its base.
 
