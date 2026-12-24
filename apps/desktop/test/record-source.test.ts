@@ -11,12 +11,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { RECORD_TEXTS, branchRecord } from "../src/daemon/branch-record";
 import { RecordSubject, type RecordUses } from "../src/daemon/daemon-record";
 import { type RecordPlace, placePath, placeStood, recordPlace, worktreePlace } from "../src/daemon/record-source";
 import type { Held, RepositoryStore } from "../src/daemon/repositories";
 import type { StoredRecord } from "../src/daemon/worktree-archive";
 import { cleanups, logged, withDirectory } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
+import { STATE_MS } from "./waits";
 
 const BRANCH = "owlery/work";
 const PATH = "agentory/threads/1-work";
@@ -108,6 +110,14 @@ describe("the directory a branch gives for a work item whose folder is gone by h
     git(repo, "mv", PATH, "agentory/threads/9-moved");
     await read(commit());
     expect(subject.placeOf(held)).toEqual({ folder: repo, directory: join(repo, "agentory/threads/9-moved") });
+  });
+
+  it("is the one the read at the daemon's start found, before a pass read the branch", async () => {
+    const { repo, commit, held, subject, place } = onBranch();
+    commit();
+    const read = await branchRecord({ repo, branch: BRANCH }, RECORD_TEXTS, AbortSignal.timeout(STATE_MS));
+    subject.readFromBranch(held, read!);
+    expect(subject.placeOf(held)).toEqual(place);
   });
 
   it.each([

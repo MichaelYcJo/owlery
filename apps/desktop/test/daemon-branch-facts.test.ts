@@ -11,10 +11,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { type HandedCheck, batchRecordText } from "../src/daemon/comment-batch";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { commitInspection } from "./chain-roles";
+import { TODAY, write } from "./chain-work-item";
 import { answerTo, archiveRemoving } from "./daemon-archive-cases";
 import { DIRECTORY, decided, newest, working } from "./daemon-record-cases";
 import { type Client, branchedByRename, cleanups, itemOf, logged, watchedGit, withDirectory } from "./daemon-run";
@@ -39,7 +41,6 @@ const ABSENT = { inspection: null, commitMarks: undefined, cameBack: null, roles
 async function cleared() {
   const s = await working();
   const base = git(s.repo, "rev-parse", "main").trim();
-  git(s.repo, "branch", "elsewhere", "main");
   writeFileSync(join(s.worktree, "feature.txt"), "A greeting\n");
   const gate = commitInspection(s.worktree, { workItem: "1-item", branch: s.branch, base });
   const stood = await factsNow(s.c, s.id);
@@ -73,9 +74,16 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     const log = logged();
     const { c } = await s.start();
     expect(await factsNow(c, s.id)).toEqual(s.stood);
-    const head = onBranch(s.repo, s.base, s.branch, (other) => writeFileSync(join(other, "feature.txt"), "A greeting.\n"));
+    // The head another worktree commits holds what the lists carried nothing of: a check handed back from the pull request, and a commit of another work item.
+    const check: HandedCheck = { check: { name: "records", head: "a".repeat(40), link: null } };
+    const head = onBranch(s.repo, s.base, s.branch, (other) => {
+      git(other, "commit", "--quiet", "--allow-empty", "-m", "feat: other", "-m", "AICD-Routing: 9-other");
+      writeFileSync(join(other, "feature.txt"), "A greeting.\n");
+      write(other, `${DIRECTORY}/trail/comments/batch-1.md`, batchRecordText({ workItem: "1-item", batch: 1, sent: TODAY, head: "a".repeat(40), comments: [check] }));
+    });
     const after = await factsNow(c, s.id);
-    expect(after).toMatchObject({ branchHead: head, newCommits: 6, buildCommits: 3, roles: s.stood.roles, route: s.stood.route, commitMarks: [...(s.stood.commitMarks ?? []), { commit: head, by: "lapse" }], inspection: { state: "lapsed", commit: s.gate, why: expect.stringContaining("feature.txt") as unknown } });
+    expect(after).toMatchObject({ cameBack: { events: [{ kind: "check", name: "records", batch: 1, close: "open" }], cleared: null }, took: { workItem: "9-other" } });
+    expect(after).toMatchObject({ branchHead: head, newCommits: 7, buildCommits: 4, roles: s.stood.roles, route: s.stood.route, commitMarks: [...(s.stood.commitMarks ?? []), { commit: head, by: "lapse" }], inspection: { state: "lapsed", commit: s.gate, why: expect.stringContaining("batch-1.md") as unknown } });
     expect([log, existsSync(s.worktree)]).toEqual([[], false]);
   });
 
