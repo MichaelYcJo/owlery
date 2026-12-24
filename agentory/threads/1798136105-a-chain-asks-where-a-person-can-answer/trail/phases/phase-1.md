@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The two sentences of R1 stood in the merged `apps/desktop/src/daemon/cut-commit.ts#landed` as the frame quotes them from its branch, and one unit now words both. The search of R1 at this phase's commit prints no statement beside them.
+The two sentences of R1 stood in the merged `apps/desktop/src/daemon/cut-commit.ts#landed` as the frame quotes them from its branch, and one unit now words both. The search of R1 at this phase's commit prints that unit and the cases of `test/cut-commit.test.ts` that quote it.
 
 `seen red`, the cases of `test/cut-commit.test.ts` against the sentence before the change:
 
