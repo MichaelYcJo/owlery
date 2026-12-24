@@ -543,6 +543,14 @@ describe("a stage whose record the branch holds in another text", () => {
     byHand(on, ROUND, CLOSED);
     expect([await on.finish(), again(on), on.recorded().steps.length, readKept(on.runDir, 1)]).toEqual([true, [], 1, { is: "none" }]);
 
+    // A question the stage asked is kept over the stop, and is committed once the record reads (#1969).
+    const asks = cut({ blocks: addedBlocks("", withStageQuestion("", QUESTION)) });
+    byHand(asks, ROUND, "A person's text.\n");
+    await expect(asks.finish()).rejects.toThrow(says);
+    expect([asked(asks), readKept(asks.runDir, 1)]).toEqual([[], { is: "kept", kept: asks.kept }]);
+    byHand(asks, ROUND, CLOSED);
+    expect([await asks.finish(), again(asks), asked(asks), readKept(asks.runDir, 1)]).toEqual([true, [], [QUESTION.asks], { is: "none" }]);
+
     const build = cutBuild(null);
     byHand(build, PLAN, "No plan.\n");
     await expect(build.finish()).rejects.toThrow(new ChainStop(`the reader refuses ${PLAN}: the plan holds no \`## Phases\` heading. Mend that record, commit it, and start the chain again`));
