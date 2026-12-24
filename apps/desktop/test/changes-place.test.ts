@@ -451,14 +451,14 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
   it("measures again what a scroll to the line being read brought near the screen, as an open comment over it, and keeps a file's head where the head stands at the top (A9)", async () => {
     commit({ "w.txt": long() });
     await read();
-    // The comment stays under the line of its number, which is a line over the one being read once ninety lines were put in.
+    // The comment stays under the line of its number, which stands right over the one being read once a hundred and ninety lines were put in, and further from what the editor drew before than it draws ahead.
     await scrollToLine("w.txt", 388);
     await app.evaluate(`${find(control("w.txt", 388))}.click()`);
     await app.until(find(COMPOSER), "the comment under line 388");
-    await scrollToLine("w.txt", 300, 5);
+    await scrollToLine("w.txt", 200, 5);
     const [line, , from] = await lineInSight();
-    expect(line).toBe("300");
-    commit({ "w.txt": long(90) });
+    expect(line).toBe("200");
+    commit({ "w.txt": long(190) });
     await read();
     const [found, , at] = await lineInSight();
     expect(found).toBe("390");
@@ -468,7 +468,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
 
     await scrollInto("w.txt", 0);
     await standsAt("w.txt", 0);
-    commit({ "w.txt": `put in first\n${long(90)}` });
+    commit({ "w.txt": `put in first\n${long(190)}` });
     await read();
     await standsAt("w.txt", 0);
     expect((await lineInSight())[0]).toBe("");
