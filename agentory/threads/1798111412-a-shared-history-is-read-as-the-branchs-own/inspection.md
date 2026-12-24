@@ -67,3 +67,33 @@ No note.
 target: 2bcc760f6aa21d763ab50de912c61052dfc3c915 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
 Verdict: withheld reason: two sentences of `changelog.md` are contradicted where the base is given by a commit. Line 9, in the inspector's own words of the first run, says a verdict whose line does not name the base with a whole commit is refused, while `apps/desktop/src/daemon/inspection-records.ts#baseWord` gives a base named by a shortened commit as it stands and `inspect` recorded that line as cleared. Line 10 says an inspection of an earlier version names no commit of the base and is read as before, while one recorded against such a base names it, and `readBaseWord` and `pr-check/lib/base_gained.py#recorded` read it
 ```
+
+# Run 3, over what followed the second verdict
+
+The branch's one commit since is `24ba143ab`, which changes `changelog.md` and `inspection.md` alone. No merge followed. The probe below built, in `<clone>`, whose code is HEAD's, a branch that undid a file of another branch, cleared it through the chain command against each kind of base, and then had the base branch take the other branch. Each kind ran once with the line the prompt gave, and once with the line an earlier version wrote.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Where the base is a branch, the verdict holds its commit beside the branch's name, the sheet shows the name alone, and an answer to an earlier version's prompt can be refused | `changelog.md:9` | the probe, with the base given as `main`, `origin/zz`, a tag, a whole commit, a commit's first 10 characters and a branch `main+1` | holds for `main` and `origin/zz`: `<name>@<whole id>`, and the name alone exits 1. A tag reads the same way, and a commit stands alone and is recorded, of which the sentence says nothing. For `main+1`, a name `record-blocks.ts#ROUND_BASE` does not take, the app reads the base as a commit, as it did before this work, and the line holds the commit alone |
+| An inspection whose verdict names no commit of the base, as an earlier version recorded one against a branch, is read as before | `changelog.md:10` | the same probe, each verdict rewritten to the earlier version's word | holds: with `main`, `origin/zz` and the tag alone, neither reader names a path. With a commit, whole or cut, the verdict names one and the check reads it |
+| A cleared inspection lapses where the base gains work the branch had undone | `changelog.md:10` | the same probe, where the base takes the other branch by a merge commit, and by a squash | holds for the shared commits the fragment is about: both readers name `taken.txt`. A squash brings a commit the branch does not hold: the inspection stands, and a merge of the base keeps the file, so nothing is removed |
+| The check's title now says "Inspection lapsed: the branch or its base changed after" | `changelog.md:10` | `test/pr-check-post.test.ts`, and both titles printed from `chain_check.py` | does not hold for an inspection of the Owl Chain, the workflow the app runs where nothing chooses another: its title is "Inspection of the Owl Chain lapsed: the branch or its base changed after", as `README.md:78` says. 15 of 15 cases passed |
+| The broad gate's run answers for the audited commit | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 0b4ff631f..HEAD ^origin/release/next` | holds: only paths of this work item's records follow |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The second verdict's reasons, on a base given by a commit | `changelog.md:9`, `changelog.md:10` | settled, by the rows above |
+| The release note's other sentences | HEAD and both issues | hold. Two hold only in the sense the rows above give: a base branch whose name the line does not take is a commit to the app, and work the base gains is the commits the branch holds |
+
+## Notes
+
+No note.
+
+```aicd
+target: 24ba143ab0d0d3c582e5f76c46f30db4bbe76868 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
+Verdict: withheld reason: the crafter's last sentence of `changelog.md:10` quotes the check's title as "Inspection lapsed: the branch or its base changed after", while `pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN_LAPSED_TITLE` titles an inspection of the Owl Chain, the app's own workflow, "Inspection of the Owl Chain lapsed: the branch or its base changed after"
+```
