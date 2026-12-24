@@ -63,25 +63,25 @@ The work has no handover. It adds no message, no field and no file, and no later
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: Where the stage, or a person's press in the work item's view, would open a pull request while the work item stores one, it reads the stored one again right before, and opens none where that one merged or the read fails.
-  to: Where the stage, or a person's press in the work item's view, would open a pull request while the work item stores one, it reads the stored one again right before, and opens none where that one merged or the read fails. Whether or not the work item stores one, it then lists the merged pull requests of the branch's name with `gh pr list`, since a person can open one and merge it while the daemon looks for none. It takes one for the branch's own merged work where the pull request is this repository's, holds a commit that the branch's head holds and the commit the work item starts from does not, and has a merge commit that the head does not hold. It then stores that one as merged and opens none. A branch that holds the merge commit goes on from the merge, as the next part of a work merged in parts does, and opens its own. Where the list or the read of the one found fails, it opens none.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts
-  to: apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/chain-merged-by-hand.test.ts apps/desktop/test/merged-of-branch.test.ts apps/desktop/test/pull-request.test.ts
-- change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 PR이 머지되었거나 읽지 못하면 새 PR을 열지 않습니다.
-  to: 그 PR이 머지되었거나 읽지 못하면 새 PR을 열지 않습니다. 저장된 PR이 있든 없든 그다음에는 `gh pr list`로 그 브랜치 이름의 머지된 PR을 찾습니다. 데몬이 PR을 찾지 않는 사이에 사람이 PR을 열고 머지할 수 있기 때문입니다. 이 저장소의 PR이고, 브랜치의 head에는 있고 작업이 시작한 커밋에는 없는 커밋이 들어 있으며, 그 머지 커밋이 head에 없으면 그 브랜치의 작업이 머지된 것으로 봅니다. 그때는 그 PR을 머지된 것으로 저장하고 새 PR을 열지 않습니다. 머지 커밋이 들어 있는 브랜치는 나누어 머지하는 작업의 다음 부분처럼 그 머지에서 이어 가는 것이므로 자기 PR을 엽니다. 목록을 읽지 못하거나 거기서 찾은 PR을 읽지 못하면 새 PR을 열지 않습니다.
+  to: 그 PR이 머지되었거나 읽지 못하면 새 PR을 열지 않습니다. 저장된 PR이 있든 없든 그다음에는 `gh pr list`로 그 브랜치 이름의 머지된 PR을 찾고, upstream이 다른 브랜치를 가리켰으면 그 이름의 머지된 PR도 찾습니다. 데몬이 PR을 찾지 않는 사이에 사람이 PR을 열고 머지할 수 있기 때문입니다. 이 저장소의 PR이고, 브랜치의 head에는 있고 작업이 시작한 커밋에는 없는 커밋이 들어 있으며, 그 머지 커밋이 head에 없으면 그 브랜치의 작업이 머지된 것으로 봅니다. 그때는 새 PR을 열지 않고 그 PR을 머지된 것으로 저장합니다. 머지 커밋이 들어 있는 브랜치는 나누어 머지하는 작업의 다음 부분처럼 그 머지에서 이어 가는 것이므로 자기 PR을 엽니다. 목록을 읽지 못하거나 거기서 찾은 PR을 읽지 못하면 새 PR을 열지 않습니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts
-  to: apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/chain-merged-by-hand.test.ts apps/desktop/test/merged-of-branch.test.ts apps/desktop/test/pull-request.test.ts
+  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
+  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/chain-merged-by-hand.test.ts apps/desktop/test/merged-of-branch.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where the stage, or a person's press in the work item's view, would open a pull request while the work item stores one, it reads the stored one again right before, and opens none where that one merged or the read fails.
+  to: Where the stage, or a person's press in the work item's view, would open a pull request while the work item stores one, it reads the stored one again right before, and opens none where that one merged or the read fails. Whether or not the work item stores one, it then lists the merged pull requests of the branch's name with `gh pr list`, and those of the branch its upstream named where that is another, since a person can open one and merge it while the daemon looks for none. It takes one for the branch's own merged work where the pull request is this repository's, holds a commit that the branch's head holds and the commit the work item starts from does not, and has no merge commit that the head holds. It then opens none, and stores that one as merged. A branch that holds the merge commit goes on from the merge, as the next part of a work merged in parts does, and opens its own. Where the list or the read of the one found fails, it opens none.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
+  to: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-fork.test.ts apps/desktop/test/chain-merged-meanwhile.test.ts apps/desktop/test/chain-merged-by-hand.test.ts apps/desktop/test/merged-of-branch.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/pull-request-watch.test.ts apps/desktop/test/pull-request-find.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/unplaced-checks.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-release-left-out.test.ts
 
 ## Removes
 
