@@ -1,6 +1,6 @@
 # Inspection: 1798111410-a-pane-of-a-deleted-work-item-offers-no-resume
 
-Every command below ran in a clone at the audited commit, the `node` ones in `apps/desktop`. A `test_tmp_*` file is a copy of the named test file with the edit its row states. `<shim>` is a scratch folder with a `git` that waits 700 ms before every command but `add`, `commit`, `worktree`, `branch`, `init` and `config`. A stall is a busy loop in the case's own process, in which the daemon runs too.
+Every command below ran in a clone, the `node` ones in `apps/desktop`. A `test_tmp_*` file is a copy of the named test file with the edit its row states. `<shim>` is a scratch folder with a `git` that waits 700 ms before every command but `add`, `commit`, `worktree`, `branch`, `init` and `config`. A stall is a busy loop in the case's own process, in which the daemon runs too. The rows that name `4d967df6f` are of the second run, at that commit. The others are of the first, at `d02348bb4`.
 
 ## Claims re-run
 
@@ -17,6 +17,10 @@ Every command below ran in a clone at the audited commit, the `node` ones in `ap
 | The fix of finding 1, first judged clause: a test holds the changed behaviour | `abaea61f6` | the two rows above, and the mutants of `daemon-repositories.ts` and `daemon-work-items.ts` | holds: each change fails under its stall with the fix taken out, and the shortened case still turns red at the lists after a refusal |
 | The fix of finding 1, second judged clause: no format another program reads changes | `abaea61f6` | read of `git show abaea61f6` | holds: it changes one test file |
 | The half of a case that `frame/design.md` *Removes* names is gone | `frame/design.md` *Removes* | `git grep -nE "A session started since you looked\|session started while it waited" -- . ':!agentory/threads'` | holds: no case and no sentence still has a pane start during a removal. The refusal for a session the person was not told of stands in the cases the row names |
+| The reason of the first verdict: the case of a removal in `apps/desktop/test/daemon-repositories-panes.test.ts` had to fit in the daemon's 5,000 ms | the first verdict block below; `4d967df6f` | `node scripts/test-in-electron.mjs test/test_tmp_five.test.ts test/test_tmp_five_fixed.test.ts test/daemon-repositories-panes.test.ts -t 1952`: `five` as above, and `five_fixed` the file at `4d967df6f` with the same stall of 5,200 ms | settled: `five` failed with `started` in place of the refusal, and `five_fixed` and the file itself passed |
+| `4d967df6f`, first judged clause: a test holds the changed behaviour | `4d967df6f` | the row above, and `agentic mutate apps/desktop/src/daemon/daemon-repositories.ts --replace "for (const id of ids) this.removing.add(id);" ""` over `daemon-repositories-panes.test.ts` with `-t 1952 --bail 1` | holds: the case fails under its stall with the change taken out, and still turns red where the removal holds nothing |
+| `4d967df6f`, second judged clause: no format another program reads changes | `4d967df6f` | read of `git show 4d967df6f` | holds: it changes one test file, a wait and its comment, and the comment is true of the case |
+| Round 1, finding 1: its close, at `4d967df6f` | `trail/rounds/round-1.md`, the close of finding 1 | `git diff d02348bb4 4d967df6f -- apps/desktop/test/daemon-resume.test.ts apps/desktop/src` | holds: it prints nothing, so the rows of the close above stand |
 
 No run wrote a new path into its clone. The wait of 5,000 ms in the second row stood in the case at the base too, where the half this change rewrites had the same steps to fit in it.
 
@@ -39,4 +43,10 @@ No note.
 target: d02348bb4ad3d1f524e25ebea2be7419a6e7b4ec against 94d4cd79d040bf1dd073fa7ca01fe525420f4339
 confirms: round-1#1
 Verdict: withheld reason: the case "refuses a removal where a pane's process has not exited within the wait, and removes nothing; and starts no pane in a work item it holds while it waits for another to end, and is then carried out (#1952)", whose second half this change rewrites, acts and reads under a timer of the daemon shorter than the suite's bound: `apps/desktop/test/daemon-repositories-panes.test.ts:92` gives the daemon `endWaitMs: 5000`, and the start at line 102, its answer, the shell's exit and the removal's `done` at line 105 have to fit in it. The crafter's claim S3 of `trail/phases/phase-1.md` does not hold for it on a slow machine: with a stall of 5,200 ms after the hold it failed on right code with `started` in place of the refusal, and with a wait of 30,000 ms in place of 5,000 it passed under the same stall. It is the defect round 1's finding 1 repaired in `apps/desktop/test/daemon-resume.test.ts` with `STATE_MS`, and `docs/testing.md` *Waits* rules it out
+```
+
+```aicd
+target: 4d967df6f7fa51833059c1948ccfb780fe8e2e31 against 94d4cd79d040bf1dd073fa7ca01fe525420f4339
+confirms: round-1#1
+Verdict: cleared
 ```
