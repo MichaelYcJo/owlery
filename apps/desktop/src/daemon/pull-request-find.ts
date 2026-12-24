@@ -180,29 +180,17 @@ export async function branchRefs(folder: string, items: readonly RefsItem[]): Pr
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
-<<<<<<< HEAD
-  const recorded = await Promise.all(items.map(async ({ branch, baseBranch, directory }) => {
-    const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
-    if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return false;
-    if (directory === null) return false;
-    // The remote-tracking branch is the clone's own, so no call reaches the network.
-    const record = await gitIn(folder, ["cat-file", "-e", `refs/remotes/${remote}/${ref.slice("refs/heads/".length)}:${directory}/${ROUTING_FILE}`]);
-    if (record.failed) return false;
-    return (await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) === remote;
-=======
-  const held = await Promise.all(items.map(async ({ branch, baseBranch, worktree }): Promise<{ upstream: boolean; own: boolean }> => {
+  const held = await Promise.all(items.map(async ({ branch, baseBranch, directory }): Promise<{ upstream: boolean; own: boolean }> => {
     const none = { upstream: false, own: false };
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
     if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return none;
-    const directory = workItemDirectory(worktree, branch);
     if (directory === null) return none;
-    // The path is read from the worktree's top, where the records root stands (`records-place.ts#rootOf`), and the remote-tracking branch is the clone's own, so no call reaches the network.
-    const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${relative(worktree, join(directory, ROUTING_FILE))}`])).failed;
+    // The remote-tracking branch is the clone's own, so no call reaches the network.
+    const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${directory}/${ROUTING_FILE}`])).failed;
     if (!(await holds(`refs/remotes/${remote}/${ref.slice("refs/heads/".length)}`))) return none;
     if ((await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) !== remote) return none;
     const own = `refs/remotes/${remote}/${branch}`;
     return { upstream: true, own: fields.some(([name]) => name === own) && (await holds(own)) };
->>>>>>> origin/release/next
   }));
   return { remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((_, index) => held[index]?.own)) };
 }

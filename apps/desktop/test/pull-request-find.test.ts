@@ -194,7 +194,7 @@ describe("the look of a repository", () => {
 
   it("asks for each branch's upstream with the directory of the work item's records in its place, in the worktree or, where that is gone, in the repository's folder by the branch, and with none where no place gives one, and adopts the pull request of a branch whose folder is gone that was pushed under another name (#1922, R7)", async () => {
     const places = { 1: { folder: "/worktrees/1", directory: "/worktrees/1/agentory/threads/1-work" }, 2: { folder: REPO, directory: `${REPO}/agentory/threads/2-work` } };
-    const elsewhere: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/2\torigin\trefs/heads/elsewhere"], recorded: new Set(["owlery/2"]) };
+    const elsewhere: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/2\torigin\trefs/heads/elsewhere"], recorded: new Set(["owlery/2"]), recordedOwn: new Set() };
     const { find, asked, directories } = look([held(1), held(2), held(3)], { places, refs: elsewhere, listed: listing("elsewhere") });
     expect(await find.look()).toBe(true);
     expect(directories).toEqual(["agentory/threads/1-work", "agentory/threads/2-work", null]);
