@@ -114,6 +114,8 @@ describe("the filing step an earlier run wrote", () => {
     expect(stepLeft(files("", 1), step(2))).toBeNull();
     expect(stepLeft(text, step(2, [...SETTLED, { finding: 4, settles: "follow-up", grounds: "Another." }]))).toBeNull();
     expect(stepLeft(text, step(2, SETTLED, "The token is logged"))).toBeNull();
+    // Its `does:` line alone rewritten by hand, the step is no longer the daemon's.
+    expect(stepLeft(text.replace("does: File one", "does: Do not file one"), step(2))).toBeNull();
     expect(stepLeft(files("", 2, "the person"), step(2))).toBeNull();
   });
 });
