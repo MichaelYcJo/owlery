@@ -97,3 +97,33 @@ No note.
 target: 24ba143ab0d0d3c582e5f76c46f30db4bbe76868 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
 Verdict: withheld reason: the crafter's last sentence of `changelog.md:10` quotes the check's title as "Inspection lapsed: the branch or its base changed after", while `pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN_LAPSED_TITLE` titles an inspection of the Owl Chain, the app's own workflow, "Inspection of the Owl Chain lapsed: the branch or its base changed after"
 ```
+
+# Run 4, over what followed the third verdict
+
+The branch's one commit since is `baad371e3`, which changes `changelog.md` and `inspection.md` alone. No merge followed, and no code changed since `0b4ff631f`, so the third run's probe and cases ran on this code.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| A branch whose name the line cannot hold is named by a commit alone, as before | `changelog.md:9` | the third run's probe with `main+1`; `standing.ts#roundBase`, which this work does not change | holds |
+| After a merge commit or a fast-forward the pull request would remove the work, and after a squash merge it keeps it and the inspection stands | `changelog.md:10` | the third run's probe for the merge commit and the squash, and the case of S9 for both the merge commit and the fast-forward | holds |
+| Where the app names the base by a commit alone, the check alone reads the lapse | `changelog.md:10` | the third run's probe with a whole commit, a cut one and `main+1` | holds: `owed` gave `cleared`, and the check named `taken.txt` as lapsed |
+| The title ends with "the branch or its base changed after" and the inspected commit | `changelog.md:10` | both titles printed from `chain_check.py`, and `test/pr-check-post.test.ts` | holds for both titles |
+| The broad gate's run answers for the audited commit | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 0b4ff631f..HEAD ^origin/release/next` | holds: it passed at `0b4ff631f`, and only paths of this work item's records follow |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The third verdict's reason, on the check's title | `changelog.md:10` | settled |
+| The new sentences beside the ones they join | `changelog.md:9`, `changelog.md:10`, read whole | holds: "The app does so once the clone has fetched the base" still speaks of the app reading the lapse, and the clause before it says where the app does not |
+
+## Notes
+
+No note.
+
+```aicd
+target: baad371e3ec3221f575777dcf9234ed22d59a9e8 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
+Verdict: cleared
+```
