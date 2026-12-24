@@ -108,6 +108,16 @@ Neither is inside the two issues.
   section: Records are committed to the repository
   from: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-prerequisites.test.ts
   to: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/daemon-branch-name.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-prerequisites.test.ts
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 사람의 말이 기록에는 적혔는데 아직 어느 커밋에도 없으면, 미리보기와 작업 화면의 결정 위에 그렇다고 말하는 문장 하나가 잘리지 않고 줄을 바꿔 가며 놓이고, 사람이 그 문장을 선택할 수 있습니다. 그 말이 세션을 기다리는 동안에는 `--ink-muted`이고, 커밋이 실패했으면 `--state-failed`입니다.
+  to: 사람의 말이 기록에는 적혔는데 아직 어느 커밋에도 없거나, 기다리는 말은 없고 `routing.md`에 적은 브랜치의 새 이름이 아직 어느 커밋에도 없으면, 미리보기와 작업 화면의 결정 위에 그렇다고 말하는 문장 하나가 잘리지 않고 줄을 바꿔 가며 놓이고, 사람이 그 문장을 선택할 수 있습니다. 커밋이 세션을 기다리는 동안에는 `--ink-muted`이고, 커밋이 실패했으면 `--state-failed`입니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: Where the record holds a word of the person's that no commit holds yet, one sentence above the decisions says so in the preview and in the work item's view, whole and wrapped, and the person can select it: in `--ink-muted` while the word waits for a session, and in `--state-failed` where its commit failed.
+  to: Where the record holds a word of the person's that no commit holds yet, or where no word waits and no commit holds the branch's new name in `routing.md` yet, one sentence above the decisions says so in the preview and in the work item's view, whole and wrapped, and the person can select it: in `--ink-muted` while the commit waits for a session, and in `--state-failed` where it failed.
 
 ## Removes
 
