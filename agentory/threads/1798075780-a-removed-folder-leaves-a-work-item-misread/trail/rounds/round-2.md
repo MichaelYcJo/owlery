@@ -43,6 +43,11 @@ for (const { id } of batch.workItems) {
 
 The doc comment of `startRequest` says "with the sentence `batchHeld` now gives it"; with the fix it reads "with the hold's sentence as the batch this turn read gives it".
 
+```aicd
+verdict: fixed 25a395530
+answer: the hold's sentence comes from the batch the turn already read, and a request with a turn waiting in the queue gets no second one.
+```
+
 ## Confirmations
 
 ```aicd
