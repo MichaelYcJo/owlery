@@ -291,6 +291,9 @@ describe("the look's question among a repository's newest merged pull requests (
     git(on.repo, "switch", "--quiet", "--detach");
     git(on.repo, "branch", "--quiet", "-D", "feat");
     expect([await ask({ directory }), await ask({ directory: "agentory/threads/2-other" })]).toEqual([url(5), null]);
+    // The one remote is the one pushed to whatever its name.
+    git(on.repo, "remote", "rename", "origin", "theirs");
+    expect(await ask({ directory })).toBe(url(5));
     expect(gh.calls()).toEqual([LIST, read(5)]);
   });
 
