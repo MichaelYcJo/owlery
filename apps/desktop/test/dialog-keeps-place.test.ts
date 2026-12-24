@@ -184,6 +184,31 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     expect(await value<boolean>(RECORDS.drawn)).toBe(false);
   });
 
+  it("draws no plan of the records place whose answer came during a press where the dialog asked another plan before the release: the button that commits stays off until the plan of the command in the field is drawn (S7)", async () => {
+    /** Types a command over the field's as one input, and waits until the page holds back the plan the dialog asks of it. */
+    const command = async (typed: string): Promise<void> => {
+      await value(`(() => { window.__held = []; const field = document.getElementById("records-gate"); field.value = ${JSON.stringify(typed)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await app.until("window.__held.length === 1", `the plan of ${typed} asked`);
+    };
+    /** Whether the button is on, and which of the two commands a file of the plan shown holds. */
+    const shown = `[!document.getElementById("records-submit").disabled, ...["make first", "make second"].filter((typed) => document.getElementById("records-files").textContent.includes(typed))]`;
+    await open(RECORDS);
+    await answer();
+    await app.until(RECORDS.drawn, "the plan of the records place drawn");
+    await command("make first");
+    const held = await app.press("#records-scope");
+    await answer();
+    await command("make second");
+    await held.release();
+    // The hold draws in a task the release schedules, so a task scheduled after the release runs after it.
+    expect(await value<unknown[]>(`new Promise((done) => setTimeout(() => done(${shown})))`)).toEqual([false]);
+    await answer();
+    await app.until(`!document.getElementById("records-submit").disabled`, "the plan of the second command drawn");
+    expect(await value<unknown[]>(shown)).toEqual([true, "make second"]);
+    await app.click("#records-cancel");
+    await closed(RECORDS);
+  });
+
   it("keeps the records dialog's box and the box of Not now where the first frame drew them once the plan is drawn, and says that it reads until then: for a setup, for the move of an older check, and for a repository that holds every part, whose Close stands in Not now's box and whose main button is neither drawn, reached nor named (S2, S5, S8)", async () => {
     const reading = `[document.getElementById("records-reading").hidden, document.getElementById("records-reading").textContent]`;
     /** The dialog opened and its plan drawn, with the words of its buttons as a screen reader reads them. */

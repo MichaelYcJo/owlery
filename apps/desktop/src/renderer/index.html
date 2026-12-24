@@ -988,7 +988,7 @@
       #settings-form > .row.end, #records-form > .row.end { margin-top: auto; }
       /* The words of the records dialog's two buttons change with the plan. Each keeps the width of the words its `data-room` holds, laid out unseen under its own, and the main one keeps its room where a plan has nothing to commit and it is not drawn. */
       #records-form > .row.end > button { flex-direction: column; justify-content: center; gap: 0; }
-      #records-form > .row.end > button::after { content: attr(data-room) / ""; height: 0; visibility: hidden; }
+      #records-form > .row.end > button::after { content: attr(data-room); height: 0; visibility: hidden; }
       #records-submit[hidden] { display: inline-flex !important; visibility: hidden; }
       /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
       #conversations-dialog { width: min(720px, 92vw); }
