@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: The screenshot run, whose view files-finding sends the same press on a finding
 answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md Orchestrator: the runs on the real path has it. The work commits no shot
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run screenshots` at `19112021b3445431948bdcc74d7d2210e4eff3f0`: exit 0
 ```
 
 ## Not done
