@@ -972,7 +972,7 @@
       dialog .loss .path { grid-column: 1 / -1; color: var(--ink); }
       dialog .more { margin-top: var(--space-2); font-size: var(--size-second); color: var(--ink-faint); }
       dialog h3.work-item { margin-bottom: var(--space-3); }
-      /* Where a list inside a dialog scrolls, its rows end `--space-6` before the edge the system draws the scroll bar over, which is the width of the bar with the pointer on it as measured on macOS, so the bar covers no control and no word at a row's end. Each list is a container that tells its rows whether it scrolls, so the rows of a list that fits reach its edge, and a list inside a row, which does not scroll itself, sets its own rows in no further. The inset is a margin, since the lists' own rules set their rows' padding. */
+      /* Where a list inside a dialog scrolls, its rows end `--space-6` before the edge the system draws the scroll bar over, which is the width of the bar with the pointer on it as measured on macOS, so the bar covers no control and no word at a row's end. Each list is a container that tells its rows whether it scrolls, so the rows of a list that fits reach its edge, and a list inside a row, which does not scroll itself, sets its own rows in no further. The inset is a margin, since rules of single lists set the padding of their rows. */
       dialog :is(ul, ol) { container-type: scroll-state; }
       @container scroll-state(scrollable: y) {
         dialog :is(ul, ol) > li { margin-inline-end: var(--space-6); }

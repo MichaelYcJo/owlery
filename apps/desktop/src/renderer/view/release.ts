@@ -94,15 +94,16 @@ export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: nu
  * compares with the one of its last draw (issue #1928, `frame/design.md` S1 to
  * S5): it drops the plan it holds and asks it again where the two differ. The
  * fields are named here, so a field a later build adds moves no plan until it
- * is named. Its id, version and state are what the daemon's plan reads of a
- * release, beside its repository and its branch, which stand as its opening
- * wrote them. The others tell that the release changed the remote or GitHub,
- * or may have: the commit its branch was cut from, its milestone's number and
- * title, why its opening stopped, and of its close the pull request, the merge
- * commit and whether the remote holds its tag. A release with no close compares as one
- * whose close holds none of the three, so the first read of a close that found
- * nothing moves no plan, and a field a daemon of an earlier build does not
- * send compares as none, since JSON writes `null` for it in a list.
+ * is named. The id tells a release that appeared or went. The version and the
+ * state are what the daemon's plan reads of a release, beside its repository
+ * and its branch, which stand as its opening wrote them. The others tell that
+ * the release changed the remote or GitHub, or may have: the commit its branch
+ * was cut from, its milestone's number and title, why its opening stopped, and
+ * of its close the pull request, the merge commit and whether the remote holds
+ * its tag. A release with no close compares as one whose close holds none of
+ * the three, so the first read of a close that found nothing moves no plan,
+ * and a field a daemon of an earlier build does not send compares as none,
+ * since JSON writes `null` for it in a list.
  */
 export function releaseMoves(releases: readonly ListedRelease[]): string {
   return JSON.stringify(
