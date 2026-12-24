@@ -574,17 +574,16 @@ export class ChainStartSubject {
           try {
             await this.beginChain(id, held.item.worktree, false);
             started = true;
-            continue;
           } catch (error) {
             const refused = error instanceof Error ? error.message : String(error);
-            why = this.workItems.whyNoRun(id) ?? (worktreePlace(held.item) === null ? refused : null);
-            if (why === null) {
+            if (worktreePlace(held.item) === null) why = refused;
+            else {
               const stopped = turnStopped(this.store.workItem(id)?.item.chain, refused, () => (this.options.now ?? Date.now)());
               if (stopped !== null) this.chainSet(id, stopped);
-              continue;
             }
           }
         }
+        if (why === null) continue;
         const says = `The work item waits: ${why.replace(/\.*$/u, "")}.`;
         if (resting(id)?.says !== says) this.chainSet(id, { ...chain, state: "rested", waits: "request", says, since: chain.state === "rested" ? chain.since : (this.options.now ?? Date.now)() });
       }

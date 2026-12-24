@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
+import { READING_SAYS } from "../src/daemon/chain/says";
 import { withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import { roles } from "./chain-roles";
@@ -61,8 +62,9 @@ async function request(gone: string, chains: readonly [object | null, object | n
   /** Starts a daemon with no window connected. */
   const daemon = (options: { commitPollMs?: number } = {}) => stood.start({ roleAdapter: roles(), ...options });
   const start = async (options: { commitPollMs?: number } = {}) => {
-    const c = await client(await daemon(options), cleanups);
-    return { c, ready: await c.message("ready") };
+    const stood = await daemon(options);
+    const c = await client(stood, cleanups);
+    return { d: stood.d, c, ready: await c.message("ready") };
   };
   /** The work item's chain once it ran its round, the first one's where none is given. */
   const ranRound = (c: Awaited<ReturnType<typeof client>>, id = a.id) => c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, round }) => kind === "round" && round === 1) === true ? true : undefined));
@@ -183,6 +185,8 @@ describe("a request with a work item whose folder a person removed by hand", () 
     expect(await c.startChain(s.a.id)).toBe(HELD);
     s.putBack();
     await s.ranRound(c);
+    // Every window is told of the start before the first step the run takes.
+    expect(c.messages.some((m) => m.type === "inbox" && m.workItems.some(({ id, chain }) => id === s.a.id && chain?.says === READING_SAYS))).toBe(true);
     const ended = await c.until(() => (c.workItem(s.a.id)?.chain?.state === "running" ? undefined : c.workItem(s.a.id)?.chain));
     expect(ended?.stages.filter(({ kind, round }) => kind === "round" && round === 1)).toHaveLength(1);
   });
@@ -221,6 +225,26 @@ describe("a request with a work item whose folder a person removed by hand", () 
 });
 
 describe("a request whose folders all stand and whose batch is answered", () => {
+  it("starts no chain in a work item an archive is under way for: the chain goes on resting with why, a turn that finds it so again sends no lists, and it starts at a turn once no archive is under way", async () => {
+    const s = await request(BATCH);
+    const { d, c } = await s.start(NO_PASS);
+    await d["readingCommits"];
+    d["parts"].chainStart.chainSet(s.b.id, RESTS as Chain);
+    d["archiving"].add(s.b.id);
+    d["startRequest"](1);
+    const waits = await c.until(() => (c.workItem(s.b.id)?.chain?.says.includes("archived") === true ? c.workItem(s.b.id)?.chain : undefined));
+    expect(waits).toEqual({ ...RESTS, says: `The work item waits: work item ${String(s.b.id)} is archived, restore it first.` });
+    const from = c.messages.length;
+    d["startRequest"](1);
+    // A start is judged in the same queue, after the turn, and what a client asks after it is answered after any list the turn sent.
+    expect(await c.startChain(s.b.id)).toBe(`work item ${String(s.b.id)} is archived, restore it first`);
+    await c.asked({ type: "readLoss", requestId: 75, id: s.b.id });
+    expect(c.messages.slice(from).map(({ type }) => type)).not.toContain("inbox");
+    d["archiving"].delete(s.b.id);
+    d["startRequest"](1);
+    await s.ranRound(c, s.b.id);
+  });
+
   it.each([
     ["rested on the hold", RESTS],
     ["was parked, with no question open now", PARKED],

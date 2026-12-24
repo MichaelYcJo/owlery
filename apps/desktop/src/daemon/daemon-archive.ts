@@ -62,7 +62,7 @@ export interface ArchiveUses {
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
   record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord" | "goneByHand" | "readFromBranch">;
-  /** Judges the work items that had no folder at the daemon's start, once their records were read (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). */
+  /** Judges the work items that had no folder at the daemon's start, once their records were read, and takes the turn of each request whose hold may have ended (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). */
   branchesReadAtStart: () => void;
   /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
   startRequest: (request: number) => void;
@@ -193,8 +193,8 @@ export class ArchiveSubject {
    * (`start-reads.ts#readAtStart`), and the records of the archived work items
    * whose folder stands or whose store stands are read once the stores are
    * known (`daemon-record.ts#RecordSubject.readArchived`), so the first lists
-   * a client is sent carry them. Then the requests of the work items that had
-   * no folder are judged
+   * a client is sent carry them. Then the work items that had no folder
+   * are judged, and the turns of the requests that may go on are taken
    * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The
    * removals the read leaves to the daemon, which have no bound, are queued
    * behind it, so the daemon listens once the stores are owned and before
