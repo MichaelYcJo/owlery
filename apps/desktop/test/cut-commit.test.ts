@@ -1,9 +1,10 @@
 // layer: process
 // A stage's kept commit that cannot be finished, or that is refused
 // (`src/daemon/cut-commit.ts#finishCut`, #1940), over a repository and the
-// acts of a daemon the case gives: what is taken back and what stays, the
-// decision that says why the stage runs again, and what a refusal leaves for
-// the next start. The chain that finishes one stands in
+// acts of a daemon the case gives: what counts as the stage's record at the
+// branch's head, for each kind of stage, what is taken back and what stays,
+// the decision that says why the stage runs again, and what a refusal leaves
+// for the next start. The chain that finishes one stands in
 // `chain-stage-cut.test.ts` and the files it names, and the kept file's form in
 // `stage-commit-kept.test.ts`.
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
