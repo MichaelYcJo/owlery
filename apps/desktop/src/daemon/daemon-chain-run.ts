@@ -17,6 +17,7 @@ import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
 import { type Ask, passFails, undecidedAsk } from "./chain/answers";
+import type { AskedIn } from "./chain/inspector-ruling";
 import { ORCHESTRATOR, convergenceOf, convergencePrompt, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { INSPECTOR } from "./chain/prompts";
 import { dayOf, type RouteAnswer } from "./chain/routing";
@@ -28,7 +29,7 @@ import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold,
 import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighing";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
-import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { type BaseReads, blobIdAt, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { type Alone, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -49,6 +50,7 @@ import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
+import { INSPECTION_FILE } from "./inspection-records";
 import { inspectionRowsStop } from "./memo-hold";
 import { type Asker, convergenceRecord, foldRecord, rulingRecord, rulingStage, unconvergedRecord } from "./judgment-records";
 import { type JudgmentActs, closingFound, recordJudgment, recordSettlement, rulingFound } from "./record-judgment";
@@ -735,7 +737,7 @@ export class ChainRunSubject {
     const { item } = held;
     const inspects = standing.inspection !== "none";
     const { owlery, asked, others } = weighingSplit(standing.rounds.find((each) => each.round === round)?.findings ?? [], open, standing.directory, inspects);
-    const left = closingFound(directory, { what: "weighing", round, findings: [...asked, ...owlery.map(({ finding }) => finding)], admits: () => true });
+    const left = await closingFound(item.worktree, directory, standing, { what: "weighing", round, findings: [...asked, ...owlery.map(({ finding }) => finding)], admits: () => true });
     if (left !== null) return recordSettlement(this.acts, item, directory, standing, { what: "weighing", round, ...left }, {});
     if (asked.length === 0) return recordSettlement(this.acts, item, directory, standing, { what: "weighing", round, settled: owlery, by: OWLERY_DECIDES }, {});
     const bound = await smallChangeBoundAt(item.worktree, standing.head, configPathOf(standing.directory));
@@ -772,7 +774,7 @@ export class ChainRunSubject {
     const findings = standing.rounds.find(({ round }) => round === step.round)?.findings ?? [];
     const { followUp, owlery, asked, alone } = settlementSplit(findings, step.open);
     const why = settlementWhy(step.round, ceiling, standing.settlements.some((each) => each.round < step.round));
-    const left = closingFound(directory, { what: "settlement", round: step.round, findings: step.open, admits: ({ finding, settles }) => (followUp.includes(finding) ? settles === "follow-up" : settlementOffers(why).includes(settles)) });
+    const left = await closingFound(item.worktree, directory, standing, { what: "settlement", round: step.round, findings: step.open, admits: ({ finding, settles }) => (followUp.includes(finding) ? settles === "follow-up" : settlementOffers(why).includes(settles)) });
     if (left !== null) return recordSettlement(this.acts, item, directory, standing, { what: "settlement", round: step.round, ...left }, {});
     if (alone) return recordSettlement(this.acts, item, directory, standing, { what: "settlement", round: step.round, settled: owlery, by: OWLERY_DECIDES }, {});
     const cost = workItemCost(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
@@ -845,20 +847,21 @@ export class ChainRunSubject {
    * that does not rule on each question once fails the stage, and nothing is
    * recorded. The stage is stored as a `ruling`, apart from the stages stored
    * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
-   * `verdict` is given for an inspector's question: the run that asked it, and
-   * `defers`, which is true once the inspection holds more `undecided` verdicts than the ceiling of
+   * `verdict` is given for an inspector's question: the run that asked it,
+   * the blob of `inspection.md` it stands in, and `defers`, which is true once
+   * the inspection holds more `undecided` verdicts than the ceiling of
    * rulings (`chain/step.ts#inspectionBefore`). A ruling may then also be a
    * `defer`: the daemon records the question as carried to the person, one
    * decision of the kind `route` with a `heavy:` line, and the inspector's
    * later runs answer `cleared` or `withheld` alone.
    */
-  private async runRuling({ item }: Held, directory: string, inside: string, asked: Asker, round: number, asks: Ask[], verdict?: { run: number; defers: boolean }): Promise<void> {
+  private async runRuling({ item }: Held, directory: string, inside: string, asked: Asker, round: number, asks: Ask[], verdict?: AskedIn & { defers: boolean }): Promise<void> {
     const defers = verdict?.defers ?? false;
     const record = join(directory, RECORD_FILE);
     const stage = rulingStage(asked, round);
     const prompt = rulingPrompt({ round, worktree: item.worktree, directory: inside, by: stage.by, asked, asks, decisions: existsSync(record), defers });
     await this.runStage(item.id, "ruling", stage.round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      await recordJudgment(this.acts, item, directory, rulingRecord(directory, asked, round, rulingsOf(answer, asks.length, defers), asks, verdict?.run), { refused, left });
+      await recordJudgment(this.acts, item, directory, rulingRecord(directory, asked, round, rulingsOf(answer, asks.length, defers), asks, verdict), { refused, left });
     });
   }
 
@@ -936,8 +939,9 @@ export class ChainRunSubject {
     if (stops !== null) throw new ChainStop(stops);
     const at = inspectionBefore(standing, this.options.undecidedCeiling ?? UNDECIDED_CEILING, { settles: true });
     if (at.is === "ruling") {
-      if (rulingFound(directory, at.run)) await recordJudgment(this.acts, item, directory, rulingRecord(directory, "inspection", step.round, [], []));
-      else await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], at);
+      const asked = { run: at.run, blob: await blobIdAt(item.worktree, standing.head, join(standing.directory, INSPECTION_FILE)) };
+      if (rulingFound(directory, asked)) await recordJudgment(this.acts, item, directory, rulingRecord(directory, "inspection", step.round, [], []));
+      else await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], { ...asked, defers: at.defers });
       return null;
     }
     await this.inspectorUnchanged(item.worktree, directory, standing.head, base);

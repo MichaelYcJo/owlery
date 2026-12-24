@@ -8,12 +8,13 @@
 // finds it, is written no second time, and no failure takes it back. The chain's
 // run (`daemon-chain-run.ts#ChainRunSubject`) calls each with the acts it
 // takes (`JudgmentActs`). Nothing here starts a session or keeps state.
-import { join, relative } from "node:path";
-import { holdsRuling } from "./chain/inspector-ruling";
+import { join } from "node:path";
+import { type AskedIn, holdsRuling } from "./chain/inspector-ruling";
+import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { withSettlementCloses } from "./chain/settlement";
 import { ChainStop } from "./chain/says";
 import type { Settled, Standing } from "./chain/step";
-import { fileAt } from "./commit-reads";
+import { blobIdAt, fileAt } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -72,14 +73,15 @@ export async function recordJudgment(acts: JudgmentActs, item: Held["item"], dir
   });
 }
 
-/** The settlement or the weighing `owed` names, where the work item's record of decisions holds it as its worktree does, committed or not (`judgment-left.ts#closingLeft`), or null. The chain asks before it writes that judgment's prompt, or Owlery's own. */
-export function closingFound(directory: string, owed: ClosingOwed): ClosingLeft | null {
-  return closingLeft(repositoryFileText(join(directory, RECORD_FILE)), owed);
+/** The settlement or the weighing `owed` names, where the work item's record of decisions holds it as its worktree does, committed or not (`judgment-left.ts#closingLeft`), or null. The round's record is named by the blob the standing's head holds of it. The chain asks before it writes that judgment's prompt, or Owlery's own. */
+export async function closingFound(worktree: string, directory: string, standing: Standing, owed: Omit<ClosingOwed, "blob">): Promise<ClosingLeft | null> {
+  const blob = await blobIdAt(worktree, standing.head, join(standing.directory, ROUNDS_FOLDER, roundFile(owed.round)));
+  return closingLeft(repositoryFileText(join(directory, RECORD_FILE)), { ...owed, blob });
 }
 
-/** Whether the work item's record of decisions, as its worktree holds it, has the orchestrator's ruling on the question the inspection's run `run` asked (`chain/inspector-ruling.ts#holdsRuling`). The chain asks where the head's record does not have it, so the ruling found is one an earlier run wrote and did not commit. */
-export function rulingFound(directory: string, run: number): boolean {
-  return holdsRuling(repositoryFileText(join(directory, RECORD_FILE)), run);
+/** Whether the work item's record of decisions, as its worktree holds it, has the orchestrator's ruling on the question `asked` names (`chain/inspector-ruling.ts#holdsRuling`). The chain asks where the head's record does not have it, so the ruling found is one an earlier run wrote and did not commit. */
+export function rulingFound(directory: string, asked: AskedIn): boolean {
+  return holdsRuling(repositoryFileText(join(directory, RECORD_FILE)), asked);
 }
 
 /** A settlement or a weighing to record: which of the two, the round, each finding with its value and grounds, who made it, and the id of its decision where the record holds it already. */
@@ -113,11 +115,13 @@ export interface ClosingMade {
  */
 export async function recordSettlement(acts: JudgmentActs, item: Held["item"], directory: string, standing: Standing, { what, round, settled, by, id }: ClosingMade, stage: StageGave): Promise<void> {
   const findings = standing.rounds.find((each) => each.round === round)?.findings ?? [];
-  const judgment = (what === "weighing" ? weighingRecord : settlementRecord)({ directory, inside: standing.directory, round, settled, by, findings, branch: chainBranch(item), left: { text: repositoryFileText(join(directory, RECORD_FILE)), decision: id ?? null } });
-  const [roundPath] = judgment.files;
+  const path = join(standing.directory, ROUNDS_FOLDER, roundFile(round));
   // The record is closed as the head holds it, so a draft a cut left in the worktree takes no second close block.
-  const committed = await fileAt(item.worktree, standing.head, relative(item.worktree, roundPath));
-  if (committed === null) throw new ChainStop(`the round record no longer stands at ${relative(item.worktree, roundPath)}`);
+  const committed = await fileAt(item.worktree, standing.head, path);
+  if (committed === null) throw new ChainStop(`the round record no longer stands at ${path}`);
+  const blob = await blobIdAt(item.worktree, standing.head, path);
+  const judgment = (what === "weighing" ? weighingRecord : settlementRecord)({ directory, inside: standing.directory, round, settled, by, findings, branch: chainBranch(item), blob, left: { text: repositoryFileText(join(directory, RECORD_FILE)), decision: id ?? null } });
+  const [roundPath] = judgment.files;
   // The record's checks and its read-back with the close blocks run here, before the decision is written, so a refusal leaves no decision, no close block and no commit.
   const closed = withSettlementCloses(committed, settled, `the ${what}'s`);
   // The close blocks name the judgment's decision, its first block, and the commit writes them into the round's record.

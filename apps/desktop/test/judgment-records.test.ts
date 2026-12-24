@@ -13,6 +13,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "../src/daemon/chain/judgments";
+import { followUpStep } from "../src/daemon/chain/settlement";
 import { withStep } from "../src/daemon/decision-record-text";
 import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
 
@@ -20,6 +21,9 @@ const DIRECTORY = "/worktrees/judged/agentory/threads/1796778497-judged";
 const INSIDE = "agentory/threads/1796778497-judged";
 const RECORD = join(DIRECTORY, "decisions.md");
 const AFTER_ROUND_3 = "chore: record the orchestrator's judgment after round 3";
+
+/** The short id of the text a judgment was made on. */
+const BLOB = "0123456789ab";
 
 describe("the record of the orchestrator's judgment of convergence", () => {
   it("writes the yes as a decision of the kind `route` by orchestrator with its grounds, commits the record of decisions under the judgments' subject, and takes nothing back where the commit fails", () => {
@@ -67,14 +71,14 @@ describe("the record of a round's settlement", () => {
       { finding: 1, settles: "fix" as const, grounds: "A one-line fix." },
       { finding: 2, settles: "defer" as const, grounds: "Neither the code nor a policy settles it." },
     ];
-    expect(settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged" })).toEqual({
+    expect(settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged", blob: BLOB })).toEqual({
       writes: [
         {
           is: "decision",
           decision: {
             kind: "route",
             says: "Round 3's open findings are settled: round-3#1 fix and round-3#2 defer.",
-            grounds: "round-3#1: A one-line fix.; round-3#2: Neither the code nor a policy settles it.",
+            grounds: "On round 3's record at blob 0123456789ab: round-3#1: A one-line fix.; round-3#2: Neither the code nor a policy settles it.",
             heavy: "Finding round-3#2 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.",
             by: "orchestrator",
           },
@@ -93,11 +97,11 @@ describe("the record of a round's settlement", () => {
       { finding: 1, settles: "reject" as const, grounds: "The text is right." },
       { finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." },
     ];
-    const { writes } = settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged" });
+    const { writes } = settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged", blob: BLOB });
     expect(writes).toEqual([
       {
         is: "decision",
-        decision: { kind: "route", says: "Round 3's open findings are settled: round-3#1 reject and round-3#2 follow-up.", grounds: "round-3#1: The text is right.; round-3#2: A `should` past the rounds.", heavy: null, by: "orchestrator" },
+        decision: { kind: "route", says: "Round 3's open findings are settled: round-3#1 reject and round-3#2 follow-up.", grounds: "On round 3's record at blob 0123456789ab: round-3#1: The text is right.; round-3#2: A `should` past the rounds.", heavy: null, by: "orchestrator" },
         unwritten: "its settlement was not written into the work item's record of decisions",
         withdraws: false,
       },
@@ -119,8 +123,8 @@ describe("the record of a round's settlement", () => {
 describe("a settlement whose blocks the record holds from an earlier run (#1807)", () => {
   const settled = [{ finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." }];
   const findings = [{ number: 2, heading: "### 2. The farewell misses its comma" }];
-  const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings, branch: "judged" };
-  const step = withStep("", { does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", how: "File it.", grounds: "Filing leaves the machine.", by: "owlery" });
+  const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings, branch: "judged", blob: BLOB };
+  const step = withStep("", { ...followUpStep(3, settled, findings, `${INSIDE}/trail/rounds/round-3.md`, "judged")!, by: "owlery" });
   const found = (left: { text: string | null; decision: number | null }) => settlementRecord({ ...given, left }).writes.map((write) => write.found);
 
   it("marks the decision it is given and the step for the same findings as found, each alone and both, and neither where the record holds none, with the rest of the judgment as it is", () => {
@@ -146,11 +150,11 @@ describe("the record of a weighing of a round's open `should` findings (#1790)",
       { finding: 1, settles: "fix" as const, grounds: "A one-line fix." },
       { finding: 2, settles: "follow-up" as const, grounds: "Its fix changes a stored file." },
     ];
-    const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged" };
+    const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged", blob: BLOB };
     const record = weighingRecord(given);
     expect(record.writes[0]).toEqual({
       is: "decision",
-      decision: { kind: "route", says: "Round 3's open `should` findings are weighed: round-3#1 fix and round-3#2 follow-up.", grounds: "round-3#1: A one-line fix.; round-3#2: Its fix changes a stored file.", by: "orchestrator" },
+      decision: { kind: "route", says: "Round 3's open `should` findings are weighed: round-3#1 fix and round-3#2 follow-up.", grounds: "On round 3's record at blob 0123456789ab: round-3#1: A one-line fix.; round-3#2: Its fix changes a stored file.", by: "orchestrator" },
       unwritten: "its weighing was not written into the work item's record of decisions",
       withdraws: false,
     });
@@ -219,8 +223,8 @@ describe("the record of a ruling on a stage's questions", () => {
       { question: 1, is: "chosen", decided: "The draft store.", grounds: "Easiest to undo.", heavy: null },
       { question: 1, is: "defer", grounds: "Neither settles it." },
     ];
-    const grounds = rulingRecord(DIRECTORY, "inspection", 2, rulings, asks, 3).writes.map((write) => (write.is === "step" ? write.step.grounds : write.decision.grounds));
-    expect(grounds).toEqual(["On the inspector's question of run 3: It leaves the machine.", "On the inspector's question of run 3: Easiest to undo.", "On the inspector's question of run 3: Neither settles it."]);
+    const grounds = rulingRecord(DIRECTORY, "inspection", 2, rulings, asks, { run: 3, blob: BLOB }).writes.map((write) => (write.is === "step" ? write.step.grounds : write.decision.grounds));
+    expect(grounds).toEqual(["On the inspector's question of run 3, inspection.md at blob 0123456789ab: It leaves the machine.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Easiest to undo.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Neither settles it."]);
   });
 
   it("commits the record of decisions under the ruling's subject for an inspector's question, and takes the writes back where that commit fails, since the question stays owed and is asked again", () => {

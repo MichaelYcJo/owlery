@@ -13,7 +13,7 @@ import type { DecisionBlock } from "./decision-record-text";
 import { oneLine, readDecisionRecord } from "./decision-record-text";
 import { cutText } from "./daemon-text";
 import { ORCHESTRATOR } from "./chain/judgments";
-import { settlementsOf } from "./chain/settlement";
+import { settlementHeavy, settlementOpens, settlementsOf } from "./chain/settlement";
 import { weighingsOf } from "./chain/should-weighing";
 import type { Settled } from "./chain/step";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -21,10 +21,11 @@ import { OWLERY_DECIDES } from "./daemon-chain-stage";
 /** The two judgments that close findings of a round's record. */
 export type Closing = "settlement" | "weighing";
 
-/** The judgment the chain would ask now: which of the two, the round, the findings it names, and whether it could settle a finding with a value. */
+/** The judgment the chain would ask now: which of the two, the round, the short id of the blob the round's record has at the branch's head (`commit-reads.ts#blobIdAt`), the findings it names, and whether it could settle a finding with a value. */
 export interface ClosingOwed {
   what: Closing;
   round: number;
+  blob: string;
   findings: readonly number[];
   admits: (settled: Pick<Settled, "finding" | "settles">) => boolean;
 }
@@ -43,10 +44,15 @@ export interface ClosingLeft {
  *
  * - its sentence is the one the daemon writes for that judgment, and names
  *   that round and those findings, each once and no other;
+ * - its grounds open with that round and that blob, so it was made on the
+ *   record the head holds now, and not on another round of the same number
+ *   whose commit a person took off the branch. A judgment an earlier build
+ *   left has no such opening and is not taken;
  * - its `by:` line names the orchestrator or Owlery, which a decision a
  *   person wrote into the file with another name, or with none, does not;
  * - each finding holds grounds and a value the judgment could give it, and
- *   the `heavy:` line stands where a finding is deferred and only there, so
+ *   the `heavy:` line is the one the daemon writes for those values, none
+ *   where no finding is deferred, so
  *   a sentence a person rewrote to a value the judgment does not offer, or to
  *   or from `defer`, is not taken.
  *
@@ -62,20 +68,21 @@ export function closingLeft(text: string | null, owed: ClosingOwed): ClosingLeft
   const found = read.flatMap(({ id, round, settled }): ClosingLeft[] => {
     const block = decisions.find((decision) => decision.id === id);
     const by = block?.by ?? null;
-    if (block === undefined || by === null || round !== owed.round || !wrote(block, settled) || !settled.every(owed.admits)) return [];
+    if (block === undefined || by === null || round !== owed.round || !block.grounds.startsWith(settlementOpens(round, owed.blob)) || !wrote(block, round, settled) || !settled.every(owed.admits)) return [];
     if (settled.length !== owed.findings.length || !owed.findings.every((finding) => settled.some((each) => each.finding === finding))) return [];
     return [{ id, by, settled }];
   });
   return found.at(-1) ?? null;
 }
 
-/** Whether the lines beside the decision's sentence are ones the daemon writes with it: its maker, grounds for each finding, and a `heavy:` line where one is deferred and only there. */
-function wrote({ by, heavy }: Pick<DecisionBlock, "by" | "heavy">, settled: readonly Settled[]): boolean {
-  return (by === ORCHESTRATOR.role || by === OWLERY_DECIDES) && settled.every(({ grounds }) => grounds !== "") && (heavy !== null) === settled.some(({ settles }) => settles === "defer");
+/** Whether the lines beside the decision's sentence are ones the daemon writes with it: its maker, grounds for each finding, and the `heavy:` line that names each deferred one, or none where none is deferred. */
+function wrote({ by, heavy }: Pick<DecisionBlock, "by" | "heavy">, round: number, settled: readonly Settled[]): boolean {
+  const names = settlementHeavy(round, settled);
+  return (by === ORCHESTRATOR.role || by === OWLERY_DECIDES) && settled.every(({ grounds }) => grounds !== "") && heavy === (names === null ? null : oneLine(cutText(names)));
 }
 
-/** The id of the last step by Owlery whose `does:` line is the one it writes for `does`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues names the round and each finding there (`chain/settlement.ts#followUpStep`), so no other round's step is taken for it. */
-export function stepLeft(text: string | null, does: string): number | null {
-  const line = oneLine(cutText(does.trim()));
-  return (text === null ? [] : readDecisionRecord(text).steps).filter((step) => step.by === OWLERY_DECIDES && step.does === line).at(-1)?.id ?? null;
+/** The id of the last step by Owlery whose `does:` and `how:` lines are the ones it writes for `step`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues names the round and each finding in the first, and each finding's heading in the second (`chain/settlement.ts#followUpStep`), so neither another round's step nor one for other findings of the same numbers is taken for it. The second names the branch too, so a step written before the branch was renamed is not taken. */
+export function stepLeft(text: string | null, step: { does: string; how: string }): number | null {
+  const [does, how] = [step.does, step.how].map((line) => oneLine(cutText(line.trim())));
+  return (text === null ? [] : readDecisionRecord(text).steps).filter((each) => each.by === OWLERY_DECIDES && each.does === does && each.how === how).at(-1)?.id ?? null;
 }

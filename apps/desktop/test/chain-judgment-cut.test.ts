@@ -140,7 +140,8 @@ describe("a settlement cut between its write and its commit", () => {
     expect(orchestrators()).toBe(0);
     const record = atHead(worktree);
     expect(record.decisions.map(({ id, decided, heavy, by }) => [id, decided, heavy, by])).toEqual([[1, SETTLEMENT, HEAVY, "orchestrator"]]);
-    expect(record.decisions[0]?.grounds).toMatch(/^round-1#1: No policy settles it\.; round-1#2: The line ends as it should\.; round-1#3: /u);
+    expect(record.decisions[0]?.grounds).toMatch(/^On round 1's record at blob [0-9a-f]{12}: round-1#1: No policy settles it\.; round-1#2: The line ends as it should\.; round-1#3: /u);
+    expect(record.decisions[0]?.grounds).toContain(` at blob ${git(worktree, "rev-parse", `${judgments(worktree)[0] ?? ""}~1:${RECORD}`).slice(0, 12)}: `);
     expect(record.steps.map(({ id, does, state }) => [id, does, state])).toEqual([[2, STEP(3), "left"]]);
     expect(closesAt(worktree)).toEqual(SETTLED_CLOSES);
     expect(judgments(worktree)).toHaveLength(1);
@@ -169,6 +170,37 @@ describe("a settlement cut between its write and its commit", () => {
     const record = atHead(worktree);
     expect([record.decisions.map(({ id, decided }) => [id, decided]), record.steps.map(({ id }) => id)]).toEqual([[[1, byHand], [3, SETTLEMENT]], [2]]);
     expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
+  });
+
+  it("settles no finding of a new round of the same number, where a person took the round's commit off the branch and left the record: the new findings are settled, and their follow-up issue takes a step of its own (#1807 round 1, finding 2)", async () => {
+    let again = false;
+    const base = settlesRoundOne();
+    const given: Roles = {
+      ...base,
+      proofer: (at, prompt) => {
+        const text = String(base.proofer?.(at, prompt));
+        return again && at.round === 1 ? text.replaceAll("misses its full stop", "leaks the token to the log") : text;
+      },
+    };
+    const { worktree, id, next } = await cut(given, { ceiling: 1, then: (at) => void git(at, "reset", "--quiet", "HEAD~1") });
+    again = true;
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect(orchestrators()).toBe(1);
+    expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
+    const { decisions, steps } = atHead(worktree);
+    expect([decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, how }) => [id, how.includes("leaks the token to the log")])]).toEqual([[[1, SETTLEMENT], [3, SETTLEMENT]], [[2, false], [4, true]]]);
+  });
+
+  it("is asked again where a person rewrote another finding to `defer` beside a deferred one, and the new `heavy:` line names each finding deferred (#1807 round 1, finding 1)", async () => {
+    const { worktree, id, next } = await cut(settlesRoundOne(), { ceiling: 1, then: rewrites((text) => text.replace("round-1#2 reject", "round-1#2 defer")) });
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect(orchestrators()).toBe(1);
+    expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
+    expect(atHead(worktree).decisions.at(-1)).toMatchObject({ id: 3, decided: SETTLEMENT, heavy: HEAVY });
   });
 
   it("is closed to the decision the head holds, with no second one, where the commit of the person's word carried the blocks there first (S5)", async () => {
@@ -259,6 +291,17 @@ describe("a weighing cut between its write and its commit", () => {
     expect([record.decisions.map(({ id, decided, by }) => [id, decided, by]), record.steps.map(({ id }) => id), closesAt(worktree)]).toEqual([[[1, WEIGHING, "owlery"]], [2], [[1, "deferred", "decision 1"]]]);
   });
 
+  it("stands as the worktree holds it where it leaves every finding to fix: nothing is asked or committed for it, and the commit of the fix pass carries the decision (#1807 round 1, finding 3)", async () => {
+    const fixes: Roles = { ...WEIGHS, orchestrator: (prompt) => (givenWeighing(prompt) === null ? judges(prompt) : settlementBlock(1, "fix", "One line.")) };
+    const { worktree, id, next } = await cut(fixes);
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    await ended(c, id);
+    expect([orchestrators(), judgments(worktree)]).toEqual([0, []]);
+    expect(git(worktree, "log", "--reverse", "--format=%s", "--", DECISIONS).split("\n")[0]).toBe("chore: record the fix pass of round 1");
+    expect(atHead(worktree).decisions.map(({ id, decided }) => [id, decided])).toEqual([[1, "Round 1's open `should` findings are weighed: round-1#1 fix."]]);
+  });
+
   it("gains the step beside the decision where the cut came before the step was written; and where the commit fails, the run takes back that step alone, and leaves the decision with the person's word for the next run (S4, S8)", async () => {
     const reversed = (text: string): string => withReversal(withoutBlock(text, "step", 2), 1, "Fix it now.");
     const { worktree, id, next } = await cut(WEIGHS, {
@@ -284,7 +327,9 @@ describe("a weighing cut between its write and its commit", () => {
 });
 
 describe("a ruling on an inspector's question cut between its write and its commit", () => {
-  const OPENS = "On the inspector's question of run 1: ";
+  const OPENS = /On the inspector's question of run 1, inspection\.md at blob [0-9a-f]{12}: /u;
+  /** A ruling's grounds with the opening named, or as they stand where none opens them. */
+  const named = (grounds: string): string => grounds.replace(OPENS, "OPENED ");
   /** Roles whose inspector asks a question in run 1 and clears run 2, on which the orchestrator rules once by `ruling`. */
   const asks = (ruling: string): Roles => ({ inspector: (given) => runSection(given, given.run === 1 ? "undecided question: May the greeting stand?" : "cleared"), orchestrator: () => ruling });
   const ANSWERS = asks(rulingBlock(1, "answered", "It may.", "The frame says so."));
@@ -294,14 +339,14 @@ describe("a ruling on an inspector's question cut between its write and its comm
   const rulings = (worktree: string): string[] => judgments(worktree, INSPECTION_RULING_SUBJECT);
 
   it("is committed once by the next run under the ruling's subject, a decision or a step, with no session of the orchestrator, and the inspection runs again (S6)", async () => {
-    for (const [given, held] of [[ANSWERS, [["It may.", `${OPENS}The frame says so.`], []]], [LEAVES, [[], ["Push the branch.", `${OPENS}A push leaves the machine.`]]]] as const) {
+    for (const [given, held] of [[ANSWERS, [["It may.", "OPENED The frame says so."], []]], [LEAVES, [[], ["Push the branch.", "OPENED A push leaves the machine."]]]] as const) {
       const { worktree, id, next, orchestrated } = await cut(given, { ruling: true });
       expect(orchestrated).toBe(1);
       const { c, orchestrators } = await next();
       expect(await c.startChain(id)).toBe("done");
       expect(await ended(c, id)).toMatchObject({ state: "rested" });
       const record = atHead(worktree);
-      expect([record.decisions.flatMap(({ decided, grounds }) => [decided, grounds]), record.steps.flatMap(({ does, grounds }) => [does, grounds])]).toEqual(held);
+      expect([record.decisions.flatMap(({ decided, grounds }) => [decided, named(grounds)]), record.steps.flatMap(({ does, grounds }) => [does, named(grounds)])]).toEqual(held);
       expect([orchestrators(), rulings(worktree).length, verdicts(worktree), status(worktree)]).toEqual([0, 1, ["undecided", "cleared"], []]);
     }
   });
@@ -330,13 +375,33 @@ describe("a ruling on an inspector's question cut between its write and its comm
     expect([orchestrators(), rulings(worktree).length, atHead(worktree).steps.map(({ id, state }) => [id, state])]).toEqual([0, 1, [[1, "taken"]]]);
   });
 
+  it("answers no question of a new inspection's run of the same number, where a person took the verdict's commit off the branch and left the record: the new question is asked (#1807 round 1, finding 2)", async () => {
+    let again = false;
+    const given: Roles = {
+      inspector: (at) => runSection(at, at.run === 1 ? `undecided question: ${again ? "May the token stand in the log?" : "May the greeting stand?"}` : "cleared"),
+      orchestrator: () => rulingBlock(1, "answered", again ? "The token may not." : "The greeting may.", "The frame says so."),
+    };
+    const { worktree, id, next } = await cut(given, {
+      ruling: true,
+      then: (at) => {
+        git(at, "reset", "--quiet", "HEAD~1");
+        rmSync(join(at, DIRECTORY, "inspection.md"));
+      },
+    });
+    again = true;
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect([orchestrators(), atHead(worktree).decisions.map(({ decided }) => decided), rulings(worktree).length, verdicts(worktree)]).toEqual([1, ["The greeting may.", "The token may not."], 1, ["undecided", "cleared"]]);
+  });
+
   it("of an earlier build, whose grounds name no run, is asked again beside the block that stands where it was not committed, and is ruled on by its commit's subject where it was (S9)", async () => {
     const unopened = rewrites((text) => text.replace(OPENS, ""));
     const uncommitted = await cut(ANSWERS, { ruling: true, then: unopened });
     const again = await uncommitted.next();
     expect(await again.c.startChain(uncommitted.id)).toBe("done");
     expect(await ended(again.c, uncommitted.id)).toMatchObject({ state: "rested" });
-    expect(atHead(uncommitted.worktree).decisions.map(({ id, grounds }) => [id, grounds])).toEqual([[1, "The frame says so."], [2, `${OPENS}The frame says so.`]]);
+    expect(atHead(uncommitted.worktree).decisions.map(({ id, grounds }) => [id, named(grounds)])).toEqual([[1, "The frame says so."], [2, "OPENED The frame says so."]]);
     expect([again.orchestrators(), rulings(uncommitted.worktree).length]).toEqual([1, 1]);
     const committed = await cut(ANSWERS, {
       ruling: true,

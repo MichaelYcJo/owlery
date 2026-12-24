@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { Ask } from "./chain/answers";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { type FindingChain, unconvergedGrounds } from "./chain/finding-chains";
-import { rulingGrounds } from "./chain/inspector-ruling";
+import { type AskedIn, rulingGrounds } from "./chain/inspector-ruling";
 import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./chain/judgments";
 import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
@@ -83,7 +83,7 @@ export function unconvergedRecord(directory: string, round: number, chains: read
   };
 }
 
-/** What a round's settlement or weighing is made of: the round, the findings settled and who settled them, the round's findings as its record holds them, the work item's directory and its folder from the worktree's top, and the work item's branch; and in `left`, where it is given, the text of the record of decisions, null where none stands, with the id of the judgment's decision where the record holds it from an earlier run. */
+/** What a round's settlement or weighing is made of: the round, the findings settled and who settled them, the round's findings as its record holds them, the work item's directory and its folder from the worktree's top, the work item's branch, and the short id of the blob the round's record has at the branch's head (`commit-reads.ts#blobIdAt`), with which the decision's grounds open; and in `left`, where it is given, the text of the record of decisions, null where none stands, with the id of the judgment's decision where the record holds it from an earlier run. */
 export interface SettlementGiven {
   directory: string;
   inside: string;
@@ -92,6 +92,7 @@ export interface SettlementGiven {
   by: string;
   findings: readonly Pick<Finding, "number" | "heading">[];
   branch: string;
+  blob: string;
   left?: { text: string | null; decision: number | null };
 }
 
@@ -107,12 +108,12 @@ export interface SettlementGiven {
  * holds, are marked `found`.
  */
 export function settlementRecord(given: SettlementGiven): JudgmentRecord {
-  return closingRecord(given, { says: settlementDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled), heavy: settlementHeavy(given.round, given.settled) }, "its settlement was not written into the work item's record of decisions");
+  return closingRecord(given, { says: settlementDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled, given.blob), heavy: settlementHeavy(given.round, given.settled) }, "its settlement was not written into the work item's record of decisions");
 }
 
 /** The weighing of a round's open `should` findings: as `settlementRecord` gives a settlement, with the sentence of a weighing (`chain/should-weighing.ts#weighingDecided`) and no `heavy:` line, since it defers no finding to the person. */
 export function weighingRecord(given: SettlementGiven): JudgmentRecord {
-  return closingRecord(given, { says: weighingDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled) }, "its weighing was not written into the work item's record of decisions");
+  return closingRecord(given, { says: weighingDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled, given.blob) }, "its weighing was not written into the work item's record of decisions");
 }
 
 /** The record of a judgment that closes findings of the round's record: its decision, then the step that files the follow-up issues where a finding goes to one, and the commit of the round's record and the record of decisions. */
@@ -120,7 +121,7 @@ function closingRecord(given: SettlementGiven, decision: Pick<DecisionWrite, "sa
   const { directory, inside, round, settled, by, findings, branch, left } = given;
   const followUp = followUpStep(round, settled, findings, join(inside, ROUNDS_FOLDER, roundFile(round)), branch);
   const foundDecision = left?.decision ?? null;
-  const foundStep = followUp === null ? null : stepLeft(left?.text ?? null, followUp.does);
+  const foundStep = followUp === null ? null : stepLeft(left?.text ?? null, followUp);
   const step: JudgmentWrite[] = followUp === null ? [] : [{ is: "step", step: { ...followUp, by: OWLERY_DECIDES }, unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions", withdraws: true, ...(foundStep === null ? {} : { found: foundStep }) }];
   return {
     writes: [{ is: "decision", decision: { kind: "route", ...decision, by }, unwritten, withdraws: false, ...(foundDecision === null ? {} : { found: foundDecision }) }, ...step],
@@ -154,9 +155,9 @@ export function rulingStage(asked: Asker, round: number): { by: "proofer" | "cra
  * left for the person, the carried question's decision of the kind `route`
  * with `chain/carried.ts#carriedHeavy`'s line for a `defer`, or a decision of
  * the ruling's kind with its `heavy:` line, each by `orchestrator`, and none
- * taken back where a later one is not written. `run` is given for an
- * inspector's question, the run of the inspection that asked it, and each
- * ruling's grounds then open with it (`chain/inspector-ruling.ts#rulingGrounds`).
+ * taken back where a later one is not written. `question` is given for an
+ * inspector's question, the run of the inspection that asked it and the blob
+ * of `inspection.md`, and each ruling's grounds then open with them (`chain/inspector-ruling.ts#rulingGrounds`).
  * The commit's subject is the
  * judgment during the build of the phase for a build's questions,
  * `INSPECTION_RULING_SUBJECT` for an inspector's, and the judgment after the
@@ -166,9 +167,9 @@ export function rulingStage(asked: Asker, round: number): { by: "proofer" | "cra
  * asked again; the other askers are not asked again, and the next commit
  * carries what they wrote.
  */
-export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly Pick<Ask, "asks">[], run?: number): JudgmentRecord {
+export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly Pick<Ask, "asks">[], question?: AskedIn): JudgmentRecord {
   const unwritten = "its rulings were not written into the work item's record of decisions";
-  const grounds = (ruling: Ruling): string => (run === undefined ? ruling.grounds : rulingGrounds(run, ruling.grounds));
+  const grounds = (ruling: Ruling): string => (question === undefined ? ruling.grounds : rulingGrounds(question, ruling.grounds));
   const writes = rulings.map((ruling): JudgmentWrite => {
     if (ruling.is === "step") return { is: "step", step: { does: ruling.does, how: ruling.how, grounds: grounds(ruling), by: ORCHESTRATOR.role }, unwritten, withdraws: false };
     if (ruling.is === "defer") return { is: "decision", decision: { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: grounds(ruling), heavy: carriedHeavy(), by: ORCHESTRATOR.role }, unwritten, withdraws: false };

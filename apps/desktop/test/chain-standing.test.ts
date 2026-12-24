@@ -562,8 +562,9 @@ describe("an inspector's verdict as the standing reads whether it is ruled on", 
 
   it("owes the newest `undecided` verdict no ruling where another commit carried the ruling on that verdict's run to the head, a decision or a step, and still owes it where the worktree alone holds the ruling or the head holds another run's (#1807, S7)", async () => {
     const file = `${DIRECTORY}/decisions.md`;
-    const ruling = (run: number) => ({ kind: "answered" as const, decided: `Run ${String(run)} may.`, grounds: rulingGrounds(run, "The frame says so."), by: "orchestrator" });
+    const ruling = (run: number) => ({ kind: "answered" as const, decided: `Run ${String(run)} may.`, grounds: rulingGrounds({ run, blob: blob() }, "The frame says so."), by: "orchestrator" });
     const repo = await askedOnce();
+    const blob = (): string => git(repo, "rev-parse", `HEAD:${DIRECTORY}/inspection.md`).slice(0, 12);
     const decided = withDecision("", ruling(1));
     write(repo, file, decided);
     expect((await read(repo)).unruled).toBe(true);
@@ -571,7 +572,7 @@ describe("an inspector's verdict as the standing reads whether it is ruled on", 
     expect((await read(repo)).unruled).toBe(false);
     commitVerdict(repo, { workItem: NAME, verdict: `undecided question: ${question(2)}` });
     expect((await read(repo)).unruled).toBe(true);
-    write(repo, file, withStep(decided, { does: "Push it.", how: "By hand.", grounds: rulingGrounds(2, "It leaves the machine."), by: "orchestrator" }));
+    write(repo, file, withStep(decided, { does: "Push it.", how: "By hand.", grounds: rulingGrounds({ run: 2, blob: blob() }, "It leaves the machine."), by: "orchestrator" }));
     commitAll(repo, "chore: record something else");
     expect((await read(repo)).unruled).toBe(false);
   });
