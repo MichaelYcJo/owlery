@@ -23,7 +23,7 @@
 - executed: between round 2's target and that later commit, `git diff --name-only` names 143 files, and the later part's own commits name 22. The daemon prompts a round with no merge after the target by the first kind of diff (`apps/desktop/src/daemon/build-stages.ts`), which is S11.
 - The daemon stops where the newest record's target names no commit of the repository (`apps/desktop/src/daemon/chain/standing.ts`), as on a machine that never fetched the earlier branch.
 - The daemon reads the commits after an earlier part's target as the check does under H1 where it holds that target, since it leaves out the base's commits, so for a small later part it owes the inspection while the check of `c81c330f1` refuses the target.
-- A gate run or a verdict whose commit the head does not hold reads as owed again in the check, in the daemon and in `scripts/gate-course.mjs`, and refuses nothing.
+- A gate run or a verdict whose commit the head does not hold reads as owed again in the check and in `scripts/gate-course.mjs`, and refuses nothing. The daemon read a gate run so only where the gate's input had changed or the repository no longer held the commit, until phase 2 gave it the check's reading (`trail/phases/phase-2.md`).
 - `apps/desktop/src/daemon/chain/finding-chains.ts` reads the records' numbers and references and no commit.
 - `ROUNDS_CEILING` of `apps/desktop/src/daemon/chain/step.ts` is 6 and is compared with the round's number.
 - `scripts/file-sizes.mjs` holds a file under `apps/desktop/src` and `apps/desktop/test` to 1,000 lines and names one past 800. `apps/desktop/test/pr-check-records.test.ts` holds 821 at `c81c330f1`, so the new cases stand in a file of their own. The bound does not reach `pr-check/`.
