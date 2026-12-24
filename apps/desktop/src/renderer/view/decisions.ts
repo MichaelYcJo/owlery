@@ -157,8 +157,9 @@ export function unreadLines(workItem: WorkItem): string[] {
 /**
  * What the preview and a work item's view say, above the decisions, of a
  * word of the person's, a reversal, an answer or a step marked taken, that the work item's
- * record holds and no commit holds yet (`WorkItem.wordOwed`), and whether
- * it is a failure. While the word waits for a session: why, and that
+ * record holds and no commit holds yet (`WorkItem.wordOwed`), or of the
+ * branch's new name in its `routing.md` where that is all that waits
+ * (`WordOwed.of`), and whether it is a failure. While the commit waits for a session: why, and that
  * Owlery commits it once that has ended. Where its commit failed: git's
  * reason, and that Owlery tries again. Null where nothing is owed, and for
  * a daemon of an earlier build, which sends no such field.
@@ -166,6 +167,11 @@ export function unreadLines(workItem: WorkItem): string[] {
 export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
   const owed = workItem.wordOwed ?? null;
   if (owed === null) return null;
+  if (owed.of === "branch") {
+    return owed.waits === "retry"
+      ? { text: `The branch's new name in routing.md was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+      : { text: `The branch's new name in routing.md is in no commit yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+  }
   return owed.waits === "retry"
     ? { text: `The record holds a word of yours that was not committed: ${owed.why}. Owlery tries again.`, failed: true }
     : { text: `The record holds a word of yours that no commit holds yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
@@ -189,7 +195,7 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
     : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
 }
 
-/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line. */
+/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
 export function wordOwedMark(workItem: WorkItem): string {
-  return workItem.wordOwed?.waits === "retry" ? "word not committed" : "";
+  return workItem.wordOwed?.waits === "retry" && workItem.wordOwed.of !== "branch" ? "word not committed" : "";
 }

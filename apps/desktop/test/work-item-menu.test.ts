@@ -18,7 +18,7 @@
 // One start of the app serves every case (./menus-app.ts, `startApp`), on
 // a temporary clone with two work items, so the cases run in the order
 // they stand in.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -444,6 +444,59 @@ describe("the menus in the built app", () => {
     await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === "Third name"`, "the new title in the sidebar");
     expect(git(clone.repo, "branch", "--list", "owlery/*").split("\n").map((name) => name.trim()).filter(Boolean)).toEqual(["+ owlery/first-item", "+ owlery/third-name"]);
     expect(git(join(clone.root, "project", "second-item"), "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/third-name");
+  });
+
+  it("closes the rename dialog and says in the status line what git left where another process holds the lock of the repository's config, and clears the line at the next rename", async () => {
+    const lock = join(clone.repo, ".git", "config.lock");
+    const said = `document.getElementById("status").textContent`;
+    const renamed = async (name: string): Promise<void> => {
+      await renameTo(2, name);
+      await says("rename-plan", `The branch becomes owlery/${name.toLowerCase()}.`);
+      await app.click("#rename-branch");
+      await app.click("#rename-submit");
+      await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
+      await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === ${JSON.stringify(name)}`, "the new title in the sidebar");
+    };
+    writeFileSync(lock, "");
+    try {
+      await renamed("Fourth");
+      expect(await value<string>(said)).toContain("The branch is now owlery/fourth, but git did not say that it moved the branch's settings in the repository's config: ");
+    } finally {
+      rmSync(lock);
+    }
+    await renamed("Fifth");
+    expect(await value<string>(said)).not.toContain("The branch is now");
+  });
+
+  it("says in the view that the branch's new name in routing.md was not committed where a hook of the repository refuses the commit, with no mark on the work item's line, and no more once a commit on the branch lets the daemon try again (#1873)", async () => {
+    const worktree = join(clone.root, "project", "second-item");
+    const directory = join(worktree, "agentory", "threads", "1-second-item");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(worktree, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(directory, "routing.md"), `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${git(worktree, "symbolic-ref", "--short", "HEAD").trim()} |\n`);
+    git(worktree, "add", "agentory");
+    git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+    const hooks = join(clone.base, "refusing-hooks");
+    mkdirSync(hooks);
+    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\necho 'commits are held for the release.' >&2\nexit 1\n", { mode: 0o755 });
+    git(clone.repo, "config", "core.hooksPath", hooks);
+    try {
+      await renameTo(2, "Sixth");
+      await says("rename-plan", "The branch becomes owlery/sixth.");
+      await app.click("#rename-branch");
+      await app.click("#rename-submit");
+      await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
+      await app.click(line(SIDEBAR, 2));
+      const owed = "The branch's new name in routing.md was not committed: commits are held for the release. Owlery tries again.";
+      await app.until(`document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(owed)}`, "the sentence of the name whose commit the hook refused");
+      expect(await value<string>(`document.querySelector('${line(SIDEBAR, 2)}').textContent`)).not.toContain("not committed");
+    } finally {
+      git(clone.repo, "config", "--unset", "core.hooksPath");
+    }
+    // The person commits on the branch, and the pass tries the name again on the head that moved.
+    commitFile(worktree, "notes.txt");
+    await app.until(`!document.querySelector("#view-detail .word-owed")`, "the view with no name left to commit");
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: name the renamed branch in the work item's routing");
   });
 
   it("holds no button that adds a repository, and says on hover what the button at the sidebar's top and a repository's two buttons do, each named apart from what it says", async () => {
