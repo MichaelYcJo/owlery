@@ -1,4 +1,4 @@
-Closes #1788. Closes #1847. Closes #1008. Some cases of the desktop suite failed now and then, on the hosted runner or on a busy machine, and passed when they ran again. A probe that delays one read or one message at a time showed what produces each failure. Two of them were defects of Owlery itself.
+Closes #1788. Closes #1847. Closes #1008. Some cases of the desktop suite failed now and then, on the hosted runner or on a busy machine, and passed when they ran again. Probes that delay one step at a time showed what produces each failure. Two of them were defects of Owlery itself.
 
 While Owlery archives a work item, it ends the running panes first and stores the archive after. Lists sent in between offered to resume a pane that had just ended, and Owlery refused the press. Such a pane now reads as archived from the moment it ends. Where Owlery refuses the archive, the pane offers the resume again if its conversation can still start.
 

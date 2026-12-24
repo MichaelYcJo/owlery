@@ -7,3 +7,11 @@ The run at 00a13cf997c6 skipped 17 test files whole, so what each reaches stays 
 run: 00a13cf99 against 52b3ac93b
 plugin: 0.67.0
 ```
+
+The gate at 1ee463634ee5 ran the typecheck and 111 test files for the change since its last run at 00a13cf997c6: passed. The 1-minute load was 21.71 when the run started and 11.78 when it ended, on 12 cores.
+The run at 1ee463634ee5 skipped 2 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/role-session-settle.test.ts`, run by `role:run:settle` with `OWLERY_ROLE_RUN=settle`; `apps/desktop/test/role-session-stopped.test.ts`, run by `role:stopped` with `OWLERY_ROLE_REFUSAL=stopped`.
+
+```aicd
+run: 1ee463634 against 52b3ac93b
+plugin: 0.67.0
+```

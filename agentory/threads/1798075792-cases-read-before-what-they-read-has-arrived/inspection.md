@@ -42,3 +42,28 @@ Each command ran in `apps/desktop` of a clone at `00a13cf99`, and the clone is d
 target: 00a13cf997c62a9cd5a9573a007fb320f1a0c022 against 52b3ac93bcef85448395be922e2c0d52cb6a0801
 Verdict: withheld reason: three sentences of changelog.md and one comment do not hold at HEAD. (1) changelog.md:10 says Owlery refuses the press of a resume while a repository is removed; `daemon-repositories.ts:196` ends the panes of a removal that keeps the work items without holding them as deleting, and a probe had the resume carried out and the removal refused. A sentence that holds ends at "for a moment", with "and Owlery refuses the press" left out. (2) changelog.md:8 says `gh` is called once more; a read of a pull request whose merge Owlery owes makes at least two calls, `daemon-pull-request.ts:696`. A sentence that holds: "Where Owlery reads the pull request again as a run ends, it makes one more read through the person's `gh` than before." (3) changelog.md:6 gives 30 seconds "while the checks run or GitHub does not hold the pushed commit yet, and five minutes otherwise"; `daemon-pull-request.ts:527` waits 30 seconds wherever GitHub's head is another commit than the one Owlery pushed, a person's later push among them. Words that hold: "30 seconds while the checks run or GitHub's head is not the commit Owlery pushed". (4) `apps/desktop/test/daemon-run.ts:455` says "above the ids the cases give their own requests"; `carry-dialog.test.ts` gives 1_000_000. Words that hold: "above the ids given by the cases of the files that use it"
 ```
+
+## The second audit, at `1ee463634`
+
+It reads the four reasons above, the commits since `00a13cf99`, the whole of `changelog.md` and the gate's record. No case changed and no file under `apps/desktop/src` or `docs/`, so no case was run again.
+
+| Reason or claim | Read against | Result |
+|---|---|---|
+| (1) The press of a resume during a removal | `changelog.md:10`, `apps/desktop/src/daemon/daemon-repositories.ts:196` | holds: the sentence claims the offer alone. The title no longer says that Owlery offers no resume it would refuse |
+| (2) The read at a run's end | `changelog.md:8`, `apps/desktop/src/daemon/daemon-pull-request.ts:696` | holds: it counts a read and not a call |
+| (3) The wait of 30 seconds | `changelog.md:6`, `apps/desktop/src/daemon/daemon-pull-request.ts:527` | holds |
+| (4) The ids of `listsRead` | `apps/desktop/test/daemon-run.ts:455`; `git grep -c "listsRead\|withStoredWorkItems\|handedOver" -- apps/desktop/test/carry-dialog.test.ts` | holds: the file that gives the higher ids uses none of them |
+| Every other sentence of `changelog.md` | `apps/desktop/src/daemon/conversation-start.ts:86`, `apps/desktop/src/daemon/daemon-archive.ts#archiveWorkItem`, `apps/desktop/src/daemon/daemon-pull-request.ts#readPullRequest`, `apps/desktop/src/daemon/daemon-chain-run.ts:483` | holds |
+| The commit outside the records, which no round read | `git diff 00a13cf99..1ee463634 -- apps docs` | holds: it changes one comment, and `chain_check.py --inspecting` names no close to confirm |
+| The broad gate | `trail/gate.md` | holds: a passed run at `1ee463634`, which names no file as failing |
+
+Both rows of *Notes* above are answered in `frame/design.md` and `pr.md`. One note is new:
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `pr.md`: "A probe that delays one read or one message at a time showed what produces each failure" | The probe of A8 delayed the start of a chain's run (`frame/grounding.md` F3), which is neither. Words that hold: "Probes that delay one step at a time showed what produces each failure" |
+
+```aicd
+target: 1ee463634ee5d8fa57c023980dd0cdb51f875875 against 52b3ac93bcef85448395be922e2c0d52cb6a0801
+Verdict: cleared
+```
