@@ -86,7 +86,8 @@ const held = world((): Made => {
     moduleAt(repo, "2".repeat(40));
     write(repo, `${DIRECTORY}/left.md`, "A note\n");
   });
-  write(repo, "x", "x\n");
+  // The first path in git's order, so a reading that names the branch's own work names it before any other.
+  write(repo, "a.txt", "The branch's own\n");
   commitAll(repo, "feat: the branch's own work");
   merge(repo, "other");
   return made;
@@ -172,9 +173,10 @@ describe("a cleared inspection whose base gains work the branch had taken back",
   }, 60_000);
 
   it("is read as before where the verdict names no commit of the base, or one the repository does not hold, or one the base does not hold (S12, S13)", async () => {
-    const words: [string, (id: string) => string][] = [["the base's name alone", () => "main"], ["a commit the repository does not hold", () => `main@${"a".repeat(40)}`], ["a word that is no id", (id) => `main@${id.toUpperCase()}x`]];
+    const words: [string, (id: string) => string][] = [["the base's name alone", () => "main"], ["a commit the repository does not hold", () => `main@${"a".repeat(40)}`], ["a word that is no id", (id) => `main@${id.toUpperCase()}x`], ["a branch whose name reads as an id", () => "main@deadbeef"]];
     for (const [name, against] of words) {
       const made = await cleared(TAKES_BACK["whole.txt"]!, against);
+      git(made.repo, "branch", "deadbeef", "main");
       baseTakesOther(made.repo);
       expect(await readAt(made), name).toEqual([]);
     }

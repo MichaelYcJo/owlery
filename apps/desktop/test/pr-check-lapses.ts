@@ -59,8 +59,12 @@ export function baseTakesOther(repo: string, how: "a merge commit" | "a fast-for
 /** How many commits a name shares with `main`, neither of which holds another. */
 export const shared = (repo: string, name: string): number => git(repo, "merge-base", "--all", name, "main").trim().split("\n").length;
 
-/** What the check prints at the head. */
-export const printed = (made: { base: string; repo: string }): string => check(made, "ready", false, false).output;
+/** What the check prints at the head. It throws where the check ended in an exception, which names no inspection, as one that holds does. */
+export function printed(made: { base: string; repo: string }): string {
+  const { output } = check(made, "ready", false, false);
+  if (output.includes("Traceback (most recent call last)")) throw new Error(`the check ended in an exception: ${output}`);
+  return output;
+}
 
 /** Where the inspection lapsed as the check's inspection arm says it in `output`, the first path it names, or null where it holds. */
 export function checkSays(output: string): { path: string; on: string } | null {
