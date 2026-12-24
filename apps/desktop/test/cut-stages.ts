@@ -1,8 +1,8 @@
 // What the cases of a stage whose commit is cut or refused run on: a chain
 // run up to the commit of one stage, and what an end of the daemon at that
 // commit leaves (`cutStages`), for each file that names a stage as a `Cut`.
-// `CUTS` holds those of `chain-stage-cut.test.ts` and
-// `chain-stage-refused.test.ts`: a review round, the fix pass of a round, the
+// `CUTS` holds those of `chain-stage-cut.test.ts`,
+// `chain-stage-cut-worktree.test.ts` and `chain-stage-refused.test.ts`: a review round, the fix pass of a round, the
 // pass of a batch of line comments and the pass on a failure of a check, each
 // leaving one step for the person. The frame's stand in
 // `chain-frame-cut.test.ts`, a build's in `chain-build-cut.test.ts` and the
