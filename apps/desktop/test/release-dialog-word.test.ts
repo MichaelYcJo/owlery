@@ -150,9 +150,14 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     await value(`document.getElementById("release-word-1").setSelectionRange(3, 3)`);
     await type("release-version", "0.11.0");
     expect(await value<[string, number, number]>(`[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd]`)).toEqual(["release-word-1", 3, 3]);
+    // The daemon refuses the plan of the version typed while the release holds release/next, with the release's number in its sentence, so the sentence tells which number the plan was read under.
+    const planUnder = (version: string): string => `document.getElementById("release-plan").textContent.startsWith("Release ${version} of this repository is open on release/next")`;
+    await app.until(planUnder("1.0.0"), "the plan of the version typed, read before the word");
     // Return in the field sends the word, and not the dialog's press that opens a release, so no refusal of an opening stands. The lists that answer the word draw the row with no field, and the close, read again, goes on from its wait.
     await app.key("#release-word-1", KEYS.Enter);
     await app.until(`document.getElementById("release-word-1") === null && ${sentence}.textContent.includes("The release takes 0.10.0, planned as 0.9.0, the number you gave; the orchestrator proposed 1.0.0 on these grounds: ")`, "the row of the number the person gave, with no field");
+    // The word gave the release another number, which moves it, so the plan read before it is dropped and asked again (#1928 S2).
+    await app.until(planUnder("0.10.0"), "the plan of the version typed, asked again after the word");
     expect(kept()).toMatchObject({ version: "0.10.0", numberTaken: { planned: "0.9.0", proposed: "1.0.0", grounds: GROUNDS } });
     expect(typeof kept()?.numberTaken?.word).toBe("number");
     expect(await value<string>(`document.getElementById("release-error").textContent`)).toBe("");

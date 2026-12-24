@@ -1,0 +1,7 @@
+# Changelog: the release dialog keeps its plan, and its lists' rows stand clear of their scroll bar
+
+Issues #1928 and #1778: two repairs of the dialog that opens a release. The second reaches the lists of the other dialogs too.
+
+- **The plan of a typed version stays while Owlery reads a release's close and nothing moved (#1928).** Owlery reads the close of an open release again by a timer and notes the time of the read. The dialog took that time for a change of the release, so the plan in sight went and was asked again at the next lists the window received. The dialog now compares named fields of each release: its version, its state, the commit its branch was cut from, its milestone's number and title, why its opening stopped, and the pull request, the merge commit and the tag of its close. Where one of them changes, or a release appears or goes, the plan is asked again as before.
+- **A second "Hand over" is held by the button alone (#1928).** The button is drawn off while the first press waits. A second check behind it, which no press reached, is gone.
+- **The scroll bar of a dialog's list no longer covers the press at a row's end (#1778).** On a Mac that draws its scroll bars over the content, the bar lay over the end of presses such as "Take this number". Where a list of a dialog scrolls, its rows now end 16 points before the list's edge. The rows of a list that fits end where they did.
