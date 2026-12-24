@@ -55,6 +55,26 @@ No message between the daemon and the window changes its form. The refusal `arch
 ## Rule changes
 
 - change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: PR 하나는 검사가 도는 동안이나 GitHub의 head가 데몬이 올린 커밋이 아닌 동안에는 많아야 30초에 한 번, 그 밖에는 많아야 5분에 한 번 읽고, 클라이언트의 인사와 사람의 새로 고침은 PR마다 곧바로 읽습니다.
+  to: PR 하나는 검사가 도는 동안이나 GitHub의 head가 데몬이 올린 커밋이 아닌 동안에는 많아야 30초에 한 번, 그 밖에는 많아야 5분에 한 번 읽고, 클라이언트의 인사와 사람의 새로 고침은 PR마다 곧바로 읽습니다. 작업의 체인이 도는 동안 끝난 읽기는 아무것도 저장하지 않고 이 간격도 새로 시작하지 않으므로, 데몬은 그 실행이 끝날 때 PR을 다시 읽습니다. 실행이 다음 읽기의 시각을 정했거나 더는 지켜보지 않는 PR이면 그때 읽지 않습니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: It reads one at most once each 30 seconds while its checks run or GitHub's head is not the commit the daemon pushed, and at most once each 5 minutes otherwise, and a client's hello and the person's refresh read each one at once.
+  to: It reads one at most once each 30 seconds while its checks run or GitHub's head is not the commit the daemon pushed, and at most once each 5 minutes otherwise, and a client's hello and the person's refresh read each one at once. A read that ends while the work item's chain runs stores nothing and starts no such wait, so the daemon reads the pull request again as the run ends, unless the run set the time of the next read or the pull request is no longer followed.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 작업의 폴더나 브랜치가 없어졌거나, 에이전트가 그 대화를 더는 갖고 있지 않거나, 작업이 보관되었으면, 문장이 그중 무엇인지 말하고 단추는 서지 않습니다.
+  to: 작업의 폴더나 브랜치가 없어졌거나, 에이전트가 그 대화를 더는 갖고 있지 않거나, 작업이 보관되었거나 보관되는 중이면, 문장이 그중 무엇인지 말하고 단추는 서지 않습니다. 보관되는 중인 작업은 보관된 작업으로 말합니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: Where the work item's folder or branch is gone, the agent no longer keeps the conversation, or the work item is archived, the sentence says which, and no button stands.
+  to: Where the work item's folder or branch is gone, the agent no longer keeps the conversation, or the work item is archived or being archived, the sentence says which, an archive under way read as archived, and no button stands.
+- change
   file: docs/testing.ko.md
   section: 기다림
   from: **자기가 보낸 일 뒤에 데몬의 기록이나 저장소나 git을 읽는 테스트는 데몬이 그 일에 답했다는 표시가 온 뒤에 읽고, 데몬의 타이머에 걸린 것이 사실인 테스트는 벽시계를 읽는 대신 그 타이머가 기다리는 것을 붙잡습니다.** 표시는 그 일의 `requestId`를 단 답, 그 일이 정한 상태를 담은 목록, 또는 그 일의 답 뒤에 `apps/desktop/test/daemon-run.ts#settled`가 기다리는 거절입니다.
