@@ -102,7 +102,7 @@ The 60 presses of the plan's *Verified by* cell were sent once at `ad9a15bdb`, e
 
 Run at `ad9a15bdb`, each as `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`, of the 93 files `tests-reading.mjs` prints: `held-answers`, `files-view`, `diff-view`, `changes-place`, `hand-git-view`, `line-comments-view`, `new-inspection-view`, `archive-dialogs`, `records-dialog`, `work-item-form`, `pane-tabs`, `dialog-keeps-place`, `notification-click`, `workflow-edit`, `file-edit`, `unsaved-edit-kept`, `inspection-sheet-view`, `keyboard-place`, `press`, `file-sizes`, `citations` and `tests-reading`. They were chosen as the files that open the Changes tab, the Files tab, a pane, or a view or dialog that now waits. The others are the broad run's.
 
-All passed but one run of `unsaved-edit-kept`: the app's process still stood 40 s after a quit that leaves the daemon running, and the next case then found no window to press. Two more runs of the file at the same commit passed whole. The change touches that file's code only in the name of the hold, and what kept the process is not known.
+All passed but one run of `unsaved-edit-kept`: the app's process still stood 30 s after a quit that leaves the daemon running, and the next case then found no window to press. Two more runs of the file at the same commit passed whole. The change touches that file's code only in the name of the hold, and what kept the process is not known.
 
 The search for the facts the change removed or changed: which answers wait for a press and an open menu (R1), and the name `fileDraws`:
 
