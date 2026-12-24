@@ -11,7 +11,7 @@ In, the limit (#1935 and #269):
 3. A making of a worktree that git did not finish leaves nothing behind (C1 to C5): in a creation, in a hand-over of issues, in a restore of an archived work item and in the making of a ready worktree.
 4. A making of a work item's branch that git did not finish is answered by what stands (D1 to D6). It is a new subject, in `apps/desktop/src/daemon/branch-making.ts`, which `makeBranch` moves into from `apps/desktop/src/daemon/worktrees.ts`.
 5. The daemon's close ends the making of a worktree, and the making, the rename and the removal of a branch, as it ends a commit (E1 to E5). It ends the command the person's change asked for. What Owlery then does to take back or put back runs with the hooks off and is not ended, so no state is left half by the close itself.
-6. The work item's view says that its branch was not made, and why (D4, H1).
+6. The work item's view says that its branch was not made, and why, or that it was made and what git had not finished (D4, H1).
 
 In, the queue behind the title of #1935:
 
@@ -46,7 +46,7 @@ Out:
 | D1 a rename that makes the branch, git ended or refused after the switch | Given the branch stands and the worktree is on it, then the rename is carried out: the work item has the branch as one Owlery made, and `done` says what git did not finish | a running daemon with a `post-checkout` hook, once hanging and once refusing |
 | D2 the same, with the branch made and the worktree not on it | Then the branch is taken away again with the hooks off, the worktree stands detached at its commit, and the rename is refused with what git said | a `reference-transaction` hook that hangs, and one that refuses, at the worktree's `HEAD` |
 | D3 the same, with no branch made | Then the rename is refused with what git said, and nothing changed | the same way, at the branch's own ref |
-| D4 the branch made at the first commit | Given D1's state, then the work item gets the branch as its own and the log holds what git said. Given D2's or D3's state after git was ended, then the work item's view says that the branch was not made, why, and that Owlery tries again at the next commit and at a rename; the daemon asks git no more while the worktree's `HEAD` stands at that commit | a running daemon; the sentence by a case of the built window |
+| D4 the branch made at the first commit | Given D1's state, then the work item gets the branch as its own, the log holds what git said, and the work item's view says that the branch was made and what git had not finished, until the worktree's `HEAD` stands at another commit. Given D2's or D3's state after git was ended, then the work item's view says that the branch was not made, why, and that Owlery tries again at the next commit and at a rename; the daemon asks git no more while the worktree's `HEAD` stands at that commit | a running daemon; the sentence by a case of the built window |
 | D5 a creation from an issue | Where the branch's making did not end with exit 0, then the creation is undone as today, whatever stands | the case that stands for a refusing hook, and one for a hanging one |
 | D6 a commit made while the branch was made | Given a commit made in the worktree meanwhile, then no state above loses it: it is on the branch, or the worktree's `HEAD` still names it | a case of the new module |
 | E1 the close | Given a creation or a making of a branch whose hook does not end, when the daemon closes, then it is ended after the few seconds a commit has, what stands is taken back or kept as above, and the close resolves. No work item is stored for a creation ended so | a running daemon |
@@ -70,7 +70,7 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | `WorkItem.branchOwed`, optional, a text or null: what git said of the last try to make the work item's branch at its first commit, where git was ended and the worktree's `HEAD` still stands at that commit, without a period at its end. Null where nothing is owed: once the work item has a branch, once `HEAD` moved, and where it is archived. The daemon keeps it in memory, so a daemon that starts again tries once more. An absent field reads as null | the window |
+| H1 | `WorkItem.branchOwed`, optional, a text or null: what git said of the last try to make the work item's branch at its first commit, where git was ended and the worktree's `HEAD` still stands at that commit, without a period at its end. Null where nothing is owed: once the work item has a branch, once `HEAD` moved, and where it is archived. The daemon keeps it in memory, so a daemon that starts again tries once more. An absent field reads as null. `WorkItem.branchUnfinished`, optional, a text or null: what git said, or that it was ended, closed as a sentence, where the branch was made at the first commit and git did not end well (D1's state), while the worktree's `HEAD` stands at the commit it stood at then. It is kept as `branchOwed` is, is null where the work item is archived, and an absent field reads as null. At most one of the two holds a text | the window |
 | H2 | The 10-minute limit stands as one exported value of `apps/desktop/src/daemon/bounded-git.ts`, and one option of the daemon shortens it for *Scope* items 1 to 4, beside `commitLimitMs` and `configLimitMs`, which keep their meaning. The answer of a bounded run says whether git was ended, apart from its exit code | phases 2 and 3 |
 | H3 | A making of a worktree (phase 2), and a making, a rename and a removal of a branch (phase 3), each take the signal by which the daemon's close ends a commit, and each ends within its limit whatever its hooks do. A removal of a worktree takes the limit alone. So no step of the queue waits on a hook for longer than the limit for each git it runs | phase 4 |
 
@@ -90,16 +90,12 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
 - add
   file: docs/architecture.md
   section: Overall layout
-  to: - **Every git the daemon starts that can run a hook, a filter or a file system monitor of the person's repository ends within a limit, and what it left is read before anyone is answered.** The limit is ten minutes where no other rule names one, since a checkout of a large repository and a hook that prepares a worktree take minutes. Git is ended with its process group, and what asked for it is told the command and the limit. A worktree git did not finish making, where it was ended or a hook refused, is taken away again, and the creation, the restore or the ready worktree is refused with git's words. A branch git did not finish making is the work item's where the worktree stands on it, and is taken away again where it does not; a creation from an issue takes both the worktree and the branch away. A removal of a worktree that did not end is refused, with what stands of the folder, and the next delete goes on from what stands. What Owlery takes back runs no hook of the repository. Where git was ended while it made the branch of a first commit, and the worktree does not stand on it, the work item's view says why, and the daemon tries again at the next commit and at a rename.
-- add
-  file: docs/architecture.md
-  section: Overall layout
-  to: - **The daemon's changes of folders and branches run one after another in each repository, and no repository waits for another's.** Such a change is a creation, a rename or a making of a branch, an archive or a restore of a folder, a delete, a commit in the main checkout, a start of a chain and a ready worktree's making and removal. The changes of one repository run in the order they were asked for. Two repositories whose folders bear the same name share one order, since their worktrees stand in one folder. A block of ports is held from its choice until its work item is stored or its making failed, so two changes never choose the same one. The read of the archives at the daemon's start comes before every change.
+  to: - **Every git the daemon starts that can run a hook, a filter or a file system monitor of the person's repository ends within a limit, and what it left is read before anyone is answered.** The limit is ten minutes where no other rule names one, since a checkout of a large repository and a hook that prepares a worktree take minutes. Git is ended with its process group, and what asked for it is told the command and the limit. A worktree git did not finish making, where it was ended or a hook refused, is taken away again, and the creation, the restore or the ready worktree is refused with git's words. A branch git did not finish making is the work item's where the worktree stands on it, and is taken away again where it does not; a creation from an issue takes both the worktree and the branch away. A removal of a worktree that did not end is refused, with what stands of the folder, and the next delete goes on from what stands. What Owlery takes back runs no hook of the repository. Where git was ended while it made the branch of a first commit, and the worktree does not stand on it, the work item's view says why, and the daemon tries again at the next commit and at a rename. Where the worktree stands on it, the view says what git had not finished until the worktree stands at another commit.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name.
-  to: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name. Where git did not end while it made the branch at the first commit, and the worktree does not stand on it, the work item's view says so and why, and Owlery tries again at the next commit or at a rename.
+  to: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name. Where git did not end while it made the branch at the first commit, and the worktree does not stand on it, the work item's view says so and why, and Owlery tries again at the next commit or at a rename. Where git made the branch and did not finish, as where a hook it runs after that did not end, the view says what git had not finished until the next commit.
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
@@ -108,16 +104,12 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
-  to: - **사람의 저장소에 있는 훅, 필터, 파일 시스템 감시 프로그램을 돌릴 수 있는 git은 데몬이 띄운 것이면 모두 제한 시간 안에 끝나고, 데몬은 git이 남긴 것을 읽은 다음 답합니다.** 다른 규칙이 정하지 않으면 제한 시간은 10분입니다. 큰 저장소를 체크아웃하거나 훅이 워크트리를 준비하는 데 몇 분이 걸리기 때문입니다. git은 프로세스 그룹째 끝내고, 그 git을 부른 일에는 명령과 제한 시간을 말합니다. git이 끝나지 않았거나 훅이 거절해서 다 만들지 못한 워크트리는 다시 치우고, 작업 생성, 복원, 준비해 두는 워크트리는 git의 말과 함께 거절합니다. git이 다 만들지 못한 브랜치는 워크트리가 그 위에 서 있으면 작업의 브랜치가 되고, 서 있지 않으면 다시 치웁니다. 이슈에서 시작하는 작업 생성은 이때 워크트리와 브랜치를 모두 치웁니다. 끝나지 않은 워크트리 지우기는 폴더가 어떻게 남았는지 말하며 거절하고, 다음 삭제가 남은 것에서 이어 갑니다. Owlery가 만든 것을 되돌릴 때는 저장소의 훅을 돌리지 않습니다. 첫 커밋 때 브랜치를 만들던 git을 끝냈고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 이유를 말하고, 데몬은 다음 커밋 때와 이름을 바꿀 때 다시 만듭니다.
-- add
-  file: docs/architecture.ko.md
-  section: 전체 구성
-  to: - **폴더와 브랜치를 바꾸는 데몬의 일은 저장소마다 하나씩 차례로 돌고, 어느 저장소도 다른 저장소의 일을 기다리지 않습니다.** 작업 생성, 브랜치의 이름 바꾸기와 만들기, 폴더를 지우는 보관과 그 복원, 삭제, 메인 체크아웃에 하는 커밋, 체인의 시작, 준비해 두는 워크트리를 만들고 지우는 일이 여기에 듭니다. 한 저장소의 일은 요청받은 순서대로 돕니다. 폴더 이름이 같은 두 저장소는 워크트리가 한 폴더에 서므로 순서를 함께 씁니다. 포트 묶음은 고른 때부터 작업이 저장되거나 만들기가 실패할 때까지 붙들어 두므로, 두 일이 같은 묶음을 고르지 않습니다. 데몬이 시작하면서 보관함을 읽는 일은 모든 일보다 먼저 끝납니다.
+  to: - **사람의 저장소에 있는 훅, 필터, 파일 시스템 감시 프로그램을 돌릴 수 있는 git은 데몬이 띄운 것이면 모두 제한 시간 안에 끝나고, 데몬은 git이 남긴 것을 읽은 다음 답합니다.** 다른 규칙이 정하지 않으면 제한 시간은 10분입니다. 큰 저장소를 체크아웃하거나 훅이 워크트리를 준비하는 데 몇 분이 걸리기 때문입니다. git은 프로세스 그룹째 끝내고, 그 git을 부른 일에는 명령과 제한 시간을 말합니다. git이 끝나지 않았거나 훅이 거절해서 다 만들지 못한 워크트리는 다시 치우고, 작업 생성, 복원, 준비해 두는 워크트리는 git의 말과 함께 거절합니다. git이 다 만들지 못한 브랜치는 워크트리가 그 위에 서 있으면 작업의 브랜치가 되고, 서 있지 않으면 다시 치웁니다. 이슈에서 시작하는 작업 생성은 이때 워크트리와 브랜치를 모두 치웁니다. 끝나지 않은 워크트리 지우기는 폴더가 어떻게 남았는지 말하며 거절하고, 다음 삭제가 남은 것에서 이어 갑니다. Owlery가 만든 것을 되돌릴 때는 저장소의 훅을 돌리지 않습니다. 첫 커밋 때 브랜치를 만들던 git을 끝냈고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 이유를 말하고, 데몬은 다음 커밋 때와 이름을 바꿀 때 다시 만듭니다. 워크트리가 그 브랜치 위에 서 있으면, 워크트리가 다른 커밋에 설 때까지 작업 화면이 git이 끝내지 못한 것을 말합니다.
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다.
-  to: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 첫 커밋 때 브랜치를 만들던 git이 끝나지 않았고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 그 사실과 이유를 말하고, Owlery는 다음 커밋 때나 이름을 바꿀 때 다시 만듭니다.
+  to: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 첫 커밋 때 브랜치를 만들던 git이 끝나지 않았고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 그 사실과 이유를 말하고, Owlery는 다음 커밋 때나 이름을 바꿀 때 다시 만듭니다. git이 브랜치를 만들고 나서 끝나지 못했으면, 예를 들어 그 뒤에 도는 훅이 끝나지 않았으면, 다음 커밋 때까지 작업 화면이 git이 끝내지 못한 것을 말합니다.
 
 ## Statements of a rewritten fact
 
@@ -170,10 +162,18 @@ A comment that says a step runs in the queue of changes, or waits behind the cre
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
-| the one promise every change waits on, and its queueing | `apps/desktop/src/daemon/daemon.ts#changing` | `apps/desktop/src/daemon/change-queue.ts` |
 | the bounded runner of git | `apps/desktop/src/daemon/worktree-stands.ts#commitRunner` | `apps/desktop/src/daemon/bounded-git.ts`, with its limits and its types; each import is re-pointed |
 | the making of a branch among the makings of a worktree | `apps/desktop/src/daemon/worktrees.ts#makeBranch` | `apps/desktop/src/daemon/branch-making.ts` |
 
 No case is removed. The cases of `apps/desktop/test/worktrees.test.ts` that hold the making of a branch keep what they assert, in that file or beside the new module.
+
+## What phase 4 carries
+
+`## Removes` and `## Rule changes` above hold what phases 1 to 3 do, the first pull request. Phase 4 does these, in a second one, which moves them there.
+
+- It removes the one promise every change waits on, and its queueing (`apps/desktop/src/daemon/daemon.ts#changing`), which lands in `apps/desktop/src/daemon/change-queue.ts`.
+- Changes of different repositories run beside each other from then on, so two large checkouts can load the disk at once.
+- It adds this rule to *Overall layout* of `docs/architecture.md`: "**The daemon's changes of folders and branches run one after another in each repository, and no repository waits for another's.** Such a change is a creation, a rename or a making of a branch, an archive or a restore of a folder, a delete, a commit in the main checkout, a start of a chain and a ready worktree's making and removal. The changes of one repository run in the order they were asked for. Two repositories whose folders bear the same name share one order, since their worktrees stand in one folder. A block of ports is held from its choice until its work item is stored or its making failed, so two changes never choose the same one. The read of the archives at the daemon's start comes before every change."
+- It adds the same rule to *전체 구성* of `docs/architecture.ko.md`: "**폴더와 브랜치를 바꾸는 데몬의 일은 저장소마다 하나씩 차례로 돌고, 어느 저장소도 다른 저장소의 일을 기다리지 않습니다.** 작업 생성, 브랜치의 이름 바꾸기와 만들기, 폴더를 지우는 보관과 그 복원, 삭제, 메인 체크아웃에 하는 커밋, 체인의 시작, 준비해 두는 워크트리를 만들고 지우는 일이 여기에 듭니다. 한 저장소의 일은 요청받은 순서대로 돕니다. 폴더 이름이 같은 두 저장소는 워크트리가 한 폴더에 서므로 순서를 함께 씁니다. 포트 묶음은 고른 때부터 작업이 저장되거나 만들기가 실패할 때까지 붙들어 두므로, 두 일이 같은 묶음을 고르지 않습니다. 데몬이 시작하면서 보관함을 읽는 일은 모든 일보다 먼저 끝납니다."
 
 Framed 2026-12-24 by framer, before the build.

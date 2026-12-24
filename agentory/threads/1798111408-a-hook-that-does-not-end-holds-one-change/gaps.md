@@ -11,4 +11,4 @@ state: open
 
 ## Not done
 
-nothing
+- Phase 4 of `frame/plan.md`, the order of changes kept for each repository, is not in this pull request. A second pull request carries it. Until that merges, one queue still holds the changes of every repository, so a hook that does not end in one repository holds the changes of the others too, for up to the limit of each git it hangs.
