@@ -36,6 +36,11 @@ docs/architecture.ko.md, and the `to:` of frame/design.md, in place of "정리, 
   씁니다.
 ```
 
+```aicd
+verdict: fixed 51f785c1a
+answer: the sentence speaks of `decisions.md` alone, in both editions and in the frame. The close blocks are left out, since the next run writes them anew and nobody acts on the ones left.
+```
+
 ## Confirmations
 
 What matched: whether the sentences on what the chain does with a judgment it finds hold for each kind. For a settlement and a weighing the step is written only where a finding goes to a follow-up issue and the record holds none. A deferred or `follow-up` finding is closed `deferred decision <id>`, a rejected one `rejected`, and one left to fix stays open. A ruling is committed with no write of its own. A judgment of only fixes closes nothing, as the next sentence of the paragraph says.
