@@ -92,4 +92,10 @@ describe("the phases of a plan", () => {
     expect(() => withClosed(text, 1, "0123456789abcdef")).toThrow("phase 1's Status cell is closed already");
     expect(() => withClosed(plan([["1", "done"]]), 1, "0123456789abcdef")).toThrow(PhasesUnread);
   });
+
+  it("names another commit in a cell a commit closed where that is asked for, and never in one a person deferred", () => {
+    const text = plan([["1", "`9771b389`"], ["2", "deferred #12"]]);
+    expect(withClosed(text, 1, "0123456789abcdef", true)).toBe(text.replace("9771b389", "01234567"));
+    expect(() => withClosed(text, 2, "0123456789abcdef", true)).toThrow("phase 2's Status cell is closed already");
+  });
 });

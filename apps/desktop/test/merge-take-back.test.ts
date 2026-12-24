@@ -479,7 +479,7 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     symlinkSync(outside, kept);
     write(outside, "9/own.txt", "the person's\n");
     dropCopies(run, 9);
-    expect([held(outside), lines()]).toEqual([{ "own.txt": "the person's\n", "9/own.txt": "the person's\n" }, [8, 9].map((id) => `the copies of what was written in the merges of work item ${String(id)} were not removed: ${id === 8 ? join(kept, "8") : kept} is no folder, and Owlery follows no link there`)]);
+    expect([held(outside), lines()]).toEqual([{ "own.txt": "the person's\n", "9/own.txt": "the person's\n" }, [8, 9].map((id) => `the copies kept of texts of work item ${String(id)} were not removed: ${id === 8 ? join(kept, "8") : kept} is no folder, and Owlery follows no link there`)]);
   });
 
   it("lists each text of the work item's whole copies by its path from the run folder, a link as itself, and none where something else stands in the folder's place", () => {
@@ -506,7 +506,7 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     }
     expect(listed).toEqual(named);
     expect(held(join(kept, "7"))).toEqual({ "1/files/a.txt": "7/1/files/a.txt\n", "2/staged/b.txt": "7/2/staged/b.txt\n", "part-cut/files/a.txt": "7/part-cut/files/a.txt\n" });
-    expect(lines()).toEqual([`the copies of what was written in the merges of work item 7 were not removed: the daemon cannot read \`taken-back/${closed}/\``]);
+    expect(lines()).toEqual([`the copies kept of texts of work item 7 were not removed: the daemon cannot read \`taken-back/${closed}/\``]);
     dropCopies(run, 7);
     expect(readdirSync(kept)).toEqual(["77"]);
   });
@@ -530,7 +530,7 @@ describe("what becomes of the copies kept of a work item (#1875's A11)", () => {
     setCopiesAside(run, 7);
     expect(readdirSync(kept).sort()).toEqual(["7-earlier-1", "7-earlier-2", "77"]);
     expect([held(join(kept, "7-earlier-1"))["1/files/a.txt"], held(join(kept, "7-earlier-2"))]).toEqual(["7/1/files/a.txt\n", { "1/files/next.txt": "the next one's\n" }]);
-    expect(lines()).toEqual([1, 2].map((n) => `copies of what was written in the merges of an earlier work item 7 were set aside in ${join(kept, `7-earlier-${String(n)}`)}`));
+    expect(lines()).toEqual([1, 2].map((n) => `copies kept of texts of an earlier work item 7 were set aside in ${join(kept, `7-earlier-${String(n)}`)}`));
   });
 
   it("makes no copy, and removes nothing, through a link in the place of the work item's folder, so the merge stays under way", async () => {

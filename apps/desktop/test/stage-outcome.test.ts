@@ -10,7 +10,7 @@
 // commits in their order stands in `chain-handover.test.ts` and
 // `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
-import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
 import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
 import type { ChainStage } from "../src/shared/protocol-chain";
 
@@ -79,6 +79,19 @@ describe("what a chain's stage decides", () => {
     expect(taken).toBe(1);
     const alone = readDecisionRecord(stageChange([], "crafter", LOCAL, note)?.("") ?? "");
     expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);
+  });
+
+  it("leaves no step that already stands `left` in the same words, whoever left it, and leaves anew one the person marked taken, one that says otherwise what it does and one that says otherwise how", () => {
+    const left = (text: string, does: string, how = STEP.how): string => stageChange([{ ...STEP, does, how, grounds: "Another reason." }], "proofer", null, () => undefined)?.(text) ?? "";
+    const stood = left("", `${STEP.does}`);
+    const states = (text: string): string[][] => readDecisionRecord(text).steps.map(({ does, how, state }) => [does, how, state]);
+    expect(stageChange([STEP], "crafter", null, () => undefined)?.(stood)).toBe(stood);
+    // The words are compared as the record holds them, on one line.
+    expect(left(stood, ` ${STEP.does.replace(" the", "\nthe")} `)).toBe(stood);
+    const first = [STEP.does, STEP.how];
+    expect(states(left(withStepTaken(stood, 1), STEP.does))).toEqual([[...first, "taken"], [...first, "left"]]);
+    expect(states(left(stood, "Publish the pages."))).toEqual([[...first, "left"], ["Publish the pages.", STEP.how, "left"]]);
+    expect(states(left(stood, STEP.does, "By hand."))).toEqual([[...first, "left"], [STEP.does, "By hand.", "left"]]);
   });
 
   it("fails a stage whose session ended other than finished, with the session's error or that the session failed, and with what `after` threw, its full stops taken off its end", () => {
