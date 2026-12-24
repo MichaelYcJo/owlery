@@ -38,7 +38,7 @@ const builtWork = world(() => stageWorld("built"));
 const clearedWork = world(() => stageWorld("cleared"));
 
 const BY_HAND_URL = "https://github.com/owner/project/pull/7";
-const OPENS_NO_OTHER = "the branch's pull request #7 merged, so Owlery opens no other";
+const OPENS_NO_OTHER = "the branch's pull request #7 merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand";
 
 /** What `gh pr list --state merged` prints of a pull request that holds the commits given, the last its head, and merged as `merge`, after each work item of these cases was made. */
 const merged = (commits: readonly string[], merge: string, given: object = {}): object => ({ number: 7, url: BY_HAND_URL, isCrossRepository: false, headRefOid: commits.at(-1), commits: commits.map((oid) => ({ oid })), mergeCommit: { oid: merge }, mergedAt: "2099-01-01T00:00:00Z", ...given });

@@ -105,7 +105,7 @@ export class MergedMeanwhile {
       throw new Error(`the branch's pull request #${String(found.number)} merged and was not read, so Owlery opens no other: ${whyOf(error)}`);
     }
     if (this.uses.isClosed()) throw new Error("the daemon closed");
-    throw new Error(`the branch's pull request #${String(found.number)} merged, so Owlery opens no other`);
+    throw new Error(`the branch's pull request #${String(found.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
   }
 
   /**
@@ -128,7 +128,7 @@ export class MergedMeanwhile {
     if (this.uses.isClosed()) throw new Error("the daemon closed");
     const now = this.stored(workItemId);
     const merged = [read, now].find((each) => each?.state === "merged");
-    if (merged) throw new Error(`the work item's pull request #${String(merged.number)} merged, so Owlery opens no other`);
+    if (merged) throw new Error(`the work item's pull request #${String(merged.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
     if (now !== null && now.url !== stored.url) await this.storedUnmerged(workItemId);
   }
 
