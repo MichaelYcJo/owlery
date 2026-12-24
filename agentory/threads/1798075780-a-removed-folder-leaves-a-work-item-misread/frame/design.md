@@ -60,35 +60,35 @@ No flow of steps changes, so no `user-flow.md` is owed. A person sees facts that
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: A person's word on such a work item is refused, since there is no worktree to write it in.
-  to: What the daemon shows of the records at the branch's head, the route, the inspection and the sheet among them, it then reads by the directory that names the branch there. A person's word on such a work item, a change of its route among them, is refused, since there is no worktree to write it in.
-- change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 그런 작업에 사람이 남기는 말은 적을 워크트리가 없으므로 데몬이 거절합니다.
   to: 이때 경로, 검수, 기록 시트처럼 브랜치 head의 기록에서 보여 주는 것은 그 브랜치를 지목하는 디렉터리로 읽습니다. 그런 작업에 사람이 남기는 말은 경로를 바꾸는 것까지 적을 워크트리가 없으므로 데몬이 거절합니다.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: Where the folder is gone and the daemon reads no such store, the record it compares is the one it last held, which a read of the branch replaces, and it compares only where it read the merged commit while the folder stood.
-  to: Where the folder is gone and the daemon reads no such store, the record it compares is the one it last held, which a read of the branch replaces, and it finds the record at the merged commit by the directory that read found.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 이때는 폴더가 있는 동안 머지된 커밋을 읽어 둔 경우에만 견줍니다.
   to: 머지된 커밋의 기록은 브랜치를 읽을 때 찾은 디렉터리로 찾습니다.
 - change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: so the judgment and the frame of the work items still framing run meanwhile, and one message of the person's answers the whole request.
-  to: so the judgment and the frame of the work items still framing run meanwhile, and one message of the person's answers the whole request. The batch of a work item whose folder a person removed is read from the record the daemon holds of it, and the request's answers are refused only where that record holds an open question of the batch or no batch.
-- change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그래서 아직 프레임을 짜는 작업의 판단과 프레임은 그동안에도 돌고, 사람의 메시지 하나가 요청 전체에 답합니다.
-  to: 그래서 아직 프레임을 짜는 작업의 판단과 프레임은 그동안에도 돌고, 사람의 메시지 하나가 요청 전체에 답합니다. 사람이 폴더를 지운 작업의 묶음은 데몬이 지닌 그 작업의 기록에서 읽고, 그 기록에 묶음의 열린 질문이 있거나 묶음이 없을 때에만 요청의 답을 거절합니다.
+  to: 그래서 아직 프레임을 짜는 작업의 판단과 프레임은 그동안에도 돌고, 사람의 메시지 하나가 요청 전체에 답합니다. 사람이 폴더를 지운 작업의 묶음은 데몬이 지닌 그 작업의 기록에서 읽고, 그 작업 때문에 요청의 답을 거절하는 것은 그 기록에 묶음의 열린 질문이 있거나 묶음이 없을 때뿐입니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: A person's word on such a work item is refused, since there is no worktree to write it in.
+  to: What the daemon shows of the records at the branch's head, the route, the inspection and the sheet among them, it then reads by the directory that names the branch there. A person's word on such a work item, a change of its route among them, is refused, since there is no worktree to write it in.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: Where the folder is gone and the daemon reads no such store, the record it compares is the one it last held, which a read of the branch replaces, and it compares only where it read the merged commit while the folder stood.
+  to: Where the folder is gone and the daemon reads no such store, the record it compares is the one it last held, which a read of the branch replaces, and it finds the record at the merged commit by the directory that read found.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon starts no stage of a work item that holds its batch while its request holds an open question of the batch or a work item that holds none yet, so the judgment and the frame of the work items still framing run meanwhile, and one message of the person's answers the whole request.
+  to: The daemon starts no stage of a work item that holds its batch while its request holds an open question of the batch or a work item that holds none yet, so the judgment and the frame of the work items still framing run meanwhile, and one message of the person's answers the whole request. The batch of a work item whose folder a person removed is read from the record the daemon holds of it, and the request's answers are refused for it only where that record holds an open question of the batch or no batch.
 
 ## Removes
 
