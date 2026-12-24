@@ -167,6 +167,7 @@ describe("a judgment of the route left in the worktree, while another act holds 
     c.send({ type: "pushWorkItem", requestId: 90, workItemId: id });
     await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
     reading.release();
+    // A wait that measures time on purpose: a commit that did not wait for the push's turn would land within it.
     expect(await within(() => (head(worktree) !== routed ? "a commit beside the push" : undefined), { ms: 1_000, poll: 100 })).toBeUndefined();
     const byHand = routingOf(worktree).replace("| Merge | the person |", "| Merge | Owlery |");
     write(worktree, ROUTING, byHand);
