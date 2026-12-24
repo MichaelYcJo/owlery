@@ -25,7 +25,7 @@ export const SESSION_FAILED = "the session failed";
 /** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage that runs again, since its first answer was not committed, does (`cut-commit.ts`). */
+/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */

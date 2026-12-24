@@ -19,11 +19,10 @@
 // `cut-commit.test.ts`. Every session runs on the fake adapter, and no case
 // starts an agent.
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { askBlock, clean, closesBlock, commitFix, linedRecord, noted, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
-import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, head, status } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, status } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, STEP, cutStages, ended, keptAt, readsHead, readsKept, recorded, refusedCalls, steps, under } from "./cut-stages";
 import { branchOf, git } from "./repositories";
