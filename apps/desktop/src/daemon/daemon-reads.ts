@@ -42,8 +42,9 @@ import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
 
-/** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, and what it gave. */
+/** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
 interface BranchReadOf {
+  turn: number;
   asked: BranchAsk;
   read: BranchRead;
 }
@@ -113,6 +114,9 @@ export class ReadsSubject {
   private commitsReadAt = 0;
   // The read of the counts under way, which a hello that arrives meanwhile waits on, and after whose end a `readLists` that arrives meanwhile reads again.
   readingCommits: Promise<void> | undefined;
+  // The reads of a branch, counted in the order they begin, and the turn of the read of each work item's branch whose answer was last taken, by the work item's id. A read takes as long as git needs, so one that began earlier can end later.
+  private turns = 0;
+  private readonly taken = new Map<number, number>();
   private readonly store: ReadsUses["store"];
   private readonly clients: ReadsUses["clients"];
   private readonly renaming: ReadsUses["renaming"];
@@ -223,8 +227,9 @@ export class ReadsSubject {
     }
     await Promise.all(
       [...byRepository].map(async ([repo, asks]) => {
+        const turn = (this.turns += 1);
         const read = await readBranches(repo, asks.map(({ asked }) => asked));
-        asks.forEach(({ held, asked }, at) => reads.set(held, { asked, read: read[at]! }));
+        asks.forEach(({ held, asked }, at) => reads.set(held, { turn, asked, read: read[at]! }));
       }),
     );
     const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held))))), ...(await Promise.all(open.map((held) => this.readFromBranch(held, reads.get(held)))))];
@@ -262,7 +267,7 @@ export class ReadsSubject {
    * distance from the base changed while the head stayed (`changesOf`). Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
    * them, so no client is sent the count of one head beside the facts of
-   * another; where the head stayed, a count that changed is kept at once. The inspection is kept in memory alone, and the copy a
+   * another. The inspection is kept in memory alone, and the copy a
    * look keeps of the lists is never read for it: a daemon that starts reads
    * it again from git. A work item with no branch yet is read at the commit
    * its worktree's `HEAD` stands at, as its branch's head would be, and its
@@ -271,10 +276,20 @@ export class ReadsSubject {
    * item is then given its branch (`branchUp`). A work item with a branch is
    * read through `branch-since-base.ts#readBranches`, and `given` is what a
    * read of its repository's branches already asked and gave of it.
+   *
+   * What the read gives is written at its end, in one step, and only where no
+   * read of the work item's branch that began later was taken before: a slow
+   * read that began before a commit puts nothing over the reading of that
+   * commit, and answers that nothing changed. A read that has not
+   * ended, was dropped or threw is not taken, so it keeps no other read from
+   * writing. Where git itself failed, the read finds no branch
+   * (`branch-since-base.ts#readBranches`) and is taken so, and the next read
+   * brings the branch back.
    */
   async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
     const { baseCommit, branch } = given?.asked ?? item;
+    const turn = given?.turn ?? (this.turns += 1);
     if (baseCommit === null) return false;
     const repo = repository.folder;
     let count: number | null;
@@ -291,38 +306,36 @@ export class ReadsSubject {
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
     if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
-    const kept = this.branches.get(item.id);
+    const held = this.branches.get(item.id);
     // A folder that is still being copied back can hold the work item's directory and no `.git` yet, and git reads nothing in it then.
     const directoryReads = (): boolean => existsSync(join(item.worktree, ".git")) && workItemDirectory(item.worktree, item.branch) !== null;
     // What was read at this head without the two is read again once the worktree holds them, as after a folder that was gone stands again.
-    const again = head !== null && kept?.withoutDirectory === true && directoryReads();
-    const change = branchReadChange({ head: again ? null : (kept?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
-    if (change.distance) this.aheadCounts.set(item.id, distance);
+    const again = head !== null && held?.withoutDirectory === true && directoryReads();
+    const change = branchReadChange({ head: again ? null : (held?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
+    /** Writes what the read gives, the reading where the branch has one, and answers whether the read was taken. */
+    const take = (reading: BranchReading | undefined): boolean => {
+      if (turn < (this.taken.get(item.id) ?? 0)) return false;
+      this.taken.set(item.id, turn);
+      this.aheadCounts.set(item.id, distance);
+      this.commitCounts.set(item.id, count);
+      if (reading === undefined) this.branches.delete(item.id);
+      else this.branches.set(item.id, reading);
+      return true;
+    };
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read.
-    const held = this.branches.get(item.id);
-    if (change.distance && held !== undefined && held.head === head) {
-      const [changes, prefix] = await Promise.all([this.changesOf(item, repo, baseCommit, head), basePrefix(repo, item.baseBranch)]);
-      this.branches.set(item.id, { ...held, changes, prefix });
+    if (change.head.kind === "same" || change.head.kind === "count") {
+      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch)]) : null;
+      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1] }) && (change.distance || change.head.kind === "count");
     }
-    if (change.head.kind === "same") return change.distance;
-    if (change.head.kind === "count") {
-      this.commitCounts.set(item.id, count);
-      return true;
-    }
-    if (change.head.kind === "gone") {
-      // The branch is gone, and what was read of it with it.
-      this.branches.delete(item.id);
-      this.commitCounts.set(item.id, count);
-      return true;
-    }
+    // A branch that is gone takes what was read of it with it.
+    if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const found = directoryReads();
     const inspected = this.inspectionOf(item, moved);
     const [commits, changes, inspection, marks, cameBack, { route, reviewed, roles, skeleton, workflow }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), inspected.then((read) => this.cameBackOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(repo, item.baseBranch)]);
-    // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, withoutDirectory: !found || !directoryReads() });
-    this.commitCounts.set(item.id, count);
+    // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
+    if (!take({ head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, withoutDirectory: !found || !directoryReads() })) return false;
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
   }
@@ -471,9 +484,9 @@ export class ReadsSubject {
    * under way, and tells every client where it moved: a chain that rested or
    * stopped has committed the records of its stages, and the inspection they hold
    * is read without a wait of one interval, and a work item restored from its
-   * archive was read by no read meanwhile. A read that began before the
-   * chain's last commit ends first, so it does not put an earlier head's
-   * reading back over this one. The daemon's close waits for the read.
+   * archive was read by no read meanwhile. A read of every branch that starts
+   * while this one is under way began later, and this one then writes nothing
+   * over it (`readBranch`). The daemon's close waits for the read.
    */
   readBranchNow(workItemId: number): void {
     const under = this.readingCommits ?? Promise.resolve();
