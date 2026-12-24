@@ -23,6 +23,7 @@ import { mergesAfter, owingRound } from "../round-commits";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
+import { holdsRuling } from "./inspector-ruling";
 import { convergedOf, foldsOf } from "./judgments";
 import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
 import { weighingsOf } from "./should-weighing";
@@ -197,7 +198,7 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * which the inspection of the cleared commit lapsed by the head, whether the newest
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
- * commit with the base), the questions the record of decisions carries to the
+ * commit with the base and from the record of decisions the head holds), the questions the record of decisions carries to the
  * person, the last round's open `should` findings and the weighings that
  * stand (`Standing.shoulds`, `Standing.weighings`), the chains of the last
  * round's open findings at their third finding (`Standing.atThird`), and the
@@ -371,12 +372,12 @@ export async function standingOf(worktree: string, directory: string, head: stri
     beyond.push({ name: check.name, commit, holds: read.since.every((path) => closingRecord(path, from(directory))) && read.dropped.length === 0, inputUnread: read.input.unread });
   }
   const failures = await failureStandings(worktree, await failuresAt(worktree, head, from(directory)), { head, against, directory: from(directory), config, configText, checks, runs: gate.runs });
-  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict.
+  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict, unless the record of decisions the head holds has the ruling, which a commit of something else then carried there. The worktree's copy is not read for it: a ruling that stands there alone is still to commit.
   let unruled = false;
   if (verdict?.is === "undecided") {
     const shared = await sharedCommit(worktree, head, against);
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
-    unruled = recorded?.subject === VERDICT_SUBJECT;
+    unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), inspection.verdicts.length);
   }
   const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {

@@ -213,7 +213,17 @@ describe("the record of a ruling on a stage's questions", () => {
     ]);
   });
 
-  it("commits the record of decisions under the ruling's subject for an inspector's question, and takes the writes back where that commit fails, since the order asks the question again", () => {
+  it("opens the grounds of each ruling on an inspector's question with the run that asked, a step's, a decision's and a carried question's (#1807, H1)", () => {
+    const rulings: Ruling[] = [
+      { question: 1, is: "step", does: "Rotate the key.", how: "In the console.", grounds: "It leaves the machine." },
+      { question: 1, is: "chosen", decided: "The draft store.", grounds: "Easiest to undo.", heavy: null },
+      { question: 1, is: "defer", grounds: "Neither settles it." },
+    ];
+    const grounds = rulingRecord(DIRECTORY, "inspection", 2, rulings, asks, 3).writes.map((write) => (write.is === "step" ? write.step.grounds : write.decision.grounds));
+    expect(grounds).toEqual(["On the inspector's question of run 3: It leaves the machine.", "On the inspector's question of run 3: Easiest to undo.", "On the inspector's question of run 3: Neither settles it."]);
+  });
+
+  it("commits the record of decisions under the ruling's subject for an inspector's question, and takes the writes back where that commit fails, since the question stays owed and is asked again", () => {
     const { files, subject, takesBack } = rulingRecord(DIRECTORY, "inspection", 2, [], asks);
     expect({ files, subject, takesBack }).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's ruling on the inspector's question", takesBack: true });
   });

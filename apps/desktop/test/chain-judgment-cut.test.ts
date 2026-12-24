@@ -1,9 +1,11 @@
 // layer: daemon
-// A settlement or a weighing the daemon wrote into the work item's record of
-// decisions and did not commit before it ended (#1807, #660): the chain's
-// next run commits it once, with one filing step and with what the person
-// wrote on either, and asks nothing again, unless a person rewrote the
-// decision by hand to one the judgment could not have made. One case ends a daemon in a
+// A settlement, a weighing or a ruling on an inspector's question the daemon
+// wrote into the work item's record of decisions and did not commit before it
+// ended (#1807, #660): the chain's next run commits it once, with one filing
+// step where it owes one and with what the person wrote on either, and asks
+// nothing again, unless a person rewrote a settlement or a weighing by hand to
+// one the judgment could not have made, or an earlier build of Owlery wrote
+// the ruling. One case ends a daemon in a
 // process of its own (`cut-judgment-daemon.ts`) with `SIGKILL` while a git
 // hook holds the commit. The others copy the work item's directory in the
 // hook, as the daemon left it when it asked git for the commit, let the
@@ -17,9 +19,10 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
+import { INSPECTION_RULING_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
-import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, settlementBlock, settlesRoundOne } from "./chain-roles";
+import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
 import { TOKEN, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -35,16 +38,23 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** That work item with its review and its broad gate done, so its chain owes the inspection. */
+const gatedWork = world(() => stageWorld("gated"));
 
 const DECISIONS = `${DIRECTORY}/decisions.md`;
 const RECORD = `${DIRECTORY}/trail/rounds/round-1.md`;
 const SUBJECT = "chore: record the orchestrator's judgment after round 1";
 
 const inWorktree = (worktree: string): string => readFileSync(join(worktree, DECISIONS), "utf8");
+/** How many decisions and steps the worktree's record holds. */
+const blocks = (worktree: string): number => {
+  const { decisions, steps } = readDecisionRecord(existsSync(join(worktree, DECISIONS)) ? inWorktree(worktree) : "");
+  return decisions.length + steps.length;
+};
 const atHead = (worktree: string, commit = "HEAD") => readDecisionRecord(git(worktree, "show", `${commit}:${DECISIONS}`));
 const closesAt = (worktree: string) => round(1, git(worktree, "show", `HEAD:${RECORD}`)).findings.map(({ number, close }) => [number, close?.verdict ?? null, close?.home ?? null]);
-/** The commits under the judgment's subject, the newest first. */
-const judgments = (worktree: string): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${SUBJECT}`).split("\n").filter((line) => line !== "");
+/** The commits under a judgment's subject, the newest first. */
+const judgments = (worktree: string, subject = SUBJECT): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
 
 /** Whether a process of that id runs. */
 function runs(pid: number): boolean {
@@ -78,30 +88,34 @@ const WEIGHING = "Round 1's open `should` findings are weighed: round-1#1 follow
 const STEP = (finding: number): string => `File one follow-up issue for each open \`should\` of round 1 that goes to one: round-1#${String(finding)}.`;
 
 /**
- * Runs a chain to the commit of its judgment after round 1 and leaves the
- * worktree as an end of the daemon at that commit leaves it, with no daemon
+ * Runs a chain to the commit of its judgment after round 1, or, where
+ * `ruling` is given, of the ruling on its inspector's question, in the work
+ * item whose gate is done, whose run then takes back what it wrote, and
+ * leaves the worktree as an end of the daemon at that commit leaves it, with no daemon
  * running: `more` then changes that tree, as a person or an earlier cut
  * would. `next` starts another daemon on the same run folder, with a client
  * of it and the sessions its chain starts.
  */
-async function cut(given: Roles, more: { ceiling?: number; alone?: true; then?: (worktree: string) => void } = {}) {
+async function cut(given: Roles, more: { ceiling?: number; alone?: true; ruling?: true; then?: (worktree: string) => void } = {}) {
   const options = more.ceiling === undefined ? {} : { roundsCeiling: more.ceiling };
+  const subject = more.ruling ? INSPECTION_RULING_SUBJECT : SUBJECT;
   const first = noted(roles(given));
-  const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: first.adapter, ...options });
+  const stood = await standing(cleanups, ["Cleared work"], { world: more.ruling ? gatedWork : builtWork, roleAdapter: first.adapter, ...options });
   const a = stood.workItems[0]!;
   if (more.alone) {
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
     commitAll(a.worktree, "chore: declare the work item's routing");
   }
   const kept = join(stood.made.base, "cut");
-  refuseOnce(a.worktree, SUBJECT, `cp -R '${join(a.worktree, DIRECTORY)}' '${kept}'`);
+  refuseOnce(a.worktree, subject, `cp -R '${join(a.worktree, DIRECTORY)}' '${kept}'`);
   expect(await stood.c.startChain(a.id)).toBe("done");
   await stood.c.chain(a.id, "stopped");
   await stood.d.close();
+  expect(blocks(a.worktree)).toBe(0);
   rmSync(join(a.worktree, DIRECTORY), { recursive: true });
   cpSync(kept, join(a.worktree, DIRECTORY), { recursive: true });
-  expect(judgments(a.worktree)).toEqual([]);
-  expect(readDecisionRecord(inWorktree(a.worktree)).decisions).toHaveLength(1);
+  expect(judgments(a.worktree, subject)).toEqual([]);
+  expect(blocks(a.worktree)).toBeGreaterThan(0);
   more.then?.(a.worktree);
   const next = async () => {
     const { adapter, started } = noted(roles(given));
@@ -266,5 +280,75 @@ describe("a weighing cut between its write and its commit", () => {
     const record = atHead(worktree, commit);
     expect([record.decisions.map(({ id, decided, state }) => [id, decided, state.is]), record.steps.map(({ does }) => does), closesAt(worktree)]).toEqual([[[1, WEIGHING, "reversed"]], [STEP(1)], [[1, "deferred", "decision 1"]]]);
     expect(orchestrators()).toBe(0);
+  });
+});
+
+describe("a ruling on an inspector's question cut between its write and its commit", () => {
+  const OPENS = "On the inspector's question of run 1: ";
+  /** Roles whose inspector asks a question in run 1 and clears run 2, on which the orchestrator rules once by `ruling`. */
+  const asks = (ruling: string): Roles => ({ inspector: (given) => runSection(given, given.run === 1 ? "undecided question: May the greeting stand?" : "cleared"), orchestrator: () => ruling });
+  const ANSWERS = asks(rulingBlock(1, "answered", "It may.", "The frame says so."));
+  const LEAVES = asks(rulingBlock(1, "step", null, "A push leaves the machine.", { does: "Push the branch.", how: "`git push`" }));
+  /** The verdicts of the inspection the head holds. */
+  const verdicts = (worktree: string): string[] => [...git(worktree, "show", `HEAD:${DIRECTORY}/inspection.md`).matchAll(/^Verdict: (\w+)/gmu)].map(([, is = ""]) => is);
+  const rulings = (worktree: string): string[] => judgments(worktree, INSPECTION_RULING_SUBJECT);
+
+  it("is committed once by the next run under the ruling's subject, a decision or a step, with no session of the orchestrator, and the inspection runs again (S6)", async () => {
+    for (const [given, held] of [[ANSWERS, [["It may.", `${OPENS}The frame says so.`], []]], [LEAVES, [[], ["Push the branch.", `${OPENS}A push leaves the machine.`]]]] as const) {
+      const { worktree, id, next, orchestrated } = await cut(given, { ruling: true });
+      expect(orchestrated).toBe(1);
+      const { c, orchestrators } = await next();
+      expect(await c.startChain(id)).toBe("done");
+      expect(await ended(c, id)).toMatchObject({ state: "rested" });
+      const record = atHead(worktree);
+      expect([record.decisions.flatMap(({ decided, grounds }) => [decided, grounds]), record.steps.flatMap(({ does, grounds }) => [does, grounds])]).toEqual(held);
+      expect([orchestrators(), rulings(worktree).length, verdicts(worktree), status(worktree)]).toEqual([0, 1, ["undecided", "cleared"], []]);
+    }
+  });
+
+  it("is read as ruled on, with no commit of the ruling's subject, where the commit of the person's word carried the step to the head first (S7)", async () => {
+    const { worktree, id, next } = await cut(LEAVES, { ruling: true });
+    const { c, orchestrators } = await next();
+    expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: id, stepId: 1 })).toMatchObject({ type: "done" });
+    await until(() => (git(worktree, "log", "-1", "--format=%s").trim() === "chore: record that the person took step 1" ? true : undefined), "the commit of the person's word");
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect(atHead(worktree).steps.map(({ id, state }) => [id, state])).toEqual([[1, "taken"]]);
+    expect([orchestrators(), rulings(worktree).length, verdicts(worktree)]).toEqual([0, 0, ["undecided", "cleared"]]);
+  });
+
+  it("stays in the worktree with the person's word where its commit fails again, and the run after that commits both (S8)", async () => {
+    const { worktree, id, next } = await cut(LEAVES, { ruling: true, then: rewrites((text) => withStepTaken(text, 1)) });
+    const { c, orchestrators } = await next();
+    refuseOnce(worktree, INSPECTION_RULING_SUBJECT);
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "stopped", says: expect.stringContaining("was written and not committed") as string });
+    expect([rulings(worktree), readDecisionRecord(inWorktree(worktree)).steps.map(({ id, state }) => [id, state])]).toEqual([[], [[1, "taken"]]]);
+    c.messages.length = 0;
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect([orchestrators(), rulings(worktree).length, atHead(worktree).steps.map(({ id, state }) => [id, state])]).toEqual([0, 1, [[1, "taken"]]]);
+  });
+
+  it("of an earlier build, whose grounds name no run, is asked again beside the block that stands where it was not committed, and is ruled on by its commit's subject where it was (S9)", async () => {
+    const unopened = rewrites((text) => text.replace(OPENS, ""));
+    const uncommitted = await cut(ANSWERS, { ruling: true, then: unopened });
+    const again = await uncommitted.next();
+    expect(await again.c.startChain(uncommitted.id)).toBe("done");
+    expect(await ended(again.c, uncommitted.id)).toMatchObject({ state: "rested" });
+    expect(atHead(uncommitted.worktree).decisions.map(({ id, grounds }) => [id, grounds])).toEqual([[1, "The frame says so."], [2, `${OPENS}The frame says so.`]]);
+    expect([again.orchestrators(), rulings(uncommitted.worktree).length]).toEqual([1, 1]);
+    const committed = await cut(ANSWERS, {
+      ruling: true,
+      then: (worktree) => {
+        unopened(worktree);
+        commitAll(worktree, INSPECTION_RULING_SUBJECT);
+      },
+    });
+    const { c, orchestrators } = await committed.next();
+    expect(await c.startChain(committed.id)).toBe("done");
+    expect(await ended(c, committed.id)).toMatchObject({ state: "rested" });
+    expect(atHead(committed.worktree).decisions.map(({ grounds }) => grounds)).toEqual(["The frame says so."]);
+    expect([orchestrators(), rulings(committed.worktree).length, verdicts(committed.worktree)]).toEqual([0, 1, ["undecided", "cleared"]]);
   });
 });

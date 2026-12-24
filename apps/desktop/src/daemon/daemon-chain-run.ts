@@ -6,8 +6,9 @@
 // `daemon-gate.ts`, and what each judgment writes into the record of
 // decisions, its commit and what a failed commit takes back in
 // `judgment-records.ts`, the act that records one in `record-judgment.ts`, and
-// the search for one an earlier run left uncommitted in `judgment-left.ts`. The root (`daemon.ts#Daemon`) builds it once, and passes
-// it by name the state it reads that other subjects share and the acts of
+// the search for one an earlier run left uncommitted in `judgment-left.ts`,
+// and for a ruling in `chain/inspector-ruling.ts`. The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it reads that other subjects share and the acts of
 // other subjects it calls (`ChainRunUses`). What it alone reads and writes
 // stands here.
 import { existsSync } from "node:fs";
@@ -50,7 +51,7 @@ import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-
 import type { Ledger } from "./ledger";
 import { inspectionRowsStop } from "./memo-hold";
 import { type Asker, convergenceRecord, foldRecord, rulingRecord, rulingStage, unconvergedRecord } from "./judgment-records";
-import { type JudgmentActs, closingFound, recordJudgment, recordSettlement } from "./record-judgment";
+import { type JudgmentActs, closingFound, recordJudgment, recordSettlement, rulingFound } from "./record-judgment";
 import type { Held, RepositoryStore } from "./repositories";
 import { roundMayResume } from "./session-resume";
 import { smallChangeBoundAt } from "./small-change";
@@ -839,24 +840,25 @@ export class ChainRunSubject {
    * on the inspector's question. No ruling stops the chain: it goes on to
    * the step its records owe. The question of an inspector's `undecided`
    * verdict is ruled on here as a round's and a fix pass's are, and its
-   * writes alone are taken back where the commit fails, since the order
-   * reads that ruling from the commit subjects and asks it again. An answer
+   * writes alone are taken back where the commit fails, since that question
+   * stays owed its ruling and is asked again. An answer
    * that does not rule on each question once fails the stage, and nothing is
    * recorded. The stage is stored as a `ruling`, apart from the stages stored
    * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
-   * Where `defers` is true, which the ruling on an inspector's question gives
-   * once the inspection holds more `undecided` verdicts than the ceiling of
-   * rulings (`chain/step.ts#inspectionBefore`), a ruling may also be a
+   * `verdict` is given for an inspector's question: the run that asked it, and
+   * `defers`, which is true once the inspection holds more `undecided` verdicts than the ceiling of
+   * rulings (`chain/step.ts#inspectionBefore`). A ruling may then also be a
    * `defer`: the daemon records the question as carried to the person, one
    * decision of the kind `route` with a `heavy:` line, and the inspector's
    * later runs answer `cleared` or `withheld` alone.
    */
-  private async runRuling({ item }: Held, directory: string, inside: string, asked: Asker, round: number, asks: Ask[], defers = false): Promise<void> {
+  private async runRuling({ item }: Held, directory: string, inside: string, asked: Asker, round: number, asks: Ask[], verdict?: { run: number; defers: boolean }): Promise<void> {
+    const defers = verdict?.defers ?? false;
     const record = join(directory, RECORD_FILE);
     const stage = rulingStage(asked, round);
     const prompt = rulingPrompt({ round, worktree: item.worktree, directory: inside, by: stage.by, asked, asks, decisions: existsSync(record), defers });
     await this.runStage(item.id, "ruling", stage.round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      await recordJudgment(this.acts, item, directory, rulingRecord(directory, asked, round, rulingsOf(answer, asks.length, defers), asks), { refused, left });
+      await recordJudgment(this.acts, item, directory, rulingRecord(directory, asked, round, rulingsOf(answer, asks.length, defers), asks, verdict?.run), { refused, left });
     });
   }
 
@@ -915,8 +917,11 @@ export class ChainRunSubject {
    * `undecided`: the question is a stage's question, and the next turn of the
    * loop reads that the newest verdict is owed its ruling
    * (`chain/step.ts#inspectionBefore`), which runs before another inspection,
-   * so a chain cut between the verdict and its ruling runs the ruling at its
-   * next start (`runRuling`). Once the inspection holds more `undecided`
+   * so a chain cut between the verdict and its ruling comes to the ruling at
+   * its next start. Where the worktree's record of decisions holds the ruling,
+   * which a daemon that ended before its commit leaves
+   * (`record-judgment.ts#rulingFound`), it is committed as it stands and no
+   * session starts; otherwise the orchestrator is asked (`runRuling`). Once the inspection holds more `undecided`
    * verdicts than the ceiling of rulings, the ruling may also carry the
    * question to the person, and each inspection after it is offered
    * `cleared` and `withheld` alone, with each carried question named in its
@@ -931,7 +936,8 @@ export class ChainRunSubject {
     if (stops !== null) throw new ChainStop(stops);
     const at = inspectionBefore(standing, this.options.undecidedCeiling ?? UNDECIDED_CEILING, { settles: true });
     if (at.is === "ruling") {
-      await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], at.defers);
+      if (rulingFound(directory, at.run)) await recordJudgment(this.acts, item, directory, rulingRecord(directory, "inspection", step.round, [], []));
+      else await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], at);
       return null;
     }
     await this.inspectorUnchanged(item.worktree, directory, standing.head, base);

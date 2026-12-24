@@ -16,6 +16,7 @@ import { join } from "node:path";
 import type { Ask } from "./chain/answers";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { type FindingChain, unconvergedGrounds } from "./chain/finding-chains";
+import { rulingGrounds } from "./chain/inspector-ruling";
 import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./chain/judgments";
 import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
@@ -153,20 +154,25 @@ export function rulingStage(asked: Asker, round: number): { by: "proofer" | "cra
  * left for the person, the carried question's decision of the kind `route`
  * with `chain/carried.ts#carriedHeavy`'s line for a `defer`, or a decision of
  * the ruling's kind with its `heavy:` line, each by `orchestrator`, and none
- * taken back where a later one is not written. The commit's subject is the
+ * taken back where a later one is not written. `run` is given for an
+ * inspector's question, the run of the inspection that asked it, and each
+ * ruling's grounds then open with it (`chain/inspector-ruling.ts#rulingGrounds`).
+ * The commit's subject is the
  * judgment during the build of the phase for a build's questions,
  * `INSPECTION_RULING_SUBJECT` for an inspector's, and the judgment after the
- * round otherwise. A failed commit takes the writes back only for an
- * inspector's question, which the order reads from the commit subjects and
- * asks again; the other askers are not asked again, and the next commit
+ * round otherwise. No rulings give the commit alone, which carries a ruling
+ * an earlier run wrote and did not commit. A failed commit takes the writes
+ * back only for an inspector's question, which stays owed its ruling and is
+ * asked again; the other askers are not asked again, and the next commit
  * carries what they wrote.
  */
-export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly Pick<Ask, "asks">[]): JudgmentRecord {
+export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly Pick<Ask, "asks">[], run?: number): JudgmentRecord {
   const unwritten = "its rulings were not written into the work item's record of decisions";
+  const grounds = (ruling: Ruling): string => (run === undefined ? ruling.grounds : rulingGrounds(run, ruling.grounds));
   const writes = rulings.map((ruling): JudgmentWrite => {
-    if (ruling.is === "step") return { is: "step", step: { does: ruling.does, how: ruling.how, grounds: ruling.grounds, by: ORCHESTRATOR.role }, unwritten, withdraws: false };
-    if (ruling.is === "defer") return { is: "decision", decision: { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: ruling.grounds, heavy: carriedHeavy(), by: ORCHESTRATOR.role }, unwritten, withdraws: false };
-    return { is: "decision", decision: { kind: ruling.is, says: ruling.decided, grounds: ruling.grounds, heavy: ruling.heavy, by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+    if (ruling.is === "step") return { is: "step", step: { does: ruling.does, how: ruling.how, grounds: grounds(ruling), by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+    if (ruling.is === "defer") return { is: "decision", decision: { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: grounds(ruling), heavy: carriedHeavy(), by: ORCHESTRATOR.role }, unwritten, withdraws: false };
+    return { is: "decision", decision: { kind: ruling.is, says: ruling.decided, grounds: grounds(ruling), heavy: ruling.heavy, by: ORCHESTRATOR.role }, unwritten, withdraws: false };
   });
   return {
     writes,

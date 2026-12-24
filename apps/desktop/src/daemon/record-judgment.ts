@@ -4,11 +4,12 @@
 // `judgment-records.ts` gives of each judgment; and the settlement of a
 // round's open findings and the weighing of its open `should` findings on
 // it, with the close blocks of the round's record. A block an earlier run
-// wrote, as `judgment-left.ts` finds it, is written no second time, and no
-// failure takes it back. The chain's
+// wrote, as `judgment-left.ts` or, for a ruling, `chain/inspector-ruling.ts`
+// finds it, is written no second time, and no failure takes it back. The chain's
 // run (`daemon-chain-run.ts#ChainRunSubject`) calls each with the acts it
 // takes (`JudgmentActs`). Nothing here starts a session or keeps state.
 import { join, relative } from "node:path";
+import { holdsRuling } from "./chain/inspector-ruling";
 import { withSettlementCloses } from "./chain/settlement";
 import { ChainStop } from "./chain/says";
 import type { Settled, Standing } from "./chain/step";
@@ -74,6 +75,11 @@ export async function recordJudgment(acts: JudgmentActs, item: Held["item"], dir
 /** The settlement or the weighing `owed` names, where the work item's record of decisions holds it as its worktree does, committed or not (`judgment-left.ts#closingLeft`), or null. The chain asks before it writes that judgment's prompt, or Owlery's own. */
 export function closingFound(directory: string, owed: ClosingOwed): ClosingLeft | null {
   return closingLeft(repositoryFileText(join(directory, RECORD_FILE)), owed);
+}
+
+/** Whether the work item's record of decisions, as its worktree holds it, has the orchestrator's ruling on the question the inspection's run `run` asked (`chain/inspector-ruling.ts#holdsRuling`). The chain asks where the head's record does not have it, so the ruling found is one an earlier run wrote and did not commit. */
+export function rulingFound(directory: string, run: number): boolean {
+  return holdsRuling(repositoryFileText(join(directory, RECORD_FILE)), run);
 }
 
 /** A settlement or a weighing to record: which of the two, the round, each finding with its value and grounds, who made it, and the id of its decision where the record holds it already. */

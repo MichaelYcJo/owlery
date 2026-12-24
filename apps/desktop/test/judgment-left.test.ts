@@ -2,11 +2,13 @@
 // Which blocks of a record of decisions are taken for a settlement or a
 // weighing an earlier run of the chain wrote (`src/daemon/judgment-left.ts`),
 // and which are not: another round's, one on other findings, and one a person
-// wrote or rewrote by hand. Each record is written through the record's own
+// wrote or rewrote by hand; and which are taken for the ruling on an
+// inspector's question (`src/daemon/chain/inspector-ruling.ts`). Each record is written through the record's own
 // writers and read as the chain's run reads it, and no case starts a process.
 // What the chain does with a judgment it found stands in
 // `chain-judgment-cut.test.ts`.
 import { describe, expect, it } from "vitest";
+import { holdsRuling, rulingGrounds } from "../src/daemon/chain/inspector-ruling";
 import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
 import type { Settled } from "../src/daemon/chain/step";
@@ -95,5 +97,25 @@ describe("the filing step an earlier run wrote", () => {
     expect(stepLeft(files("", 1), does(2))).toBeNull();
     expect(stepLeft(text, does(2, [...SETTLED, { finding: 4, settles: "follow-up", grounds: "Another." }]))).toBeNull();
     expect(stepLeft(files("", 2, "the person"), does(2))).toBeNull();
+  });
+});
+
+describe("a ruling on an inspector's question", () => {
+  const decides = (grounds: string, by: string | null = "orchestrator"): string => withDecision("", { kind: "answered", decided: "It may.", grounds, by });
+  const leaves = (grounds: string, by: string | null = "orchestrator"): string => withStep("", { does: "Push it.", how: "By hand.", grounds, by });
+  const OPENED = rulingGrounds(1, "The frame says so.");
+
+  it("is held where a decision or a step by orchestrator opens its grounds with the run that asked, one the person reversed or took among them (#1807, H1)", () => {
+    expect(OPENED).toBe("On the inspector's question of run 1: The frame says so.");
+    for (const text of [decides(OPENED), withReversal(decides(OPENED), 1, "It may not."), leaves(OPENED), withStepTaken(leaves(OPENED), 1)]) expect(holdsRuling(text, 1), text).toBe(true);
+    expect(holdsRuling(withDecision(decides(OPENED), { kind: "answered", decided: "Another.", grounds: "Another." , by: "crafter" }), 1)).toBe(true);
+  });
+
+  it("is not another run's, nor one with no opening, as an earlier build wrote it, nor one that names the run later in its grounds, nor a block by another maker or by none (S9)", () => {
+    expect([holdsRuling(null, 1), holdsRuling("", 1)]).toEqual([false, false]);
+    // Run 1 and run 11 open with the same digit.
+    expect([holdsRuling(decides(rulingGrounds(11, "Yes.")), 1), holdsRuling(decides(OPENED), 11), holdsRuling(leaves(OPENED), 2)]).toEqual([false, false, false]);
+    for (const grounds of ["The frame says so.", `As said: ${OPENED}`]) expect([holdsRuling(decides(grounds), 1), holdsRuling(leaves(grounds), 1)], grounds).toEqual([false, false]);
+    for (const by of ["crafter", "owlery", null]) expect([holdsRuling(decides(OPENED, by), 1), holdsRuling(leaves(OPENED, by), 1)], String(by)).toEqual([false, false]);
   });
 });
