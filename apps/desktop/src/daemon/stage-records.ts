@@ -44,11 +44,11 @@ import { CLOSING_MEMO_FILE } from "./closing-memo";
 import { type MemoUnread, memoUnread } from "./memo-unread";
 import { runnerChanges } from "./test-runner-changes";
 import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
-import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
+import { GATE_FILE, INSPECTION_FILE, type Verdict, baseWord, gateText, holdsNotes, inspectionText, readBaseWord, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
+import { commitNamed, commitsOutside, diffBetween, fileAt, heldCommit, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 import { type Failure, failureRecordText } from "./gate-failure-record";
@@ -145,10 +145,39 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
 // The inspection.
 
 /**
+ * The `target:` line the verdict of an inspection owed at a standing carries:
+ * the step's commit (`Standing.inspected`), then `against` and the base's
+ * name joined with `@` to the commit it named when the standing was read
+ * (`inspection-records.ts#baseWord`).
+ */
+function inspectionTarget(standing: Standing, step: Extract<Step, { is: "inspection" }>): string {
+  return `${step.commit} against ${baseWord(standing.base, standing.baseHead)}`;
+}
+
+/**
+ * The `target:` line an answer's verdict is recorded with where the prompt it
+ * answers was written at an earlier reading of the records, as in a pane: the
+ * line the answer holds, where it names the step's commit, the base's name
+ * and a commit, whole, that the base now is or holds, since the base may have
+ * gained commits while the inspector read; and otherwise the line a prompt
+ * written now would give (`inspectionTarget`), which the answer is then
+ * refused against (`inspection-records.ts#sectionOf`).
+ */
+export async function answeredTarget(worktree: string, standing: Standing, step: Extract<Step, { is: "inspection" }>, answer: string): Promise<string> {
+  const now = inspectionTarget(standing, step);
+  const said = readInspection(answer).verdicts.at(-1);
+  if (said === undefined || said.commit !== step.commit || standing.baseHead === null) return now;
+  const { name, commit } = readBaseWord(said.base);
+  if (name !== standing.base || commit === null) return now;
+  return (await heldCommit(worktree, commit, standing.baseHead)) === commit ? said.target : now;
+}
+
+/**
  * The inspection's prompt (`chain/prompts.ts#inspectionPrompt`) and the
- * `target:` line its verdict carries, `<inspected commit> against <base>`: the
- * step's commit (`Standing.inspected`), the prompt naming the gate's commit
- * where it is an earlier one. The paths and
+ * `target:` line its verdict carries (`inspectionTarget`), the prompt naming
+ * the gate's commit where it is an earlier one than the inspected commit. What
+ * the branch changed since it left its base is read against the commit of the
+ * base that line names. The paths and
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as
@@ -188,18 +217,20 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
  */
 export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string; mayResume: MayResume | null }> {
   const { worktree, directory } = place;
-  const target = `${step.commit} against ${standing.base}`;
+  const target = inspectionTarget(standing, step);
+  // The base may gain a commit while the prompt is written, so each read below takes the commit the target names. A chain that reads the branch against another name than its target's, as where the line does not take the branch's name, reads that name.
+  const against = base.reads === standing.base && standing.baseHead !== null ? standing.baseHead : base.reads;
   // An inspection a later commit lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
   const cleared = standing.clearedCommit;
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
-  const { paths, text: diff, conflicts } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
-  const changed = await workflowChanged(worktree, directory, standing.head, base.reads);
+  const { paths, text: diff, conflicts } = earlier === null ? await diffBetween(worktree, against, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
+  const changed = await workflowChanged(worktree, directory, standing.head, against);
   // A check runs the command the branch's own config.json holds, so the prompt names each value of it a check runs or reads that the branch changed.
-  const changes = await checkChanges(worktree, configPathOf(standing.directory), step.commit, base.reads, standing.checks);
+  const changes = await checkChanges(worktree, configPathOf(standing.directory), step.commit, against, standing.checks);
   // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
   const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const runner = await runnerChanges(worktree, configPathOf(standing.directory), step.commit, base.reads);
+  const runner = await runnerChanges(worktree, configPathOf(standing.directory), step.commit, against);
   // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check. Where the base names the check that runs the broad gate, a run of it in the record is owed by no step, and its notes are read for none.
   const noted = standing.checks.filter(({ name }) => standing.testRunner === null || name !== BROAD_GATE_CHECK.name);
   const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", noted.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));

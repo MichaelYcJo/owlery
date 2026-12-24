@@ -323,6 +323,42 @@ async function toInspection(repo: string, main: string): Promise<string> {
   }
 }
 
+describe("the base's commit in the verdict's target line (#1948)", () => {
+  it("names beside the base's name the commit the base named when the records were read, in the prompt and in the verdict's block, and reads what the branch changed against that commit, though the base gained a commit the branch holds since (S6, H1)", async () => {
+    // The branch holds another branch's commit, which the base gains only after the standing was read.
+    const on = await gated((repo) => {
+      git(repo, "checkout", "--quiet", "-b", "other", "main");
+      write(repo, "other.txt", "Work of the other branch\n");
+      commitAll(repo, "feat: the other work item's commit");
+      git(repo, "checkout", "--quiet", BRANCH);
+      git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge other", "other");
+    });
+    const target = `${on.gate} against main@${on.main}`;
+    expect([on.target, on.prompt.shown.includes(`- Your verdict's target line: \`target: ${target}\`\n`)]).toEqual([target, true]);
+    expect(on.prompt.shown).toContain("\n- `other.txt`\n");
+    git(on.repo, "branch", "--force", "main", "other");
+    const after = await inspectionStage(on.place, on.standing, on.step, on.base);
+    expect(after.target).toBe(target);
+    expect(after.prompt.shown).toBe(on.prompt.shown);
+    expect(after.prompt.diff).toBe(on.prompt.diff);
+    await on.verdict();
+    expect(inspectionAt(on.repo)).toContain(`\ntarget: ${target}\nVerdict: cleared\n`);
+  });
+
+  it("names the commit alone where round 1's record gives the base by a commit (H1)", async () => {
+    const on = await gated(undefined, undefined, (repo, main) => {
+      write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+      const routed = commitAll(repo, "chore: declare the work item's routing");
+      write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against ${main}`));
+      const at = commitAll(repo, "chore: record review round 1");
+      write(repo, `${DIRECTORY}/trail/gate.md`, gateText(null, NAME, { head: at, base: main }));
+      commitAll(repo, "chore: record the broad gate's run");
+      return at;
+    });
+    expect(on.target).toBe(`${on.gate} against ${on.main}`);
+  });
+});
+
 describe("the part of the branch the inspector is handed (#516)", () => {
   it("gives the inspection after the newest verdict what it is started with to go on from that one's session: the session and the head it started on, and the prompt with the paths and the diff since the commit it read, where a new session after a withheld verdict is handed the branch's whole diff, each prompt naming the check the base names and the workflow the branch changed (#1795); and gives none to a first inspection and where the branch no longer holds the commit the verdict names, and one under a route with no review round (S7, S9 of #1794)", async () => {
     /** Commits run 1 with the verdict given on the gate's commit, then a repair of the changelog alone, which owes no round and no gate, and gives the commit run 1 names. */

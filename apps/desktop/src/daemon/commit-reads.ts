@@ -85,6 +85,12 @@ export async function holdsCommit(worktree: string, holder: string, held: string
   return false;
 }
 
+/** The commit the id `id` names, whole, where the repository holds one whose id opens with it and the commit `holder` is or holds it, and null otherwise: what a base's commit an inspection recorded (`inspection-records.ts#readBaseWord`) still names of the base. It throws git's words where `holder` names no commit. */
+export async function heldCommit(worktree: string, id: string, holder: string): Promise<string | null> {
+  const commit = await commitNamed(worktree, id);
+  return commit !== null && commit.startsWith(id) && (await holdsCommit(worktree, holder, commit)) ? commit : null;
+}
+
 /**
  * One commit two names both hold, whole: what `git merge-base` prints for
  * them, which is one of them where they share more than one newest commit.

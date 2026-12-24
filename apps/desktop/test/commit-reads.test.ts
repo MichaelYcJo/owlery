@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, filesAt, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, filesAt, heldCommit, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
 import { commitFile, git, traced } from "./repositories";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
@@ -243,6 +243,20 @@ describe("what a chain reads of a worktree", () => {
     const beside = commitFile(repo, "b.txt");
     expect([await holdsCommit(repo, second, first), await holdsCommit(repo, second, second), await holdsCommit(repo, first, second), await holdsCommit(repo, second, beside)]).toEqual([true, true, false, false]);
     await expect(holdsCommit(repo, second, "a".repeat(40))).rejects.toThrow(/a{40}/u);
+  });
+
+  it("gives the commit an id names, whole, where another commit is or holds it, and none for one it does not hold, one the repository does not hold and a branch whose name reads as an id (S13 of #1948)", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    git(repo, "checkout", "--quiet", "-b", "beside", first);
+    const beside = commitFile(repo, "b.txt");
+    expect([await heldCommit(repo, first, second), await heldCommit(repo, second, second), await heldCommit(repo, first.slice(0, 7), second)]).toEqual([first, second, first]);
+    // The base now is a commit that leaves out the recorded one, as after a rewrite of the base.
+    expect([await heldCommit(repo, beside, second), await heldCommit(repo, "a".repeat(40), second)]).toEqual([null, null]);
+    const name = first.startsWith("feedbee") ? "deadbee" : "feedbee";
+    git(repo, "branch", name, first);
+    expect(await heldCommit(repo, name, second)).toBeNull();
   });
 
   it("lists each path with a change no commit holds, staged or not, and each untracked file, a moved file as both of its paths, and no ignored file and no committed one", async () => {

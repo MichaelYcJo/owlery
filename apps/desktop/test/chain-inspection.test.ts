@@ -61,7 +61,7 @@ describe("the inspection of a work item's chain", () => {
     // The inspection's stage finished: the daemon wrote and committed the verdict, and the verdict stops the chain.
     expect([stopped.says, stagesOf(stopped)]).toEqual([`The inspector withheld its verdict: ${REASON}.`, [["inspection", "finished"]]]);
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    const first = withOwleryLines(runSection({ heading: "## Run 1", target: `${gate} against main` }, `withheld reason: ${REASON}`), "the session", "fake-1");
+    const first = withOwleryLines(runSection({ heading: "## Run 1", target: `${gate} against main@${git(a.worktree, "rev-parse", "main").trim()}` }, `withheld reason: ${REASON}`), "the session", "fake-1");
     expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first]));
     expect(commitsAfterMain(a.worktree).at(-1)).toEqual(INSPECTION_COMMIT);
     expect(status(a.worktree)).toEqual([]);
@@ -74,8 +74,8 @@ describe("the inspection of a work item's chain", () => {
     const cleared = await again(c, a.id, "rested");
     expect(stagesOf(cleared)).toEqual([["inspection", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(cleared.says).toBe("Pull request #1 is open.");
-    expect(givenInspection(started[1]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against main`, owed: [] });
-    const second = withOwleryLines(runSection({ heading: "## Run 2", target: `${gate} against main` }), "the session", "fake-2");
+    expect(givenInspection(started[1]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against main@${git(a.worktree, "rev-parse", "main").trim()}`, owed: [] });
+    const second = withOwleryLines(runSection({ heading: "## Run 2", target: `${gate} against main@${git(a.worktree, "rev-parse", "main").trim()}` }), "the session", "fake-2");
     expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first, second]));
     expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the broad gate's run", "chore: record the inspector's verdict", "chore: record the inspector's verdict"]);
   });
@@ -169,7 +169,7 @@ describe("the inspection of a work item's chain", () => {
     // The second verdict names the commit that holds the decision, and its prompt names the gate's one run, at the commit before it.
     const ruled = git(a.worktree, "rev-parse", "HEAD~1").trim();
     const gated = git(a.worktree, "rev-parse", "HEAD~4").trim();
-    expect(givenInspection(started[2]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${ruled} against main`, owed: [] });
+    expect(givenInspection(started[2]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${ruled} against main@${git(a.worktree, "rev-parse", "main").trim()}`, owed: [] });
     expect(started[2]?.prompt).toContain(`\n- The broad gate's newest run passed on \`${gated}\`, a commit before your target,`);
     expect(started[0]?.prompt).not.toContain("newest run passed on");
     expect(started[0]?.prompt).not.toContain("decisions.md");
@@ -177,7 +177,7 @@ describe("the inspection of a work item's chain", () => {
     const inspection = inspectionAt(a.worktree) ?? "";
     expect(inspection).toContain(`\nVerdict: undecided question: ${QUESTION}\nbuilt-by: the session\ninspected-by: fake-1\n`);
     expect(inspection).toContain(`\n## Run 2\n`);
-    expect(inspection).toContain(`\ntarget: ${ruled} against main\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-3\n`);
+    expect(inspection).toContain(`\ntarget: ${ruled} against main@${git(a.worktree, "rev-parse", "main").trim()}\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-3\n`);
   });
 
   it("leaves the step the orchestrator rules on an inspector's question for the person and goes on: the record holds the step left by orchestrator and no question, its commit is the ruling's, and the inspection runs again with no gate (#55, Scope item 11)", async () => {

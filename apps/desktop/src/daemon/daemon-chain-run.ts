@@ -876,8 +876,9 @@ export class ChainRunSubject {
    * nor, with the ruling below, where the memo the head holds has an open row
    * the inspection cannot clear (`memo-hold.ts#inspectionRowsStop`),
    * whose prompt names its run, the `target:`
-   * line its verdict carries, `<inspected commit> against <base>`
-   * (`chain/step.ts#Standing.inspected`), the records
+   * line its verdict carries, `<inspected commit> against <base>`, `<base>`
+   * the base's name with the commit it named (`chain/step.ts#Standing.inspected`,
+   * `inspection-records.ts#baseWord`), the records
    * to read, what no round read and the gate's notes where each stands
    * (`stage-records.ts#inspectionStage`), and the paths the branch changed
    * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict

@@ -39,6 +39,7 @@ export interface BackRound {
 export interface InspectionRecord {
   commit: string;
   branch: string | null;
+  /** The base's name, without the commit of it the verdict's `target:` line holds beside it; the line's commit where the base was given by one. */
   base: string;
   item: string;
   gate: string | null;

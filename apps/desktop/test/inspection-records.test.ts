@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, newestRunOf, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
+import { GATE_FILE, INSPECTION_FILE, baseWord, gateText, holdsNotes, inspectionText, newestRunOf, readBaseWord, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
@@ -338,6 +338,25 @@ describe("the text of an inspection", () => {
   it("holds a section to what `sectionOf` holds an answer to: one verdict block, with none of the daemon's lines", () => {
     expect(() => inspectionText(null, "1-x", "## Run 1\n\nNo block.\n", PARTIES)).toThrow("its section holds no verdict block, and a run's section holds one");
     expect(() => inspectionText(null, "1-x", answered(1, `target: ${TARGET}`, "Verdict: cleared", "inspected-by: s-2"), PARTIES)).toThrow("its verdict block holds a `inspected-by:` line");
+  });
+});
+
+describe("the base a verdict's target line names (#1948, H1)", () => {
+  it("is the base's name joined by `@` to its commit, and the name alone where the base is given by a commit, whole or shortened, and where the name gives no commit", () => {
+    expect(baseWord("release/next", BASE)).toBe(`release/next@${BASE}`);
+    // A branch whose name could be a commit's id, and is not its own commit's.
+    expect(baseWord("feedbee", BASE)).toBe(`feedbee@${BASE}`);
+    expect([baseWord(BASE, BASE), baseWord("89abcde", BASE), baseWord("89ABCDE", BASE)]).toEqual([BASE, "89abcde", "89ABCDE"]);
+    expect(baseWord("main", null)).toBe("main");
+  });
+
+  it("reads back as the name and the commit's id after the last `@`, and as a name with no commit where what follows it is no id, or the whole word where it holds no `@`", () => {
+    expect(readBaseWord(`release/next@${BASE}`)).toEqual({ name: "release/next", commit: BASE });
+    expect(readBaseWord(`user@host@${BASE}`)).toEqual({ name: "user@host", commit: BASE });
+    expect(readBaseWord("main@89abcde")).toEqual({ name: "main", commit: "89abcde" });
+    // A target the AgenticSeal plugin's inspector writes names the commit alone.
+    expect(readBaseWord(BASE)).toEqual({ name: BASE, commit: BASE });
+    for (const word of ["main", "feat@home", "main@89abcd", "main@89ABCDE", `main@${BASE}0`, "main@"]) expect(readBaseWord(word), word).toEqual({ name: word, commit: null });
   });
 });
 

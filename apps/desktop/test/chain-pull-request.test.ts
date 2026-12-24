@@ -223,7 +223,7 @@ describe("the pull request stage of a work item's chain", () => {
     // The new back holds the round run after the first inspection.
     expect(back).toContain("\n### Round 2, on `");
     expect(back).not.toBe(firstBack);
-    expect(newestBlock(a.worktree)).toContain(`target: ${cleared} against main\n`);
+    expect(newestBlock(a.worktree)).toContain(`target: ${cleared} against main@${git(a.worktree, "rev-parse", "main").trim()}\n`);
     expect(newestBlock(a.worktree)).not.toBe(firstBlock);
     expect(first).not.toBe(body);
     expect(branchesOf(remote)).toEqual([`${a.branch} ${at}`]);

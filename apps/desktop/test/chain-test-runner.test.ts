@@ -378,7 +378,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     if (step.is !== "inspection") throw new Error(`the records owe ${step.is}`);
     const base: ChainBase = { named: "main", commit: git(repo, "rev-parse", "main").trim(), reads: "main", branch: "main" };
     const { prompt, target, mayResume } = await inspectionStage({ worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) }, standing, step, base);
-    expect(target).toBe(`${head(repo)} against main`);
+    expect(target).toBe(`${head(repo)} against main@${git(repo, "rev-parse", "main").trim()}`);
     // The merge brought nothing, so the records of the earlier run alone changed since its commit.
     expect(prompt.shown).toContain(`The branch changed these paths since the commit run 1 cleared:\n- \`${DIRECTORY}/inspection.md\`\n- \`${DIRECTORY}/trail/gate.md\`\n`);
     expect(prompt.shown.match(/^- `[^`]+`$/gmu)).toHaveLength(3);
