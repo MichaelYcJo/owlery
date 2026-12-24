@@ -43,6 +43,12 @@ export async function commitRouteOwes(place: Place, standing: Standing, skeleton
 if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, held.item.request !== null, this.turnOf(held.item))) continue;
 ```
 
+```aicd
+verdict: fixed 5923e2fdf
+answer: `commitRouteOwes` takes whether the work item stands in a request, as the paste-ready fix has it, and writes no question for one in none; the step to look at the change is written as before. The case through the chain is "is asked nothing in a work item that stands in no request" of `apps/desktop/test/chain-branch-name.test.ts`, red with the condition broken in `daemon-chain-run.ts` (the chain rested `parked`), and a case of `apps/desktop/test/stages-before-build.test.ts` holds that the step alone is written, red with the condition taken out of `stages-before-build.ts`. The doc comment, both editions of `docs/architecture.md`, their two items of `## Rule changes` and *Scope* item 6 say it. `git grep` of the finding's words prints this record alone, which quotes them. The last item of `changelog.md` names the questions only for a work item handed over from an issue. `trail/phases/phase-2.md` says that the daemon's chain asks the route question of a work item on a picked branch; at HEAD it asks only one that stands in a request.
+location: `apps/desktop/src/daemon/stages-before-build.ts`, `apps/desktop/src/daemon/daemon-chain-run.ts`, `apps/desktop/test/chain-branch-name.test.ts`, `apps/desktop/test/stages-before-build.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798111404-a-branchs-new-name-reaches-its-records/frame/design.md`, `agentory/threads/1798111404-a-branchs-new-name-reaches-its-records/changelog.md`
+```
+
 ### 2. A refused press on a hotfix branch whose head is cleared says that a new inspection is needed, and none is
 
 ```aicd
@@ -59,6 +65,12 @@ Why it matters: the sentence chooses what lets the pull request through by what 
 ```ts
 // apps/desktop/src/daemon/pull-request-press.ts, pressPlan: a hotfix branch needs no inspection, whatever the head held before the name's commit.
 const lets = hotfixBranch(prefix, branch) !== null ? "press again once a commit holds it" : "that commit lapses the cleared inspection, so the pull request opens after a new inspection";
+```
+
+```aicd
+verdict: fixed 73684d583
+answer: The sentence is chosen by whether the branch is a hotfix branch under the base's prefix, and no longer by what the press offers. The replaced comparison handled a hotfix offer, a cleared head of another branch and a cleared head of a hotfix branch: the first two keep their sentences, held by the case of H4 in `apps/desktop/test/pull-request-press.test.ts`, and the third is the defect, held by a new case there, red with the old comparison put back. Both editions, the two items of `## Rule changes`, H4, the doc comment of `pressPlan` and `changelog.md` say it. The finding's `git grep` still prints the code and the two test files, whose words are for a branch that is no hotfix branch, the four rewritten sentences, which now name the exception after the words the search finds, and this record.
+location: `apps/desktop/src/daemon/pull-request-press.ts`, `apps/desktop/test/pull-request-press.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798111404-a-branchs-new-name-reaches-its-records/frame/design.md`, `agentory/threads/1798111404-a-branchs-new-name-reaches-its-records/changelog.md`
 ```
 
 ### 3. No case fails where the chain ignores the answer that a session began to work, and runs a stage at the head that names the old branch
@@ -81,6 +93,12 @@ In apps/desktop/test/chain-branch-name.test.ts, beside C1:
 - while it is held, a session of the work item that begins to work; then the read is released;
 - expect: no role session started, no commit of the name, and the chain `running`;
 - the session ends; expect the name's commit first, and then the first stage.
+```
+
+```aicd
+verdict: fixed 73684d583
+answer: The new case of C6 holds git at the chain's read of the head's `routing.md`, after the turn's check of the sessions, starts a session of the work item meanwhile, and then lets git answer, which is the window. It expects no stage, no commit and a chain that runs, and after the session's end the name's commit before the first stage. It is red with `if (named.is === "turns") continue;` deleted, on the line that expects no stage started: a stage had started at the head that names the old branch. `trail/phases/phase-2.md` says that no run broke that line; this one did.
+location: `apps/desktop/test/chain-branch-name.test.ts`
 ```
 
 ## Confirmations
