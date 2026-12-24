@@ -26,7 +26,7 @@ import { ANSWER_NOT_USED_SAYS, LEFT_ROUTE_SAYS } from "../src/daemon/chain-comma
 import { DIRECTORY as PANE_DIRECTORY } from "./chain-command-cases";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { judgesRoute, noted, roles } from "./chain-roles";
-import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { client, handedOver, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
@@ -48,10 +48,11 @@ const ROUTING = `${DIRECTORY}/routing.md`;
 const RECORD = `${DIRECTORY}/decisions.md`;
 type Route = Parameters<typeof judgesRoute>[0];
 
-/** The work item with its routing left to the orchestrator and committed, and an orchestrator that judges it `route`; `before` runs on its worktree before the routing's commit. */
-async function left(route: Route, before: (worktree: string) => void = () => undefined) {
+/** The work item with its routing left to the orchestrator and committed, and an orchestrator that judges it `route`; `before` runs on its worktree before the routing's commit, and the work item stands in the request given, or in none. */
+async function left(route: Route, before: (worktree: string) => void = () => undefined, request: number | null = null) {
   const { adapter, started } = noted(roles({ orchestrator: judgesRoute(route) }));
-  const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+  const alone = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+  const stood = request === null ? alone : { ...alone, ...(await handedOver(cleanups, alone, request)) };
   const made = stood.workItems[0]!;
   const { worktree, id } = made;
   before(worktree);
@@ -69,8 +70,8 @@ async function left(route: Route, before: (worktree: string) => void = () => und
 }
 type Left = Awaited<ReturnType<typeof left>>;
 
-/** Runs the chain to the judgment's commit, which a hook refuses, and leaves the worktree and the run folder as an end of the daemon there leaves them, `change` applied to the stored text; it gives the routing left. */
-async function cut(stood: Left, change: (stored: string) => string = (stored) => stored): Promise<string> {
+/** Runs the chain to the judgment's commit, which a hook refuses, and leaves the worktree and the run folder as an end of the daemon there leaves them; it gives the routing left. */
+async function cut(stood: Left): Promise<string> {
   const [store, kept] = [join(stood.runDir, "repositories.json"), join(stood.made.base, "kept.json")];
   refuseOnce(stood.worktree, ROUTE_SUBJECT, `cp '${store}' '${kept}'`);
   expect(await stood.c.startChain(stood.id)).toBe("done");
@@ -79,7 +80,6 @@ async function cut(stood: Left, change: (stored: string) => string = (stored) =>
   copyFileSync(kept, store);
   const stored = readFileSync(store, "utf8");
   expect((JSON.parse(stored) as { repositories: { workItems: { chain: { state: string } }[] }[] }).repositories[0]?.workItems[0]?.chain.state).toBe("running");
-  writeFileSync(store, change(stored));
   expect([stood.orchestrators(), head(stood.worktree)]).toEqual([1, stood.routed]);
   return routingOf(stood.worktree);
 }
@@ -117,13 +117,9 @@ describe("a judgment of the route the daemon's end cut before its commit", () =>
   });
 
   it("rests the chain parked in its request where its questions were written with it, and the person's answer commits the three and starts the chain with no press (S6)", async () => {
-    const stood = await left("inspection", (worktree) => write(worktree, `${DIRECTORY}/issue.md`, issueRecordText(ISSUE, NOW)));
     const REQUEST = 41;
-    const routing = await cut(stood, (stored) => {
-      const store = JSON.parse(stored) as { nextRequestId?: number; repositories: { workItems: { request?: number | null }[] }[] };
-      store.repositories[0]!.workItems[0]!.request = REQUEST;
-      return JSON.stringify({ ...store, nextRequestId: REQUEST + 1 });
-    });
+    const stood = await left("inspection", (worktree) => write(worktree, `${DIRECTORY}/issue.md`, issueRecordText(ISSUE, NOW)), REQUEST);
+    const routing = await cut(stood);
     const { c, orchestrators } = await stood.next();
     expect((await c.chain(stood.id, "parked")).says).toBe(PARKED_SAYS);
     expect([c.workItem(stood.id)?.request, head(stood.worktree)]).toEqual([REQUEST, stood.routed]);
@@ -152,7 +148,7 @@ describe("a judgment of the route whose commit a hook refused", () => {
 
 describe("a judgment of the route left in the worktree, while another act holds the worktree's turn", () => {
   it("is not committed by the chain until that act ends, and an edit the person saves meanwhile is neither committed nor written over and stops the chain (S5)", async () => {
-    const { c, worktree, id, routed, orchestrators, made } = await left("direct");
+    const { c, worktree, id, routed, orchestrators, made } = await left("direct", undefined, 41);
     refuseOnce(worktree, ROUTE_SUBJECT);
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");

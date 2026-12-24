@@ -476,6 +476,19 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   return { made, runDir, d, url, c, workItems, start, remote, gh };
 }
 
+/** Puts the first work item of `stood` in the request given, as the hand-over of an issue does, and gives a client of the daemon that starts over it. The daemon `standing` started is closed. */
+export async function handedOver(cleanups: Cleanups, stood: Pick<Awaited<ReturnType<typeof standing>>, "d" | "start" | "runDir">, request: number) {
+  await stood.d.close();
+  const file = join(stood.runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { request?: number | null }[] }[] };
+  store.repositories[0]!.workItems[0]!.request = request;
+  writeFileSync(file, JSON.stringify({ ...store, nextRequestId: request + 1 }));
+  const { d, url } = await stood.start();
+  const c = await client({ url, d }, cleanups);
+  await c.message("ready");
+  return { d, c };
+}
+
 /** The environment variable that holds the broad gate's command a case gives the daemon it starts on a copy of a world (`standing`'s `gateCommand`). */
 export const GATE_GIVEN_VARIABLE = "OWLERY_CASE_GATE";
 

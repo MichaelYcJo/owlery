@@ -1,14 +1,16 @@
 // How a request holds the chains of its work items, decided from what the
 // chain's start (`daemon-chain-start.ts#ChainStartSubject`) reads: the hold's
 // sentence, what a request's turn writes again or starts, who leaves a
-// request at a stop and at the daemon's start, and whether a stage that
-// builds is owed the batch first. Each function takes what the subject read,
-// and each read past its first check as a function it calls at the point and
-// in the order the subject read it before the decisions stood here. None of
+// request at a stop and at the daemon's start, who takes one at the read of
+// its record, and whether a stage that builds is owed the batch first. Each
+// function takes what the subject read, and each read past its first check as
+// a function it calls at the point and in the order the subject read it
+// before the decisions stood here. None of
 // them writes the store, starts a chain or sends a message: the subject keeps
 // each read of a record (`ChainStartSubject.batchItemOf`), each start in
 // turn, each write of the store, the leave at the daemon's start before
-// `daemon.ts#Daemon.listen`, and their order.
+// `daemon.ts#Daemon.listen`, and their order, and the record's subject
+// (`daemon-record.ts#RecordSubject`) makes the write at the read of a record.
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch } from "../shared/batch";
 import type { Chain } from "../shared/protocol-chain";
 import type { Question } from "../shared/protocol-decisions";
@@ -119,7 +121,19 @@ export function leavesAtStart<H extends { item: RequestItem }>(held: H, reads: {
   return !reads.holds(held);
 }
 
-/** Whether the daemon writes a work item's batch before a stage that builds the work or builds on it: the work item was handed over in a request, and holds no batch. Its batch is read only where it names a request. */
+/**
+ * Whether the read of a work item's record gives the work item a request of
+ * its own (`daemon-record.ts#RecordSubject`): it is not archived, it stands in
+ * no request, and the record holds an open question of the batch. Such a
+ * question is answered through a request alone, and no hand-over gave this
+ * work item one, as where the branch a person picked carries the question or
+ * a pane's chain command wrote it.
+ */
+export function takesRequest(item: Pick<RequestItem, "archivedAt" | "request">, questions: BatchItem["questions"]): boolean {
+  return item.archivedAt === null && item.request === null && openInBatch(questions).length > 0;
+}
+
+/** Whether the daemon writes a work item's batch before a stage that builds the work or builds on it: the work item stands in a request, and holds no batch. Its batch is read only where it names a request. */
 export function batchOwed(item: Pick<RequestItem, "request">, holds: () => boolean): boolean {
   return item.request !== null && !holds();
 }

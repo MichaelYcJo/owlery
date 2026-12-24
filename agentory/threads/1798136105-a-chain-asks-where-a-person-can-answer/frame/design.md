@@ -52,12 +52,12 @@ The work changes one flow. The user is a person whose work item stands in no req
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **The daemon's chain writes a question of the batch only for a work item that stands in a request, and a work item in no request whose record holds an open one takes a request of its own.** A question of the batch is answered through its request alone. So for a work item in no request, such as one made on a picked branch with no issue named, the chain writes none: its route stands as the orchestrator judged it, and the rows its frame wrote for a person stay in `frame/questions.md` with their defaults. A record can hold such a question all the same, as a picked branch can carry one. The daemon then gives the work item a request of its own when it reads the record, so the question screen lists it and its answer starts the chain.
+  to: **The daemon's chain writes a question of the batch only for a work item that stands in a request, and an unarchived work item in no request whose record holds an open one takes a request of its own.** A question of the batch is answered through its request alone. So for a work item in no request, such as one made on a picked branch with no issue named, the chain writes none: its route stands as the orchestrator judged it, and the rows its frame wrote for a person stay in `frame/questions.md` with their defaults. A record can hold such a question all the same, as a picked branch can carry one. The daemon then gives the work item a request of its own when it reads the record, so the question screen lists it, and the answer starts a chain that rests on the question.
     check: apps/desktop/test/chain-no-request.test.ts apps/desktop/test/request-hold.test.ts apps/desktop/test/stages-before-build.test.ts
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **데몬의 체인은 요청에 속한 작업에만 묶음의 질문을 쓰고, 요청에 속하지 않은 작업의 기록에 열린 묶음 질문이 있으면 그 작업에 자기만의 요청을 줍니다.** 묶음의 질문은 요청을 통해서만 답할 수 있습니다. 그래서 이슈를 고르지 않고 이미 있는 브랜치로 만든 작업처럼 요청에 속하지 않은 작업에는 체인이 묶음의 질문을 쓰지 않습니다. 경로는 orchestrator가 판단한 대로 서고, 프레임이 사람에게 남긴 행은 기본값과 함께 `frame/questions.md`에 남습니다. 그래도 고른 브랜치가 그런 질문을 싣고 오는 때처럼 기록에 그런 질문이 있을 수 있습니다. 그러면 데몬은 기록을 읽을 때 그 작업에 자기만의 요청을 주고, 질문 화면이 그 요청을 보여 주며, 답하면 체인이 다시 시작합니다.
+  to: **데몬의 체인은 요청에 속한 작업에만 묶음의 질문을 쓰고, 보관하지 않은 작업이 요청에 속하지 않았는데 기록에 열린 묶음 질문이 있으면 그 작업에 자기만의 요청을 줍니다.** 묶음의 질문은 요청을 통해서만 답할 수 있습니다. 그래서 이슈를 고르지 않고 이미 있는 브랜치로 만든 작업처럼 요청에 속하지 않은 작업에는 체인이 묶음의 질문을 쓰지 않습니다. 경로는 orchestrator가 판단한 대로 서고, 프레임이 사람에게 남긴 행은 기본값과 함께 `frame/questions.md`에 남습니다. 그래도 고른 브랜치가 그런 질문을 싣고 오는 때처럼 기록에 그런 질문이 있을 수 있습니다. 그러면 데몬은 기록을 읽을 때 그 작업에 자기만의 요청을 주고, 질문 화면이 그 요청을 보여 주며, 답하면 그 질문에서 쉬던 체인이 다시 시작합니다.
     check: apps/desktop/test/chain-no-request.test.ts apps/desktop/test/request-hold.test.ts apps/desktop/test/stages-before-build.test.ts
 - change
   file: docs/design.md
