@@ -60,15 +60,45 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 ## Rule changes
 
 - change
-  file: docs/aicd.md
-  section: The three states, as Owlery reads them
-  from: The inspection itself is read by tree at the paths the row *cleared* names,
-  to: A branch and its base can share more than one newest commit, none of which holds another, as where another work item's branch that held a commit of this one reached the base by a merge commit. Both readers then take git's own merge of those commits, which `git merge-tree --write-tree` writes, as the commit the two forked at, and where git cannot make it they read as where the two share no commit. At a path where those commits conflict it holds git's conflict marks, so a merge that dropped nothing there can lapse the inspection. The inspection itself is read by tree at the paths the row *cleared* names,
+  file: docs/aicd.ko.md
+  section: Owlery가 읽는 세 상태
+  from: 기기에서 돌든 기준이 밝힌 검사에서 돌든 그렇습니다.
+  to: 기기에서 돌든 기준이 밝힌 검사에서 돌든 그렇습니다. 브랜치와 베이스가 함께 가진 가장 새 커밋이 둘 이상이고 그 가운데 어느 것도 다른 것을 담지 않을 때가 있습니다. 이 브랜치가 베이스를 머지한 뒤에, 이 브랜치의 커밋을 가진 다른 작업의 브랜치가 머지 커밋으로 베이스에 들어간 때가 그렇습니다. 그때 두 독자는 그 커밋들을 git이 스스로 머지한 결과, 곧 `git merge-tree --write-tree`가 쓴 것을 둘이 갈라진 커밋으로 삼습니다. 그 커밋들이 서로 충돌하는 경로에는 git의 충돌 표시가 담기고, 바이너리 파일이나 한쪽이 지운 파일에는 한쪽의 내용이 그대로 담깁니다. head가 베이스와 함께 가진 커밋이 합격한 커밋의 것과 다르면, 두 독자는 그런 경로를 베이스의 내용이 바뀐 경로로 읽으므로, 거기서 아무것도 빠뜨리지 않은 머지도 검수의 효력을 잃게 할 수 있습니다. 2.38보다 오래된 git처럼 그 머지를 만들지 못하면 둘이 함께 가진 커밋이 없을 때처럼 읽어서, 마감 기록이 아니면서 head와 합격한 커밋이 다른 경로마다 검수가 효력을 잃습니다. 그때는 작업의 디렉터리 밖에서, head와 head가 베이스와 함께 가진 커밋 사이에서도 다르고 head가 함께 가진 커밋과 합격한 커밋이 함께 가진 커밋 사이에서도 다른 경로에서도 효력을 잃습니다. 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다.
 - change
   file: docs/aicd.ko.md
   section: Owlery가 읽는 세 상태
-  from: 검수 자체는 *합격* 행이 가리키는 경로에서 트리로 읽습니다.
-  to: 브랜치와 베이스가 함께 가진 가장 새 커밋이 둘 이상이고 그 가운데 어느 것도 다른 것을 담지 않을 때가 있습니다. 이 브랜치의 커밋을 가진 다른 작업의 브랜치가 머지 커밋으로 베이스에 들어간 때가 그렇습니다. 그때 두 독자는 그 커밋들을 git이 스스로 머지한 결과, 곧 `git merge-tree --write-tree`가 쓴 것을 둘이 갈라진 커밋으로 삼고, git이 그것을 만들지 못하면 둘이 함께 가진 커밋이 없을 때처럼 읽습니다. 그 커밋들이 서로 충돌하는 경로에는 git의 충돌 표시가 담기므로, 거기서 아무것도 빠뜨리지 않은 머지도 검수의 효력을 잃게 할 수 있습니다. 검수 자체는 *합격* 행이 가리키는 경로에서 트리로 읽습니다.
+  from: apps/desktop/test/merge-resolution.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain.test.ts
+  to: apps/desktop/test/merge-resolution.test.ts apps/desktop/test/shared-state.test.ts apps/desktop/test/pr-check-shared-commits.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain.test.ts
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: 브랜치가 아직 머지하지 않은 이름은 검수의 효력을 잃게 하지 않고, 그런 경로를 바꾸지 않는 브랜치에 온 이름도 그렇습니다.
+  to: 둘 가운데 하나가 기준과 함께 가진 커밋이 둘 이상이면, 그 커밋들을 git이 머지한 결과에서 키를 읽습니다([Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)). git이 그 머지를 만들지 못하거나 머지가 `config.json`에서 충돌하면, head의 이름은 기준 자체에서 읽고 합격한 커밋은 아무 이름도 없는 것으로 읽으므로, 머지가 가져오지 않은 이름도 검수의 효력을 잃게 할 수 있습니다. head와 합격한 커밋이 기준과 같은 커밋들을 함께 가졌으면 가져온 이름은 없습니다. 기준 자체에서 읽는 그 한 경우를 빼면, 브랜치가 아직 머지하지 않은 이름은 검수의 효력을 잃게 하지 않고, 그런 경로를 바꾸지 않는 브랜치에 온 이름도 그렇습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 데이터로서의 워크플로
+  from: 같은 두 커밋 사이에서 `Test runner`가 바뀌었으면 기준이 검사를 밝혔든 아니든 두 값과 함께 밝힙니다.
+  to: 검수한 커밋과, 그 커밋이 그 기준과 마지막으로 공유한 것 사이에서 `Test runner`가 바뀌었으면 기준이 검사를 밝혔든 아니든 두 값과 함께 밝힙니다.
+- change
+  file: docs/aicd.md
+  section: The three states, as Owlery reads them
+  from: The commits of the base that a merge brought are not walked, since the base's own rounds read them, and neither is the content git's own merge of them gave, which the broad gate reads at the merged head, on the machine or in the check the base names.
+  to: The commits of the base that a merge brought are not walked, since the base's own rounds read them, and neither is the content git's own merge of them gave, which the broad gate reads at the merged head, on the machine or in the check the base names. A branch and its base can share more than one newest commit, none of which holds another, as where another work item's branch that held a commit of this one reached the base by a merge commit after this branch had merged the base. Both readers then take git's own merge of those commits, which `git merge-tree --write-tree` writes, as the commit the two forked at. At a path where those commits conflict, that merge holds git's conflict marks, or one side whole for a binary file or a file one side deleted. Where the head shares other commits with the base than the cleared commit does, both readers read such a path as one whose content on the base moved, so a merge that dropped nothing there can lapse the inspection. Where git cannot make the merge, as one older than 2.38 cannot, they read as where the two share no commit: the inspection lapses at each path but a closing record at which the head and the cleared commit differ. It then also lapses at each path outside the work item's directory that differs between the head and a commit the head shares with the base, and between a commit the head shares and one the cleared commit shares, unless the two share the same commits.
+- change
+  file: docs/aicd.md
+  section: The three states, as Owlery reads them
+  from: apps/desktop/test/merge-resolution.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain.test.ts
+  to: apps/desktop/test/merge-resolution.test.ts apps/desktop/test/shared-state.test.ts apps/desktop/test/pr-check-shared-commits.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain.test.ts
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: A name the branch has not merged lapses nothing, and neither does a name brought to a branch that changes no such path.
+  to: Where one of the two shares more than one commit with the base, the key is read at git's merge of them ([The three states, as Owlery reads them](#the-three-states-as-owlery-reads-them)). Where git cannot make that merge, or it conflicts at `config.json`, the head's name is read at the base itself, and the cleared commit is read as standing on none, so a name no merge brought can lapse the inspection. Where the head and the cleared commit share the same commits with the base, no name is brought. That one reading at the base itself aside, a name the branch has not merged lapses nothing, and neither does a name brought to a branch that changes no such path.
+- change
+  file: docs/aicd.md
+  section: A workflow as data
+  from: It names a change of `Test runner` between the same two commits with both values too, whether or not the base names a check.
+  to: It names a change of `Test runner` between the inspected commit and what it last shared with that base with both values too, whether or not the base names a check.
 
 ## Removes
 
