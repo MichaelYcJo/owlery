@@ -19,7 +19,7 @@ state: open
 ```aicd
 unverified: 3
 item: the run on the real path of the chain's name commit: the built app on a temporary repository, with a hook that refuses the renamed branch's name, the press of New inspection that stops the chain with git's reason and starts no session, and the press once the hook is gone, whose first commit is the name's; bound 15 minutes
-answerer: before the preflight: takes the run frame/plan.md gives in the Verified by cell of phase 2
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path
 state: open
 ```
 
