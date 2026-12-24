@@ -493,7 +493,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await undoAll();
   });
 
-  it("shows the ring round a held text Tab brought the keyboard to, over its column of numbers too and in the colour of either appearance, and round one that held the keyboard as it was held, but not where a press on the held text brought it, nor once it takes typing (#1910, K1)", async () => {
+  it("shows the ring round a held text while the keyboard is in it, whether it was there as the text was held, a press or Tab brought it, or a commit drew the text again, over its column of numbers too and in the colour of either appearance, and none once the text takes typing (#1910, K1)", async () => {
     // The ring round the text, as the page computes it, beside the colour the appearance gives a ring.
     const ring = (): Promise<{ drawn: boolean; focus: boolean }> =>
       app.evaluate(`(() => { const css = getComputedStyle(document.querySelector("#files .cm-editor"), "::after"); const own = document.createElement("i"); own.style.color = "var(--focus)"; document.body.append(own); const focus = getComputedStyle(own).color; own.remove(); const gutters = getComputedStyle(document.querySelector("#files .cm-gutters")); return { drawn: css.content !== "none" && css.outlineStyle === "solid" && css.outlineWidth === "2px" && Number(css.zIndex) > Number(gutters.zIndex), focus: css.outlineColor === focus }; })()`);
@@ -502,10 +502,22 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect((await ring()).drawn).toBe(false);
     await hold(true);
     expect(await ring()).toEqual({ drawn: true, focus: true });
+    // The person presses in the text while it takes typing and types no key, and commits draw the held text again, the last as it was.
+    await hold(false);
+    await app.click(`${CONTENT} .cm-line`);
+    await hold(true);
+    for (const text of ["one\ntwo\nthree\nfour\nfive\n", "one\ntwo\nthree\nfour\n"]) {
+      writeFileSync(join(item.worktree, "held.txt"), text);
+      git(item.worktree, "commit", "--quiet", "-m", "fix: the lines of the held file", "--", "held.txt");
+      await app.until(`document.querySelector("${CONTENT}").textContent.includes("five") === ${String(text.includes("five"))}`, "the commit's text drawn");
+      expect(await keyboardOn()).toBe("text");
+      expect(await ring()).toEqual({ drawn: true, focus: true });
+    }
     await app.click("#files .file-head .file-held");
+    expect((await ring()).drawn).toBe(false);
     await app.click(`${CONTENT} .cm-line`);
     expect(await keyboardOn()).toBe("text");
-    expect((await ring()).drawn).toBe(false);
+    expect(await ring()).toEqual({ drawn: true, focus: true });
     // Tab goes on from the last control of the head, which is "New inspection" where the branch has lapsed one and "Open in editor" otherwise.
     await app.evaluate(`[...document.querySelectorAll("#files .file-head button")].filter((each) => each.offsetParent !== null).at(-1).focus()`);
     await app.key("#files .file-head :focus", KEYS.Tab);
