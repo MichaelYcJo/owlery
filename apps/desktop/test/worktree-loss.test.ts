@@ -11,7 +11,7 @@ import { branchHead } from "../src/daemon/branch-since-base";
 import { readLoss, removeBranch, removeWorktree } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
-import { branchedWorktree, commitFile, git, runs } from "./repositories";
+import { branchedWorktree, commitFile, git } from "./repositories";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
 
 afterEach(() => {
@@ -207,10 +207,10 @@ describe("removing a work item's worktree and branch", () => {
   it("ends git at the limit where a hook of the repository holds a removal: it refuses where the branch stands, and says that the branch is gone where git had taken it away (A7)", async () => {
     const { repo } = repository();
     for (const name of ["stands", "gone"]) git(repo, "branch", "--quiet", name);
-    const { hung } = hangingHook(cleanups, repo, `{ ${at("preparing", "refs/heads/stands")}; } || { ${at("committed", "refs/heads/gone")}; }`);
+    const { ended } = hangingHook(cleanups, repo, `{ ${at("preparing", "refs/heads/stands")}; } || { ${at("committed", "refs/heads/gone")}; }`);
     await expect(removeBranch(repo, "stands", SHORT_LIMIT_MS)).rejects.toThrow(NOT_ENDED);
     expect(await removeBranch(repo, "gone", SHORT_LIMIT_MS)).toBe(`The branch gone is gone, but git did not say that it finished: ${NOT_ENDED}.`);
     expect(git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").trim().split("\n")).toEqual(["main", "stands"]);
-    expect([hung().length, hung().filter(runs)]).toEqual([2, []]);
+    expect(await ended()).toBe(2);
   });
 });

@@ -12,7 +12,7 @@ import type { Client } from "./daemon-run";
 import { cleanups, client, NONE_RUNNING, withDirectory } from "./daemon-run";
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
-import { commitFile, git, runs } from "./repositories";
+import { commitFile, git } from "./repositories";
 
 const OLD = "owlery/first-name";
 const NEW = "owlery/second-name";
@@ -52,7 +52,7 @@ describe("a rename of a work item's branch that git does not end well", () => {
     const made = repository();
     const { c, workItem } = await withWorkItem(made, { configLimitMs: SHORT_LIMIT_MS }, null);
     const commit = commitFile(workItem.worktree, "work.txt");
-    const { hung } = hangingHook(cleanups, made.repo, at("committed", `refs/heads/${OLD}`));
+    const { ended } = hangingHook(cleanups, made.repo, at("committed", `refs/heads/${OLD}`));
     const renaming = answered(c, { type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
     c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Behind it", cols: 80, rows: 24 });
     expect(await renaming).toEqual({ type: "error", requestId: 1, message: `${NOT_ENDED}. Owlery put the branch back under its name ${OLD}.` });
@@ -61,7 +61,7 @@ describe("a rename of a work item's branch that git does not end well", () => {
     const listed = await c.message("inbox", (m) => m.workItems.length === 2);
     expect(listed.workItems.find(({ id }) => id === workItem.id)).toMatchObject({ title: "First name", branch: OLD });
     expect([branches(made.repo), git(made.repo, "rev-parse", OLD).trim(), git(workItem.worktree, "status", "--porcelain")]).toEqual([[OLD], commit, ""]);
-    expect([hung().length, hung().filter(runs)]).toEqual([1, []]);
+    expect(await ended()).toBe(1);
   });
 });
 
@@ -76,7 +76,7 @@ describe("a delete of a work item whose branch's removal does not end", () => {
     expect(await remove(2)).toEqual({ type: "done", requestId: 2, said: `The branch ${OLD} is gone, but git did not say that it finished: ${NOT_ENDED}.` });
     expect(branches(made.repo)).toEqual([]);
     await c.message("inbox", (m) => m.workItems.length === 0);
-    expect([hook.hung().length, hook.hung().filter(runs)]).toEqual([2, []]);
+    expect(await hook.ended()).toBe(2);
   });
 
   it("is said with the work item's title at a removal of the repository that deletes", async () => {

@@ -333,12 +333,12 @@ describe("a work item made from an issue", () => {
   it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
     const { repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
-    const { hung } = hangingHook(cleanups, repo, `[ "$1" = committed ] && case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/owlery/start-from-an-issue") true ;; *) false ;; esac`);
+    const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/owlery/start-from-an-issue") true ;; *) false ;; esac`);
     const said = logged();
     c.send(create(repo, 1));
     expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
     expect(said).toEqual([`The branch owlery/start-from-an-issue is gone, but git did not say that it finished: ${NOT_ENDED}.`]);
-    expect([hung().length, hung().filter(runs), git(repo, "branch", "--list", "owlery/*").trim()]).toEqual([1, [], ""]);
+    expect([await ended(), git(repo, "branch", "--list", "owlery/*").trim()]).toEqual([1, ""]);
   });
 
   const SECOND = { ...VIEWED, number: 8, title: "Hand over a second issue", url: "https://github.com/owner/project/issues/8" };

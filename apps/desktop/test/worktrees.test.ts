@@ -14,7 +14,7 @@ import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, p
 import { generateName } from "../src/shared/names";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
 import { heldConfigLock } from "./held-config-lock";
-import { branchedWorktree, commitFile, git, runs, traced } from "./repositories";
+import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
@@ -348,10 +348,10 @@ describe("createWorktree", () => {
 
     it("logs what git left where the removal of a refused creation's branch did not end, and refuses with why git made no worktree", async () => {
       const { repo, create, logged } = await refusedAfterTheBranch();
-      const { hung } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
+      const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
       await expect(create()).rejects.toThrow("already registered");
       expect(logged()).toEqual([`The branch remote-only is gone, but git did not say that it finished: ${NOT_ENDED}.`]);
-      expect([hung().length, hung().filter(runs), localBranches(repo)]).toEqual([1, [], ["main"]]);
+      expect([await ended(), localBranches(repo)]).toEqual([1, ["main"]]);
     });
 
     it("logs that the branch of a refused creation was not removed where the repository refuses its removal", async () => {
@@ -406,9 +406,9 @@ describe("createWorktree", () => {
 
     it("says that git was ended, and that the branch stands, where a hook of the repository held the making of the branch until the limit", async () => {
       const { repo, create, folder } = fromRemote(SHORT_LIMIT_MS);
-      const { hung } = hangingHook(cleanups, repo, at("committed", "refs/heads/remote-only"));
+      const { ended } = hangingHook(cleanups, repo, at("committed", "refs/heads/remote-only"));
       expect(await create().then(() => "", (error: Error) => error.message)).toBe(`${NOT_ENDED}. The branch remote-only stands, with no upstream.`);
-      expect([hung().length, hung().filter(runs), localBranches(repo), existsSync(folder)]).toEqual([1, [], ["main", "remote-only"], false]);
+      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main", "remote-only"], false]);
     });
   });
 

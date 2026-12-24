@@ -12,6 +12,7 @@ import { renameBranch } from "../src/daemon/branch-rename";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git, runs } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 import { cleanups, commitOf, repository, worktrees } from "./worktrees-cases";
 
 afterEach(() => {
@@ -213,6 +214,17 @@ describe("a rename git ends by itself", () => {
     expect(said).toContain(` It stands at the commit ${tip}, which does not hold ${commit}, the commit read before the rename.`);
   });
 
+  it("shows git's words alone where git refused the rename and the branch holds a commit made just before it", async () => {
+    const { repo, worktree, refused, stands, beforeMoveTo } = await renaming();
+    standIn(join(repo, ".git", "hooks", "reference-transaction"), 'cat > /dev/null\necho "kept by the hook" >&2\nexit 1');
+    beforeMoveTo(NEW, `git -C '${worktree}' commit --quiet --allow-empty -m between`);
+    const said = await refused();
+    expect(git(repo, "log", "-1", "--format=%s", OLD).trim()).toBe("between");
+    expect(said).toContain("kept by the hook");
+    expect(said).not.toContain(`The branch ${OLD} stands`);
+    expect(stands()).toEqual(whole(OLD, commitOf(repo, `refs/heads/${OLD}`)));
+  });
+
   it("names a commit amended while git renamed, which git's own way back left off the branch", async () => {
     const { repo, worktree, commit, refused, stands } = await renaming();
     const once = join(repo, ".git", "once");
@@ -243,13 +255,12 @@ describe("a rename git ends by itself", () => {
 describe("a rename a hook of the repository holds until the limit ends git", () => {
   /** Renames under the short limit, and gives what it answered once every hook that hung has ended. */
   async function held(from: Awaited<ReturnType<typeof renaming>>, when: string, body?: string): Promise<{ said: string; refused: boolean }> {
-    const { hung } = hangingHook(cleanups, from.repo, when, body);
+    const { ended } = hangingHook(cleanups, from.repo, when, body);
     const answer = await from.rename(SHORT_LIMIT_MS).then(
       (said) => ({ said: String(said), refused: false }),
       (error: Error) => ({ said: error.message, refused: true }),
     );
-    expect(hung()).toHaveLength(1);
-    expect(hung().filter(runs)).toEqual([]);
+    expect(await ended()).toBe(1);
     return answer;
   }
 
@@ -339,7 +350,7 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     });
     expect(await held(from, at("preparing", "HEAD"))).toEqual({ said: `${NOT_ENDED}. Owlery put the branch back under its name ${OLD}.`, refused: true });
     expect(from.stands()).toEqual(whole(OLD, from.commit));
-    expect(runs(Number(readFileSync(pid, "utf8")))).toBe(false);
+    expect(await until(() => (runs(Number(readFileSync(pid, "utf8"))) ? undefined : "ended"), "the end of the git that hung")).toBe("ended");
   });
 
   it("answers that the branch bears its new name where the hook hung once the worktree's HEAD named it (A6)", async () => {
