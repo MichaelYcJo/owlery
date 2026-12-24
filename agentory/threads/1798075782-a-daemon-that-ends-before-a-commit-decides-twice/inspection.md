@@ -14,8 +14,9 @@
 | `round-3#1`: a later judgment's step is not taken for a decision that has none | `trail/rounds/round-3.md`, finding 1 | `judgment-left.ts` as `9d9bd4fe0` holds it, then `<run> test/judgment-left.test.ts` | holds: the case fails with step 3 given for decision 1, and passes at the audited commit |
 | `round-3#1`, first judged clause: a case holds the changed behaviour | `apps/desktop/test/judgment-left.test.ts` | the orchestrator, Owlery, the kind `route` and the maker each taken out of the search for the next decision, one at a time, then the same file | holds: the case of `round-3#1` fails at each |
 | `round-3#1`, second judged clause: no format another program reads changes | `0539d5d28` | read of the commit | holds: it changes which id `stepLeft` gives and writes no new text |
-| `stepLeft`: the step found by its first line "is its own, since the daemon writes a judgment's step after its decision and before the next judgment" | `apps/desktop/src/daemon/judgment-left.ts`, docstring of `stepLeft` | a probe: decision 1 on one text and decision 2 on another, neither with a step, then step 3 written for decision 1; `stepLeft` asked for decision 2 with its own heading | does not hold: it gives step 3, which names the other heading |
-| A rewrite by hand to or from `defer` with the `heavy:` line left, or to a value the decision could not have given, is asked again | `changelog.md`, *What this does not cover* | a probe on `chain-judgment-cut.test.ts`: a cut settlement `round-1#1 defer`, rewritten to `round-1#1 fix` with its `heavy:` line left; and one past the ceiling, which offers `defer` alone, rewritten to `fix` with that line removed | does not hold: no session of the orchestrator in either, the fix pass ran, and the head holds decision 1 alone. In the first, its `heavy:` line still says that finding 1 stands open |
+| `stepLeft` takes the first step with the first line for the decision's own, and a step written late for an earlier decision is not told apart there | `apps/desktop/src/daemon/judgment-left.ts`, docstring of `stepLeft` | read of the docstring against the function, whose code stands as the last inspection's probe ran it | holds |
+| A rewrite by hand that leaves every finding to `fix` is not asked again, and each other one the sentence names is | `changelog.md`, *What this does not cover*, `docs/architecture.md`, `docs/architecture.ko.md` | read against `chain/settlement.ts#settlementStands`, `judgment-left.ts#closingLeft` and `chain/should-weighing.ts#weighingsOf`, whose code stands as the last inspection's probe ran it | holds |
+| After a decision that leaves every finding to fix, "the fix pass comes next, and the commit of that pass's record carries the decision" | `docs/architecture.md:547`, `docs/architecture.ko.md:547` | a probe on `chain-judgment-cut.test.ts`: a work item whose routing names a framer and whose head holds a design, a weighing `round-1#1 fix` cut, then the chain run again | does not hold: the orchestrator's judgment on the fold came next, in a session of its own, and its commit, "chore: record the orchestrator's judgment after round 1", was the first to carry `decisions.md`. The fix pass followed |
 | The four test files of the change pass at the audited commit | `trail/rounds/round-3.md` | `<run> test/judgment-left.test.ts test/judgment-records.test.ts test/chain-standing.test.ts test/chain-judgment-cut.test.ts` | holds: 69 cases pass |
 
 ## The change against the issue
@@ -30,29 +31,29 @@
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md` `## Rule changes`, both `to:` texts | They hold the sentence of `docs/architecture.md` on a block that no longer reads as the daemon writes one, which the reason below names. They follow its repair. |
-| `apps/desktop/test/chain-judgment-cut.test.ts`, the opening comment | "asks nothing again, unless a person rewrote a settlement or a weighing by hand to one the judgment could not have made" has the same exception: a rewrite that leaves every finding to fix is not asked again. |
+| `frame/design.md` `## Rule changes`, both `to:` texts | They hold the sentence of `docs/architecture.md` on what comes after a decision that leaves every finding to fix, which the reason below names. They follow its repair. |
 
 ## The wording that holds
 
-For `changelog.md`, in place of the sentence that opens "Where you change it to or from `defer`":
+For `docs/architecture.md`, in place of "so it stands as the worktree holds it: the fix pass comes next, and the commit of that pass's record carries the decision":
 
-> Where you change it to or from `defer` and leave the `heavy:` line as it was, or change it to a value the decision could not have given, Owlery asks again and leaves your text in the record, unless your text now leaves every finding to `fix`. Then Owlery asks nothing and goes on to the fix, so take out a `heavy:` line that still names a finding as open.
+> so it stands as the worktree holds it: the chain goes on to what the round owes next, the fix pass or a judgment that comes before it, and the next commit that carries `decisions.md` carries the decision
 
-For `docs/architecture.md`, after "as after a rewrite by hand that the values the judgment offers do not explain":
+For `docs/architecture.ko.md`, in place of "그래서 바로 수정 단계가 이어지고, 그 단계의 기록을 담는 커밋이 결정도 함께 싣습니다.":
 
-> , unless the rewrite leaves every finding to fix, which stands as such a judgment does
+> 그래서 체인은 그 회차가 다음으로 빚진 일, 곧 수정 단계나 그보다 앞서는 판단으로 이어 가고, `decisions.md`를 담는 다음 커밋이 결정도 함께 싣습니다.
 
-For `docs/architecture.ko.md`, after the sentence that ends "그렇게 묻습니다" on a rewrite by hand:
+For `changelog.md`, in place of "Then Owlery asks nothing and goes on to the fix, so":
 
-> 다만 고친 글이 모든 지적을 고치기로 하면 묻지 않고, 그런 판단처럼 그대로 효력이 있습니다.
-
-For the docstring of `stepLeft`, in place of "is its own, since the daemon writes a judgment's step after its decision and before the next judgment":
-
-> is taken for its own. A step written for an earlier decision after this one is not told apart there: where both stood without a step, it is taken for this one's
+> Then Owlery does not ask for the decision again and goes on from your text, so
 
 ```aicd
 target: a7169be79a58d61d78f263a85107da6bfd087a21 against 6e85f4bf4cc51e7e859688099ec783952e05b050
 confirms: round-3#1
 Verdict: withheld reason: `changelog.md` *What this does not cover* says that Owlery asks again where a person changes a cut decision to or from `defer` and leaves the `heavy:` line, or to a value it could not have given, and `docs/architecture.md:547` and `docs/architecture.ko.md:547` say the same of a block that no longer reads as the daemon writes one, but a settlement so rewritten to leave every finding to `fix` is not asked again, since `chain/settlement.ts#settlementStands` reads it as standing and `closingLeft` is never asked; and the docstring of `judgment-left.ts#stepLeft` says that the step it finds by its first line is the decision's own, since a judgment's step is written before the next judgment, but a run that finds a decision without a step writes it below later decisions, and `stepLeft` then gives it for a later decision that has none
+```
+
+```aicd
+target: bdee27e401ab279c87a6fca177452d83dce08900 against a24fc3d27e365f309d6684059c7b0e552e626553
+Verdict: withheld reason: `docs/architecture.md:547` and `docs/architecture.ko.md:547` say that after a settlement or a weighing that leaves every finding to fix the fix pass comes next and the commit of that pass's record carries the decision, and `changelog.md` *What this does not cover* says that Owlery then asks nothing and goes on to the fix, but where the routing names a framer and the head holds a design `chain/step.ts#gateBefore` owes the orchestrator's fold first, and from round 2 on it can owe the judgment of convergence, each of which starts a session and commits `decisions.md` before the fix pass
 ```
