@@ -9,8 +9,8 @@
 // clause a sentence names them with (`copySays`, H2), which `withoutCopies`
 // takes out of a sentence an agent is handed. `keptTexts` lists what a delete
 // of the work item loses of them. What a copy holds is decided in
-// `merge-take-back.ts` and in `cut-commit.ts`. The module runs no git, and it makes and
-// removes nothing through a link in the place of one of its own folders, so
+// `merge-take-back.ts` and in `cut-commit.ts`. The module runs no
+// git, and it makes and removes nothing through a link in the place of one of its own folders, so
 // it writes nothing outside the run folder.
 import { type Dirent, constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";

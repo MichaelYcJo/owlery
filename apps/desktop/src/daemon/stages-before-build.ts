@@ -95,7 +95,8 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
  * runs again after its first commit was taken back, which a decision by
  * Owlery in the record says (`cut-commit.ts#takesBack`), a record that holds
  * questions of the first batch gains each question below that it does not
- * hold, by its text, and it is null where none is new. A reframe (`after` names its round) hands over no question. It appends a
+ * hold, by its text, and it is null where none is new. A reframe (`after`
+ * names its round) hands over no question. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
  * open row a person answers in the tables of `frame/questions.md`, as
  * `frame-questions.ts#framerQuestions` reads it, with the framer's named

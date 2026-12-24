@@ -82,8 +82,8 @@ interface Unfinished {
  * kept commit is removed, and it gives false, so the stage runs again as the
  * records owe it. The pass on a merge of the base does not run again where
  * the branch holds its merge, which the records owe a round (`tookMerge`), so
- * the questions it asked get their ruling, and it then gives true. A kept commit that does not read names nothing to take
- * back: the decision is made of the chain's newest stage where that is one
+ * the questions it asked get their ruling, and it then gives true. A kept
+ * commit that does not read names nothing to take back: the decision is made of the chain's newest stage where that is one
  * that keeps its commit and has not finished, and otherwise the file is
  * removed and the log says so.
  *
