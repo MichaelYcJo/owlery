@@ -1,6 +1,6 @@
 Closes #1926. Closes #1873. A rename of a work item can rename its branch. Git could rename the branch and still end with an error, as where another program held the lock of the repository's `config`. Owlery then kept the old name of a branch that no longer existed.
 
-Owlery now reads what stands after git has ended, and answers by that. Where the branch bears its new name, the work item takes it, and the status line says what git did not finish. Where git left the branch half renamed, Owlery gives it its old name back and shows git's words. Where that fails too, the message names the branch's commit.
+Owlery now reads what stands after git has ended, and answers by that. Where the branch bears its new name, the work item takes it, and the status line says what git did not finish. Where git left the branch half renamed, Owlery gives it its old name back, with the branch's log where git had made the new name, and shows git's words. Where that fails too, the message names the branch's commit.
 
 A repository's hook that did not end could hold every later rename, creation and delete. Renaming a branch, removing one, and making a local branch that follows a remote's now have 60 seconds each. Then Owlery ends git with its hooks, reads what stands, and goes on. `git switch -c`, `git worktree add` and `git worktree remove` still have no limit, which #1935 holds.
 

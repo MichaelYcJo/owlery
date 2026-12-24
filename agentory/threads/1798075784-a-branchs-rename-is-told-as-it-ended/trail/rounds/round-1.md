@@ -36,6 +36,11 @@ if (now.old !== at && (await holds(repo, at, now.old))) await changed(repo, ["up
 
 The fix also owes a case that reads the branch's log after A3 and after a hook held in the call for `HEAD`, the docstrings of `putBack` and `renameBranch`, and row 2 of *Alternatives considered* in `frame/plan.md`, which fixes the transaction and the three steps. Where the log is lost before git made the new name, `gaps.md` stays right.
 
+```aicd
+verdict: fixed fa4ffe2ce
+answer: where git had made the new name, the old one is put back by `git branch -m <new> <old>`, so the log goes with it.
+```
+
 ### 2. A commit amended while git renames is left off the branch, and Owlery can say that it put the name back while the worktree stands on the new one
 
 ```aicd
@@ -67,6 +72,11 @@ for (const { folder, log, was } of logs) {
 
 The fix owes a case of each, and the paragraph of `renameBranch`'s docstring that opens "In every other state". The local name `moved` stands further down in the function already, so one of the two is renamed.
 
+```aicd
+verdict: fixed fa4ffe2ce
+answer: an amended commit is followed or named, and no answer says the branch was put back while a worktree of it stands on the new name.
+```
+
 ### 3. No case holds what Owlery says of a branch's removal in three places, one of which a rule of the documents states
 
 ```aicd
@@ -91,6 +101,11 @@ apps/desktop/test/daemon-branch-rename.test.ts, in "a delete of a work item whos
 A creation that is undone (`undoCreation`) owes the first case's assertion at the daemon.
 ```
 
+```aicd
+verdict: fixed 1a5473396
+answer: four cases hold the three places.
+```
+
 ### 4. The comments on `said` say that it is set where git did not end well, and a rename git ended well sets it too
 
 ```aicd
@@ -108,6 +123,11 @@ Why it matters: `renameBranch` returns a sentence after exit code 0 where a bran
 
 // daemon-work-items.ts:
 // What `branch-rename.ts#renameBranch` says of a rename that was carried out: what git left where it did not end well, and a branch of the old name that stands again.
+```
+
+```aicd
+verdict: fixed 617c55183
+answer: both comments name a rename git ended well too.
 ```
 
 ### 5. The design document's row on the sentence above the decisions does not name the branch's new name
@@ -139,6 +159,11 @@ to:
 
 The two items then stand in `## Rule changes` of `frame/design.md` as well.
 
+```aicd
+verdict: fixed a293090a0
+answer: the row names the branch's new name, in both editions.
+```
+
 ### 6. Four comments on the pass and its waits still name the person's words and the route alone
 
 ```aicd
@@ -159,6 +184,11 @@ Why it matters: these four say what `wordPassMs`, `wordRetryMs`, `WORD_RETRY_MS`
 /** How long after a failed try to commit a word of the person's, a branch's new name, or a change of the route, the daemon tries again, where the options name no time. ... */
 // word-tries.ts:17
 /** The longest wait between two tries to commit a word of the person's, a branch's new name, or a change of the route. */
+```
+
+```aicd
+verdict: fixed 617c55183
+answer: the four comments name the branch's new name beside the words and the route.
 ```
 
 ## Confirmations
