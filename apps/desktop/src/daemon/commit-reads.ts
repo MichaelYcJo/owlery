@@ -691,6 +691,16 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
   }
 }
 
+/**
+ * The first 12 characters of the id of the blob a path has in a commit, which
+ * names the text that stands there and no other: two commits that hold one
+ * text give one id, and `git show <id>` prints it while the repository holds
+ * it. It throws git's words where the commit holds nothing at the path.
+ */
+export async function blobIdAt(worktree: string, commit: string, path: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--verify", `${commit}:${path}`], BRANCH_OUTPUT_BYTES)).trim().slice(0, 12);
+}
+
 /** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `git show`, which `fileAt` runs, prints a folder's list of names, and `git cat-file blob` refuses a folder. For a path a client names. */
 export async function blobAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {
