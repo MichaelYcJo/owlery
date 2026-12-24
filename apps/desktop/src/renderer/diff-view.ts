@@ -14,8 +14,9 @@
 // changed since. Another source, a press of a file, of a commit or of a
 // comment's place, and the way back from a finding's file draw the tab from
 // nothing. Each answer the tab waits for is taken whole once the mouse's
-// button is up and no menu of the tab stands open (./draws), and judged
-// against what the tab shows then: one it let go meanwhile draws nothing. It lets everything go when the tab leaves the front. In place of a
+// button is up, or a drag has scrolled the tab, and no menu of the tab stands
+// open (./draws), and judged against what the tab shows then: one it let go
+// meanwhile draws nothing. It lets everything go when the tab leaves the front. In place of a
 // source it shows a finding's file where a place of the inspection sheet
 // opened one (./finding-view), and it opens the source `branch` at the place of a
 // comment on the pull request's diff that the view's pull request section
