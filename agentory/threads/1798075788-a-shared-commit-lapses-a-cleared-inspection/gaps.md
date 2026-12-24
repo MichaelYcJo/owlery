@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The rest of the suite over phase 1: the test files that read a changed path only through other modules, and the repository-wide lint | the broad run |
+| The rest of the suite over phase 2: the test files that read a changed path only through other modules, and the repository-wide lint | the broad run |
 
 ## Not done
 
