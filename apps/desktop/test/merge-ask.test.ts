@@ -17,7 +17,7 @@ import { head, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause } from "./waits";
-import { baseAgain, cleanups, urlOf, watching } from "./watch-merge-cases";
+import { BASE, baseAgain, cleanups, urlOf, watching } from "./watch-merge-cases";
 
 type World = Awaited<ReturnType<typeof watching>>;
 type Item = World["first"];
@@ -121,6 +121,24 @@ describe("the watch's last look and its merge", () => {
     expect(await commit).toMatchObject({ type: "error", requestId: 1 });
     expect(await w.c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });
     expect(merges(w, w.first)).toHaveLength(1);
+  });
+});
+
+describe("the watch's last look while the chain runs", () => {
+  it("asks no merge where the work item's chain was started while GitHub answered the merge's reads, though the head it read still stands (#705)", async () => {
+    const w = await looking("compare-held", "running-2");
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.includes("/compare/")) ? true : undefined));
+    const at = head(w.first.worktree);
+    // The chain runs until the case lets go its read of the stored pull request, and the look's own read of the base is answered at once.
+    w.gh.set("view-held-1");
+    w.gh.set("base-again-1", BASE);
+    expect(await w.c.startChain(w.first.id)).toBe("done");
+    w.gh.set("compare-released");
+    // The answer comes once the read of every pull request under way has ended.
+    expect(await w.c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
+    expect([merges(w, w.first), w.callsIn(w.first).includes(baseAgain(1)), w.c.workItem(w.first.id)?.chain?.state, head(w.first.worktree)]).toEqual([[], true, "running", at]);
+    w.gh.set("view-released-1");
+    await w.c.chain(w.first.id, "rested");
   });
 });
 
