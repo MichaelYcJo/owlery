@@ -51,7 +51,7 @@ import type { Place } from "./stage-commit";
 import { commitLeftRoute, leftRoute, modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage } from "./comment-stages";
-import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
+import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { newestCommitOf, worktreeHead } from "./commit-reads";
@@ -707,7 +707,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left, release: () => held?.release() };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), with the `target:` line `owed`'s prompt gave, also where the base gained commits since (`stage-records.ts#answeredTarget`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
   const answer = answerOf(context, positional[0], "inspect");
@@ -724,7 +724,7 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   await acceptedHere(at, base);
   try {
     const place = placeOf(at);
-    const { target } = await inspectionStage(place, standing, step, base);
+    const target = await answeredTarget(place.worktree, standing, step, answer);
     const verdict = await recordVerdict(place, standing, step, base, { answer, target, inspectedBy, model, version: context.version });
     await tell(context, { is: "stage-ended", folder: at.worktree });
     return { recorded: "inspection", run: step.run, verdict: verdict.is, says: verdict.says, ...(verdict.is === "withheld" ? { repair: WITHHELD_REPAIR } : {}), commit: step.commit };

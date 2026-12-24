@@ -27,7 +27,7 @@ import { readRefusals } from "./chain/answers";
 import { lastRun, lastVerdict } from "./chain-records";
 import { declaredBranch } from "./routing-declaration";
 import { type Finding, readRoundRecord } from "./round-record";
-import { GATE_FILE, INSPECTION_FILE, readInspection } from "./inspection-records";
+import { GATE_FILE, INSPECTION_FILE, readBaseWord, readInspection } from "./inspection-records";
 import { carriesTrailer, commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit, lineSubjects } from "./commit-reads";
 import { handedBetween } from "./came-back";
 import { closingRecord } from "./chain/step";
@@ -83,7 +83,7 @@ async function recordOf(worktree: string, place: string, head: string, folder: s
   return {
     commit: verdict.commit,
     branch: routing === null ? null : declaredBranch(routing),
-    base: verdict.base,
+    base: readBaseWord(verdict.base).name,
     item: basename(place),
     gate: gate === null ? null : lastRun(gate),
     rounds: (await roundFiles(worktree, cleared ?? head, folder)).length,

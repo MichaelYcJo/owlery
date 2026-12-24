@@ -65,7 +65,7 @@ export interface GateRecord {
 
 /**
  * One verdict block of an inspection: the `target:` value as written, the
- * audited commit and its base, the value of each `confirms:` line in the
+ * audited commit and the word it names its base by (`readBaseWord`), the value of each `confirms:` line in the
  * block's order, as `round-<N>#<n>`, the verdict's word with the reason of a
  * `withheld` or the question of an `undecided`, each session that built the
  * work, the session that inspected it, the inspecting model, the rules, the
@@ -88,6 +88,37 @@ export interface Verdict {
   inspector: string | null;
   line: number;
   end: number;
+}
+
+/** A commit's id as the word after `against` on a verdict's `target:` line may hold it: 7 to 40 characters of lower-case hexadecimal. */
+const BASE_COMMIT = /^[0-9a-f]{7,40}$/u;
+
+/**
+ * The word Owlery writes after `against` on a verdict's `target:` line for
+ * the base `name`, whose commit is `commit`, whole: `<name>@<commit>`, so the
+ * record holds the commit of the base the inspection was read against. It is
+ * `name` alone where that is itself an id of the commit, as where a work
+ * item's base is given by a commit, and where the name gives no commit.
+ */
+export function baseWord(name: string, commit: string | null): string {
+  const byCommit = /^[0-9a-f]{4,40}$/iu.test(name) && commit?.startsWith(name.toLowerCase()) === true;
+  return commit === null || byCommit ? name : `${name}@${commit}`;
+}
+
+/**
+ * What the word after `against` on a verdict's `target:` line names: the
+ * base's name, and the id of the base's commit the inspection was read
+ * against. The id is what follows the word's last `@`, or the whole word
+ * where it holds none, and it is null where that is no commit's id
+ * (`BASE_COMMIT`), and the name is then the whole word. A word that is an id
+ * alone is the name too. Whether the repository holds the commit, and
+ * whether the base still does, is `commit-reads.ts#heldCommit`'s.
+ */
+export function readBaseWord(word: string): { name: string; commit: string | null } {
+  const at = word.lastIndexOf("@");
+  const id = word.slice(at + 1);
+  if (!BASE_COMMIT.test(id)) return { name: word, commit: null };
+  return { name: at > 0 ? word.slice(0, at) : word, commit: id };
 }
 
 /** What an inspection holds: its verdicts in the file's order, the newest last, and each line the reader refuses. Nothing is decided on a notice. */

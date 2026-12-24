@@ -159,7 +159,7 @@ describe("the pull request check", () => {
     const { url, sent } = await server();
     const env = posting(url);
     const last = (): Sent["body"] | undefined => sent.at(-1)?.body;
-    const LAPSED = (gate: string): string => `Inspection of the Owl Chain lapsed: a commit landed after ${gate.slice(0, 7)}`;
+    const LAPSED = (gate: string): string => `Inspection of the Owl Chain lapsed: the branch or its base changed after ${gate.slice(0, 7)}`;
 
     const changed = await clearedBranch();
     write(changed.repo, "x", "x, changed\n");
@@ -178,7 +178,7 @@ describe("the pull request check", () => {
     write(unnamed.repo, "x", "x, changed\n");
     commitAll(unnamed.repo, "fix: x", "1-x");
     expect((await run(unnamed, { body: null, args: ["--post"], env })).exit).toBe(1);
-    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: a commit landed after ${unnamed.gate.slice(0, 7)}` });
+    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: the branch or its base changed after ${unnamed.gate.slice(0, 7)}` });
     // A verdict block with none of the daemon's lines is not the Owl Chain's either.
     const plugins = await reviewed();
     gated(plugins);
@@ -186,7 +186,7 @@ describe("the pull request check", () => {
     write(plugins.repo, "x", "x, changed\n");
     commitAll(plugins.repo, "fix: x", "1-x");
     expect((await run(plugins, { body: null, args: ["--post"], env })).exit).toBe(1);
-    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: a commit landed after ${plugins.gate.slice(0, 7)}` });
+    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: the branch or its base changed after ${plugins.gate.slice(0, 7)}` });
     // Nor where one of two lapsed inspections is the owl chain's: a second work item on the branch, cleared at the same commit by a block with no `rules:` line.
     const two = await clearedBranch();
     write(two.repo, "agentory/threads/2-y/routing.md", routing("2-y", "feature"));
@@ -198,7 +198,7 @@ describe("the pull request check", () => {
     const both = await run(two, { body: null, args: ["--post"], env });
     expect(both.exit).toBe(1);
     expect(both.output).toContain("agentory/threads/2-y/inspection.md:0  the inspection lapsed");
-    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: a commit landed after ${two.gate.slice(0, 7)}` });
+    expect(last()).toMatchObject({ state: "failure", description: `Inspection lapsed: the branch or its base changed after ${two.gate.slice(0, 7)}` });
 
     // The tree at the head is the cleared tree, and the gate arm reads the two commits after the inspection.
     const back = await clearedBranch();

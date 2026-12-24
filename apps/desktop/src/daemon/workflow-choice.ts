@@ -162,19 +162,21 @@ export async function inspectorChoiceAt(worktree: string, directory: string | nu
   return { workflow: choice.name, inspector: inspectorNamed(at, (json as { inspector?: unknown }).inspector) };
 }
 
-/** The files of a work item's workflow that its branch changed: the workflow's name, and each path from the repository's top, in git's order. */
+/** The files of a work item's workflow that its branch changed: the workflow's name, and each path from the repository's top, in git's order; and, where there is one, those of the paths at which the commits the branch and its base share conflict. */
 export interface WorkflowChanged {
   workflow: string;
   paths: readonly string[];
+  conflicts?: readonly string[];
 }
 
 /**
  * What the branch changed of the workflow the work item at `directory` of the
  * worktree chooses at the commit `head` (`workflowChoiceAt`): each path that
  * is the workflow's file or stands under its folder and that differs between
- * `head` and the commit it last shared with `base`, a name git reads as a
- * commit (`commit-reads.ts#pathsSinceFork`). A path that a merge of the base
- * alone brought is none of them, since the merge moves the commit the two
+ * `head` and the state it last shared with `base`, a name git reads as a
+ * commit, or at which the commits they share conflict
+ * (`commit-reads.ts#pathsSinceFork`). A path that a merge of the base
+ * alone brought is none of them, since the merge moves the state the two
  * last shared. Null where the workflow is `owl-chain`, where no such path
  * differs, and where the choice does not read, since the stage's launch then
  * stops with the choice's refusal. It throws git's words where git cannot
@@ -191,8 +193,11 @@ export async function workflowChanged(worktree: string, directory: string | null
   if (choice.name === OWL_CHAIN) return null;
   const file = workflowFileOf(choice.name);
   const folder = `${workflowFolderOf(choice.name)}/`;
-  const paths = (await pathsSinceFork(worktree, base, head)).filter((path) => path === file || path.startsWith(folder));
-  return paths.length === 0 ? null : { workflow: choice.name, paths };
+  const own = (path: string): boolean => path === file || path.startsWith(folder);
+  const changed = await pathsSinceFork(worktree, base, head);
+  const paths = changed.paths.filter(own);
+  const conflicts = changed.conflicts.filter(own);
+  return paths.length === 0 ? null : { workflow: choice.name, paths, ...(conflicts.length === 0 ? {} : { conflicts }) };
 }
 
 /** How the daemon's parts read the workflow of the work item at `directory` of the worktree as the commit `head` holds it, or null where they read none. It throws as `workItemWorkflow` throws. */

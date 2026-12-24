@@ -4,7 +4,9 @@
 // into the base, and then the second, which had taken the base before that, so
 // it shares two commits with the base and neither holds the other. The
 // second's inspection stays cleared, and the order owes it no review round,
-// whichever of the two is the newer. The daemon runs on the fake adapter and
+// whichever of the two is the newer. A work item whose inspected branch had
+// taken back another's work is read as lapsed once its base gains that work,
+// though its branch did not move (#1948). The daemon runs on the fake adapter and
 // real repositories, with the stand-in `turnGh` for the person's `gh`, so no
 // case reaches GitHub and none starts an agent. What the pull request check
 // and the daemon's reading say of such a history stands in
@@ -108,5 +110,37 @@ describe("two delegated work items whose branches hold one commit", () => {
     const records = dirname(routingOf(second.worktree));
     expect(git(second.worktree, "ls-tree", "--name-only", `HEAD:${records}/trail/rounds`).trim()).toBe("round-1.md");
     expect(git(second.worktree, "show", `HEAD:${records}/inspection.md`).match(/^Verdict: .*$/gmu)).toEqual(["Verdict: cleared"]);
+  }, 60_000);
+});
+
+describe("a delegated work item whose inspected branch had taken back another's work", () => {
+  /** The work item, cleared on the whole Owl Chain. Its branch holds the commit of the remote's branch `other`, which adds `taken.txt`, and a commit that removes the file. */
+  const takenBack = world(() =>
+    broughtCleared(["First work"], [], [], ([worktree = ""]) => {
+      commitFile(worktree, "taken.txt", "The other work\n");
+      git(worktree, "push", "--quiet", "origin", "HEAD:refs/heads/other");
+      git(worktree, "rm", "--quiet", "taken.txt");
+      git(worktree, "commit", "--quiet", "-m", "feat: do without the other work");
+    }),
+  );
+
+  it("reads its inspection as lapsed at that path once its base gains the work, though the branch did not move, and as standing at any other move of the base (S9)", async () => {
+    const stood = await standing(cleanups, ["First work"], { world: takenBack });
+    const [{ id, worktree } = { id: 0, worktree: "" }] = stood.workItems;
+    const at = head(worktree);
+    const inspection = () => stood.c.workItem(id)?.inspection;
+    const cleared = await stood.c.until(() => (inspection()?.state === "cleared" ? inspection()?.commit : undefined));
+    baseMoved(stood.made, stood.remote, { "later.txt": "The base moved\n" });
+    git(worktree, "fetch", "--quiet", "origin");
+    await stood.c.until(() => (stood.c.workItem(id)?.behindBase === 1 ? true : undefined));
+    expect(inspection()?.state).toBe("cleared");
+
+    const mover = join(stood.made.base, "mover-1");
+    git(mover, "merge", "--quiet", "--no-edit", "origin/other");
+    git(mover, "push", "--quiet", "origin", BASE);
+    git(worktree, "fetch", "--quiet", "origin");
+    await stood.c.until(() => (inspection()?.state === "lapsed" ? true : undefined));
+    expect(inspection()).toMatchObject({ commit: cleared, why: expect.stringContaining("`taken.txt`") as string });
+    expect(head(worktree)).toBe(at);
   }, 60_000);
 });

@@ -123,7 +123,7 @@ export interface TakenWork {
 
 /** The inspection the branch's head commit holds, as the daemon read it from git and the committed records. */
 export interface Inspection {
-  /** `cleared` where the inspection holds at the head. `lapsed` where the head holds an inspection that a later commit lapsed. */
+  /** `cleared` where the inspection holds at the head. `lapsed` where the head holds an inspection that a later commit or the base lapsed. */
   state: "cleared" | "lapsed";
   /** The cleared commit: the commit the newest verdict block's `target:` names, whole as git names it, or as the block writes it where the repository holds no commit of that name. */
   commit: string;
