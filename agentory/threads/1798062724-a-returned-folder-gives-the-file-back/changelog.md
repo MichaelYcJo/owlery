@@ -18,4 +18,4 @@ Issue #1910: you edit a file of a work item in the tab "Files", and the folder o
 
 - Owlery looks for the folder about every 3 seconds. Where the folder goes and comes back between two looks, the window hears of neither, and a read that was refused in that time stays refused until "Refresh" or another change of the work item.
 - Where the file is gone, binary or too large once it is read again, its text is no longer there and the keyboard leaves it.
-- A read-only text of a file you could otherwise edit now takes the keyboard from a click and from Tab, which it did not before. It shows a ring while the keyboard is in it, but, where a click on it brought the keyboard, only from the next key on.
+- A read-only text of a file you could otherwise edit now takes the keyboard from a click and from Tab, which it did not before. It shows a ring while the keyboard is in it.

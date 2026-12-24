@@ -2,13 +2,13 @@
 
 The tree as read at `86f40ff06`.
 
-Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`; and in the fix passes of rounds 1 and 2, *Scope* items 1 and 3, the second item under *Out*, and T2. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
+Amended 2026-12-24 by the orchestrator, after phase 1: *Scope* item 3, T1, T2, T4 and the texts of `## Rule changes`; in the fix passes of rounds 1 and 2, *Scope* items 1 and 3, the second item under *Out*, and T2; and in the fix pass of the withheld inspection, *Scope* item 1 and the texts of `docs/design.md` and `docs/design.ko.md`, since a held text now shows the ring whenever the keyboard is in it. The first build read the whole tab again at each change of the hold, which took a file with nothing unsaved out of sight while its folder was gone.
 
 ## Scope
 
 In:
 
-1. **A text drawn to be edited can hold the keyboard while it takes no typing** (`apps/desktop/src/renderer/diff-editor.ts`). Turning it read-only no longer takes the keyboard from it, so nothing has to give the keyboard back (K1 to K5). A text that takes no typing has no caret, so it shows the ring that `docs/design.md` gives the drawing while the keyboard is in it, but, where a press on the held text brought it, only from the next key on. A drawing that is only ever read, in the Changes tab or of a file that cannot be edited, stays as it is.
+1. **A text drawn to be edited can hold the keyboard while it takes no typing** (`apps/desktop/src/renderer/diff-editor.ts`). Turning it read-only no longer takes the keyboard from it, so nothing has to give the keyboard back (K1 to K5). A text that takes no typing has no caret, so a ring round it says that the keyboard is in it. A drawing that is only ever read, in the Changes tab or of a file that cannot be edited, stays as it is.
 2. **Where a refused read takes the place of the text, the sentence of the refusal holds the keyboard the text had** (`apps/desktop/src/renderer/files-view.ts`), and the text drawn after it takes the keyboard back (K6).
 3. **What was refused is read again once the hold has changed, and what stands stays**: a folder of the tree, the file and the loaders' reading, each on its own, is asked for again where its last read was refused and `WorkItem.handHeld`, the daemon's reason that the work item is held, has changed since that ask, also where it changed and changed back while the ask was on its way (T1 to T4). No ask follows one on its way because of the hold, and at most one follows each refusal, so refusals that keep coming ask in no loop. The tab reads all again where `changesKey` moves, as before. `changesKey` in `apps/desktop/src/renderer/view/diff.ts` and the Changes tab stay as they are.
 4. **The case S16 of `apps/desktop/test/workflow-edit.test.ts` loses the two presses it makes in the person's place**, as `## Removes` lists.
@@ -62,12 +62,12 @@ The work has no handover: it has one phase, and no message, stored format or pro
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 고치는 동안 디스크에서 바뀐 파일은 `--state-waiting`으로 그렇다고 말하고, 주 단추가 아닌 단추 "Discard edit and read again"을 내놓습니다. | — | "Save"가 `--pressed` | — | 그림, 칸, 단추에 고리가 생깁니다.
-  to: 그래서 키보드가 그 글에 있으면 글을 두르는 고리가 그렇다고 알리고, 그 글을 눌러서 키보드가 간 뒤에는 다음 키를 칠 때까지 고리가 없습니다. 고치는 동안 디스크에서 바뀐 파일은 `--state-waiting`으로 그렇다고 말하고, 주 단추가 아닌 단추 "Discard edit and read again"을 내놓습니다. | — | "Save"가 `--pressed` | — | 칠 수 있는 글에는 캐럿이, 읽기 전용으로 붙들린 글과 칸과 단추에는 고리가 생깁니다.
+  to: 그래서 키보드가 그 글에 있으면 글을 두르는 고리가 그렇다고 알립니다. 고치는 동안 디스크에서 바뀐 파일은 `--state-waiting`으로 그렇다고 말하고, 주 단추가 아닌 단추 "Discard edit and read again"을 내놓습니다. | — | "Save"가 `--pressed` | — | 칠 수 있는 글에는 캐럿이, 읽기 전용으로 붙들린 글과 칸과 단추에는 고리가 생깁니다.
 - change
   file: docs/design.md
   section: Components and their states
   from: A file held read-only says why in the head in `--state-waiting`, and has no caret. A file changed on disk under an edit says so in `--state-waiting`, with "Discard edit and read again", a button and not the main button. | — | "Save" on `--pressed` | — | The ring on the drawing, the field or a button.
-  to: A file held read-only says why in the head in `--state-waiting`, and has no caret, so the ring round its text says that the keyboard is in it, but not where a press on that text brought it, until the next key. A file changed on disk under an edit says so in `--state-waiting`, with "Discard edit and read again", a button and not the main button. | — | "Save" on `--pressed` | — | The caret in a text that takes typing, and the ring on a text held read-only, the field or a button.
+  to: A file held read-only says why in the head in `--state-waiting`, and has no caret, so a ring round its text says that the keyboard is in it. A file changed on disk under an edit says so in `--state-waiting`, with "Discard edit and read again", a button and not the main button. | — | "Save" on `--pressed` | — | The caret in a text that takes typing, and the ring on a text held read-only, the field or a button.
 - change
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
