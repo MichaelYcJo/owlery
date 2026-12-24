@@ -12,7 +12,7 @@
 // them is written through. What the check holds off is a link a commit or an
 // earlier session left, which is there when the write begins.
 import { lstatSync, mkdirSync, type Stats } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { partialOf, writeWholeFile } from "./whole-file";
 
 /** What stands at a path, a link as itself, or null where nothing does. It throws what refused the read otherwise. */
@@ -67,13 +67,14 @@ export function recordPathRefused(worktree: string, file: string): string | null
  * reason, with nothing written and no folder made.
  */
 export function writeRecordFile(worktree: string, file: string, text: string): void {
+  const path = relative(worktree, file);
   const refused = recordPathRefused(worktree, file);
-  if (refused !== null) throw new Error(`Owlery writes no record at ${relative(worktree, file)}: ${refused}`);
+  if (refused !== null) throw new Error(`Owlery writes no record at ${path}: ${refused}`);
   // One at a time below the worktree's top, so a worktree that is gone is not made again.
   let folder = worktree;
-  for (const part of relative(worktree, dirname(file)).split(sep)) {
+  for (const part of path.split(sep).slice(0, -1)) {
     folder = join(folder, part);
-    if (folder !== worktree && standing(folder) === null) mkdirSync(folder);
+    if (standing(folder) === null) mkdirSync(folder);
   }
   writeWholeFile(file, text);
 }
