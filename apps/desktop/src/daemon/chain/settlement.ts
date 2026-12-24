@@ -214,18 +214,26 @@ export function settledItems(round: number, settled: readonly Pick<Settled, "fin
   return listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`));
 }
 
+/** What the `grounds:` line of a settlement and of a weighing opens with: the round, and the short id of the blob its record had at the branch's head when it was judged (`commit-reads.ts#blobIdAt`). A round's number starts again once a person takes the round's commit off the branch, and the text of another round's record has another id. */
+export function settlementOpens(round: number, blob: string): string {
+  return `On round ${String(round)}'s record at blob ${blob}: `;
+}
+
 /**
- * The decision's `grounds:` line: each finding's grounds under its name,
- * joined by `; `. Where the line would pass what the record of decisions
+ * The decision's `grounds:` line: `settlementOpens` for the blob the record
+ * was judged at, then each finding's grounds under its name,
+ * joined by `; `. No `blob` gives the line an earlier build wrote, with no
+ * opening. Where the line would pass what the record of decisions
  * keeps of a text (`daemon-text.ts#STATE_TEXT_CHARS`), each finding's grounds
- * are cut to an even share of the room the names leave, so the record's cut
+ * are cut to an even share of the room the opening and the names leave, so the record's cut
  * takes no finding's name off the line.
  */
-export function settlementGrounds(round: number, settled: readonly Settled[]): string {
+export function settlementGrounds(round: number, settled: readonly Settled[], blob?: string): string {
+  const opens = blob === undefined ? "" : settlementOpens(round, blob);
   const names = settled.map(({ finding }) => `${named(round, finding)}: `);
-  const room = STATE_TEXT_CHARS - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
+  const room = STATE_TEXT_CHARS - opens.length - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
   const share = Math.max(0, Math.floor(room / Math.max(1, settled.length)));
-  return settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ");
+  return `${opens}${settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ")}`;
 }
 
 /** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: the issue its step files changes nothing of the pull request, so a delegated merge waits for neither (`followUpStep`). */
@@ -249,8 +257,10 @@ function decidedItems(round: number, list: string): Pick<Settled, "finding" | "s
   return read;
 }
 
-/** Each finding's grounds from a decision's `grounds:` line, as `settlementGrounds` writes it, by the findings' order: the text after the finding's name up to the next one's, and an empty text where the line holds no such name. */
-function groundsOf(round: number, findings: readonly number[], grounds: string): string[] {
+/** Each finding's grounds from a decision's `grounds:` line, as `settlementGrounds` writes it, by the findings' order: the text after the finding's name up to the next one's, and an empty text where the line holds no such name. The opening that names the record's blob is none of them, and a line an earlier build wrote has none. */
+function groundsOf(round: number, findings: readonly number[], line: string): string[] {
+  const opened = /^On round ([1-9][0-9]*)'s record at blob [0-9a-f]+: /u.exec(line);
+  const grounds = opened !== null && Number(opened[1]) === round ? line.slice(opened[0].length) : line;
   const starts = findings.map((finding, at) => {
     const opener = `${named(round, finding)}: `;
     return at === 0 ? (grounds.startsWith(opener) ? 0 : -1) : grounds.indexOf(`; ${opener}`);

@@ -9,7 +9,7 @@ const EARLIER = { does: "File one follow-up issue for each open `should` the set
 
 describe("which step left for the person files follow-up issues", () => {
   it("is the step a weighing and a settlement leave, as the record holds it once written, and the one an earlier build wrote, left and taken alike (#1790 S9 to S11)", () => {
-    const given: SettlementGiven = { directory: "/w/agentory/threads/1-a", inside: "agentory/threads/1-a", round: 2, settled: [{ finding: 1, settles: "follow-up", grounds: "Its fix changes a format." }], by: "orchestrator", findings: [{ number: 1, heading: "The reader takes any version" }], branch: "feature" };
+    const given: SettlementGiven = { directory: "/w/agentory/threads/1-a", inside: "agentory/threads/1-a", round: 2, settled: [{ finding: 1, settles: "follow-up", grounds: "Its fix changes a format." }], by: "orchestrator", findings: [{ number: 1, heading: "The reader takes any version" }], branch: "feature", blob: "0123456789ab" };
     for (const record of [weighingRecord(given), settlementRecord(given)]) {
       const step = record.writes.flatMap((write) => (write.is === "step" ? [write.step] : []))[0];
       if (step === undefined) throw new Error("the record leaves no step");

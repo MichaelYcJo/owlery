@@ -507,6 +507,14 @@ export function proofs(given: { round: number; heading: string; target: string }
 /** What a case's crafter does in the worktree, which may give its answer: a pass's `closes:` blocks among it. */
 export type CrafterWork = (cwd: string, prompt: string) => string | undefined | void | Promise<string | undefined | void>;
 
+/** Roles whose round 1 holds the `must` findings 1 and 2 and the `should` finding 3, whose round 2 confirms the rejection of 2 and finds nothing, and whose orchestrator defers 1 and rejects 2 where a settlement of them is asked, and answers any other prompt as `judges` does. Under a ceiling of one round the chain settles round 1 whole, Owlery's `follow-up` of finding 3 among it, and owes no fix pass. */
+export function settlesRoundOne(): Roles {
+  return {
+    proofer: (given) => (given.round === 1 ? linedRecord(given.heading, given.target, [1, 2, 3], { should: [3] }) : roundRecord(given.heading, given.target, [], given.round === 2 ? ["round-1#2"] : [])),
+    orchestrator: (prompt) => (givenSettlement(prompt) === null ? judges(prompt) : `${settlementBlock(1, "defer", "No policy settles it.")}\n${settlementBlock(2, "reject", "The line ends as it should.")}`),
+  };
+}
+
 /** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
 export function answered(opens: string, worked: string | null): string {
   return worked === null ? opens : `${opens}\n\n${worked}`;
