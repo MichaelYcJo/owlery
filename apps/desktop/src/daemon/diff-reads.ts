@@ -77,9 +77,9 @@ function gitBytes(cwd: string, args: string[], bound: number): Promise<Buffer> {
   });
 }
 
-/** Throws the sentence a read of a worktree that is gone is refused with. */
-export function standing(worktree: string): void {
-  if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot read its changes.`);
+/** Throws the sentence a read of a worktree that is gone is refused with, which names `what` was asked of it. */
+export function standing(worktree: string, what = "its changes"): void {
+  if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot read ${what}.`);
 }
 
 /** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, one git reads no commit at, and one git reads as a branch's or a tag's name, is refused with. */

@@ -78,7 +78,8 @@ export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefi
 
 /**
  * The prefix as the work item's base branch holds it, as git resolves that
- * name in the worktree: a local branch of the name where one exists, and the
+ * name in `folder`, the worktree or the repository's own folder, which share
+ * their branches: a local branch of the name where one exists, and the
  * remote's branch otherwise (`WorkItem.baseBranch`). A work item with no base
  * branch, and one whose base branch git cannot resolve, reads `none`, so its
  * branch is no hotfix branch; a base that holds no `config.json` reads the
@@ -87,10 +88,10 @@ export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefi
  * at each move of a branch's head and no other read of that move resolves
  * the base's name to its commit.
  */
-export async function basePrefix(worktree: string, baseBranch: string | null): Promise<HotfixPrefix> {
+export async function basePrefix(folder: string, baseBranch: string | null): Promise<HotfixPrefix> {
   if (baseBranch === null) return { is: "none" };
   try {
-    const read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
+    const read = await fileAtName(folder, baseBranch, CONFIG_FILE);
     return read === null ? { is: "none" } : hotfixPrefix(read.text);
   } catch {
     return { is: "none" };

@@ -79,6 +79,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   baseFreshMs?: number;
   /** How long the daemon waits between two reads of the work items' new commits, apart from the read each hello starts. */
   commitPollMs?: number;
+  /** How long such a read waits for git to give the records the branch of a work item holds whose folder a person removed by hand; `BRANCH_READ_MS` of `daemon-record.ts` when absent. */
+  branchReadMs?: number;
   /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
   commitLimitMs?: number;
   /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
