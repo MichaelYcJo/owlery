@@ -23,7 +23,7 @@ Out of scope: the clean-up of the issues that stand open, which changes no file;
 | S5 Already held | Given an open issue that holds it, then it is added there; given a closed one whose problem now meets a condition, then that one is reopened | the proofer's reading |
 | S6 Outside the conditions | Given an issue tests 1 to 5 take, one cut from decided work, or one that takes over an open row of a work item's records, then it is filed as before | the proofer's reading |
 | S7 The framer | Given a framer's spawn, then its prompt still asks for *What the daemon could do beyond the issue*, and the cheap parts inside the issue's scope are still taken | the proofer's reading of `CLAUDE.md` |
-| S8 A finding put off | Given a `should` of any round that is put off, when it meets a condition, then it is an issue and is closed `deferred #<issue>`; when it meets none, then it is closed `deferred the orchestrator's report` and is a line of the report. A `must` is fixed as before | the proofer's reading of `CLAUDE.md` *Review*; `agentic close` takes the verdict |
+| S8 A finding put off | Given a `should` of any round that is put off, when it meets a condition or an open issue already holds it, then it goes to that issue and is closed `deferred #<issue>`; otherwise it is closed `deferred the orchestrator's report` and is a line of the report. A `must` is fixed as before | the proofer's reading of `CLAUDE.md` *Review*; `agentic close` takes the verdict |
 
 ## User flow
 
