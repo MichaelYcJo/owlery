@@ -358,6 +358,7 @@ const CHANGES: Change[] = [
   ["a record an earlier build opened, its blocks named iadd (S11)", null, opened(inspectors).replaceAll("aicd", "iadd"), "adds"],
   ["a record opened in the first words that name a step (S11)", null, swapped(opened(inspectors).replaceAll("aicd", "iadd"), "one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question.", "one question it was parked with, or one step left for the person."), "adds"],
   ["a record opened with a step and nothing above it", null, LEFT, "adds"],
+  ["the last block taken out", inspectors(BEFORE), BEFORE, null],
   ["blank lines at the end", BEFORE, `${BEFORE}\n\n`, null],
   ["an end for the last line", BEFORE.trimEnd(), BEFORE, null],
   ["a mark with a blank line at the end", BEFORE, `${taken(2)(BEFORE)}\n`, null],
