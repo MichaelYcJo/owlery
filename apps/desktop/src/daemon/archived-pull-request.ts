@@ -89,13 +89,13 @@ export class ArchivedPullRequest {
   }
 
   /**
-   * Reads and stores the open pull request at the address that the look found
-   * for an archived work item, in place of none or of a closed one, with the
+   * Reads and stores the pull request at the address that the look found, open
+   * or merged, for an archived work item, in place of none or of a closed one, with the
    * commit pushed as the empty string, as the watch's own adoption first
    * holds it (`daemon-pull-request.ts#PullRequestSubject.adopt`): a restore
    * has the watch judge the body. It reads nothing where the work item is no
    * longer archived and waited for, and answers whether a pull request was
-   * stored. Its next read is due as after `readOne`.
+   * stored. One stored open is read next as after `readOne`.
    */
   async adopt(held: Held, url: string): Promise<boolean> {
     const { id, pullRequest: before } = held.item;
