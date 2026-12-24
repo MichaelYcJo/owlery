@@ -3,7 +3,9 @@
 // item's branch now, or which sentence the pull request carries in `held`;
 // and the turn of each base (H4), which one work item holds at a time, whether
 // a work item takes it at the end of its pull request stage (H2 of #1081),
-// and when its holder has freed it. The daemon's subject that reads the values
+// when its holder has freed it, when the reads of a holder whose checks do not
+// come or do not end, or for whose pull request GitHub does not answer, pass
+// it over, and the sentence its pull request then carries (H1 to H3 of #1903). The daemon's subject that reads the values
 // and acts on the answer is `daemon-bring-up.ts`; the test of the merge is
 // `merge-tree.ts`.
 import type { Chain } from "../shared/protocol-chain";
@@ -94,7 +96,9 @@ export type TurnRead = { given: false } | { given: true; cleared: boolean; check
  * it stores, or null; `chosen`, whether the person's choice in the window
  * still gives Owlery its merge (`pull-request-watch.ts#mergeChosen`); and
  * `read`, what a read of the watch just found of it, or null where the turn
- * is judged at another work item's read.
+ * is judged from the store alone: at another work item's read or stage, at a
+ * read of its own that GitHub did not answer, and as the hold of its pull
+ * request is written.
  */
 export interface TurnHolder {
   stands: boolean;
@@ -113,11 +117,14 @@ export interface TurnHolder {
  * at its head, that a check failed, or that the checks passed, so the read
  * merges it or holds it. A chain that runs keeps the turn, and so does a read
  * that could judge the merge and found the inspection cleared and the checks
- * still running or none listed yet. A holder whose read holds the merge on the base's tip
- * again frees the turn in that read's turn of the base, and takes it back
- * there where the bring-up starts its chain again
- * (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work item takes it
- * between the two.
+ * still running or none listed yet. A holder whose checks passed and whose
+ * read holds the merge on the base's tip again frees the turn in that read's
+ * turn of the base, and takes it back there where the bring-up starts its
+ * chain again (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work
+ * item takes it between the two. One whose pull request conflicts with its
+ * base and lists no check keeps the turn at such a read, and frees it where the
+ * bring-up starts nothing. What a read that keeps the turn here adds to the
+ * reads before it, and when those pass the holder over, is `holderRead`'s.
  */
 export function turnFreed(holder: TurnHolder): boolean {
   if (!holder.stands || holder.chain === "stopped" || holder.pullRequest !== "open" || !holder.chosen) return true;
@@ -125,6 +132,81 @@ export function turnFreed(holder: TurnHolder): boolean {
   if (read === null) return false;
   if (!read.given) return true;
   return !read.cleared || read.checks === "failed" || read.checks === "passed";
+}
+
+/** How long after the first read that found a holder's checks still running at a head a read that finds them so there passes the holder over (H2 of #1903): six hours, the longest a job may run on a runner GitHub hosts. */
+export const CHECKS_LIMIT_MS = 6 * 60 * 60_000;
+
+/**
+ * What the reads of a turn's holder gave so far (H1 and H2 of #1903), kept in
+ * memory beside its turn: `empty`, whether the last read gave nothing to wait
+ * for; `asked`, whether another work item asked for the turn since that read;
+ * and `running`, the head whose checks were found running and the machine's
+ * clock at the first such read, or null before any such read and after one
+ * that found nothing running.
+ */
+export interface HolderReads {
+  empty: boolean;
+  asked: boolean;
+  running: { head: string; since: number } | null;
+}
+
+/** What is held of a holder that has just taken a turn. */
+export const NO_READS: HolderReads = { empty: false, asked: false, running: null };
+
+/**
+ * What one read of a holder's open pull request gave, where it keeps the turn
+ * by `turnFreed`: `running`, its checks still running at `head`, or no check
+ * listed and a workflow run of that head not ended, or not known to have
+ * ended; `none`, no check and no such run; and `unanswered`, no answer of
+ * GitHub that reads.
+ */
+export type HolderFound = { is: "running"; head: string } | { is: "none" } | { is: "unanswered" };
+
+/** Why the reads of a holder passed it over: GitHub listed no check for it, gave no answer for it, or its checks were not read as ended within `CHECKS_LIMIT_MS`. */
+export type PassedWhy = "none" | "unanswered" | "running";
+
+/**
+ * What a read of a holder at `now`, on the machine's clock, adds to the reads
+ * before it, and why they now pass the holder over, or null where they do not
+ * (H1 and H2 of #1903). A read that gives nothing to wait for, `none` or
+ * `unanswered`, passes it over where the read before it gave nothing either
+ * and another work item asked for the turn between the two, which is the fact
+ * that GitHub answers for others. A read that finds the checks running starts
+ * that count again, and passes the holder over `limitMs` or more after the
+ * first that found them so at the same head. A new head starts that length
+ * again, and so does a read that finds nothing running; an unanswered read
+ * says nothing of the checks and leaves it.
+ */
+export function holderRead(before: HolderReads, found: HolderFound, now: number, limitMs: number): { reads: HolderReads; passes: PassedWhy | null } {
+  if (found.is === "running") {
+    const running = before.running?.head === found.head ? before.running : { head: found.head, since: now };
+    return { reads: { ...NO_READS, running }, passes: running === before.running && now - running.since >= limitMs ? "running" : null };
+  }
+  return { reads: { empty: true, asked: false, running: found.is === "unanswered" ? before.running : null }, passes: before.empty && before.asked ? found.is : null };
+}
+
+/** Why a holder was passed over, in the middle of `passedOverSays`'s sentence. */
+const PASSED_SAYS: Record<PassedWhy, string> = {
+  none: "GitHub listed no check for this pull request",
+  unanswered: "GitHub did not answer Owlery for this pull request",
+  running: "Owlery waited six hours for the checks of this pull request and had not read them as ended",
+};
+
+/** The sentence of a pull request whose work item its base's turn passed over, after its hold (S10 of #1903). It names no other work item, since six hours of running checks pass the holder over whether or not another waits. */
+export function passedOverSays(base: string, why: PassedWhy): string {
+  return `Owlery brings one work item of ${base} up to its tip at a time, and this one no longer holds that turn, because ${PASSED_SAYS[why]}. Owlery goes on reading this pull request.`;
+}
+
+/** The hold a pull request into `base` carries, given the one a read left: its hold without any sentence of `passedOverSays` at its end, which the last read's hold holds where a read failed, or a daemon before this one stored it; then, where `why` says the work item stands passed over, one space and that sentence. It is null where neither stands. */
+export function heldWith(held: string | null, base: string, why: PassedWhy | null): string | null {
+  let hold = held;
+  for (const each of Object.keys(PASSED_SAYS) as PassedWhy[]) {
+    const said = passedOverSays(base, each);
+    if (hold?.endsWith(said) === true) hold = hold.slice(0, -said.length).trimEnd();
+  }
+  if (why === null) return hold === "" ? null : hold;
+  return hold === null || hold === "" ? passedOverSays(base, why) : `${hold} ${passedOverSays(base, why)}`;
 }
 
 /**
@@ -167,7 +249,7 @@ export function takesAtStage(reads: StageReads): boolean {
  * that holds it, if any. They are kept in memory alone, so a daemon that
  * starts again holds no turn (A14, and A9 of #1081). Who takes a turn, and
  * when it is freed, is the caller's (`daemon-bring-up.ts#BringUpSubject`,
- * `takesAtStage`, `turnFreed`).
+ * `takesAtStage`, `turnFreed`, `holderRead`).
  */
 export class BaseTurns {
   // The work item that holds each turn, by the repository's folder and the base.

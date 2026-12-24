@@ -117,7 +117,9 @@ export const urlOf = (number: number): string => `https://github.com/owner/proje
  * `edit-fails` stands. `pr view` gives it open into `release/x`, at the head the remote
  * `origin` holds for the branch checked out where it runs, its check
  * `inspection` passed, failed while `failing-<number>` stands, or still
- * running while `pending-<number>` stands; and
+ * running while `pending-<number>` stands, or no check while `none-<number>`
+ * stands, and in conflict with its base while `conflicting-<number>` stands;
+ * and
  * merged once `pr merge` of it went through or `merged-<number>` stands,
  * and fails while `view-fails-<number>` stands. `pr merge` pushes the head
  * where it runs to the remote's `release/x`, as GitHub's merge moves its
@@ -141,8 +143,8 @@ export function turnGh(base: string) {
       'h=$(git ls-remote origin "refs/heads/$(git symbolic-ref --short HEAD)" | cut -f1)',
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
-      '  "pr view") n=${3##*/}; [ ! -e "$d/view-fails-$n" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; c=\'"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/failing-$n" ] || c=\'"COMPLETED","conclusion":"FAILURE"\'; [ ! -e "$d/pending-$n" ] || c=\'"IN_PROGRESS","conclusion":null\'',
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$h" "$c" ;;`,
+      '  "pr view") n=${3##*/}; [ ! -e "$d/view-fails-$n" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; c=\'"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/failing-$n" ] || c=\'"COMPLETED","conclusion":"FAILURE"\'; [ ! -e "$d/pending-$n" ] || c=\'"IN_PROGRESS","conclusion":null\'; r=$(printf \'{"__typename":"CheckRun","name":"inspection","status":%s,"detailsUrl":null,"workflowName":"inspection"}\' "$c"); [ ! -e "$d/none-$n" ] || r=; m=; [ ! -e "$d/conflicting-$n" ] || m=\'"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY",\'',
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,%s"statusCheckRollup":[%s]}\\n' "$n" "$3" "$s" "$h" "$m" "$r" ;;`,
       '  "pr list") [ -e "$d/pr-$(basename "$PWD")" ] || { echo \'[]\'; exit 0; }; n=$(cat "$d/pr-$(basename "$PWD")"); printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","headRefOid":"%s","body":"","isCrossRepository":false}]\\n\' "$n" "$n" "$h" ;;',
       '  "pr create") f=$(basename "$PWD"); [ -e "$d/opens-$f" ] || exit 1; cp "$d/opens-$f" "$d/pr-$f"; printf \'https://github.com/owner/project/pull/%s\\n\' "$(cat "$d/opens-$f")" ;;',
       '  "pr edit") [ ! -e "$d/edit-fails" ] || { echo "GraphQL: Resource not accessible by integration (updatePullRequest)" >&2; exit 1; } ;;',

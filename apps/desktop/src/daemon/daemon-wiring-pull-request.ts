@@ -30,6 +30,11 @@ export function wirePullRequest(root: Wiring): void {
       return item !== undefined && handsMergeAt(item, head, (worktree, directory, at) => parts.chainStage.skeletonAt(worktree, directory, at));
     },
     listing: (folder, base, commit) => mergeLeaves.says(folder, base, commit),
+    storeHeld: (workItemId, pullRequest) => {
+      parts.store.setWorkItem(workItemId, { pullRequest });
+      parts.clientsSubject.broadcastInbox();
+    },
+    checksLimitMs: options.checksLimitMs,
   });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,

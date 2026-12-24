@@ -281,6 +281,7 @@ describe("where the bring-up adds the listing's sentence", () => {
     const handing = new Set([8]);
     const titles = new Map<number, string>();
     const bringUp = new BringUpSubject({
+      storeHeld: () => undefined,
       fetches: new BaseFetches(),
       hands: (workItemId) => Promise.resolve(handing.has(workItemId)),
       start: (workItemId, base) => {
