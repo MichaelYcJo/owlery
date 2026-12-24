@@ -263,7 +263,7 @@ describe("a cleared inspection over more than one shared commit", () => {
     write(repo, "clash.txt", nine("one, by the common commit", "nine"));
     write(repo, "one.bin", "\0common one");
     write(repo, "two.bin", "\0base two");
-    git(repo, "rm", "--quiet", "-f", "kept.txt");
+    git(repo, "rm", "--quiet", "-f", "--ignore-unmatch", "kept.txt");
   };
   const baseSide = (repo: string): void => {
     write(repo, "clash.txt", nine("one, by the base", "nine"));
@@ -273,7 +273,26 @@ describe("a cleared inspection over more than one shared commit", () => {
   };
   const clashing = Object.fromEntries(ORDERS.map((newer) => [newer, world(built(newer, true, CLASH, branchSide))])) as Record<Newer, ReturnType<typeof world<{ base: string; repo: string; cleared: string }>>>;
 
-  const clashingBefore = world(built("common", false, CLASH));
+  /** Shared commits that conflict in one binary file alone. */
+  const BINARY: Shares = { common: (repo) => write(repo, "one.bin", "\0common one"), base: (repo) => write(repo, "one.bin", "\0base one") };
+  const binaryBefore = world(built("common", false, BINARY));
+  const binaryHeld = world(built("common", true, BINARY, (repo) => write(repo, "one.bin", "\0common one")));
+  /** The paths the gate reads as dropped at the head since the cleared commit, of those `pathspecs` select. */
+  const dropped = (made: { repo: string; cleared: string }, ...pathspecs: string[]): Promise<string[]> => pathsDroppedSince(made.repo, made.cleared, "HEAD", "main", "agentory/threads/1-x", pathspecs);
+
+  it("lapses at one conflicting file where the base resolved that one alone otherwise, in a line, in a binary file and in one a side deleted (L6)", async () => {
+    // The base's content of each, the opposite of the branch's.
+    const otherwise: [string, string][] = [["clash.txt", nine("one, by the base", "nine")], ["kept.txt", nine("one, kept by the common commit", "nine")], ["one.bin", "\0base one"], ["two.bin", "\0common two"]];
+    for (const [path, text] of otherwise) {
+      const made = await clashing.common.copy(cleanups);
+      baseTakesOther(made.repo, "a merge commit", () => {
+        branchSide(made.repo);
+        write(made.repo, path, text);
+      });
+      merge(made.repo, "main", [], () => branchSide(made.repo));
+      expect(await lapsedAt(made)).toEqual([`${path}: base`]);
+    }
+  }, 60_000);
 
   it("lapses at each file at which the shared commits conflict where the base resolved it otherwise and the merge keeps the branch's side, a binary file and a deleted one among them, holds before that merge, and holds again once the merged head is inspected (L6)", async () => {
     for (const newer of ORDERS) {
@@ -284,27 +303,24 @@ describe("a cleared inspection over more than one shared commit", () => {
       merge(made.repo, "main", [], () => branchSide(made.repo));
       expect(await lapsedAt(made), newer).toEqual(["clash.txt: base", "kept.txt: base", "one.bin: base", "two.bin: base"]);
       // The gate reads the same paths, of those its input selects.
-      const dropped = (...pathspecs: string[]): Promise<string[]> => pathsDroppedSince(made.repo, made.cleared, "HEAD", "main", "agentory/threads/1-x", pathspecs);
-      expect([await dropped(), await dropped("*.bin"), await dropped(":(exclude)*.bin", ":(exclude)clash.txt")], newer).toEqual([["clash.txt", "kept.txt", "one.bin", "two.bin"], ["one.bin", "two.bin"], ["kept.txt"]]);
+      expect([await dropped(made), await dropped(made, "*.bin"), await dropped(made, ":(exclude)*.bin", ":(exclude)clash.txt")], newer).toEqual([["clash.txt", "kept.txt", "one.bin", "two.bin"], ["one.bin", "two.bin"], ["kept.txt"]]);
       expect(await lapsedAt({ ...made, cleared: commitVerdict(made.repo, { workItem: "1-x" }) }), newer).toEqual([]);
     }
   }, 60_000);
 
   it("lapses at a conflicting file whose side in git's merge is the head's own: where the head's merge kept it over the base's, before the other branch reached the base, and where the branch's own commit then writes the base's side over it (L4, L6)", async () => {
-    const kept = await clashingBefore.copy(cleanups);
-    merge(kept.repo, "main", [], () => {
-      branchSide(kept.repo);
-      write(kept.repo, "two.bin", "\0common two");
-    });
-    baseTakesOther(kept.repo, "a merge commit", () => baseSide(kept.repo));
+    const kept = await binaryBefore.copy(cleanups);
+    merge(kept.repo, "main", [], () => write(kept.repo, "one.bin", "\0common one"));
+    baseTakesOther(kept.repo, "a merge commit", () => write(kept.repo, "one.bin", "\0base one"));
     expect([shared(kept.repo, kept.cleared), shared(kept.repo, "HEAD")]).toEqual([1, 2]);
-    expect(await lapsedAt(kept)).toEqual(expect.arrayContaining(["one.bin: base", "two.bin: base"]));
-    const taken = await clashing.common.copy(cleanups);
-    baseTakesOther(taken.repo, "a merge commit", () => baseSide(taken.repo));
+    expect(await lapsedAt(kept)).toEqual(["one.bin: base"]);
+    expect([await dropped(kept), await dropped(kept, "*.bin"), await dropped(kept, ":(exclude)*.bin")]).toEqual([["one.bin"], ["one.bin"], []]);
+    const taken = await binaryHeld.copy(cleanups);
+    baseTakesOther(taken.repo, "a merge commit", () => write(taken.repo, "one.bin", "\0base one"));
     write(taken.repo, "one.bin", "\0base one");
     commitAll(taken.repo, "fix: the base's side ahead of the merge");
-    merge(taken.repo, "main", [], () => baseSide(taken.repo));
-    expect(await lapsedAt(taken)).toContain("one.bin: head");
+    merge(taken.repo, "main");
+    expect(await lapsedAt(taken)).toEqual(["one.bin: head"]);
   }, 60_000);
 
   it("stands where three commits are shared, and lapses there where the merge drops the base's change (N1)", async () => {

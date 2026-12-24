@@ -18,7 +18,7 @@ describe("the pr-check folder", () => {
 
   it("holds every script chain_check.py loads, each at the path the check reaches it by, and not the body's composer or the two readers only it loaded", () => {
     const scripts = [
-      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items", "small_change"].map((name) => `lib/${name}.py`),
+      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items", "small_change", "shared_state"].map((name) => `lib/${name}.py`),
       "skills/code-review/scripts/chain_check.py",
       "skills/settle/scripts/rule_changes.py",
       "skills/settle/scripts/passages.py",
