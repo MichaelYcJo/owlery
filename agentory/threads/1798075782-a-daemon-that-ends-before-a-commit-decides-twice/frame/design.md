@@ -6,7 +6,7 @@ The tree as read at `13c87db5719a0792536c24eccf39c4e74f9d28a5`.
 
 In, for #1807 and #660. A *judgment* here is a settlement of a round's open findings, a weighing of its open `should` findings, or the orchestrator's ruling on an inspector's question. Its *blocks* are the decision and the step it writes into the work item's `decisions.md`.
 
-1. **A new module, `apps/desktop/src/daemon/judgment-left.ts`, finds in the text of a record of decisions the blocks an earlier run of the chain wrote for a judgment.** It reads text and gives ids and values. It reads no file, runs no git and writes nothing. What it takes for a match is `frame/plan.md` *Alternatives considered*, the rows on the match.
+1. **A new module, `apps/desktop/src/daemon/judgment-left.ts`, finds in the text of a record of decisions the blocks an earlier run of the chain wrote for a judgment.** It reads text and gives ids and values. It reads no file, runs no git and writes nothing. The search for a ruling stands in a module of its own, `apps/desktop/src/daemon/chain/inspector-ruling.ts`, which `chain/standing.ts` reads too. What it takes for a match is `frame/plan.md` *Alternatives considered*, the rows on the match.
 2. **The chain looks for a round's settlement or weighing before it asks for one or writes Owlery's own.** Where the worktree's record holds it, the chain starts no session for it. It closes the findings in the round's record to the decision found, writes the filing step where the record holds none for those findings, and commits under the subject the judgment has today (`apps/desktop/src/daemon/daemon-chain-run.ts`). S1 to S5.
 3. **The ruling on an inspector's question names the question it answers, and the chain looks for it before it asks.** The ruling's grounds open as H1 states (`apps/desktop/src/daemon/judgment-records.ts`). Where the worktree's record holds the ruling and the branch's head does not, the chain commits the record under the ruling's subject and starts no session. S6.
 4. **The branch's head says that an inspector's question is ruled on by the ruling's commit, as today, or by a record of decisions that holds the ruling as H1 states.** This is `unruled` of `apps/desktop/src/daemon/chain/standing.ts`. S7.
@@ -50,7 +50,7 @@ The work changes no flow a user follows: the same decision and the same step sta
 |---|---|---|
 | H1 | **How a ruling on an inspector's question names it.** The `grounds:` line of the decision or of the step the ruling writes opens with `On the inspector's question of run <N>: `, and the orchestrator's grounds follow. `<N>` is the number of verdicts the inspection held when the question was ruled on, so the ruled verdict's place among them, counted from 1. The opening stands first, so the cut of a long text leaves it. The ruling on any other stage's question has no such opening. A record without it reads as before: the ruling's commit alone says that the question is ruled on. | the chain's next run, `apps/desktop/src/daemon/chain/standing.ts`, and a person who reads the decision in the window or in the pull request's body |
 | H2 | **The names of the new test files:** `apps/desktop/test/chain-judgment-cut.test.ts` for the chain's cases, and `apps/desktop/test/judgment-left.test.ts` for the module's. | the `check:` lines of `## Rule changes`, and phase 2 |
-| H3 | **What phase 1's module gives:** `apps/desktop/src/daemon/judgment-left.ts` takes a record's text, and phase 2 adds the reading of a ruling to it. `recordJudgment` takes the blocks found, so it writes only what is not there and takes back only what it wrote. | phase 2 |
+| H3 | **What phase 1's module gives:** `apps/desktop/src/daemon/judgment-left.ts` takes a record's text, and `apps/desktop/src/daemon/chain/inspector-ruling.ts` holds the reading of a ruling. `recordJudgment` takes the blocks found, so it writes only what is not there and takes back only what it wrote. | phase 2 |
 
 ## Rule changes
 
@@ -77,5 +77,7 @@ The work changes no flow a user follows: the same decision and the same step sta
 - **Leave a block a person's word stands on when a commit fails.** The word can be written while the judgment's commit waits for its turn, and the take-back removes the block with the word. No open issue holds it.
 
 Amended 2026-12-24 by the orchestrator, by phase 1 (`trail/phases/phase-1.md`): how a settlement or a weighing is recognised, in `frame/plan.md` *Alternatives considered* and in both items of `## Rule changes`.
+
+Amended 2026-12-24 by the orchestrator, by phase 2 (`trail/phases/phase-2.md`): where the search for a ruling stands, and the words of both items of `## Rule changes` on a ruling's opening and on a rewrite by hand.
 
 Framed 2026-12-24 by framer, before the build.
