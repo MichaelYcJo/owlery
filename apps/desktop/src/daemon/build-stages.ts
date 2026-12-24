@@ -23,7 +23,7 @@ import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, closingRecord, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
-import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { withClosed } from "./plan-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
@@ -33,6 +33,7 @@ import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, he
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
 import type { MergeDropped } from "./chain/merge-drops-lines";
@@ -446,7 +447,7 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the round, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the round read another tree than its target`);
   await noChangeOutside(worktree, directory);
-  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { write: () => writeRecordFile(worktree, file, record), refused }, inTurn);
+  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused, then: keptThen("round", step.round, asks) }, inTurn);
   return asks;
 }
 
@@ -550,12 +551,14 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * are written, before the commit. It gives the questions the answer asks
  * (`chain/answers.ts#asksOf`) and the numbers of the findings the pass left
  * open, which the caller decides on: the record is committed either way.
+ * `fails` gives that decision, the sentence the caller fails the pass with or
+ * null, which the kept commit names as what follows it.
  */
 export async function recordFixPass(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "fix-pass" }>,
-  given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals; applied?: () => void },
+  given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals; applied?: () => void; fails?: (open: readonly number[], asks: readonly Ask[]) => string | null },
   inTurn: InTurn = AT_ONCE,
 ): Promise<{ asks: Ask[]; open: number[] }> {
   const { worktree, directory } = place;
@@ -568,17 +571,13 @@ export async function recordFixPass(
   const { text, closes, open } = passedRecord({ committed: given.committed, left: repositoryFileText(file), path: relative(worktree, file), answer: given.answer }, ROUND_PASS);
   await fixedCommitsHeld(worktree, closes, head, target);
   // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
-  const write = (): void => {
-    writeRecordFile(worktree, file, text);
-    if (step.reversals.length === 0) return;
-    writeRecord(worktree, directory, (text) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), text));
-    given.applied?.();
-  };
+  const reversed = step.reversals.length === 0 ? {} : { change: (record: string) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), record), written: given.applied };
+  const then = keptThen("fix-pass", step.round, asks, given.fails?.(open, asks) ?? null);
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, then, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.

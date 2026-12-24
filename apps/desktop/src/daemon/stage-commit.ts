@@ -17,6 +17,7 @@ import { ChainStop } from "./chain/says";
 import { type StageRefusals, refusalsText } from "./chain/answers";
 import { inFolder } from "./chain/step";
 import { RECORD_FILE, changedRecord } from "./decision-record";
+import { addedBlocks, appliedReversals } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
@@ -24,6 +25,7 @@ import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
+import type { CommitKeeper, KeptThen } from "./stage-commit-kept";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -34,6 +36,8 @@ export interface Place {
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
+  /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
+  keep?: CommitKeeper;
   /**
    * The commit a crafter's stage started from, where the head its order was
    * read at is not that commit: the chain command reads the order after the
@@ -61,10 +65,65 @@ export type InTurn = <T>(act: () => Promise<T>) => Promise<T>;
 
 export const AT_ONCE: InTurn = (act) => act();
 
+/** What a stage's commit writes and names beside its files. */
+export interface StageRecords {
+  /** Writes what the commit holds. A stage whose commit is kept gives `texts` and `change` in its place, which the kept commit is made from before anything is written. */
+  write?: () => void;
+  /** Each file whose whole text Owlery gives, with that text. */
+  texts?: readonly (readonly [file: string, text: string])[];
+  /** The change of the record of decisions the stage itself makes, before the place's `left`. */
+  change?: RecordChange;
+  /** Runs once the texts and the record are written, before the commit. */
+  written?: () => void;
+  /** What follows the commit, as the kept commit names it. */
+  then?: KeptThen;
+  refused?: StageRefusals;
+  trailers?: readonly string[];
+  corrected?: true;
+  memo?: MemoReads;
+}
+
 /**
- * Makes one commit of a chain in a work item's worktree: it runs `write`,
- * applies the place's `left` to the record of decisions, written into the
- * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
+ * Keeps a stage's commit before its first write (`stage-commit-kept.ts`),
+ * from the worktree as it stands: the head, each text with the one that
+ * stands, every path the commit names, the blocks and the reversals the
+ * change writes into the record of decisions, the subject, the trailers and
+ * what follows. Where one of these cannot be read, or the run folder refuses
+ * the file, nothing is kept, the log says why, and the stage commits as it
+ * would with no keeper.
+ */
+async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; change: RecordChange | null; subject: string; trailers: string[]; then?: KeptThen }): Promise<void> {
+  const { worktree, directory } = place;
+  const path = (file: string): string => relative(worktree, file).split("\\").join("/");
+  try {
+    const head = await worktreeHead(worktree);
+    const record = join(directory, RECORD_FILE);
+    const texts = commit.texts().map(([file, after]) => ({ path: path(file), before: repositoryFileText(file), after }));
+    const changed = commit.change === null ? { before: null, after: "" } : changedRecord(directory, commit.change);
+    const named = [...commit.files, ...(commit.change !== null || existsSync(record) ? [record] : [])].map(path);
+    keep.keep({
+      directory: path(directory),
+      head,
+      texts,
+      paths: [...new Set([...named, ...texts.map((text) => text.path)])],
+      cell: null,
+      blocks: addedBlocks(changed.before ?? "", changed.after),
+      applied: appliedReversals(changed.before ?? "", changed.after),
+      subject: commit.subject,
+      trailers: commit.trailers,
+      refused: null,
+      then: commit.then ?? { asks: null, stops: null },
+    });
+  } catch (error) {
+    console.error(`the commit "${commit.subject}" in ${worktree} is not kept until it stands, so an end of the daemon meanwhile runs its stage again: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Makes one commit of a chain in a work item's worktree: it runs `write` and
+ * writes each of `texts`,
+ * applies the stage's `change` and the place's `left` to the record of decisions, written into the
+ * file only where they change it, runs `written`, appends one row to `trail/refusals.md` for each call the stage's role's
  * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
  * each a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, and, where the stage gives
@@ -82,10 +141,13 @@ export const AT_ONCE: InTurn = (act) => act();
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
  * throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:
- * the files then stand written and not committed.
+ * the files then stand written and not committed. Where the place gives a
+ * keeper, the commit is kept before the first write (`keepCommit`) and let
+ * go once it stands or was refused, so the chain's next run finishes one the
+ * daemon's end cut (`cut-commit.ts#finishCut`).
  */
-export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; corrected?: true; memo?: MemoReads } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
-  const { worktree, branch, directory, bounds } = place;
+export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: StageRecords = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, branch, directory, bounds, keep, left } = place;
   return inTurn(async () => {
     const record = join(directory, RECORD_FILE);
     const refusals = join(directory, REFUSALS_FILE);
@@ -93,26 +155,36 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
       const stops = await memoStops(worktree, directory, stage.memo);
       if (stops !== null) throw new ChainStop(`${stops.why}. ${holdsUntil(stops.until)}`);
     }
-    try {
-      stage.write?.();
-      if (place.left) {
-        const changed = changedRecord(directory, place.left);
-        if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
-      }
-      if (stage.refused !== undefined && stage.refused.calls.length > 0) writeRecordFile(worktree, refusals, refusalsText(repositoryFileText(refusals), basename(directory), stage.refused));
-    } catch (error) {
-      throw new ChainStop(error instanceof Error ? error.message : String(error));
-    }
-    // An answer of the person's to a framer's question that the record carries owes its row of the frame's `questions.md`, which the commit then carries too (`frame-answers.ts#writeFrameAnswers`), as the commit of the person's words does.
-    const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
     // The records the crafter's definition gives a pass to write (`role-bundle/agents/crafter.md` *Job*): `gaps.md`, `changelog.md`, the frame's three files and its keep files, and the shots of the work item's `screenshots/` folder that the pass took again. Any other path of the directory stays uncommitted, a draft the next crafter stage is handed.
     const inside = relative(worktree, directory).split("\\").join("/");
     const passWrites = (path: string): boolean => [`${inside}/${CLOSING_MEMO_FILE}`, `${inside}/changelog.md`].includes(path) || inFolder(path, `${inside}/${FRAME_FOLDER}`) || inFolder(path, `${inside}/${SHOTS_FOLDER}`);
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
+    const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
+    const { change: changes, refused } = stage;
+    const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
+    const texts = (): (readonly [file: string, text: string])[] => [...(stage.texts ?? []), ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
+    if (keep !== undefined) await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, change, subject, trailers, then: stage.then });
+    try {
+      stage.write?.();
+      for (const [file, text] of stage.texts ?? []) writeRecordFile(worktree, file, text);
+      if (change !== null) {
+        const changed = changedRecord(directory, change);
+        if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
+      }
+      stage.written?.();
+      for (const [file, text] of texts().slice(stage.texts?.length ?? 0)) writeRecordFile(worktree, file, text);
+    } catch (error) {
+      keep?.drop();
+      throw new ChainStop(error instanceof Error ? error.message : String(error));
+    }
+    // An answer of the person's to a framer's question that the record carries owes its row of the frame's `questions.md`, which the commit then carries too (`frame-answers.ts#writeFrameAnswers`), as the commit of the person's words does.
+    const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
     const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...framed, ...corrected])].map((file) => relative(worktree, file));
     try {
-      await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])], bounds);
+      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds);
+      keep?.drop();
     } catch (error) {
+      keep?.drop();
       const [said] = (error instanceof Error ? error.message : String(error)).split("\n");
       throw new ChainStop(`${relative(worktree, files[0])} was written and not committed: ${said ?? ""}`);
     }

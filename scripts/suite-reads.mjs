@@ -65,7 +65,7 @@ export const PATH_READERS = {
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
   // A case bundles the daemon it ends in a process of its own, whose imports are followed too.
-  "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/chain-judgment-cut.test.ts"],
+  "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/cut-daemon-run.ts"],
   // A case bundles the runner of its own process, whose imports are followed too.
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],

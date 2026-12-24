@@ -515,6 +515,11 @@ export function settlesRoundOne(): Roles {
   };
 }
 
+/** Roles whose round 1 finds nothing and whose answer leaves one step for the person, above the record. */
+export function leavesInRoundOne(): Roles {
+  return { proofer: (given) => `${given.round === 1 ? `${leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.")}\n` : ""}${clean(given)}` };
+}
+
 /** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
 export function answered(opens: string, worked: string | null): string {
   return worked === null ? opens : `${opens}\n\n${worked}`;

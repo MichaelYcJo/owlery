@@ -28,6 +28,7 @@ import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { gitIn } from "./worktree-git";
 
 /** The round the pass of a batch is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
@@ -145,7 +146,7 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { texts: [[file, text]], then: keptThen("fix-pass", commentsRound(standing), asks), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's batch's record is Owlery's alone to write, so its text the commit did not land is taken back.

@@ -34,6 +34,7 @@ import { FAILURE_CLOSE_BLOCK, field, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { gitIn } from "./worktree-git";
 
 /**
@@ -265,7 +266,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], then: keptThen("fix-pass", failurePassRound(standing), asks), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's failure record is Owlery's alone to write, so its text the commit did not land is taken back.

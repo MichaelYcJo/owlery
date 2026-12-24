@@ -146,7 +146,7 @@ export interface WorkItemsUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
-  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. */
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, the texts of its failed checks, and the commit of a stage's record it keeps until that stands (`stage-commit-kept.ts`). */
   dropKept: (workItemId: number) => void;
   /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
   comments: Pick<LineCommentStore, "count" | "drop">;

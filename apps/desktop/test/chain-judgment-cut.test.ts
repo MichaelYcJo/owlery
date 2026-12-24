@@ -7,7 +7,7 @@
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
-// process of its own (`cut-judgment-daemon.ts`) with `SIGKILL` while a git
+// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a git
 // hook holds the commit. The others copy the work item's directory in the
 // hook, as the daemon left it when it asked git for the commit, let the
 // hook refuse, close the daemon, and put that copy back, which is the tree
@@ -15,20 +15,17 @@
 // folder. Which blocks are taken for the judgment stands in
 // `judgment-left.test.ts`. Every session runs on the fake adapter, and no
 // case starts an agent.
-import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { INSPECTION_RULING_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
-import { TOKEN, client, stageWorld, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
+import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
-import { ownPath } from "./own-repository";
-import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -56,16 +53,6 @@ const atHead = (worktree: string, commit = "HEAD") => readDecisionRecord(git(wor
 const closesAt = (worktree: string) => round(1, git(worktree, "show", `HEAD:${RECORD}`)).findings.map(({ number, close }) => [number, close?.verdict ?? null, close?.home ?? null]);
 /** The commits under a judgment's subject, the newest first. */
 const judgments = (worktree: string, subject = SUBJECT): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
-
-/** Whether a process of that id runs. */
-function runs(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 type Client = Awaited<ReturnType<typeof client>>;
 /** The chain once it runs no more. */
@@ -220,39 +207,7 @@ describe("a settlement cut between its write and its commit", () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roundsCeiling: 1 });
     await stood.d.close();
     const { worktree, id } = stood.workItems[0]!;
-    const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-    const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
-    // The hook holds the settlement's commit until the case releases it or its folder is gone, and then refuses it; once released it refuses nothing. It notes its process and git's first, the leader of the group both run in (`worktree-stands.ts#commitRunner`).
-    standIn(join(hooks, "commit-msg"), `if [ ! -e '${released}' ] && [ "$(head -n 1 "$1")" = "${SUBJECT}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
-    const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
-    const script = join(stood.made.base, "cut-judgment-daemon.js");
-    await build({ entryPoints: [ownPath("apps/desktop/test/cut-judgment-daemon.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
-    const daemon = spawn(process.execPath, [script], {
-      env: { ...process.env, NODE_PATH: join(__dirname, "..", "node_modules"), OWLERY_CUT_RUN: stood.runDir, OWLERY_CUT_WORKTREES: stood.made.root, OWLERY_CUT_GH: stood.gh.gh[0], OWLERY_CUT_TOKEN: TOKEN },
-      stdio: ["pipe", "pipe", "inherit"],
-    });
-    const over = (): boolean => daemon.exitCode !== null || daemon.signalCode !== null;
-    // Whatever failed, the daemon's process closes at the end of its input, once the hook is let go, and is killed where it does not; and git and the hook have ended before the folder goes.
-    cleanups.push(async () => {
-      writeFileSync(released, "");
-      daemon.stdin.end();
-      await until(() => over() || undefined, "the end of the daemon's process").catch(() => daemon.kill("SIGKILL"));
-      await until(() => (held().some(runs) ? undefined : true), "the end of git and its hook");
-    });
-    let said = "";
-    daemon.stdout.on("data", (text: Buffer) => (said += text.toString("utf8")));
-    const pids = await until(
-      () => {
-        if (over() || said.includes("refused")) throw new Error(`the daemon's process started no chain: ${said}`);
-        return held().length === 2 ? held() : undefined;
-      },
-      "the hook that holds the settlement's commit",
-    );
-    daemon.kill("SIGKILL");
-    await until(() => over() || undefined, "the daemon's end");
-    expect([daemon.signalCode, pids.map(runs)]).toEqual(["SIGKILL", [true, true]]);
-    writeFileSync(released, "");
-    await until(() => (pids.some(runs) ? undefined : true), "the end of git and its hook");
+    await killedAt(cleanups, stood, { worktree, subject: SUBJECT, roles: "settles" });
     expect([judgments(worktree), closesAt(worktree).map(([, verdict]) => verdict)]).toEqual([[], [null, null, null]]);
     expect(readDecisionRecord(inWorktree(worktree)).decisions).toHaveLength(1);
 

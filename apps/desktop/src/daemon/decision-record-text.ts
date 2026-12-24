@@ -282,8 +282,8 @@ function body(pairs: [string, string][], kinds: readonly Kind[] = KINDS): string
   return assemble(pairs, kinds).split("\n").slice(1, -2);
 }
 
-/** The id a new block takes: one above the highest id any block of the text holds, a block the reader refused among them where its first line names one. */
-function nextId(text: string): number {
+/** Each id a block of the text holds, a block the reader refused among them where its first line names one. */
+function idsOf(text: string): number[] {
   const got = blocksOf(text);
   const lines = gfmLines(text);
   // The block of a batch that held no question holds no id.
@@ -293,7 +293,12 @@ function nextId(text: string): number {
     const named = /^(?:decision|question|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
     if (named !== undefined) ids.push(Number(named));
   }
-  return Math.max(0, ...ids) + 1;
+  return ids;
+}
+
+/** The id a new block takes: one above the highest id any block of the text holds (`idsOf`). */
+function nextId(text: string): number {
+  return Math.max(0, ...idsOf(text)) + 1;
 }
 
 /** The text with a new block of those pairs at its end, after a blank line, the block bearing the id given, or none where `id` is null, for the block of a batch that held no question. Throws where the record would not read the block there. */
@@ -320,10 +325,15 @@ export function rewritten(text: string, block: Block, pairs: [string, string][],
   return [...lines.slice(0, block.line), ...body(pairs, kinds).map((line) => `${line}${end}`), ...lines.slice(block.end - 1)].join("");
 }
 
+/** The block's lines as pairs, in the file's order. */
+function pairsOf(block: Block): [string, string][] {
+  const fields = [...block.fields].flatMap(([key, held]) => held.map((each) => ({ key, ...each }))).sort((a, b) => a.line - b.line);
+  return fields.map(({ key, value }): [string, string] => [key, value]);
+}
+
 /** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */
 function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
-  const fields = [...block.fields].flatMap(([key, held]) => held.map((each) => ({ key, ...each }))).sort((a, b) => a.line - b.line);
-  return fields.flatMap(({ key, value }): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
+  return pairsOf(block).flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
 }
 
 /** The block of that kind and id, or a throw where the record holds none the reader returns. */
@@ -457,4 +467,86 @@ export function withStepTaken(text: string, id: number): string {
   if (block === undefined) throw new Error(`No step ${String(id)} stands in the work item's record.`);
   if (stepOf(block).state === "taken") throw new Error(`Step ${String(id)} is taken already.`);
   return rewritten(text, block, moved(block, "taken"));
+}
+
+// ---------------------------------------------------------------------------
+// The blocks one change of the record added, as a kept commit carries them
+// (`stage-commit-kept.ts`).
+
+/** What a block of the record is, as a kept commit names it: a step, a decision, a question, or the block of a batch that held none. */
+export type BlockIs = "step" | "decision" | "question" | "batch";
+
+/** One block a change of the record added: what it is, its id, null for the block of a batch, and its lines as the record held them. */
+export interface AddedBlock {
+  is: BlockIs;
+  id: number | null;
+  text: string;
+}
+
+/** A decision a change of the record wrote `applied`, with the commit it names. */
+export interface AppliedReversal {
+  id: number;
+  commit: string;
+}
+
+/** The lines of a block that a later word of the person's changes. */
+const WORD_KEYS: readonly string[] = ["state:", "reversal:", "answer:"];
+
+function isOf({ kind }: Block): BlockIs {
+  return kind === STEP_BLOCK ? "step" : kind === DECISION_BLOCK ? "decision" : kind === QUESTION_BLOCK ? "question" : "batch";
+}
+
+/** Whether two blocks are one: the same kind and the same lines but for `WORD_KEYS`, the id among them. */
+function sameBlock(one: Block, other: Block): boolean {
+  const lines = (block: Block): string => JSON.stringify(pairsOf(block).filter(([key]) => !WORD_KEYS.includes(key)));
+  return one.kind === other.kind && lines(one) === lines(other);
+}
+
+/** The blocks the text `after` holds under a kind and an id that `before` does not, in the record's order. */
+export function addedBlocks(before: string, after: string): AddedBlock[] {
+  const named = (block: Block): Omit<AddedBlock, "text"> => ({ is: isOf(block), id: block.kind === BATCH_BLOCK ? null : idOf(block) });
+  const stood = new Set(blocksOf(before).blocks.map((block) => JSON.stringify(named(block))));
+  const lines = after.match(LINES_WITH_ENDS) ?? [];
+  return blocksOf(after).blocks.flatMap((block) => (stood.has(JSON.stringify(named(block))) ? [] : [{ ...named(block), text: lines.slice(block.line - 1, block.end).join("") }]));
+}
+
+/** The decisions that stand `reversed` in `before` and `applied` in `after`, each with its commit. */
+export function appliedReversals(before: string, after: string): AppliedReversal[] {
+  const reversed = new Set(readDecisionRecord(before).decisions.flatMap(({ id, state }) => (state.is === "reversed" ? [id] : [])));
+  return readDecisionRecord(after).decisions.flatMap(({ id, state }) => (state.is === "applied" && reversed.has(id) ? [{ id, commit: state.commit }] : []));
+}
+
+/**
+ * The text with each block given in it once, and the blocks with the ids they
+ * then bear. A block stands already where the text holds one of its kind and
+ * its id with the same lines but for `state:`, `reversal:` and `answer:`,
+ * which a word of the person's changes, and it is then left with that word.
+ * One the text lacks is added at the end under its own id, or under the next
+ * id where another block took its own. The block of a batch that held no
+ * question stands already where the text holds any such block. It throws where
+ * a block given does not read and where the record cannot take one.
+ */
+export function withAddedBlocks(text: string, added: readonly AddedBlock[]): { text: string; blocks: AddedBlock[] } {
+  let next = text;
+  const blocks = added.map((each): AddedBlock => {
+    const [block] = blocksOf(each.text).blocks;
+    if (block === undefined || isOf(block) !== each.is) throw new Error(`the kept ${each.is} does not read`);
+    const held = blocksOf(next).blocks;
+    if (each.id === null) {
+      if (!held.some(({ kind }) => kind === BATCH_BLOCK)) next = appended(next, null, pairsOf(block));
+      return each;
+    }
+    if (held.some((other) => sameBlock(block, other))) return each;
+    const id = idsOf(next).includes(each.id) ? nextId(next) : each.id;
+    const [[opener, value] = ["", ""], ...rest] = pairsOf(block);
+    const pairs: [string, string][] = [[opener, value.replace(/^\d+/u, String(id))], ...rest];
+    next = appended(next, id, pairs);
+    return { ...each, id, text: assemble(pairs, KINDS) };
+  });
+  return { text: next, blocks };
+}
+
+/** The text with each reversal given written `applied`, where its decision still stands `reversed`, and any other decision as it stands. */
+export function withAppliedReversals(text: string, applied: readonly AppliedReversal[]): string {
+  return applied.reduce((next, { id, commit }) => (readDecisionRecord(next).decisions.some((decision) => decision.id === id && decision.state.is === "reversed") ? withApplied(next, id, commit) : next), text);
 }
