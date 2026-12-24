@@ -29,3 +29,4 @@ None: no code, no configuration and no format changes.
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-24 | Which prefix the pull request's title takes: `feat:` | A session meets a new condition before it files an issue, and text a session acts on is behaviour | the plugin's `skills/commit-pr-convention/SKILL.md` *Commit messages* |
+| 2026-12-24 | Which form `frame/design.md` `## Rule changes` takes: the items the pull request check of this repository reads | The check under `pr-check/` refused the table the plugin's newer release gives, and #1148 holds that the two part | `docs/roadmap.md` *Releases and the tracker*, `pr-check/lib/items.py` |
