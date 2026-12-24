@@ -67,6 +67,11 @@ The work changes no flow a user of the app follows.
   to: **`node scripts/records-check.mjs <base>` runs the check the `records` job of the check `inspection` would run on the branch's pull request into `<base>`, and it stands in the broad gate and before a pull request opens.** The job does not run the branch's `pr-check/`, and the installed AgenticSeal plugin's preflight runs neither: the job clones Owlery at the tag its workflow pins, or at `release/next` where no such tag stands, and GitHub reads that workflow in the merge of the branch and its base. The command reads the same clone step from the same merge, takes the same copy into a temporary folder and has it judge `HEAD` as a ready pull request, so it names each refusal before the pull request opens and leaves nothing in the worktree. It prints the ref and the commit of the copy it ran. It says in one line each where its run differs from the job's: a base behind its remote, uncommitted records, a merge that conflicts, or a body it was not given with `--body <file>`. It exits 0 where the job would pass, 1 where the job would refuse and 2 where the check could not run. The broad gate runs it with `--inspecting`, under which the gate record and the inspection, which come after the gate, refuse nothing, and `CLAUDE.md` says when the orchestrator runs it whole. On 2026-12-09 the plugin's preflight and an inspector passed a branch whose merge the job then refused (#1078), and the plugin's preflight passed records the job refused in release 0.19.1 (#1882) and on 2026-12-24 (#1966), each at the cost of a second inspection (issue #1148).
     check: apps/desktop/test/records-check.test.ts apps/desktop/test/repository-gate.test.ts
 - change
+  file: docs/testing.md
+  section: The runs of a work item
+  from: So a work item that changes documents or records alone, a settle among them, runs the documents' leg alone at its first gate and after a gate that passed.
+  to: So a work item that changes documents or records alone, a settle among them, runs the documents' leg and the check of the records alone at its first gate and after a gate that passed.
+- change
   file: docs/testing.ko.md
   section: 작업 하나가 거치는 실행
   from: 그런 브랜치가 없거나 알림이 실패하면 전체 검사는 한 줄로 그렇게 말하고 계속합니다.
@@ -76,6 +81,11 @@ The work changes no flow a user of the app follows.
   section: 작업 하나가 거치는 실행
   to: **`node scripts/records-check.mjs <base>`는 `inspection` 검사의 `records` 작업이 `<base>`로 향하는 이 브랜치의 PR에서 돌릴 검사를 그대로 돌리며, 전체 검사 안에서, 그리고 PR을 열기 전에 돌립니다.** `records` 작업은 브랜치의 `pr-check/`를 돌리지 않고, 설치된 AgenticSeal 플러그인의 사전 검사는 둘 가운데 어느 것도 돌리지 않습니다. 작업은 워크플로가 고정한 태그에서, 그런 태그가 없으면 `release/next`에서 Owlery를 클론하고, GitHub는 그 워크플로를 브랜치와 base를 병합한 상태에서 읽습니다. 이 명령은 같은 병합에서 같은 클론 단계를 읽고, 같은 사본을 임시 폴더로 받아, `HEAD`를 준비된 PR로 판단하게 합니다. 그래서 PR을 열기 전에 거절을 하나하나 알리고 워크트리에는 아무것도 남기지 않습니다. 돌린 사본의 ref와 커밋을 출력하고, 작업의 실행과 다른 점을 한 줄씩 말합니다. 원격보다 뒤처진 base, 커밋하지 않은 기록, 충돌하는 병합, `--body <file>`로 받지 못한 본문이 그것입니다. 작업이 통과할 상태면 0, 거절할 상태면 1, 검사를 돌리지 못했으면 2로 끝납니다. 전체 검사는 `--inspecting`을 붙여 돌리며, 그때는 전체 검사 뒤에 생기는 전체 검사 기록과 검수 때문에 거절하지 않습니다. orchestrator가 언제 이것을 온전히 돌리는지는 `CLAUDE.md`가 말합니다. 2026-12-09에 플러그인의 사전 검사와 inspector가 통과시킨 브랜치의 병합을 작업이 거절했고(#1078), 플러그인의 사전 검사가 통과시킨 기록을 릴리스 0.19.1에서(#1882), 그리고 2026-12-24에(#1966) 작업이 거절했습니다. 그때마다 검수를 한 번 더 했습니다(이슈 #1148).
     check: apps/desktop/test/records-check.test.ts apps/desktop/test/repository-gate.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 작업 하나가 거치는 실행
+  from: 그래서 문서나 기록만 바꾸는 작업은 정리(settle)도 포함해, 첫 전체 검사와 통과한 전체 검사 뒤의 전체 검사에서 문서 검사만 돕니다.
+  to: 그래서 문서나 기록만 바꾸는 작업은 정리(settle)도 포함해, 첫 전체 검사와 통과한 전체 검사 뒤의 전체 검사에서 문서 검사와 기록의 검사만 돕니다.
 
 ## Statements of a rewritten fact
 
