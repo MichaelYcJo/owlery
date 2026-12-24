@@ -4,7 +4,7 @@ Both readers now compare with git's own merge of the commits the two share. In s
 
 Owlery also owed a review round for a merge commit of the base whose conflict was resolved by hand. Its walks of the branch's commits now leave out every commit the base holds, as the check's walks did.
 
-Where the shared commits conflict with each other at a file, a merge of the base that dropped nothing there can still lapse the inspection. So can a merge of the base under a git older than 2.38, which cannot make that merge. Both cost a new inspection. With one shared newest commit, both readers answer as before.
+Where the shared commits conflict with each other at a file, a merge of the base that dropped nothing there can still lapse the inspection. So can a merge of the base under a git older than 2.38, which cannot make that merge. Both cost a new inspection. With one shared newest commit, both readers answer as before, except that Owlery no longer reads a merge under a git attributes file of the person's own.
 
 A connected repository runs the check at the release its workflow names. Until that moves to a release with this change, the check there and Owlery can answer differently in such a history.
 

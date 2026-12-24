@@ -47,6 +47,11 @@ const asked = await gitIn(worktree, ["merge-base", "--all", one, other]);
 const commits = asked.failed ? [] : [...asked.printed].sort();
 ```
 
+```aicd
+verdict: fixed d38589190
+answer: `git merge-base` runs under the daemon's own environment, and a merge git refuses gives the shared commits with no state, never none shared.
+```
+
 ### 2. A person's own attributes file changes the daemon's merge of the shared commits, so the daemon says the inspection stands where the check says it lapsed
 
 ```aicd
@@ -71,6 +76,11 @@ Run on the probe's shared commits, the two added variables gave the conflict at 
 export const RESOLUTION_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1", XDG_CONFIG_HOME: "/dev/null" } as const;
 ```
 
+```aicd
+verdict: fixed f85a9da24
+answer: the shared environment takes away the attributes files of the person and of the machine.
+```
+
 ### 3. An inspection stands after the branch's own commit moves a submodule that `.gitmodules` marks `ignore = all`
 
 ```aicd
@@ -88,6 +98,11 @@ Why it matters: this is a second history, beside #1948, in which an inspection s
 
 ```ts
 return nulPaths(await git(worktree, ["diff", "--ignore-submodules=none", "--name-only", "--no-renames", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
+```
+
+```aicd
+verdict: deferred #783
+answer: the miss is older than this work, and #783 holds it with the readers this round listed.
 ```
 
 ### 4. No case holds what the inspector's prompt names of a workflow or of `Test runner` where the shared commits conflict
@@ -109,6 +124,11 @@ With both behaviours taken out at once, all 28 cases of the two files passed. Th
 //    It takes both orders of the two ids, as `built` of `pr-check-shared-commits.test.ts` orders them.
 // 2. Shared commits that add one workflow file with two contents, a binary one so git writes one side whole,
 //    where the branch holds that side: `runnerChanges(...).workflows` names the file.
+```
+
+```aicd
+verdict: fixed 803852f4e
+answer: two cases, each in both orders of the two ids.
 ```
 
 ## Confirmations
