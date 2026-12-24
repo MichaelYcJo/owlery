@@ -355,8 +355,10 @@ function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry): vo
     head.open = openFileButton(`Open ${entry.path} in the Files tab`, () => openFromHead(workItemId, entry.path));
     head.element.append(head.open);
   }
-  // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it.
-  body.style.setProperty("--rows", String(entry.added === null || entry.removed === null ? 1 : Math.min(entry.added + entry.removed + 1, ROWS_KEPT)));
+  // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it. The height that a drawing let go left stands in place of that room until the counts change.
+  const rows = String(entry.added === null || entry.removed === null ? 1 : Math.min(entry.added + entry.removed + 1, ROWS_KEPT));
+  if (place.shows === null && body.style.getPropertyValue("--rows") !== rows) body.style.minHeight = "";
+  body.style.setProperty("--rows", rows);
 }
 
 /** Asks the daemon for a file's lines, in place of the request of them that waits. What the place shows stays until the answer, and a place that shows nothing says that the lines are read. */
