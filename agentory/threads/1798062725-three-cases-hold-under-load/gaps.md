@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run |
+| closed The whole suite, the repository-wide lint and the typecheck over the finished change | recorded in `trail/gate.md` |
 
 ## Not done
 

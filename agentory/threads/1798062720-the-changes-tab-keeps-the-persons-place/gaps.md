@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite over the finished work: the files the phases' records do not name were not run | the broad run: the orchestrator's run once the rounds end |
+| closed The whole suite over the finished work: the files the phases' records do not name were not run | recorded in `trail/gate.md` |
 | closed The screenshot run over the changed window, which the plan's Operational impact owes though no view should look different | ran `pnpm run screenshots` at `3352f8bef`: passed, 202 views taken, and the views of the Changes tab, its comments and its staging buttons read as they should |
 
 ## Not done

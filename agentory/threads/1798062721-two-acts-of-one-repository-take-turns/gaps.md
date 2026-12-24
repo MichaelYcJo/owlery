@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite's files that neither phase ran, the typecheck of the whole repository and the repository-wide checks | the broad run |
+| closed The desktop suite's files that neither phase ran, the typecheck of the whole repository and the repository-wide checks | recorded in `trail/gate.md` |
 
 ## Not done
 
