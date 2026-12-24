@@ -86,7 +86,7 @@ The work changes no flow a user follows. A chain that was cut after a stage aske
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **단계가 물은 질문은 판단을 받기 전에 커밋되고, 기록에 판단 없는 단계의 질문이 있는 동안 순서는 그 판단을 가장 먼저 빚집니다.** 데몬은 단계의 답에 있는 질문마다 `decisions.md`에 적어 그 단계의 기록 커밋에 싣고, 단계가 기록을 커밋하지 않으면 따로 커밋합니다. 그래서 데몬이 끝나거나, 판단이 실패하거나, 사용량 한도가 판단을 붙들어도 질문은 사라지지 않습니다. 체인의 다음 실행이 판단이 없는 질문을 읽어, 다른 어느 단계보다 먼저 그 질문만 orchestrator에게 묻습니다. 판단은 grounds를 자신이 판단하는 질문으로 열므로, 커밋 없이 워크트리에 남은 판단은 그대로 커밋되고 그 질문은 다시 묻지 않습니다. pane의 체인 명령은 그 단계를 알려 주고 판단은 데몬의 체인에 맡깁니다. inspector의 질문은 `inspection.md`에 서고 전과 같이 판단을 받습니다.
+  to: **단계가 물은 질문은 판단을 받기 전에 커밋되고, 판단을 받지 못한 질문이 기록에 있는 동안 체인은 그 판단부터 돌립니다.** 데몬은 단계의 답에 있는 질문마다 `decisions.md`에 적어 그 단계의 기록 커밋에 싣고, 단계가 기록을 커밋하지 않으면 따로 커밋합니다. 그래서 데몬이 끝나거나, 판단이 실패하거나, 사용량 한도 때문에 판단이 미뤄져도 질문은 사라지지 않습니다. 체인의 다음 실행이 판단이 없는 질문을 읽어, 다른 어느 단계보다 먼저 그 질문만 orchestrator에게 묻습니다. 판단의 근거는 어느 질문에 대한 것인지부터 적으므로, 커밋 없이 워크트리에 남은 판단은 그대로 커밋되고 그 질문은 다시 묻지 않습니다. 칸의 체인 명령은 그 단계를 알려 줄 뿐 판단은 데몬의 체인에 맡깁니다. inspector의 질문은 `inspection.md`에 있고 전과 같이 판단을 받습니다.
     check: apps/desktop/test/chain-stage-questions.test.ts apps/desktop/test/stage-questions.test.ts
 - change
   file: docs/aicd.md
@@ -118,6 +118,26 @@ The work changes no flow a user follows. A chain that was cut after a stage aske
   section: Owlery가 읽는 세 상태
   from: 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 뒤집힌 결정이 있어도 검사는 합격으로 남습니다.
   to: 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 판단 없는 단계의 질문, 뒤집힌 결정이 있어도 검사는 합격으로 남습니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: A work item's records are the one source of the decisions made for it without asking, of the questions of its batch, and of any question an earlier build parked it with.
+  to: A work item's records are the one source of the decisions made for it without asking, of the questions of its batch, of the questions its stages asked, and of any question an earlier build parked it with.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: A question holds an id, what is asked, the grounds, its options, its default, and its state.
+  to: A question holds an id, what is asked, the grounds, its options, its default, and its state. A question a stage asked holds the role and the stage that asked in place of a state, and its ruling is the decision or the step whose grounds open with its id.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 작업의 기록은 묻지 않고 내린 결정, 그 작업의 묶음에 든 질문, 그리고 앞선 빌드가 그 작업을 멈춰 둔 질문이 있는 단 하나의 자리입니다.
+  to: 작업의 기록은 묻지 않고 내린 결정, 그 작업의 묶음에 든 질문, 그 작업의 단계가 물은 질문, 그리고 앞선 빌드가 그 작업을 멈춰 둔 질문이 있는 단 하나의 자리입니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 질문에는 번호, 묻는 내용, 근거, 선택지, 기본값, 상태가 있습니다.
+  to: 질문에는 번호, 묻는 내용, 근거, 선택지, 기본값, 상태가 있습니다. 단계가 물은 질문에는 상태 대신 물은 역할과 단계가 있고, 그 판단은 근거의 첫머리에 그 질문의 번호를 적은 결정이나 단계 블록입니다.
 
 ## Statements of a rewritten fact
 

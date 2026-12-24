@@ -1,6 +1,7 @@
 // Runs the daemon of `cut-judgment-daemon.ts` in a process of its own on a
 // world of `chain-run.ts#standing`, and ends it with `SIGKILL` while a git
-// hook holds a commit of its chain, as a crash ends the app's daemon.
+// hook holds a commit of its chain, before that commit stands or right after,
+// as a crash ends the app's daemon.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 /** What the roles of the daemon's process answer (`cut-judgment-daemon.ts`). */
-export type CutRoles = "settles" | "leaves" | "judges";
+export type CutRoles = "settles" | "leaves" | "asks" | "judges";
 
 /** Whether a process of that id runs. */
 function runs(pid: number): boolean {
@@ -28,14 +29,16 @@ function runs(pid: number): boolean {
 /**
  * Installs a `commit-msg` hook that holds each commit whose subject is
  * `subject` until `release` is called or its folder is gone, and then refuses
- * it; once released it refuses nothing. It gives the ids of the hook's
+ * it; once released it refuses nothing. Where `stands` is given, the hook is a
+ * `post-commit` one, which holds git once the commit stands. It gives the ids of the hook's
  * process and of git's, the leader of the group both run in
  * (`bounded-git.ts#commitRunner`), once the hook holds a commit.
  */
-export function holdsCommitOf(worktree: string, subject: string): { held: () => number[]; release: () => void; over: () => Promise<true> } {
+export function holdsCommitOf(worktree: string, subject: string, stands = false): { held: () => number[]; release: () => void; over: () => Promise<true> } {
   const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
   const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
-  standIn(join(hooks, "commit-msg"), `if [ ! -e '${released}' ] && [ "$(head -n 1 "$1")" = "${subject}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
+  const says = stands ? "git log -1 --format=%s" : 'head -n 1 "$1"';
+  standIn(join(hooks, stands ? "post-commit" : "commit-msg"), `if [ ! -e '${released}' ] && [ "$(${says})" = "${subject}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
   const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
   return { held, release: () => writeFileSync(released, ""), over: () => until(() => (held().some(runs) ? undefined : (true as const)), "the end of git and its hook") };
 }
@@ -45,10 +48,11 @@ export function holdsCommitOf(worktree: string, subject: string): { held: () => 
  * the case closed, waits until the hook holds the commit of its chain with
  * the subject given, ends the process with `SIGKILL`, sees that git and the
  * hook outlive it, and then has the hook refuse the commit, so the worktree
- * stands as the daemon left it, with no commit.
+ * stands as the daemon left it, with no commit. Where `stands` is given the
+ * hook holds git once that commit stands, so the branch holds it.
  */
-export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: CutRoles }): Promise<void> {
-  const hook = holdsCommitOf(at.worktree, at.subject);
+export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: CutRoles; stands?: true }): Promise<void> {
+  const hook = holdsCommitOf(at.worktree, at.subject, at.stands);
   const script = join(stood.made.base, "cut-judgment-daemon.js");
   await build({ entryPoints: [ownPath("apps/desktop/test/cut-judgment-daemon.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
   const daemon = spawn(process.execPath, [script], {

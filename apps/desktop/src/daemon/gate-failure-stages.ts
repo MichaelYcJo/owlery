@@ -15,7 +15,7 @@
 // the failure record and what its run left on the machine. Each refusal is
 // thrown as a `ChainStop`, with nothing written.
 import { join, relative } from "node:path";
-import { type Ask, type StageRefusals, asksOf, blocksOf, firstDifference } from "./chain/answers";
+import { type StageRefusals, blocksOf, firstDifference } from "./chain/answers";
 import { heldCases } from "./chain/failed-gate";
 import { addedSentencesLine } from "./chain/added-sentences";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./chain/prompts";
@@ -34,7 +34,6 @@ import { FAILURE_CLOSE_BLOCK, field, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
-import { keptThen } from "./stage-commit-kept";
 import { gitIn } from "./worktree-git";
 
 /**
@@ -238,13 +237,11 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * `ChainStop` that gives git's first words, says that the record stands as
  * committed again, or names it where it could not be written back with why,
  * and says that the next pass of the daemon's chain hands back its close
- * again. It gives the questions the
- * answer asks (`chain/answers.ts#asksOf`) and the close it committed.
+ * again. It gives the close it committed.
  */
-export async function recordFailure(place: Place, standing: Standing, failure: FailureStanding, given: { committed: string; answer: string; ran: FailedRunText; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[]; close: FailureClose }> {
+export async function recordFailure(place: Place, standing: Standing, failure: FailureStanding, given: { committed: string; answer: string; ran: FailedRunText; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ close: FailureClose }> {
   const { worktree, directory } = place;
   const file = join(worktree, failure.path);
-  const asks = asksOf(given.answer);
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head the chain read before the pass`);
   await noChangeOutside(worktree, directory);
@@ -270,7 +267,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], then: keptThen("fix-pass", failurePassRound(standing), asks), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
@@ -284,5 +281,5 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
       throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its close again: in the daemon's chain the next pass does`);
     }
   });
-  return { asks, close };
+  return { close };
 }

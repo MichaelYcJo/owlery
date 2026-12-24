@@ -1,6 +1,6 @@
 // The orchestrator's ruling on questions, a stage of a work item's chain:
-// the session that rules on the questions a stage's answer or an inspector's
-// verdict asked (`runRuling`), and the step `ruling` of the order, the ruling
+// the session that rules on questions (`runRuling`), which is asked for on
+// the question of an inspector's verdict, and the step `ruling` of the order, the ruling
 // on a stage's questions that stand in the work item's record of decisions
 // with none (`runOwedRuling`). The chain's run
 // (`daemon-chain-run.ts#ChainRunSubject`) calls each with the acts it takes
@@ -31,8 +31,7 @@ export interface RulingActs {
 
 /**
  * Asks the orchestrator to rule on questions
- * (`chain/judgments.ts#rulingPrompt`), once the record of the stage that
- * asked them is committed. `inside` is the work item's directory from the
+ * (`chain/judgments.ts#rulingPrompt`), once a commit holds them. `inside` is the work item's directory from the
  * worktree's top. The prompt names the asking stage's role, and the ruling's
  * stage is listed at the round `judgment-records.ts#rulingStage` gives: for a
  * build's questions `round` is the phase, and the stage is listed at round

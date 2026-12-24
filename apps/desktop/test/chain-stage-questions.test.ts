@@ -1,11 +1,14 @@
 // layer: daemon
-// The ruling the order owes on a question a stage asked, where the record of
-// decisions the branch's head holds has the question and no ruling on it
-// (#1969): the chain's run at that step, a daemon that ended or a commit git
+// The questions a stage's answer asks (#1969): the commit that holds them,
+// for each stage of the daemon's chain, and the ruling the order owes on one,
+// where the record of decisions the branch's head holds has the question and
+// no ruling on it: the chain's run at that step, an end of the daemon's
+// process between the two commits, a daemon that ended or a commit git
 // refused before the ruling was committed, a session that failed or was
 // stopped, a cleared inspection over such a question, and a merge of the base
-// after it. Each case commits the question itself, as a head that holds one
-// stands. Which questions lack a ruling is `stage-questions.test.ts`'s, the
+// after it. The cases of the first group have a stage ask, and those of the
+// others commit the question themselves, as a head that holds one stands. A
+// stage whose commit was cut is `chain-stage-cut.test.ts`'s. Which questions lack a ruling is `stage-questions.test.ts`'s, the
 // step's place in the order `chain.test.ts`'s and `chain-skeletons.test.ts`'s,
 // and a pane at the step `chain-command-ruling.test.ts`'s. Every session runs
 // on the fake adapter with the suite's stand-in for `gh`, and no case starts
@@ -17,11 +20,13 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { type AskingStage, readDecisionRecord, withDecision, withStageQuestion, withoutBlock } from "../src/daemon/decision-record-text";
 import { BASE } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
-import { type Roles, clean, commitVerdict, givenQuestions, judges, noted, roles, rulingBlock } from "./chain-roles";
+import { mergePassSubject } from "../src/daemon/chain/record-names";
+import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, commitAll, commitsAfterMain, head, refuseOnce, status } from "./chain-work-item";
-import { ended } from "./cut-stages";
-import { TITLES, directoryOf, handedCleared } from "./merge-pass-world";
+import { killedAt } from "./cut-daemon-run";
+import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
+import { TITLES, conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -32,6 +37,10 @@ afterEach(async () => {
 
 /** The work item `Cleared work` with its round 1 closed and its broad gate owed, built once for the file. */
 const settledWork = world(() => stageWorld("settled"));
+/** The work item `Cleared work`, cleared by its inspection, built once for the file. */
+const clearedWork = world(() => stageWorld("cleared"));
+/** The runs of a chain up to the commit of a stage that asks. */
+const { builtWork, upTo } = cutStages(cleanups);
 /** The work item `Merged work`, cleared, whose merge the person gave to Owlery. */
 const handedWork = world(handedCleared);
 
@@ -82,6 +91,144 @@ const promptsOf = (started: ReturnType<typeof noted>["started"]): string[] => st
 const given = (prompt: string): string[] => [...prompt.matchAll(/^\d+\. (.+)$/gmu)].map(([, question = ""]) => question);
 /** The stages a chain lists, each with its round and its state. */
 const stagesOf = ({ stages }: Awaited<ReturnType<typeof ended>>) => stages.map(({ kind, round, state }) => [kind, round, state]);
+
+/** Two questions as an answer asks them, the second with its options. */
+const ASKS = `${askBlock({ asks: STORE, grounds: "The frame names none." })}\n${askBlock({ asks: FLAG, grounds: "A comment names it.", options: [["yes", "It stays."], ["no", ""]], default: "yes" })}`;
+/** A crafter's work whose answer asks them after what it gave. */
+const asking = (work: (cwd: string, prompt: string) => string | undefined | void) => (cwd: string, prompt: string): string => `${work(cwd, prompt) ?? ""}\n${ASKS}`;
+/** The questions a record at a commit holds, each with its id, its role and its stage. */
+const questionsAt = (worktree: string, commit = "HEAD") => recordAt(worktree, commit).stageQuestions.map(({ id, asks: words, by, at }) => [id, words, by, at.stage, at.number]);
+
+/** Each stage whose record's commit holds its questions, with the stage as a question names it and what the chain lists: the asking stage, then its ruling. */
+const ASKING: { cut: Cut; by: string; at: AskingStage; first: number }[] = [
+  { cut: { ...CUTS.round, given: { proofer: (given) => `${given.round === 1 ? `${ASKS}\n` : ""}${clean(given)}` } }, by: "proofer", at: ROUND_1, first: 1 },
+  { cut: { ...CUTS["fix-pass"], given: { crafter: asking((cwd) => closesBlock(1, `fixed ${commitFix(cwd)}`)) } }, by: "crafter", at: FIX_PASS_1, first: 1 },
+  { cut: { ...CUTS.comments, given: { proofer: clean, crafter: asking((cwd) => closesBlock(1, `fixed ${commitFix(cwd)}`)) } }, by: "crafter", at: FIX_PASS_1, first: 1 },
+  // The pass on a failed check leaves a step too, which takes the first id.
+  { cut: { ...CUTS.failure, given: { ...CUTS.failure.given, crafter: asking(CUTS.failure.given.crafter as (cwd: string, prompt: string) => string) } }, by: "crafter", at: FIX_PASS_1, first: 2 },
+  {
+    cut: { is: "build", given: { proofer: clean, crafter: (cwd, prompt) => (phaseOf(prompt) === 1 ? asking(builds)(cwd, prompt) : builds(cwd, prompt)) }, subject: "chore: record phase 1 of the build", record: "", then: [], from: (item) => void framedForBuild(item, planOf(["", ""])) },
+    by: "crafter",
+    at: { stage: "build", number: 1 },
+    first: 1,
+  },
+];
+
+describe("the questions a stage's answer asks", () => {
+  it.each(ASKING)("stand in the commit of its record, in the answer's order, and get their ruling next, for the stage $cut.is (Q1)", async ({ cut, by, at, first }) => {
+    const { c, worktree, starts } = await upTo(cut);
+    await starts();
+    const chain = await c.until(() => {
+      const now = c.workItem(1)?.chain;
+      return now && now.state !== "running" && now.stages.some(({ kind }) => kind === "ruling") ? now : undefined;
+    });
+    const [commit = "", ...more] = under(worktree, cut.subject);
+    expect([more, questionsAt(worktree, commit)]).toEqual([[], [[first, STORE, by, at.stage, at.number], [first + 1, FLAG, by, at.stage, at.number]]]);
+    expect(recordAt(worktree, commit).stageQuestions[1]).toMatchObject({ grounds: "A comment names it.", options: [{ label: "yes", implies: "It stays." }, { label: "no", implies: "" }], default: "yes" });
+    expect(recordAt(worktree, commit).decisions).toEqual([]);
+    const ruling = chain.stages.findIndex(({ kind }) => kind === "ruling");
+    expect(chain.stages.slice(ruling - 1, ruling + 1).map(({ kind, state }) => [kind, state])).toEqual([[at.stage, "finished"], ["ruling", "finished"]]);
+    expect(chain.stages.filter(({ kind }) => kind === "ruling")).toHaveLength(1);
+    expect([ruled(worktree).filter((opening) => opening.startsWith("On question")), questionsAt(worktree).length, status(worktree)]).toEqual([[`On question ${String(first)}: `, `On question ${String(first + 1)}: `], 2, []]);
+  });
+
+  it("stand in the commit of its record, and get their ruling before the round, for the pass on a merge of the base (Q1)", async () => {
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => (mergesPrompt(prompt) ? `${resolves(cwd)}\n${ASKS}` : undefined));
+    const c = await w.start();
+    const chain = await c.until(() => {
+      const now = c.workItem(w.a.id)?.chain;
+      return now?.stages.some(({ kind, state }) => kind === "round" && state === "finished") ? now : undefined;
+    });
+    const [commit = "", ...more] = under(w.a.worktree, mergePassSubject(1));
+    expect([more, questionsAt(w.a.worktree, commit)]).toEqual([[], [[1, STORE, "crafter", "fix-pass", 1], [2, FLAG, "crafter", "fix-pass", 1]]]);
+    expect(stagesOf(chain).slice(0, 3)).toEqual([["fix-pass", 1, "finished"], ["ruling", 1, "finished"], ["round", 2, "finished"]]);
+    expect(ruled(w.a.worktree)).toEqual(["On question 1: ", "On question 2: "]);
+  });
+
+  it("are committed alone, with the step the answer left, where a build left no phase record; the phase is then built again, and a question it asks again in the same words gets no second block and no second ruling (Q2, Q9)", async () => {
+    let built = 0;
+    // The second build asks the first question again for another reason, beside a new one.
+    const again = `${askBlock({ asks: STORE, grounds: "Still none." })}\n${askBlock({ asks: TITLE, grounds: "The frame names none." })}`;
+    const crafter = (cwd: string, prompt: string): string => ((built += 1) === 1 ? `${leavesBlock("Publish the page.", "`make`", "It leaves the machine.")}\n${ASKS}` : `${builds(cwd, prompt) ?? ""}\n${again}`);
+    const { adapter, started } = noted(roles({ proofer: clean, crafter }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id, worktree } = workItems[0]!;
+    framedForBuild(workItems[0]!, planOf([""]));
+    expect(await c.startChain(id)).toBe("done");
+    const chain = await ended(c);
+    expect([chain.state, stagesOf(chain).slice(0, 5)], chain.says).toEqual(["rested", [["build", 1, "finished"], ["ruling", 0, "finished"], ["build", 1, "finished"], ["ruling", 0, "finished"], ["round", 1, "finished"]]]);
+    const alone = commitsAfterMain(worktree).filter(({ subject }) => subject === "chore: record the questions a stage asked");
+    expect(alone.map(({ paths }) => paths)).toEqual([[`${directoryOf(worktree)}/decisions.md`]]);
+    const [commit = ""] = under(worktree, "chore: record the questions a stage asked");
+    expect([questionsAt(worktree, commit).map(([, words]) => words), recordAt(worktree, commit).steps.length]).toEqual([[STORE, FLAG], 1]);
+    expect(questionsAt(worktree).map(([, words]) => words)).toEqual([STORE, FLAG, TITLE]);
+    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => given(prompt))).toEqual([[STORE, FLAG], [TITLE]]);
+    expect(status(worktree)).toEqual([]);
+  });
+
+  it("get their ruling at the chain's next run where the stage failed after its commit stood, as a second pass that left a finding open, and no second pass of it runs before (Q10)", async () => {
+    let passes = 0;
+    const crafter = (): string => ((passes += 1) === 1 ? askBlock({ asks: STORE, grounds: "None." }) : askBlock({ asks: FLAG, grounds: "None." }));
+    const { c, worktree, starts } = await upTo({ ...CUTS["fix-pass"], given: { crafter } });
+    await starts();
+    const stopped = await c.chain(1, "stopped");
+    expect(stopped.says).toBe("The fix pass of round 1 failed: it left finding 1 open, as the fix pass before it on this record did.");
+    expect([passes, questionsAt(worktree).map(([, words]) => words), ruled(worktree)]).toEqual([2, [STORE, FLAG], ["On question 1: "]]);
+    expect(await c.startChain(1)).toBe("done");
+    const chain = await ended(c);
+    const from = stopped.stages.length;
+    expect(stagesOf(chain)[from]).toEqual(["ruling", 1, "finished"]);
+    // The first question's ruling holds the id 2.
+    expect(ruled(worktree).slice(0, 2)).toEqual(["On question 1: ", "On question 3: "]);
+  });
+
+  it("are ruled on by the next daemon, with no second session of the stage that asked, where the first one's process was ended with SIGKILL once that stage's commit stood and before the ruling (Q4)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    await stood.d.close();
+    const { worktree } = stood.workItems[0]!;
+    const { subject } = CUTS.round;
+    await killedAt(cleanups, stood, { worktree, subject, roles: "asks", stands: true });
+    expect([under(worktree, subject).length, questionsAt(worktree), ruled(worktree), status(worktree)]).toEqual([1, [[1, "Does the greeting end with a full stop?", "proofer", "round", 1]], [], []]);
+
+    // The chain is stored as running, so the next daemon starts it again itself.
+    const { adapter, started } = noted(roles(asksInRoundOne()));
+    const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
+    const chain = await c.chain(1, "rested");
+    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
+    expect(stagesOf(chain).slice(0, 2)).toEqual([["round", 1, "finished"], ["ruling", 1, "finished"]]);
+    expect([under(worktree, subject).length, questionsAt(worktree).length, ruled(worktree), rulings(worktree)]).toEqual([1, 1, ["On question 1: "], 1]);
+  });
+
+  it("lapse a cleared inspection at the commit of the pass that asked and at the ruling's, and the step owed after the ruling is the one owed had the pass asked nothing; the chain is not parked on them and the window is sent no question (Q15, Q16)", async () => {
+    const next: (string | undefined)[][] = [];
+    for (const asksToo of [true, false]) {
+      let rules = (): void => undefined;
+      const ruling = new Promise<void>((resolve) => (rules = resolve));
+      let fixed = "";
+      const crafterSays = (): string => `${closesBlock(1, `fixed ${fixed}`)}\n${asksToo ? ASKS : ""}`;
+      const adapter = roles({ proofer: clean, crafterSays }, { work: (cwd, _prompt, role) => (role?.role === "orchestrator" ? ruling : role?.role === "crafter" ? void (fixed = commitFix(cwd)) : undefined) });
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: adapter });
+      const { id, worktree } = workItems[0]!;
+      await c.until(() => (c.workItem(id)?.inspection?.state === "cleared" ? true : undefined));
+      const end = { side: "new", line: 1 } as const;
+      expect(await c.asked({ type: "addLineComment", requestId: 1, workItemId: id, source: { kind: "branch" }, path: "feature.txt", start: end, end, text: "End the greeting." })).toMatchObject({ type: "lineComments" });
+      expect(await c.asked({ type: "sendLineComments", requestId: 2, workItemId: id })).toMatchObject({ type: "lineCommentsSent" });
+      expect(await c.startChain(id)).toBe("done");
+      if (asksToo) {
+        await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.kind === "ruling" && c.workItem(id)?.inspection?.state === "lapsed" ? true : undefined));
+        const held = c.workItem(id);
+        expect([held?.chain?.state, held?.questions, questionsAt(worktree).length, ruled(worktree)]).toEqual(["running", [], 2, []]);
+        rules();
+      }
+      const chain = await ended(c);
+      next.push(chain.stages.map(({ kind, round }) => `${kind} ${String(round)}`).filter((stage) => !stage.startsWith("ruling")));
+      expect(chain.stages.filter(({ kind }) => kind === "ruling")).toHaveLength(asksToo ? 1 : 0);
+      if (asksToo) expect(ruled(worktree)).toEqual(["On question 1: ", "On question 2: "]);
+    }
+    expect(next[0]?.slice(0, 2)).toEqual(["fix-pass 1", "round 2"]);
+    expect(next[0]).toEqual(next[1]);
+  });
+});
 
 describe("the ruling a head owes on a stage's question", () => {
   it("is asked for on the questions of the stage that asked the first of them, then on the next stage's, and on none that has its ruling, each listed and committed as a ruling after the round, before the gate the chain then owes, with the question's id at the opening of each decision's and step's grounds (Q3)", async () => {

@@ -1,7 +1,8 @@
 // layer: process
 // The step `ruling` in a pane (#1969): what `owed` prints where the record of
 // decisions at the branch's head holds a stage's question with no ruling, and
-// how each subcommand that records a stage refuses there. The daemon's chain
+// how each subcommand that records a stage refuses there, and what a stage of
+// the pane's own that asks leaves. The daemon's chain
 // alone asks for the ruling, whose run is `chain-stage-questions.test.ts`'s.
 // The other steps `owed` hands no stage at stand in
 // `chain-command-stages.test.ts`. No case starts an agent or reaches a remote.
@@ -9,7 +10,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { RULING_IN_A_PANE } from "../src/daemon/chain-command-stages";
 import { withDecision, withStageQuestion } from "../src/daemon/decision-record-text";
-import { commitAll, head, write } from "./chain-work-item";
+import { askBlock, closesBlock, commitFix, givenRound, proofs } from "./chain-roles";
+import { commitAll, head, status, write } from "./chain-work-item";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
@@ -51,5 +53,19 @@ describe("a stage's question with no ruling in a pane", () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "ruling" });
     commitAll(on.repo, "chore: record a ruling");
     expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+  });
+
+  it("is never written by a round and a fix pass of the pane's own that ask: the round's output hands its questions over, no record of decisions stands, and the next step is the one the record owes (Q12)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const asked = { asks: "Which store holds the drafts?", grounds: "The frame names none." };
+    const round = await on.said(["owed"]);
+    const answer = `${askBlock(asked)}\n${proofs(givenRound(readFileSync(String(round.prompt), "utf8")))}`;
+    expect(await on.said(["round", on.answer("round-1.md", answer)])).toMatchObject({ recorded: "round", round: 1, asks: [asked] });
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1 });
+    const pass = `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${askBlock({ ...asked, asks: "Is the old flag read?" })}`;
+    expect(await on.said(["fix-pass", on.answer("fix-1.md", pass), "--by", "s-1"])).toMatchObject({ recorded: "fix-pass", round: 1 });
+    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 2 });
+    expect([existsSync(`${on.repo}/${DIRECTORY}/decisions.md`), status(on.repo)]).toEqual([false, []]);
   });
 });

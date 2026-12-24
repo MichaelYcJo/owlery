@@ -118,16 +118,15 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(drafted).not.toContain(`\n- \`${DIRECTORY}/decisions.md\``);
   });
 
-  it("commits the record with the `fixed` close the answer hands back under its block, with the pass's subject, the routing's trailer and the session's, and gives the close and the answer's questions (S1 and S6 of #147, H2 and H3)", async () => {
+  it("commits the record with the `fixed` close the answer hands back under its block, with the pass's subject, the routing's trailer and the session's, and gives the close (S1 and S6 of #147, H2 and H3)", async () => {
     const { worktree, place, standing, failure, committed } = failed();
     const fixed = fix(worktree);
-    const answer = `${answered(`verdict: fixed ${fixed}`, "case: greets with a full stop")}\n${answered("asks: Should the greeting greet by name?", "grounds: The case asks for it.")}`;
+    const answer = answered(`verdict: fixed ${fixed}`, "case: greets with a full stop");
     // The records of the work item's directory the pass corrected and left, as its definition gives it to, are committed with its close (round 4 of #147).
     write(worktree, MEMO, READING_MEMO);
-    const { asks, close } = await recordFailure(place, standing, failure, { committed, answer, ran: RAN, builtBy: "fake-1" });
+    const { close } = await recordFailure(place, standing, failure, { committed, answer, ran: RAN, builtBy: "fake-1" });
     const taken = { verdict: "fixed", commit: fixed, cases: ["greets with a full stop"], answer: null };
     expect(close).toEqual(taken);
-    expect(asks.map(({ asks: asked }) => asked)).toEqual(["Should the greeting greet by name?"]);
     expect(commitsAfterMain(worktree).at(-1)).toEqual({ subject: failurePassSubject(1), body: `${TRAILER}\nAICD-Built-By: fake-1`, paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(git(worktree, "show", `HEAD:${RECORD}`)).toBe(withFailureClose(committed, close));
     expect(readFailureRecord(git(worktree, "show", `HEAD:${RECORD}`)).close).toEqual(taken);

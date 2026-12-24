@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addedBlockIn, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withReversalsBack, withStageQuestion, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
-import { type KeptCommit, commitKeeper, dropKeptCommit, keptThen, readKept, writeKept } from "../src/daemon/stage-commit-kept";
+import { type KeptCommit, commitKeeper, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { CommitKept, commitRecords } from "../src/daemon/stage-commit";
 import { A, B, DIRECTORY, TRAILER, head, refuseOnce } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -40,16 +40,16 @@ const KEPT: KeptCommit = {
   subject: "chore: record review round 1",
   trailers: [TRAILER],
   refused: null,
-  then: { asks: { asked: "round", round: 1, questions: [ASK] }, stops: null },
+  then: { asks: null, stops: null },
 };
 
 describe("the kept commit of a stage", () => {
-  it("is written whole as one JSON object of form 1 that the user alone reads, in place of the one before it, and reads back", () => {
+  it("is written whole as one JSON object of form 2 that the user alone reads, in place of the one before it, and reads back", () => {
     const runDir = runFolder();
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
     writeKept(runDir, 7, { ...KEPT, subject: "another" });
     writeKept(runDir, 7, KEPT);
-    expect(JSON.parse(readFileSync(fileIn(runDir), "utf8"))).toEqual({ form: 1, ...KEPT });
+    expect(JSON.parse(readFileSync(fileIn(runDir), "utf8"))).toEqual({ form: 2, ...KEPT });
     expect([statSync(fileIn(runDir)).mode & 0o777, statSync(join(runDir, "stage-commits")).mode & 0o777]).toEqual([0o600, 0o700]);
     expect(readdirSync(join(runDir, "stage-commits"))).toEqual(["7.json"]);
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
@@ -60,9 +60,9 @@ describe("the kept commit of a stage", () => {
   it("does not read where the file holds no JSON, another build's form, or a field of another shape", () => {
     const runDir = runFolder();
     mkdirSync(join(runDir, "stage-commits"));
-    const whole = { form: 1, ...KEPT };
+    const whole = { form: 2, ...KEPT };
     const others: unknown[] = [
-      { ...whole, form: 2 },
+      { ...whole, form: 3 },
       { ...whole, stage: { ...KEPT.stage, kind: "dance" } },
       { ...whole, stage: { ...KEPT.stage, startedAt: null } },
       { ...whole, directory: 1 },
@@ -75,8 +75,9 @@ describe("the kept commit of a stage", () => {
       { ...whole, subject: undefined },
       { ...whole, trailers: [] },
       { ...whole, refused: 3 },
-      { ...whole, then: { asks: { asked: "nobody", round: 1, questions: [] }, stops: null } },
-      { ...whole, then: { asks: { asked: "round", round: 1, questions: [{ asks: "What?" }] }, stops: null } },
+      { ...whole, then: { asks: { asked: "round", round: 1, questions: [ASK] }, stops: null } },
+      { ...whole, form: 1, then: { asks: { asked: "nobody", round: 1, questions: [] }, stops: null } },
+      { ...whole, form: 1, then: { asks: { asked: "round", round: 1, questions: [{ asks: "What?" }] }, stops: null } },
       { ...whole, then: { asks: null } },
       [],
     ];
@@ -105,10 +106,19 @@ describe("the kept commit of a stage", () => {
     expect(() => commitKeeper(undefined, 7, stage, () => false).keep(commit)).toThrow("the daemon was given no run folder");
   });
 
-  it("names the stop alone where the stage stops after its commit, and otherwise the questions, where any was asked", () => {
-    expect(keptThen("round", 1, [])).toEqual({ asks: null, stops: null });
-    expect(keptThen("round", 1, [ASK])).toEqual({ asks: { asked: "round", round: 1, questions: [ASK] }, stops: null });
-    expect(keptThen("fix-pass", 1, [ASK], "it left finding 1 open")).toEqual({ asks: null, stops: "it left finding 1 open" });
+  it("of an earlier build reads with the questions it kept beside its blocks as blocks of its own, each at the stage that asked, under ids above the others', the same at each read, and with its stop (#1969, H5)", () => {
+    const runDir = runFolder();
+    mkdirSync(join(runDir, "stage-commits"));
+    const before = (then: object): unknown => {
+      writeFileSync(fileIn(runDir), JSON.stringify({ form: 1, ...KEPT, then }));
+      const read = readKept(runDir, 7);
+      expect(readKept(runDir, 7)).toEqual(read);
+      return read;
+    };
+    const block = (id: number, asks: string, by: string, at: string): object => ({ is: "ask", id, text: ["```aicd", `ask: ${String(id)}`, `asks: ${asks}`, "grounds: The frame names none.", `by: ${by}`, `at: ${at}`, "option: `short` One word.", "```", ""].join("\n") });
+    expect(before({ asks: { asked: "round", round: 1, questions: [ASK, { ...ASK, asks: "Which end?" }] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, blocks: [...KEPT.blocks, block(2, "Which greeting?", "proofer", "round 1"), block(3, "Which end?", "proofer", "round 1")] } });
+    expect(before({ asks: { asked: "fix-pass", round: 0, questions: [ASK] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, blocks: [...KEPT.blocks, block(2, "Which greeting?", "crafter", "fix-pass 0")] } });
+    expect(before({ asks: null, stops: "it left finding 1 open" })).toEqual({ is: "kept", kept: { ...KEPT, then: { asks: null, stops: "it left finding 1 open" } } });
   });
 });
 

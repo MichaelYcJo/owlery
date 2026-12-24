@@ -65,7 +65,7 @@ describe("a merge record whose commit was cut or refused", () => {
     cpSync(records, join(worktree, w.directory), { recursive: true });
     cpSync(file, keptAt(w.runDir));
     const merged = head(worktree);
-    expect(readsKept(w.runDir)).toMatchObject({ stage: { kind: "fix-pass", round: 1 }, head: merged, texts: [{ path: w.record, before: null }], refused: null, then: { asks: { asked: "fix-pass", round: 1 }, stops: null } });
+    expect(readsKept(w.runDir)).toMatchObject({ stage: { kind: "fix-pass", round: 1 }, head: merged, texts: [{ path: w.record, before: null }], refused: null, blocks: [{ is: "step" }, { is: "ask" }], then: { asks: null, stops: null } });
 
     const c = await w.start();
     await c.startChain(w.a.id);

@@ -16,7 +16,6 @@
 import { join, relative } from "node:path";
 import type { ChainStage } from "../shared/protocol-chain";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { Ask } from "./chain/answers";
 import { handsOver } from "./chain/failed-gate";
 import { ChainStop, StageStopped } from "./chain/says";
 import { type Standing, failedPass } from "./chain/step";
@@ -65,8 +64,6 @@ export interface MergePassUses {
   kept: string | null;
   /** Names the copy a take-back left on the stage this pass listed, whose failure was stored before it, with `before` the chain's newest stage before the pass (`daemon-chain-start.ts#ChainStartSubject.nameCopy`), and gives whether it did. */
   namesCopy: (back: TakenBack, before: ChainStage | undefined) => boolean;
-  /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-ruling.ts#runRuling`). */
-  ruling: (round: number, asks: Ask[]) => Promise<void>;
 }
 
 /** A stop's sentence with the judgment of the branch after it, where one was made: the stop's own words, a semicolon, and the judgment's sentence. */
@@ -90,8 +87,8 @@ function logsCopy(judgment: MergeJudgment | null, left: boolean): void {
  * session ended well, the branch is judged with its answer
  * (`merge-pass-stages.ts#afterMergePass`): a merge made has its record
  * written and committed with the trailer that names the session
- * (`merge-pass-stages.ts#recordMerge`), and then the orchestrator rules on
- * the questions the answer asks; every other case fails the stage with the
+ * (`merge-pass-stages.ts#recordMerge`), with the questions the answer asks,
+ * whose ruling the order then owes; every other case fails the stage with the
  * judgment's sentence, so the chain stops. Where the session did not end
  * well, or the stage never began its session, the branch is judged with no
  * answer, which takes the merge back where it is still under way, and the
@@ -125,7 +122,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
     const staged = await mergeStage(place, base, begun, failedPass(item.chain?.stages ?? [], round));
     const handed = staged.merge;
     merge = handed;
-    const { asks } = await uses.runStage(
+    await uses.runStage(
       item.id,
       "fix-pass",
       round,
@@ -137,11 +134,10 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
         const judgment = await afterMergePass(place, handed, answer, uses.kept);
         logsCopy(judgment, uses.left());
         if (judgment.case !== "made") throw new ChainStop(judgment.says);
-        return recordMerge({ ...place, left, keep }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused, round }, uses.turnOf(item));
+        return recordMerge({ ...place, left, keep }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
       },
       mergePassSays(base),
     );
-    if (asks.length > 0) await uses.ruling(round, asks);
   } catch (error) {
     if (judged || uses.left()) throw error;
     let judgment: Exclude<MergeJudgment, { case: "made" }> | null = null;

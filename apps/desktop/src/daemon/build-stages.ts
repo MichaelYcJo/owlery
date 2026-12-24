@@ -15,7 +15,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
+import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, STAGE_QUESTIONS_SUBJECT, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
@@ -32,7 +32,6 @@ import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, he
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
-import { keptThen } from "./stage-commit-kept";
 import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
 import type { MergeDropped } from "./chain/merge-drops-lines";
@@ -320,8 +319,11 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * not hold it throws a `ChainStop` whose sentence says which, nothing is
  * committed, and what the stage left stays. The check of the records runs
  * first. Where it holds, the answer asks a question and the stage left no
- * phase record, nothing else is checked or committed and it gives the
- * questions, so the same phase is owed again; a stage that wrote its record
+ * phase record, nothing else is checked. The daemon's chain, which gives the
+ * questions as the place's `left`, then has them committed alone, with each
+ * step the answer left, under
+ * `chain/record-names.ts#STAGE_QUESTIONS_SUBJECT`. It gives the questions, and
+ * the same phase is owed again; a stage that wrote its record
  * and asks is committed and gives them too.
  */
 export async function recordBuild(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, given: { answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
@@ -342,7 +344,10 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
-  if (text === null && asks.length > 0) return { asks };
+  if (text === null && asks.length > 0) {
+    if (place.left) await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, {}, inTurn);
+    return { asks };
+  }
   if (given.builtBy === null || !isSessionId(given.builtBy)) throw new ChainStop("its session named no id a verdict block can name, and the phase's record commit names the session that built it");
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head its prompt named`);
   if (commits.length === 0) throw new ChainStop(`the phase holds no commit of the build after ${start.slice(0, 7)}, where it starts`);
@@ -353,7 +358,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
   const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, then: keptThen("build", step.phase, asks), refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 
@@ -450,7 +455,7 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the round, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the round read another tree than its target`);
   await noChangeOutside(worktree, directory);
-  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused, then: keptThen("round", step.round, asks) }, inTurn);
+  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused }, inTurn);
   return asks;
 }
 
@@ -578,12 +583,11 @@ export async function recordFixPass(
   await fixedCommitsHeld(worktree, closes, head, target);
   // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
   const reversed = step.reversals.length === 0 ? {} : { change: (record: string) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), record), written: given.applied };
-  const then = keptThen("fix-pass", step.round, asks, given.fails?.(open, asks) ?? null);
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, then, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

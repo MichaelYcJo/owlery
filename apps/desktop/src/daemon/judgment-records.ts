@@ -160,8 +160,7 @@ export function rulingStage(asked: Asker, round: number): { by: "proofer" | "cra
  * an earlier run wrote and did not commit. Where the commit fails, an
  * inspector's question stays owed its ruling, and the next run finds the one
  * written and commits it, and so does a stage's question the record holds
- * (`daemon-ruling.ts#runOwedRuling`); a question no record holds is not asked
- * again, and the next commit carries what was written.
+ * (`daemon-ruling.ts#runOwedRuling`).
  */
 export function rulingRecord(directory: string, asked: Asker, round: number, rulings: readonly Ruling[], asks: readonly (Pick<Ask, "asks"> & { id?: number })[], question?: AskedIn): JudgmentRecord {
   const unwritten = "its rulings were not written into the work item's record of decisions";

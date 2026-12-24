@@ -488,17 +488,22 @@ export function withAnswer(text: string, id: number, answer: string): string {
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
 }
 
-/** The text with a question a stage asked at its end, under the next id, which its ruling's grounds then name. */
-export function withStageQuestion(text: string, question: NewStageQuestion): string {
-  const id = nextId(text);
-  return appended(text, id, [
+/** The pairs of the block of a question a stage asked. */
+function stageQuestionPairs(id: number, question: NewStageQuestion): [string, string][] {
+  return [
     ["ask:", `${id}`],
     ["asks:", oneLine(question.asks)],
     ["grounds:", oneLine(question.grounds)],
     ["by:", question.by],
     ["at:", `${question.at.stage} ${String(question.at.number)}`],
     ...optionPairs(question),
-  ]);
+  ];
+}
+
+/** The text with a question a stage asked at its end, under the next id, which its ruling's grounds then name. */
+export function withStageQuestion(text: string, question: NewStageQuestion): string {
+  const id = nextId(text);
+  return appended(text, id, stageQuestionPairs(id, question));
 }
 
 /** The text with a new step left for the person at its end, written `left`. */
@@ -546,6 +551,11 @@ export interface AddedBlock {
   is: BlockIs;
   id: number | null;
   text: string;
+}
+
+/** The block of a stage's question under that id, for a commit an earlier build kept with the question beside its blocks (`stage-commit-kept.ts#keptCommitOf`). */
+export function addedStageQuestion(id: number, question: NewStageQuestion): AddedBlock {
+  return { is: "ask", id, text: assemble(stageQuestionPairs(id, question), KINDS) };
 }
 
 /** A decision a change of the record wrote `applied`, with the commit it names. */
