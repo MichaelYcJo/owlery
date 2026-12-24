@@ -25,46 +25,11 @@ import { STORE_RECORD } from "../src/daemon/worktree-archive";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answerTo, archivePlanOf, archiveRemoving, issueNamed, issueText, restorePlanOf } from "./daemon-archive-cases";
-import { type Client, NONE_RUNNING, NO_RECORD, type Lists, branchedByRename, bytesIn, cleanups, client, daemon, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
-import { git, temporaryRepository } from "./repositories";
+import { DIRECTORY, STANDS_READ, decided, newest, recordOf, wordsOn, working } from "./daemon-record-cases";
+import { NONE_RUNNING, NO_RECORD, bytesIn, cleanups, handedOver, heldGit, itemOf, logged, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
-
-const DIRECTORY = "agentory/threads/1-item";
-const decided = (what: string) => ({ kind: "scope" as const, decided: what, grounds: "docs/roadmap.md." });
-
-/** What the lists carry of a work item's records. */
-const recordOf = (item: WorkItem | undefined) => {
-  if (item === undefined) throw new Error("the lists carry no such work item");
-  const { decisions, questions, steps, unread, recorded, issue, lateReversals } = item;
-  return { decisions, questions, steps, unread, recorded, issue, lateReversals };
-};
-const newest = (c: Client): Lists => c.messages.filter((m) => m.type === "ready" || m.type === "inbox").at(-1)!;
-
-/** A daemon over a repository's run folder that reads the records at a request alone, whose clock stands at `clock.now`, and a work item with a branch and a directory of records, which `records` fills. */
-async function working(records: (directory: string) => void = () => undefined) {
-  const made = temporaryRepository();
-  cleanups.push(made.remove);
-  const runDir = join(made.base, "run");
-  mkdirSync(runDir);
-  const clock = { now: 10 };
-  /** A daemon on the run folder, and a client with the lists it was sent first. */
-  const start = async () => {
-    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000, now: () => clock.now });
-    const c = await client(url);
-    return { d, c, ready: await c.message("ready") };
-  };
-  const { d, c } = await start();
-  c.send({ type: "addRepository", requestId: 1, folder: made.repo });
-  await c.message("done", (m) => m.requestId === 1);
-  c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Work", base: "main", cols: 80, rows: 24 });
-  const workItem = await branchedByRename(c, (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem, 3);
-  const { id, worktree } = workItem;
-  records(withDirectory(workItem));
-  git(worktree, "add", "--all");
-  git(worktree, "commit", "--quiet", "--allow-empty", "-m", "records");
-  return { ...made, runDir, clock, start, d, c, id, worktree, branch: String(workItem.branch), store: join(runDir, "archives", String(id)), times: () => readFileSync(join(runDir, "record-times.json"), "utf8") };
-}
 
 /** Takes the branch away and has git drop the commits that no ref holds. */
 function dropped(repo: string, branch: string): void {
@@ -73,25 +38,17 @@ function dropped(repo: string, branch: string): void {
   git(repo, "gc", "--quiet", "--prune=now");
 }
 
-/** The test `heldGit` is given to hold the read of where a worktree stands before a person's word is written (`worktree-stands.ts#standsAt`). */
-const STANDS_READ = '[ "$1" = rev-parse ] && [ "$2" = --git-path ] && case "$*" in *--symbolic-full-name*) true ;; *) false ;; esac';
-
 /** What a person's word is refused with while an archive of its work item runs (`daemon-wiring-word.ts`). */
 const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written.";
 
 /** The test `heldGit` is given to hold an archive that removes the folder after its store holds the folder's files and before the store is whole (`worktree-archive.ts#keepInStore`). */
 const COPYING = '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac';
 
-/** A record with a decision, 1, a question that parks, 2, and a step, 3, and a person's word on each. */
+/** A record with a decision, 1, a question that parks, 2, and a step, 3, which `wordsOn` names. */
 const threeWords = (directory: string): void => {
   const asked = withQuestion(withDecision("", decided("Leave the phone out.")), { asks: "May it push?", grounds: "A push needs the person's approval." });
   writeFileSync(join(directory, RECORD_FILE), withStep(asked, { does: "Buy the name.", how: "At the registrar.", grounds: "docs/name.md.", by: "the framer" }));
 };
-const wordsOn = (workItemId: number) => [
-  { type: "reverseDecision", workItemId, decisionId: 1, message: "Keep it." },
-  { type: "answerQuestions", workItemId, answers: [{ questionId: 2, answer: "Yes." }] },
-  { type: "markStepTaken", workItemId, stepId: 3 },
-];
 
 describe("the records of a work item whose folder an archive removed", () => {
   it("are the same in the lists before and after a restart, once git dropped the archived commit, and over a store an earlier build wrote, whose copy a start makes once: each decision, question and step, committed or not, with its time, each unread line, what the records say of the chain, and the reversal the merged commit does not hold (R1, R2, R5)", async () => {
@@ -167,7 +124,7 @@ describe("the records of a work item whose folder an archive removed", () => {
     expect(await restarted()).toEqual([first, before, held]);
   });
 
-  it("are none, with their stored times as they were, where the copy of an earlier build's store cannot be made or the store does not read, and are listed with those times once a later start makes it (R6)", async () => {
+  it("are none, with their stored times as they were, where the copy of an earlier build's store cannot be made, are those its branch holds where the store does not read, and are listed with those times once a later start makes the copy (R6; #1902, B2)", async () => {
     const s = await working((directory) => writeFileSync(join(directory, RECORD_FILE), withDecision("", decided("Leave the phone out."))));
     const { repo, id, clock, store, times } = s;
     expect(await answerTo(s.c, { type: "readLists" })).toMatchObject({ type: "done" });
@@ -189,7 +146,7 @@ describe("the records of a work item whose folder an archive removed", () => {
     writeFileSync(manifest, JSON.stringify({ ...earlier, version: 2 }));
     const said = logged();
     const unread = await s.start();
-    expect([itemOf(unread.ready, id), times()]).toEqual([expect.objectContaining(NO_RECORD), held]);
+    expect([recordOf(itemOf(unread.ready, id)), times()]).toEqual([before, held]);
     expect(said).toEqual([expect.stringContaining("does not read as this build's")]);
     await unread.d.close();
     writeFileSync(manifest, JSON.stringify(earlier));

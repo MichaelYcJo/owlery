@@ -5,7 +5,9 @@
 // writers write them (`inspection-records.ts#gateText` and `#inspectionText`), and
 // no case starts an agent or reaches a remote. One group runs the pull request
 // check from the tree with `python3` beside the daemon's reading, on the
-// closing records the two read alike (#1189).
+// closing records the two read alike (#1189): one case asks the check's list
+// and the daemon's about each name, and one runs both readings end to end.
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +15,7 @@ import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/standing";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { batchRecordText } from "../src/daemon/comment-batch";
-import { stepOwed } from "../src/daemon/chain/step";
+import { closingRecord, stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
@@ -22,9 +24,10 @@ import { type Workflow, WorkflowRefusal } from "../src/daemon/workflow";
 import type { WorkflowReader } from "../src/daemon/workflow-choice";
 import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { check, featureBuild, REFUSED_CALLS, runsTheCheck } from "./pr-check-cases";
+import { bytecode, check, featureBuild, REFUSED_CALLS, runsTheCheck } from "./pr-check-cases";
 import { world } from "./worlds";
 
 runsTheCheck(__filename);
@@ -555,6 +558,13 @@ describe("the closing records, in the pull request check and in the daemon (#118
     if (read?.state === "cleared") return "cleared";
     return /^`([^`]+)` changed after the cleared commit/u.exec(read?.why ?? "")?.[1] ?? String(read?.why);
   };
+  /** Whether the check takes each path given for a closing record of `WORK` (`chain_check.py#closing_records`), in the paths' order, asked of its script in one start of `python3`. */
+  const checkTakes = (paths: readonly string[]): boolean[] => {
+    const script = ["import importlib.util, json, sys", "spec = importlib.util.spec_from_file_location('chain_check', sys.argv[1])", "cc = importlib.util.module_from_spec(spec)", "sys.modules['chain_check'] = cc", "spec.loader.exec_module(cc)", "records = cc.closing_records(sys.argv[2])", "json.dump([path in records for path in json.load(sys.stdin)], sys.stdout)"].join("\n");
+    const ran = spawnSync("python3", ["-I", "-X", `pycache_prefix=${bytecode}`, "-c", script, join(ownPath("pr-check", __filename), "skills", "code-review", "scripts", "chain_check.py"), WORK], { input: JSON.stringify(paths), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    expect(ran.status, ran.stderr).toBe(0);
+    return JSON.parse(ran.stdout) as boolean[];
+  };
   /** Writes each file, or removes it where its text is null, and commits them together. */
   const committed = (repo: string, files: Record<string, string | null>, subject: string): void => {
     for (const [path, text] of Object.entries(files)) {
@@ -564,32 +574,34 @@ describe("the closing records, in the pull request check and in the daemon (#118
     commitAll(repo, subject);
   };
 
-  it("gives one answer in the check and in the daemon for each path committed alone after the cleared commit, where the broad gate's input names the records root: cleared across the work item's `pr.md` and a `pr.<lang>.md` written, edited or removed, and across the three records Owlery's code writes; lapsed at a name that only looks like one, naming it (S5, S6, S7)", async () => {
-    const answers: [string, string, string][] = [];
-    const owed: [string, string, string][] = [];
-    // One commit after another, as a run under the AgenticSeal plugin writes its report after the verdict, each read at the head.
-    const made = await declaredWork.copy(cleanups);
-    const steps: [string, Record<string, string | null>][] = [
-      ["pr.md written", { [`${WORK}/pr.md`]: "The report\n" }],
-      ["pr.md edited", { [`${WORK}/pr.md`]: "The report, edited\n" }],
-      ["pr.ko.md written", { [`${WORK}/pr.ko.md`]: "보고\n" }],
-      ["pr.md removed", { [`${WORK}/pr.md`]: null }],
-      ["trail/refusals.md written", { [`${WORK}/trail/refusals.md`]: REFUSED_CALLS }],
-      ["inspection.md noted below its block", { [`${WORK}/inspection.md`]: `${git(made.repo, "show", `HEAD:${WORK}/inspection.md`)}\nThe inspector's notes end here.\n` }],
-      ["trail/gate.md noted below its block", { [`${WORK}/trail/gate.md`]: `${git(made.repo, "show", `HEAD:${WORK}/trail/gate.md`)}\nA note below the run.\n` }],
+  it("takes the same names for closing records in the check and in the daemon: the gate's record, the inspection, the refused calls, `pr.md` and a `pr.<lang>.md` directly in the work item's directory, and no name that only looks like one (S5, S6, S7)", () => {
+    const owed: [string, boolean][] = [
+      ...["trail/gate.md", "inspection.md", "trail/refusals.md", "pr.md", "pr.ko.md"].map((name): [string, boolean] => [`${WORK}/${name}`, true]),
+      ...["trail/pr.md", "PR.md", "pr.md.txt", "pr.ko.md.txt", "trail/pr.ko.md", "pr.ko/x.md", "pr.ko.txt"].map((name): [string, boolean] => [`${WORK}/${name}`, false]),
+      ["agentory/threads/2-y/pr.md", false],
+      ["pr.md", false],
     ];
-    for (const [name, files] of steps) {
-      committed(made.repo, files, `chore: ${name}`);
-      answers.push([name, checkSays(made), await daemonSays(made)]);
-      owed.push([name, "cleared", "cleared"]);
-    }
-    // A path that only looks like a closing record lapses both, each naming it.
-    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/pr.ko.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
-      const behind = await declaredWork.copy(cleanups);
-      committed(behind.repo, { [path]: "Report\n" }, "chore: write a report elsewhere");
-      answers.push([path, checkSays(behind), await daemonSays(behind)]);
-      owed.push([path, path, path]);
-    }
-    expect(answers).toEqual(owed);
+    const paths = owed.map(([path]) => path);
+    expect(paths.map((path) => [path, closingRecord(path, WORK)])).toEqual(owed);
+    const taken = checkTakes(paths);
+    expect(paths.map((path, at) => [path, taken[at]])).toEqual(owed);
+  });
+
+  it("gives one answer in the check and in the daemon at a head after the cleared commit, where the broad gate's input names the records root: cleared where commits wrote and edited `pr.md`, wrote a `pr.<lang>.md` and the refused calls and noted the inspection and the gate's record below their blocks, and once one removed `pr.md`; and lapsed, naming it, at a name that only looks like a closing record, within the gate's input and out of it (S5, S6, S7)", async () => {
+    const made = await declaredWork.copy(cleanups);
+    const noted = (path: string, note: string): string => `${git(made.repo, "show", `HEAD:${path}`)}\n${note}\n`;
+    const said: [string, string][] = [];
+    // One commit after another, as a run under the AgenticSeal plugin writes its report after the verdict.
+    committed(made.repo, { [`${WORK}/pr.md`]: "The report\n", [`${WORK}/pr.ko.md`]: "보고\n", [`${WORK}/trail/refusals.md`]: REFUSED_CALLS }, "chore: write the report");
+    committed(made.repo, { [`${WORK}/pr.md`]: "The report, edited\n", [`${WORK}/inspection.md`]: noted(`${WORK}/inspection.md`, "The inspector's notes end here."), [`${WORK}/trail/gate.md`]: noted(`${WORK}/trail/gate.md`, "A note below the run.") }, "chore: edit the report");
+    said.push([checkSays(made), await daemonSays(made)]);
+    committed(made.repo, { [`${WORK}/pr.md`]: null }, "chore: remove the report");
+    said.push([checkSays(made), await daemonSays(made)]);
+    // The broad gate's input names the records root, so `pr.md` at the repository's top lapses the inspection alone, and `PR.md` in the work item's directory the gate's run too.
+    committed(made.repo, { "pr.md": "Report\n" }, "chore: write a report at the top");
+    said.push([checkSays(made), await daemonSays(made)]);
+    committed(made.repo, { [`${WORK}/PR.md`]: "Report\n" }, "chore: write a report under another name");
+    said.push([checkSays(made), await daemonSays(made)]);
+    expect(said).toEqual([["cleared", "cleared"], ["cleared", "cleared"], ["pr.md", "pr.md"], [`${WORK}/PR.md`, `${WORK}/PR.md`]]);
   });
 });

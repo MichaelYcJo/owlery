@@ -4,8 +4,9 @@
 // background, on a temporary repository whose base commit holds the place for
 // work records, a `.gitignore` that ignores `.env`, `notes.txt` of three
 // lines, `crlf.txt`, whose lines end with `\r\n`, `latin.txt`, whose
-// bytes are not UTF-8, `mixed.txt`, whose line breaks are mixed, and
-// `long.txt` of 300 lines. The page's socket's `send` is wrapped, so the case
+// bytes are not UTF-8, `mixed.txt`, whose line breaks are mixed, `long.txt` of
+// 300 lines, and `held.txt` of four, which the cases of the keyboard in a held
+// file use (#1910). The page's socket's `send` is wrapped, so the case
 // counts the saves it sends and notes each in `window.order`, where a case
 // notes the drawing's composition events too. The pane's process is the receiver, so no shell of the
 // person's and no agent runs. A second client of the daemon makes one work
@@ -25,6 +26,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { RECEIVER } from "./korean-pane";
+import { KeptReads } from "./late-refusals";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -150,6 +152,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     writeFileSync(join(made.repo, "latin.txt"), Buffer.from([0x61, 0xe9, 0x62, 0x0a]));
     writeFileSync(join(made.repo, "mixed.txt"), "one\r\ntwo\nthree\rfour\n");
     writeFileSync(join(made.repo, "long.txt"), Array.from({ length: 300 }, (_, at) => `line ${String(at + 1)}\n`).join(""));
+    writeFileSync(join(made.repo, "held.txt"), "one\ntwo\nthree\nfour\n");
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records, the ignored names and the files");
     // The main process's inspector is open, so a case hides the window and shows it again as a close and the Dock icon do.
@@ -446,6 +449,209 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "crlf.txt taking typing once the turn ended");
   });
 
+  /** Tells the pane's session as working, or as at the end of its turn, and waits until the drawing takes no typing, or takes it again. */
+  const hold = async (on: boolean): Promise<void> => {
+    feed(on ? "UserPromptSubmit" : "Stop");
+    await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "${String(!on)}"`, on ? "the drawing read-only" : "the drawing taking typing again");
+  };
+  /** What holds the keyboard, two frames on, since the page takes it from an element that can no longer hold it at its next frame: the file's text, the message field, the sentence of a refused read, or the page itself. */
+  const keyboardOn = (): Promise<string> =>
+    app.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => { const on = document.activeElement; done(on === document.body ? "page" : on.matches("${CONTENT}") ? "text" : on.matches("${FIELD}") ? "field" : on.matches("#files .file-refused") ? "refusal" : on.outerHTML); })))`);
+
+  /** Undoes in the drawing until the tab "Files" carries no unsaved mark. */
+  const undoAll = (): Promise<true> =>
+    until(async () => {
+      if (await app.evaluate<boolean>(`document.querySelector("#place-tabs .tab.files .unsaved-mark") === null`)) return true;
+      await app.key(CONTENT, COMMAND.z);
+      return undefined;
+    }, "the edit undone");
+
+  it("keeps the keyboard in the text while a session's turn holds the file, where a letter, ⌘Z and ⌘S change and send nothing, takes the next letter at the cursor with no press once the turn ended, and leaves the keyboard where the person moved it meanwhile (#1910, K1, K2, K3)", async () => {
+    await open("held.txt");
+    await caretAtEnd("two");
+    await app.type(CONTENT, " typed");
+    const saves = await app.evaluate<number>("window.saves");
+    await hold(true);
+    expect(await keyboardOn()).toBe("text");
+    for (const key of [{ key: "q", code: "KeyQ", windowsVirtualKeyCode: 81, text: "q" }, COMMAND.z, COMMAND.s]) await app.key(CONTENT, key);
+    expect(await lines()).toEqual(["one", "two typed", "three", "four"]);
+    expect(await app.evaluate("window.saves")).toBe(saves);
+    await hold(false);
+    await app.type(CONTENT, " on");
+    expect(await lines()).toEqual(["one", "two typed on", "three", "four"]);
+
+    // The person moves the keyboard to a control, and then to the page itself by a press beside every control.
+    for (const [press, on] of [[FIELD, "field"], ["#files .file-head .file-held", "page"]] as const) {
+      await caretAtEnd("two typed on");
+      await hold(true);
+      await app.click(press);
+      expect(await keyboardOn()).toBe(on);
+      await hold(false);
+      expect(await keyboardOn()).toBe(on);
+    }
+    await caretAtEnd("two typed on");
+    await undoAll();
+  });
+
+  it("shows the ring round a held text while the keyboard is in it, whether it was there as the text was held, a press or Tab brought it, or a commit drew the text again, over its column of numbers too and in the colour of either appearance, and none once the text takes typing (#1910, K1)", async () => {
+    // The ring round the text, as the page computes it, beside the colour the appearance gives a ring.
+    const ring = (): Promise<{ drawn: boolean; focus: boolean }> =>
+      app.evaluate(`(() => { const css = getComputedStyle(document.querySelector("#files .cm-editor"), "::after"); const own = document.createElement("i"); own.style.color = "var(--focus)"; document.body.append(own); const focus = getComputedStyle(own).color; own.remove(); const gutters = getComputedStyle(document.querySelector("#files .cm-gutters")); return { drawn: css.content !== "none" && css.outlineStyle === "solid" && css.outlineWidth === "2px" && Number(css.zIndex) > Number(gutters.zIndex), focus: css.outlineColor === focus }; })()`);
+    await open("held.txt");
+    await caretAtEnd("two");
+    expect((await ring()).drawn).toBe(false);
+    await hold(true);
+    expect(await ring()).toEqual({ drawn: true, focus: true });
+    // The person presses in the text while it takes typing and types no key, and commits draw the held text again, the last as it was.
+    await hold(false);
+    await app.click(`${CONTENT} .cm-line`);
+    await hold(true);
+    for (const text of ["one\ntwo\nthree\nfour\nfive\n", "one\ntwo\nthree\nfour\n"]) {
+      writeFileSync(join(item.worktree, "held.txt"), text);
+      git(item.worktree, "commit", "--quiet", "-m", "fix: the lines of the held file", "--", "held.txt");
+      await app.until(`document.querySelector("${CONTENT}").textContent.includes("five") === ${String(text.includes("five"))}`, "the commit's text drawn");
+      expect(await keyboardOn()).toBe("text");
+      expect(await ring()).toEqual({ drawn: true, focus: true });
+    }
+    await app.click("#files .file-head .file-held");
+    expect((await ring()).drawn).toBe(false);
+    await app.click(`${CONTENT} .cm-line`);
+    expect(await keyboardOn()).toBe("text");
+    expect(await ring()).toEqual({ drawn: true, focus: true });
+    // Tab goes on from the last control of the head, which is "New inspection" where the branch has lapsed one and "Open in editor" otherwise.
+    await app.evaluate(`[...document.querySelectorAll("#files .file-head button")].filter((each) => each.offsetParent !== null).at(-1).focus()`);
+    await app.key("#files .file-head :focus", KEYS.Tab);
+    expect(await keyboardOn()).toBe("text");
+    const appearance = await app.evaluate<string>("document.documentElement.dataset.appearance");
+    for (const each of ["dark", "light"]) {
+      await app.evaluate(`document.documentElement.dataset.appearance = "${each}"`);
+      expect(await ring()).toEqual({ drawn: true, focus: true });
+    }
+    await app.evaluate(`document.documentElement.dataset.appearance = "${appearance}"`);
+    await hold(false);
+    expect((await ring()).drawn).toBe(false);
+  });
+
+  it("ends a Korean syllable composing in the text as a session's turn holds the file, the syllable in the text once, and takes the next letter after it once the turn ended (#1910, K4)", async () => {
+    await open("held.txt");
+    await caretAtEnd("two");
+    await app.evaluate(`(() => { window.order = []; const content = document.querySelector("${CONTENT}"); for (const type of ["compositionstart", "compositionend"]) content.addEventListener(type, () => window.order.push(type)); })()`);
+    // A composition is a press of the page as it stands (docs/testing.md *Waits*).
+    await app.rawInput("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+    await app.until(`document.querySelector("${CONTENT}").textContent.includes("한")`, "the syllable composing");
+    expect(await app.evaluate("window.order")).toEqual(["compositionstart"]);
+    await hold(true);
+    expect(await keyboardOn()).toBe("text");
+    expect(await app.evaluate("window.order")).toEqual(["compositionstart", "compositionend"]);
+    expect(await lines()).toEqual(["one", "two한", "three", "four"]);
+    await hold(false);
+    await app.type(CONTENT, "w");
+    expect(await lines()).toEqual(["one", "two한w", "three", "four"]);
+    await undoAll();
+  });
+
+  it("gives the keyboard to the text of a commit drawn while a session's turn holds the file, with the cursor on the last line of a shorter text, which takes typing once the turn ended (#1910, K5)", async () => {
+    await open("held.txt");
+    await caretAtEnd("four");
+    await hold(true);
+    writeFileSync(join(item.worktree, "held.txt"), "one\ntwo\nthree, shorter\n");
+    git(item.worktree, "commit", "--quiet", "-m", "fix: a shorter file", "--", "held.txt");
+    await app.until(`document.querySelector("${CONTENT}").textContent.includes("shorter")`, "the commit's text drawn");
+    expect(await head()).toMatchObject({ editable: "false" });
+    expect(await keyboardOn()).toBe("text");
+    await hold(false);
+    await app.type(CONTENT, "k");
+    expect(await lines()).toEqual(["one", "two", "kthree, shorter"]);
+    await undoAll();
+  });
+
+  it("lists the tree and draws the file again with no press once the worktree's folder is back, where the branch's head moved while it was gone, and gives the file the keyboard the sentence of the refusal held for it, on the cursor's line, but not where the person moved it (#1910, K6, T1)", async () => {
+    await open("held.txt");
+    for (const moved of [false, true]) {
+      await caretAtEnd("two");
+      renameSync(item.worktree, `${item.worktree}.away`);
+      try {
+        // The branch's head moves from the repository, by a commit of the same files.
+        const before = git(made.repo, "rev-parse", item.branch ?? "").trim();
+        git(made.repo, "update-ref", `refs/heads/${item.branch ?? ""}`, git(made.repo, "commit-tree", `${before}^{tree}`, "-p", before, "-m", "chore: move the head").trim());
+        await app.until(`document.querySelector("#files .tree-refused") && document.querySelector("#files .file-refused")`, "the tree and the file refused, their folder gone");
+        expect(await keyboardOn()).toBe("refusal");
+        expect(await app.evaluate(`getComputedStyle(document.querySelector("#files .file-refused")).outlineStyle`)).toBe("none");
+        if (moved) await app.click("#files .file-head .path");
+      } finally {
+        renameSync(`${item.worktree}.away`, item.worktree);
+      }
+      await app.until(`document.querySelector('#files .tree-row[data-path="held.txt"]') && document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "the tree listed and the file taking typing with no press");
+      expect(await keyboardOn()).toBe(moved ? "page" : "text");
+      if (moved) continue;
+      await app.type(CONTENT, "k");
+      expect((await lines()).slice(0, 2)).toEqual(["one", "ktwo"]);
+      await undoAll();
+    }
+  });
+
+  it("asks again for each folder and the file whose refusal comes once the worktree's folder is back, where the read went out before the lists told that it was gone, and asks once after each refusal, and only where what holds the work item changed since the ask, while the refusals keep coming (#1910, T2)", async () => {
+    await open("held.txt");
+    await caretAtEnd("two");
+    const gone = `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`;
+    const reads = new KeptReads(app);
+    await reads.keep();
+    await app.click("#files .files-bar button");
+    const asks = await reads.asks();
+    expect(asks).toEqual(expect.arrayContaining(["readFolder ", "readWorktreeFile held.txt"]));
+    // The reads are on their way since before the folder went, and the lists tell of its going and of its return.
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await app.until(`document.querySelector("#files .file-held")?.textContent.includes("is gone")`, "the head saying that the folder is gone");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
+    expect(await reads.asks()).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    // The reason goes on changing while each read is on its way: one ask follows each refusal, however often it changed, and none a refusal it did not change under.
+    for (const [first, second] of [["one reason", "another"], ["one reason", null]] as const) {
+      expect(await reads.told(first)).toEqual(asks);
+      expect(await reads.told(second)).toEqual(asks);
+      expect(await reads.refuse(gone)).toEqual(asks);
+    }
+    expect(await reads.refuse(gone)).toEqual([]);
+    expect(await reads.told(null)).toEqual([]);
+    expect(await reads.told("one reason")).toEqual(asks);
+    await reads.letGo();
+    await app.until(`document.querySelector('#files .tree-row[data-path="held.txt"]') && document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "the tree listed and the file taking typing again");
+    expect((await lines()).slice(0, 2)).toEqual(["one", "two"]);
+  });
+
+  it("keeps the text of a file with nothing unsaved where it stands through a folder that goes and comes back with nothing else moving, with its scroll, its selection, its undo and the keyboard, and the tree with it (#1910)", async () => {
+    await open("long.txt");
+    await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollHeight * 0.4; })()`);
+    await until(async () => ((await lineAtTop()) ?? 0) > 100 || undefined, "long.txt scrolled past line 100");
+    const target = `line ${String(((await lineAtTop()) ?? 0) + 2)}`;
+    await caretAtEnd(target);
+    await app.type(CONTENT, "x");
+    await undoAll();
+    for (let presses = 0; presses < 2; presses += 1) await app.key(CONTENT, { ...KEYS.ArrowLeft, modifiers: 8 });
+    const stands = (): Promise<unknown> => app.evaluate(`({ drawing: document.querySelector("#files .cm-editor").hasAttribute("data-before"), head: document.querySelector("#files .file-head").hasAttribute("data-before"), rows: document.querySelectorAll("#files .tree-row").length, refused: document.querySelectorAll("#files .tree-refused, #files .file-refused").length, scroll: document.querySelector("#files .cm-scroller").scrollTop, selected: getSelection().toString() })`);
+    await markDrawn();
+    const before = await stands();
+    expect(before).toMatchObject({ drawing: true, refused: 0, selected: target.slice(-2) });
+    const editable = (on: boolean): Promise<void> => app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "${String(on)}"`, on ? "the file taking typing again" : "the file read-only, its folder gone");
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await editable(false);
+      expect(await stands()).toEqual(before);
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await editable(true);
+    expect(await keyboardOn()).toBe("text");
+    expect(await stands()).toEqual(before);
+    await app.key(CONTENT, COMMAND.shiftZ);
+    expect(await lines()).toContain(`${target}x`);
+    await undoAll();
+  });
+
   it('says that the file changed on disk under an unsaved edit once a save of it is refused and at each read again, waits with "Save" until the disk holds the text the edit started from again or "Discard edit and read again" draws the disk\'s text, and keeps the person\'s text meanwhile (E13)', async () => {
     const notes = join(item.worktree, "notes.txt");
     await open("notes.txt");
@@ -656,28 +862,30 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("${CONTENT}").contains(document.activeElement)`)).toBe(true);
   });
 
-  it("keeps an unsaved text where a read of the file again is refused, as when the worktree is gone (E10)", async () => {
+  it("keeps an unsaved text where a read of the file again is refused, as when the worktree is gone (E10), and reads the tree and the file again with no press once it is back, so the head says that the file changed on disk meanwhile (#1910)", async () => {
     await open("crlf.txt");
     await caretAtEnd("two");
     await app.type(CONTENT, " unsaved");
     await app.until(`document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the edit unsaved");
+    const typed = await lines();
+    expect(typed).toContain("two unsaved");
     renameSync(item.worktree, `${item.worktree}.away`);
     await app.click("#files .files-bar button");
     await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
-    expect(await lines()).toEqual(["one 11", "two unsaved", "three 3"]);
+    expect(await lines()).toEqual(typed);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
     expect(await head()).toMatchObject({ unsaved: true, tab: true });
+    // The daemon's lists tell of the folder that is gone, and then of its return, and nothing else of the work item moves.
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only, its folder gone");
+    writeFileSync(join(`${item.worktree}.away`, "crlf.txt"), "written while away\r\n");
+    renameSync(`${item.worktree}.away`, item.worktree);
+    await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]') && document.querySelector("${CHANGED}:not([hidden])")`, "the tree listed again and the change on disk said, with no press");
+    expect(await lines()).toEqual(typed);
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {
-    // The case before took the worktree away over an unsaved edit; the worktree comes back, and that edit is discarded, before the edit this case keeps. Run alone, the case finds neither.
-    const away = `${item.worktree}.away`;
-    if (existsSync(away)) renameSync(away, item.worktree);
-    await app.click("#files .files-bar button");
-    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the top listed again");
+    // The case before left an unsaved edit, which is discarded before the edit this case keeps. Run alone, the case finds none.
     await ((await head()).unsaved ? openOver("notes.txt") : open("notes.txt"));
-    // Where the daemon's read of the work items told the page the folder was gone, the page holds the work item read-only until its next read tells it the folder is back, and a click on a drawing that takes no typing leaves the keyboard on the page.
-    await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "true"`, "notes.txt taking typing once the worktree is back");
     const [first = ""] = await lines();
     await caretAtEnd(first);
     await app.type(CONTENT, " kept at the delete");

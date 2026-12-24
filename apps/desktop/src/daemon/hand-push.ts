@@ -2,7 +2,8 @@
 // branch's tip, by its id, pushed with the person's git to the remote the pull
 // request stage pushes to (`github.ts#pushTarget`) and to the branch there the
 // stage's rule picks (`push-name.ts#pushName`), never by force, and that branch
-// then written as the local branch's upstream, as the stage writes it. A
+// then written as the local branch's upstream where the repository's `config`
+// does not name it yet, as the stage writes it. A
 // refusal keeps git's whole output, the `hint:` lines that say why among it,
 // where the pull request stage keeps one line (`github.ts#pushBranch`). No
 // commit the branch holds since it left its base sends a path the ignore rules
@@ -56,7 +57,8 @@ export interface PushBounds {
  * branch's upstream names on the remote, where it holds the work item's
  * records and `gh` lists one open pull request of this repository on it, and
  * otherwise the branch's own name. The list runs under the push's bounds.
- * Once git pushed, it writes `<name>` on the remote as the branch's upstream
+ * Once git pushed, it writes `<name>` on the remote as the branch's upstream,
+ * where the repository's `config` does not name it yet
  * (`github.ts#writeUpstream`). It gives what was pushed, with `<name>` as
  * the branch; where git says the remote held the commit already, `upToDate`
  * is true.

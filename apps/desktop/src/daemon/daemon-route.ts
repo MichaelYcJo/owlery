@@ -39,7 +39,7 @@ import { type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
-import { type WordTries, triedAgain } from "./word-tries";
+import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed } from "./route-change";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
@@ -65,8 +65,8 @@ export interface RouteUses {
   routeTries: Map<number, WordTries>;
   /** The work items whose change of the route waited for a session, a pane's stage, a gate or the chain at its last try, by their ids. */
   routeHeld: Set<number>;
-  /** The work items a try of the pass to commit their change of the route runs for, by their ids. */
-  routeRunning: Set<number>;
+  /** How many tries to commit a work item's change of the route are queued or run, those made at the person's change and those of the pass, by the work item's id; one with none is not in it (`word-tries.ts#whileCounted`). The chain's own commit is not counted: the pass starts no try while the chain runs. */
+  routeRunning: Map<number, number>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: the head it was read at among it. */
@@ -116,7 +116,7 @@ export class RouteSubject {
   private readonly outcomes: Pick<ModelOutcomes, "ofRepository">;
   private readonly routeTries: Map<number, WordTries>;
   private readonly routeHeld: Set<number>;
-  private readonly routeRunning: Set<number>;
+  private readonly routeRunning: Map<number, number>;
   private readonly chains: ReadonlyMap<number, unknown>;
   private readonly branches: ReadonlyMap<number, { head: string }>;
   private readonly ending: { readonly signal: AbortSignal };
@@ -182,7 +182,7 @@ export class RouteSubject {
         // The answer first, so the client that asked knows its change was taken when the inbox carries it.
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
-        await this.commitRouteChange(held, false);
+        await this.countedTry(held);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -435,12 +435,14 @@ export class RouteSubject {
     }
   }
 
-  /** Has the pass's try of the work item's change of the route made (`commitRouteChange`), where none runs for it: it takes the worktree's turn before a try of the record's words the same turn of the pass asks for. */
+  /** Has the pass's try of the work item's change of the route made (`countedTry`), which the pass asks for only where none is queued or runs for it (`daemon-word.ts#WordSubject.passWords`): it takes the worktree's turn before a try of the record's words the same turn of the pass asks for. */
   tryRoute(held: Held): void {
-    const { id } = held.item;
-    if (this.routeRunning.has(id)) return;
-    this.routeRunning.add(id);
-    void this.commitRouteChange(held, false).finally(() => this.routeRunning.delete(id));
+    void this.countedTry(held);
+  }
+
+  /** One try of a work item's change of the route outside its chain (`commitRouteChange`), counted in `routeRunning` until it has ended, so the pass starts none beside it. */
+  private countedTry(held: Held): Promise<boolean> {
+    return whileCounted(this.routeRunning, held.item.id, () => this.commitRouteChange(held, false));
   }
 
   /**

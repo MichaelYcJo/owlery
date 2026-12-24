@@ -3,7 +3,7 @@
 // built app: the archive dialog that opens on "Remove the folder" and names
 // what the archive keeps, the ignored folder it leaves out with its size
 // and its box "Keep", and what it frees; the archived screen's mark of a
-// line whose folder was removed; the delete dialog and the repository's
+// line whose folder was removed and that line's menu; the delete dialog and the repository's
 // removal dialog, which name the folder the archive kept the files in; and
 // the restore dialog, which names the folder the worktree comes back to and
 // what it puts back, and puts it back. The archive that keeps the folder
@@ -12,7 +12,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { app, clone, dialogClosed, dialogOpen, INBOX, line, menuGone, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
+import { app, clone, dialogClosed, dialogOpen, INBOX, line, menuGone, menuItems, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
 import { git } from "./repositories";
 
 describe("the archive that removes a work item's folder, in the built app", () => {
@@ -72,8 +72,10 @@ describe("the archive that removes a work item's folder, in the built app", () =
     expect(await value<string>(`document.querySelector('${line(ARCHIVED, 2)} .folder-removed').textContent`)).toBe("Folder removed");
 
     // The delete dialog names the archive's folder in the worktree's place, and the untracked file it keeps, which a delete would lose.
+    // The line's menu holds nothing that reaches the folder that is gone, and says that a restore puts it back.
     await rightPress(line(ARCHIVED, 2));
     await menuShown();
+    expect(await menuItems()).toEqual(["Restore", "Copy branch name", "Delete"]);
     await pressItem("Delete");
     await menuGone();
     await dialogOpen("delete-dialog");

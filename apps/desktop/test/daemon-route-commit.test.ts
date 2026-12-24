@@ -21,10 +21,21 @@ import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-ite
 import { cleanups, withStoredWorkItems, storedWorlds, logged } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
 import { standIn } from "./stand-ins";
-import { pause, STATE_MS } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
-const stored = storedWorlds(["Routed"], ["Declared"], ["Hooked"], ["Undeclared"], ["Under way"]);
+const stored = storedWorlds(["Routed"], ["Declared"], ["Hooked"], ["Undeclared"], ["Under way"], ["Fails held"], ["Changed twice"]);
+
+/** A `pre-commit` hook of the repository that holds each commit until the case lets it go, and then ends with the exit given: `arrived` counts the commits that reached it, and `release` lets the one of that number, from 1, go. */
+function heldHook(made: { base: string; repo: string }, exit: 0 | 1): { arrived: () => number; release: (commit: number) => void } {
+  const notes = join(made.base, "commits-at-the-hook");
+  const go = (commit: number): string => join(made.base, `commit-goes-${String(commit)}`);
+  writeFileSync(notes, "");
+  standIn(join(made.repo, ".git", "hooks", "pre-commit"), `echo commit >> '${notes}'\nnumber=$(($(wc -l < '${notes}')))\nwhile [ ! -e "${go(0).slice(0, -1)}$number" ] && [ -e "$0" ]; do sleep 0.02; done\n[ ${String(exit)} = 0 ] || echo 'the hook says no.' >&2\nexit ${String(exit)}`);
+  const release = (commit: number): void => writeFileSync(go(commit), "");
+  cleanups.push(() => [1, 2, 3].forEach(release));
+  return { arrived: () => readFileSync(notes, "utf8").split("\n").length - 1, release };
+}
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
@@ -151,6 +162,55 @@ describe("the commit of the person's change of the route in the work item's view
     held.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     await routeRests(c, a.id, null);
+  });
+
+  it("starts no try of the pass while the try made at the change is held in its commit, so where that try fails the next one waits the first wait and not its double (#987 R1, R2)", async () => {
+    const retryMs = 1_500;
+    const { c, d, made, workItems } = await withStoredWorkItems(stored(["Fails held"]), { ...QUICK, wordRetryMs: retryMs, commitPollMs: 50 });
+    const a = workItems[0]!;
+    declared(made, a);
+    // The pass tries again at once where the branch's head is another than at the failure, so the daemon has read the head first.
+    await until(() => (d["branches"].get(a.id)?.head === head(a.worktree) ? true : undefined), "the daemon's read of the branch's head");
+    const hook = heldHook(made, 1);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await pause(6 * QUICK.wordPassMs, "turns of the pass while the try is held");
+    const released = Date.now();
+    hook.release(1);
+    await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
+    const failed = Date.now();
+    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    const again = Date.now();
+    // The first try ended after its release, so a second try before the wait after that is one the pass had queued behind it.
+    expect(again - released).toBeGreaterThanOrEqual(retryMs);
+    const tried = d["routeTries"].get(a.id);
+    expect(tried?.failures).toBe(1);
+    expect(tried?.due).toBeLessThanOrEqual(failed + retryMs);
+    hook.release(2);
+  });
+
+  it("commits a second change sent while the first one's try is held, and the pass starts no try before the tries of both have ended (#987 R3)", async () => {
+    const { c, d, made, workItems } = await withStoredWorkItems(stored(["Changed twice"]), QUICK);
+    const a = workItems[0]!;
+    const { place } = declared(made, a);
+    const before = commitsIn(a.worktree);
+    const hook = heldHook(made, 0);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    const first = d["wordCommits"].get(a.worktree);
+    await change(c, 2, a.id, { route: "review", destination: "stop" }, "A review is enough.");
+    await until(() => (d["wordCommits"].get(a.worktree) === first ? undefined : true), "the second change's try behind the first's");
+    const last = d["wordCommits"].get(a.worktree);
+    hook.release(1);
+    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    // The first try has ended and the second is held. A try the pass started would stand last in the worktree's turn.
+    await pause(6 * QUICK.wordPassMs, "turns of the pass while the second try is held");
+    const queued = d["wordCommits"].get(a.worktree);
+    hook.release(2);
+    expect(queued === last).toBe(true);
+    await routeRests(c, a.id, null);
+    await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
+    expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain("| Destination | stop before the pull request |\n");
   });
 });
 

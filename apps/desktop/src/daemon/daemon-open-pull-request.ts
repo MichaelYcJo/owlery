@@ -49,7 +49,7 @@ export interface OpenPullRequestUses {
   branches: ReadonlyMap<number, BranchReading>;
   /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
   pullRequestDue: Map<number, number>;
-  /** Fired once the daemon's close has waited for the commits under way: it ends the press's calls of git and `gh`. */
+  /** Fired once the daemon's close has waited for the commits under way: it ends the press's push, git's write of its upstream and its calls of `gh`. */
   ending: { readonly signal: AbortSignal };
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -57,6 +57,8 @@ export interface OpenPullRequestUses {
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
   pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead">;
   inspectionOf: ReadsSubject["inspectionOf"];
+  /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
+  inWorktree: (worktree: string, act: () => Promise<void>) => Promise<void>;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -67,8 +69,8 @@ export interface OpenPullRequestUses {
 type Pressed = Omit<PullRequestOpened, "type" | "requestId">;
 
 export class OpenPullRequestSubject {
-  // The press under way of each work item, by the work item's id: a press waits for the one before it, so one pull request opens for two presses at once.
-  private readonly presses = new Map<number, Promise<void>>();
+  // The presses that have not ended, those that wait for their worktree's turn among them, for the daemon's close to wait for.
+  private readonly presses = new Set<Promise<void>>();
   private readonly store: OpenPullRequestUses["store"];
   private readonly ledger: OpenPullRequestUses["ledger"];
   private readonly chains: OpenPullRequestUses["chains"];
@@ -79,6 +81,7 @@ export class OpenPullRequestSubject {
   private readonly workItems: OpenPullRequestUses["workItems"];
   private readonly pullRequest: OpenPullRequestUses["pullRequest"];
   private readonly inspectionOf: OpenPullRequestUses["inspectionOf"];
+  private readonly inWorktree: OpenPullRequestUses["inWorktree"];
   private readonly send: OpenPullRequestUses["send"];
   private readonly broadcastInbox: OpenPullRequestUses["broadcastInbox"];
 
@@ -96,25 +99,34 @@ export class OpenPullRequestSubject {
     this.workItems = uses.workItems;
     this.pullRequest = uses.pullRequest;
     this.inspectionOf = uses.inspectionOf;
+    this.inWorktree = uses.inWorktree;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
   }
 
-  /** The presses under way, which the daemon's close waits for. */
+  /** The presses that have not ended, which the daemon's close waits for. */
   underWay(): Promise<void>[] {
-    return [...this.presses.values()];
+    return [...this.presses];
   }
 
   /**
-   * Takes a client's `openPullRequest`: the press runs after any press of
-   * the same work item under way, and the client is answered with
-   * `pullRequestOpened` once the pull request is stored, before the lists
-   * that carry it, or with an `error` that holds the refusal's sentence.
+   * Takes a client's `openPullRequest`: the press runs in the turn of the
+   * work item's worktree, from before its first check until it has ended. So
+   * of two presses of one work item the second reads what the first stored, a
+   * chain's start asked for during the press makes its checks once the press
+   * has ended, and a press asked for during a start reads the chain that start
+   * ran. The turn goes on however the press ends. The press itself asks for no
+   * turn of a worktree, no step of the queue of changes and no base's turn. A
+   * start that waits for this turn holds one of the last two, so the press
+   * waits for nothing that waits for it. A work item the daemon does not keep has no worktree, and its press is
+   * refused with no turn. The client is answered with `pullRequestOpened` once
+   * the pull request is stored, before the lists that carry it, or with an
+   * `error` that holds the refusal's sentence.
    */
   openAtRequest(socket: WebSocket, message: OpenPullRequest): void {
     const { requestId, workItemId } = message;
-    const before = this.presses.get(workItemId) ?? Promise.resolve();
-    const press = before.then(async () => {
+    const worktree = this.store.workItem(workItemId)?.item.worktree;
+    const act = async (): Promise<void> => {
       try {
         const pressed = await this.press(workItemId);
         this.send(socket, { type: "pullRequestOpened", requestId, ...pressed });
@@ -122,15 +134,15 @@ export class OpenPullRequestSubject {
       } catch (error) {
         this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
       }
-    });
-    this.presses.set(workItemId, press);
-    void press.finally(() => {
-      if (this.presses.get(workItemId) === press) this.presses.delete(workItemId);
-    });
+    };
+    const press = worktree === undefined ? act() : this.inWorktree(worktree, act);
+    this.presses.add(press);
+    void press.finally(() => this.presses.delete(press));
   }
 
   /**
-   * One press. It refuses, calling neither git's push nor `gh`, where
+   * One press. Where the daemon closed before its turn came, it refuses and
+   * calls neither git nor `gh`. It refuses, calling neither git's push nor `gh`, where
    * `pull-request-press.ts#pressTurn` refuses from what the daemon holds:
    * a work item the daemon does not keep, one where nothing can run, one with
    * no branch, one whose daemon's chain runs and one for which a pane's stage
@@ -153,6 +165,7 @@ export class OpenPullRequestSubject {
    * (`pull-request-press.ts#sendFailedSays`).
    */
   private async press(workItemId: number): Promise<Pressed> {
+    if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
     const turn = pressTurn(workItemId, { workItem: (id) => this.store.workItem(id), whyNoRun: (id) => this.workItems.whyNoRun(id), chainRuns: (id) => this.chains.has(id), paneStage: (item) => this.workItems.paneStageOf(item) });
     if ("refused" in turn) throw new Error(turn.refused);
     const { held, branch } = turn;

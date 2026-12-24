@@ -139,7 +139,7 @@ export interface DaemonParts {
   adoptions: AdoptionsSubject;
   /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
   settle: SettleSubject;
-  /** The late reversals: the decisions that stand `reversed` in a merged work item's record, in its worktree or in the store of an archive that removed it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
+  /** The late reversals: the decisions that stand `reversed` in a merged work item's record as the daemon last read it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
   /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
   carry: CarrySubject;
@@ -160,7 +160,7 @@ export interface DaemonParts {
   /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
   diffs: DiffsSubject;
   lineComments: LineCommentsSubject;
-  /** The person's own git acts in the Changes tab: a file or a hunk staged or unstaged, in the worktree's turn of the commits of a person's words (`wordCommits`), which the close waits for. */
+  /** The person's own git acts of the Changes tab, and saves, in the worktree's turn (`wordCommits`), whose takers `daemon.ts#Daemon.wordCommits` lists, and which the close waits for. */
   handGit: HandGitSubject;
   /** The unsaved edits: each work item's unsaved edit of a file as a client last handed it over, kept in `unsaved-edits/` of the run folder, its path in the lists, and its read back. */
   unsavedEdits: UnsavedEditsSubject;
@@ -218,7 +218,7 @@ export interface Wiring {
   readonly ending: AbortController;
   readonly routeTries: Map<number, WordTries>;
   readonly routeHeld: Set<number>;
-  readonly routeRunning: Set<number>;
+  readonly routeRunning: Map<number, number>;
   readonly branches: Map<number, BranchReading>;
   readonly renaming: Set<number>;
   readonly archiving: Set<number>;

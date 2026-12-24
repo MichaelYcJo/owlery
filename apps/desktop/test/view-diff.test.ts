@@ -78,6 +78,8 @@ describe("the Changes tab's source and bar", () => {
   it("moves its key where the head, the changes or the state of one of the work item's panes moves, and not for another work item's pane", () => {
     const item = { ...LOGIN, commits: [{ hash: HEAD, subject: "s", at: 0, added: null, removed: null }] };
     const before = changesKey(item, [session(1, { state: "working", stateSince: 1 })]);
+    // A hold that starts or ends reads nothing again that stands (#1910, T3).
+    expect(changesKey({ ...item, handHeld: "The work item's folder is gone." }, [session(1, { state: "working", stateSince: 1 })])).toBe(before);
     expect(changesKey(item, [session(1, { state: "working", stateSince: 1 }), session(9, { workItemId: 2, state: "finished" })])).toBe(before);
     expect(changesKey(item, [session(1, { state: "finished", stateSince: 2 })])).not.toBe(before);
     // A pane whose turn ended and whose next turn started between two lists stands in the same state, since a later time.

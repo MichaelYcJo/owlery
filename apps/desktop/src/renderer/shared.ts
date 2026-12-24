@@ -121,6 +121,11 @@ export function request(): number {
   return nextRequest++;
 }
 
+/** The daemon's reason that the work item is held, as its lists now give it: null where nothing holds it, and undefined where the lists hold no such work item or come from a daemon of an earlier build, which sends none. */
+export function handHeldNow(workItemId: number): string | null | undefined {
+  return held.workItems.find((item) => item.id === workItemId)?.handHeld;
+}
+
 export function byId<E extends HTMLElement = HTMLElement>(id: string): E {
   return document.getElementById(id) as E;
 }

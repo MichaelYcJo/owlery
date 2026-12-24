@@ -42,6 +42,11 @@ export function noCommitSays(why: string): string {
   return `Nothing was written: ${why}. Send it again once the worktree is on its branch and nothing is under way in it.`;
 }
 
+/** Why a word is not written into a work item whose folder is gone with no archive's store to restore it from, as after a person removed it by hand: its worktree stood at `worktree`. It speaks of the work item alone and asks for what was not written, since a batch refused between two of its writes keeps the answers written before. */
+export function folderGoneSays(worktree: string): string {
+  return `Nothing was written into the work item, since its folder ${worktree} is gone. Once its worktree stands there again on its branch, send again what was not written.`;
+}
+
 /** The message's answer to one question that parks. */
 export interface ParkAnswer {
   questionId: number;

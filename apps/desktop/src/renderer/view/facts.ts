@@ -232,7 +232,7 @@ export interface PullRequestFacts {
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
-  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, and after it, or alone, that the work item no longer holds its base's turn, as the daemon said it (`PullRequest.held`), or nothing. */
   held: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;

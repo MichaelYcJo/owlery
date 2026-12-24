@@ -2,7 +2,8 @@
 // A merge of the base that git cannot finish, handed to the work item's
 // crafter in the daemon's chain (`src/daemon/daemon-merge-pass.ts`, #920's
 // *Scope* items 4 to 6): at a read of the watch whose merge waits only for the
-// base's tip, a conflict starts the chain of a work item whose route takes
+// base's tip, or whose pull request GitHub calls conflicting and lists no
+// check for (#1903), a conflict starts the chain of a work item whose route takes
 // review rounds, which leaves the merge under way in its worktree and runs the
 // crafter's pass on it as a fix pass of the last round (A1). Owlery commits the
 // record of the merge the pass made with the trailer that names its session
@@ -30,6 +31,7 @@ import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE } from "./bring-up-world";
+import { viewAt } from "./chain-delegated";
 import { type CrafterWork, askBlock } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
@@ -90,6 +92,23 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const inspection = git(w.a.worktree, "show", `HEAD:${directoryOf(w.a.worktree)}/inspection.md`);
     expect(inspection.split("\n").filter((line) => line.startsWith("built-by: ")).at(-1)).toContain(builtBy);
     expect([w.pushed(), status(w.a.worktree), mergeUnderWay(w.a.worktree)]).toEqual([head(w.a.worktree), [], false]);
+  });
+
+  it("starts nothing while GitHub lists no check and has not worked the merge out, and at the first read that calls the pull request conflicting hands the merge of the base to the crafter and pushes the merged head, with no merge of the pull request asked (S1 of #1903)", async () => {
+    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined));
+    w.gh.answer("view", viewAt(w.at, { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }, []));
+    const c = await w.start();
+    const missing = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+    await c.until(() => (c.workItem(w.a.id)?.pullRequest?.held === missing ? true : undefined));
+    expect([w.crafted, c.workItem(w.a.id)?.pullRequest?.checks, w.gh.calls().filter((call) => call.some((part) => part.includes("/compare/")))]).toEqual([[], "none", []]);
+    w.gh.answer("view", viewAt(w.at, { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" }, []));
+    c.send({ type: "readLists", requestId: 7 });
+    const chain = await c.chain(w.a.id, "rested");
+    expect(chain.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["fix-pass finished", "round finished", "gate finished", "inspection finished", "pull-request finished"]);
+    expect(w.crafted.filter(mergesPrompt)).toHaveLength(1);
+    const [merged = ""] = git(w.a.worktree, "rev-list", "--reverse", "--first-parent", `${w.at}..HEAD`).split("\n");
+    expect(git(w.a.worktree, "log", "-1", "--format=%P", merged).trim()).toBe(`${w.at} ${w.moved}`);
+    expect([w.pushed(), w.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")]).toEqual([head(w.a.worktree), []]);
   });
 
   it("has the orchestrator rule on a question the merge pass's answer asks beside its account, under round 1 after the pass and before the verifying round, and commits the ruling (H2)", async () => {
