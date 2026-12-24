@@ -124,6 +124,7 @@ describe("the role bundle", () => {
       "A defect of a record that is no ground goes out under a `cleared` verdict: as a record note where the inspector met it, and unnamed where it did not, since it opens no record to look for one.",
       "Owlery writes six lines more into the block, before its closing fence: `built-by:`",
       "as its prompt gave the line, then a `confirms: round-<N>#<n>` line for each finding whose close it confirmed in place of a verifying round, and one `Verdict:` line",
+      "`<base>` is the base's name joined by `@` to the whole id of the commit it named when the prompt was written, as in `release/next@<id>`, or a commit alone or a name alone where the prompt gives it so, and the inspector copies the line whole.",
       "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
