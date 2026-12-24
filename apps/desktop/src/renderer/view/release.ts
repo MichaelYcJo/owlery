@@ -102,7 +102,7 @@ export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: nu
  * commit and whether the remote holds its tag. A release with no close compares as one
  * whose close holds none of the three, so the first read of a close that found
  * nothing moves no plan, and a field a daemon of an earlier build does not
- * send compares as none.
+ * send compares as none, since JSON writes `null` for it in a list.
  */
 export function releaseMoves(releases: readonly ListedRelease[]): string {
   return JSON.stringify(
@@ -110,13 +110,13 @@ export function releaseMoves(releases: readonly ListedRelease[]): string {
       id,
       version,
       state,
-      cutFrom ?? null,
-      milestone?.number ?? null,
-      milestone?.title ?? null,
-      stopped?.step ?? null,
-      stopped?.says ?? null,
-      close?.pullRequest?.number ?? null,
-      close?.mergeCommit ?? null,
+      cutFrom,
+      milestone?.number,
+      milestone?.title,
+      stopped?.step,
+      stopped?.says,
+      close?.pullRequest?.number,
+      close?.mergeCommit,
       close?.tagged ?? false,
     ]),
   );
