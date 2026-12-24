@@ -49,6 +49,11 @@ export const MERGED_FIELDS = "number,url,isCrossRepository,headRefOid,commits,me
 
 The fix also owes these: a case in `apps/desktop/test/merged-of-branch.test.ts` that takes its start from `createWorktree` on an existing branch after each of the three merges; the stand-in answers that print a merged pull request, which gain the field; the call pinned in `apps/desktop/test/chain-pull-request.test.ts`; the comments of `apps/desktop/src/daemon/merged-of-branch.ts` on the fields and the marks; and the sentence on the marks in both editions of the architecture document, in `## Rule changes`, in `changelog.md` and in `pr.md`. The document's sentence can read: "It takes one for the branch's own merged work where the pull request is this repository's, merged after the work item was made, holds a commit that the branch's head holds and the commit the work item starts from does not, and has no merge commit that the head holds."
 
+```aicd
+verdict: fixed 9c786ba48
+answer: a merged pull request counts as the work item's own only where it merged after the work item was made, with a case after each of the three kinds of merge.
+```
+
 ### 2. Where a branch goes on after a merge without the base taken in, the stop names no way on, and taking the base in afterwards does not help
 
 ```aicd
@@ -69,6 +74,11 @@ The two sentences for a list or a read that failed are sound: "Retry pull reques
 ```
 
 `OPENS_NO_OTHER` in `apps/desktop/test/chain-merged-by-hand.test.ts` changes with it. The sentence of a stored pull request at `apps/desktop/src/daemon/merged-meanwhile.ts:131` has the same end state and can take the same words. `gaps.md` *Not done* owes a row, which can read: "A branch that goes on after its pull request merged by a squash or a rebase, and that has not taken the base in, reads as merged work. Owlery stores that merge, so taking the base in afterwards does not let the work item open another."
+
+```aicd
+verdict: fixed 65ab02b81
+answer: both sentences say that a pull request of commits made after that merge is one to open by hand.
+```
 
 ### 3. After a stage that failed once it had pushed, the look never finds the pull request a person opens from the branch Owlery pushed
 
@@ -106,6 +116,11 @@ export function pushedNames(branch: string, refs: BranchRefs, base: string | nul
 ```
 
 `pushedAs` can be written as the first of these names or null, so the rule stands once, and `followHead` in `apps/desktop/src/daemon/daemon-pull-request.ts` keeps reading it. A read of a pull request adopted under the local name goes through `followHead`, which would then rewrite the body by the upstream's name: the fix pass gives it the name the pull request stands on. A case in `apps/desktop/test/pull-request-send-head.test.ts` holds that the name pushed to is found after a refused create, and one in `apps/desktop/test/pull-request-find.test.ts` the order of the two.
+
+```aicd
+verdict: fixed d04812d13
+answer: the look for a person's pull request takes the upstream's name and then the branch's own, and the body is rewritten by the name the pull request stands on.
+```
 
 ### 4. The release note, the pull request's text and the plan state things that do not hold in every case
 
@@ -148,6 +163,11 @@ Each pull request Owlery opens for a work item costs one more call of the person
 One comment of `apps/desktop/src/shared/protocol-github.ts` changes, which stands under `screenshots` of `Check inputs` in `agentory/config.json`, so that run is owed once, and the work item commits no shot.
 ```
 
+```aicd
+verdict: fixed a8b37d7c0
+answer: `changelog.md` and the plan's sentences say what the code does.
+```
+
 ### 5. Three comments name one list of merged pull requests where the sending asks for two
 
 ```aicd
@@ -181,6 +201,11 @@ Why it matters: *Scope* item 6 has the work state in these comments what is aske
 ```
 
 `apps/desktop/src/daemon/daemon-pull-request.ts` stands at 990 lines against the limit of 1000, so its comment is rewritten in place.
+
+```aicd
+verdict: fixed 53d37e8ed
+answer: the three comments are corrected.
+```
 
 ## Confirmations
 

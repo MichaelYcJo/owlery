@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite, the repository-wide checks and the typecheck of the broad gate on the finished work item | the broad run: the narrow runs of the phase are in its phase record |
-| The screenshot run over the finished work, since `apps/desktop/src/shared/protocol-github.ts` stands under `screenshots` of `Check inputs` and one comment of it changes | before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*: `pnpm run screenshots` |
+| closed The screenshot run over the finished work, since `apps/desktop/src/shared/protocol-github.ts` stands under `screenshots` of `Check inputs` and one comment of it changes | ran `pnpm run screenshots` at `06530364c`: 3 of 3 cases passed and 202 views were taken; the views of a merged pull request and of its retry read as they should in both appearances. No path the entry selects has changed since |
 
 ## Not done
 
