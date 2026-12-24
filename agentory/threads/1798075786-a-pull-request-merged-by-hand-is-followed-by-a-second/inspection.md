@@ -1,0 +1,34 @@
+# Inspection: 1798075786-a-pull-request-merged-by-hand-is-followed-by-a-second
+
+`<probe>` below is a case added once to a copy of the named test file, in a clone of the audited commit that is gone since.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| S1's two cases and S2's are red against the code before the change | `trail/phases/phase-1.md` *Suites* | `agentic red --from 3b664fcfd` with `test/chain-merged-by-hand.test.ts -t "\(S[12]\)"`, over `apps/desktop/src/daemon` and `apps/desktop/src/shared/protocol-github.ts` | holds: S1's two ran out their wait for the list of merged ones, S2's press gave `pullRequestOpened`; green at HEAD |
+| Each mark of the branch's own merged work is held by a case | `trail/phases/phase-1.md`, the first `agentic mutate`; `trail/rounds/round-2.md` *Probes* for the time | `agentic mutate apps/desktop/src/daemon/merged-of-branch.ts` with the fork, the time, the start and the merge commit removed in turn, and `test/merged-of-branch.test.ts` | holds: 4 of 4 red |
+| The look takes the branch's own name only where that branch holds the records | `trail/rounds/round-3.md` *Probes* | `agentic mutate apps/desktop/src/daemon/pull-request-find.ts --replace '(await holds(own))' 'true'`, with `test/pull-request-send-head.test.ts` | holds: the case of round 2's finding 1 fails |
+| The sending asks for both names | `trail/phases/phase-1.md`, the fourth `agentic mutate` | `agentic mutate apps/desktop/src/daemon/pull-request-send.ts --replace 'renames ? [sentTo, upstream] : [sentTo]' '[sentTo]'`, with `test/pull-request-send-head.test.ts` | holds: the case of S5 and S6 fails |
+| A branch pushed under another name is asked for under both names while its upstream names the other one | `changelog.md:8`, `pr.md:9` | `<probe>` in a copy of `test/pull-request-send-head.test.ts`: the branch pushed as `person-named`, its upstream; `person-named` deleted on the remote, then `git fetch --prune`; the names given to `beforeCreate` | does not hold: `["feat/greet","person-named"]` before the prune, `["feat/greet"]` after it, with the upstream still `refs/heads/person-named` |
+| A branch that holds the merge of the earlier pull request goes on from it and opens its own | `changelog.md:6` | `<probe>` in a copy of `test/chain-merged-by-hand.test.ts`: S2's press, then the base with the merge taken into the branch and a commit after it, a chain start and a second press | does not hold where Owlery met the merge first: the start gave "The work item's pull request #7 merged, so no step of its route is left to run.", and the press "The pull request does not open: pull request #7 of work item 1 is merged." |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The stage opens no pull request for a branch whose pull request merged during the run, and a case holds it | `apps/desktop/src/daemon/pull-request-send.ts` `sendHead`, `apps/desktop/src/daemon/merged-meanwhile.ts` `beforeCreate`, the case of S1 in `apps/desktop/test/chain-merged-by-hand.test.ts` | holds for the branch's own name; for another name it holds while the clone keeps that name's remote-tracking branch, which is reason 1 of the verdict |
+| A work merged in parts can still open its next pull request | `apps/desktop/src/daemon/merged-of-branch.ts` `ownMerged`, the cases of S3 in `apps/desktop/test/merged-of-branch.test.ts` after a squash, a merge commit and a rebase | holds for a branch cut from the base after the merge, one that took the base in or was joined to the merge before Owlery met it, and a work item made after the merge |
+
+## Notes
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `pr.md:9`, "as long as its upstream names the other one" | The same fact as reason 1. It takes the same wording |
+| `pr.md:3`, "and the work item shows it as merged" | The same fact as reason 3, and an archived or deleted work item too |
+| `gaps.md` *Not done*, the row on a push from the Changes tab | It names one way the other name is lost. The deleted and pruned branch of reason 1 is a second, which no row holds |
+
+```aicd
+target: 4c10c35d496d30f5c755a8517ff0913db745ea26 against 0bdc58a6a739afbdb0e6476c6653f15f227a37d1
+Verdict: withheld reason: three sentences of `changelog.md` do not hold at HEAD: (1) line 8, "That holds where the branch's upstream still names the other one": once that branch is deleted on GitHub and pruned from the clone, `pull-request-find.ts#branchRefs` finds no `routing.md` on it, so the upstream still names it, the other name is not asked for, and a second pull request can open; (2) line 6, "A branch that holds the merge of the earlier pull request goes on from it": where Owlery met that merge before the branch took it in, the work item stores it as merged and neither a chain start nor a press opens another; (3) line 5, "A work item that was neither archived nor deleted meanwhile shows it as merged": `merged-meanwhile.ts#readFound` also stores nothing where the work item stores another pull request by then
+```
