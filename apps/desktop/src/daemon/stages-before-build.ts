@@ -21,7 +21,7 @@ import { existsSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, PLAN_FILE, REFUSALS_FILE, ROUTE_OWES_SUBJECT, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
-import { ChainStop } from "./chain/says";
+import { ChainStop, stageName } from "./chain/says";
 import { type Fold, type Standing, inFolder } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON, type SkeletonName } from "../shared/protocol-skeletons";
@@ -32,7 +32,7 @@ import type { StageRefusals } from "./chain/answers";
 import { type RouteAnswer, dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "./chain/routing";
 import type { ModelChoice, StageName } from "../shared/stage-models";
 import type { CommitBounds } from "./bounded-git";
-import { type DecisionRecord, type NewBatchQuestion, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
+import { type DecisionRecord, type NewBatchQuestion, oneLine, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
@@ -93,7 +93,12 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
 /**
  * The record of decisions with the batch a design stage leaves, from the
  * record's text, the text of `frame/questions.md` and the routing the head
- * holds, or null where the record holds its batch already. It appends a
+ * holds, or null where the record holds its batch already. Where the frame
+ * runs again after its first commit was taken back, which a decision by
+ * Owlery in the record says (`cut-commit.ts#takesBack`), a record that holds
+ * questions of the first batch gains each question below that it does not
+ * hold, by its text, and it is null where none is new. A reframe (`after`
+ * names its round) hands over no question. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
  * open row a person answers in the tables of `frame/questions.md`, as
  * `frame-questions.ts#framerQuestions` reads it, with the framer's named
@@ -107,12 +112,16 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
  * throws, what `chain/routing.ts#modelQuestions` throws for a `recommends:`
  * line that does not read, and what the writers throw.
  */
-export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string | null {
-  if (holdsBatch(readDecisionRecord(record))) return null;
+export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON, after: number | null = null): string | null {
+  const stands = readDecisionRecord(record);
+  const again = after === null && stands.noBatch === null && stands.decisions.some(({ kind, heavy, decided }) => kind === "local" && heavy === null && decided.startsWith(stageName("frame", 0)));
+  if (holdsBatch(stands) && !again) return null;
+  const held = (question: NewBatchQuestion): boolean => stands.questions.some(({ asks }) => asks === oneLine(question.asks));
   let next = record;
-  for (const question of framerQuestions(questions)) next = withBatchQuestion(next, question);
+  for (const question of framerQuestions(questions)) if (!held(question)) next = withBatchQuestion(next, question);
   const route = routeQuestion(routing, skeleton);
-  if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
+  if (route !== null) for (const question of [route, ...modelQuestions(routing)]) if (!held(question)) next = withBatchQuestion(next, question);
+  if (next === record && holdsBatch(stands)) return null;
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
 }
 
@@ -668,7 +677,7 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * commit, it writes into the directory's `decisions.md` the batch
  * `batchAtFrame` gives from the record as the worktree holds it, the
  * frame's `questions.md` and the routing the head holds, and leaves a
- * record that holds its batch already as it is. Where one check does not
+ * record as it is where that gives none. Where one check does not
  * hold, where the table of `questions.md` does not read (`batchAtFrame`),
  * where a `recommends:` line of the routing does not read
  * (`chain/routing.ts#modelQuestions`), which names the routing, and where the
@@ -728,10 +737,10 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   }
   const batch = (record: string): string => {
     try {
-      return batchAtFrame(record, texts[2] ?? "", routing, skeleton) ?? record;
+      return batchAtFrame(record, texts[2] ?? "", routing, skeleton, after) ?? record;
     } catch (error) {
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
+  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(handedOver ? { change: batch } : {}) }, inTurn);
 }

@@ -110,7 +110,7 @@ export interface ChainStartUses {
 }
 
 export class ChainStartSubject {
-  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each goes on from its records once the root has built every subject (`resumeCuts`).
+  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each finishes the commit of a stage's record the end cut, where one is kept, and goes on from its records once the root has built every subject (`resumeCuts`).
   private readonly cut: ReadonlySet<number>;
   // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
   private readonly withoutFolder: readonly number[];
@@ -201,7 +201,7 @@ export class ChainStartSubject {
 
   /** Starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
   resumeCuts(): void {
-    // Each chain the daemon's end cut goes on from its records, through the queue of changes, so nothing starts after a close.
+    // Each chain the daemon's end cut goes on from its records, after it finished the commit of a stage's record that the end cut, through the queue of changes, so nothing starts after a close.
     for (const id of this.cut) void this.queueChange(() => this.resumeCut(id));
   }
 
@@ -617,7 +617,8 @@ export class ChainStartSubject {
    * stage's entry meanwhile (`ledger.ts#Ledger.addLater`);
    * and the stage keeps neither its process id nor its session
    * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
-   * its run reads the step owed from the records. A chain that no longer
+   * its run finishes the commit of that stage's record where the end cut it
+   * there (`cut-commit.ts#finishCut`), and reads the step owed from the records. A chain that no longer
    * reads `stopped`, and a work item nothing runs in
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived
    * one, are left as they are. Where the start is refused as any start is
