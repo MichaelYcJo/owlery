@@ -164,10 +164,13 @@ describe("the last look and the merge of a person's press of Merge", () => {
     const reads = w.callsIn(w.first).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
     await w.c.until(() => (w.callsIn(w.first).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
+    // A second press, as from another window, waits for the first and came before the change too.
+    const behind = w.c.asked({ type: "mergePullRequest", requestId: 4, workItemId: w.first.id });
     await changeRoute(w, w.first, 2);
     await w.c.until(() => (w.c.workItem(w.first.id)?.routeOwed?.why?.includes("git commit failed") === true ? true : undefined));
     w.gh.set("merge-released");
     expect(await answer).toEqual({ type: "error", requestId: 1, message: changedSays(w.first) });
+    expect(await behind).toEqual({ type: "error", requestId: 4, message: changedSays(w.first) });
     expect(merges(w, w.first)).toEqual([]);
     // The change still waits for a commit, with nothing under way in the worktree, and it came before this press.
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 3, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 3, workItemId: w.first.id });
