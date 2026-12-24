@@ -177,6 +177,8 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
+  /** The commit `base` names, whole, read once for the standing (`standing.ts#standingOf`), and null where it names none. `changed`, `resolved`, the walk of each check's input, a verifying round's changes (`build-stages.ts#roundStage`) and the commits the inspector is told no round read (`stage-records.ts#inspectionStage`) leave out the commits it holds, and none where it is null, so these read the base at one moment. */
+  baseHead: string | null;
   /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
   /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
@@ -235,15 +237,15 @@ export interface Standing {
   converged: number[];
   /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
-  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or sends on a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
   settlements: Settlement[];
   /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
   shoulds: number[];
-  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing whose commit a cut kept from the head is asked again. */
+  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that sends a finding there and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
   weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];
-  /** Whether the newest verdict block of the inspection reads `undecided` and no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, so that verdict's question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
+  /** Whether the newest verdict block of the inspection reads `undecided`, no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, and the record of decisions the head holds has no ruling on that verdict's question (`inspector-ruling.ts#holdsRuling`), so the question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
   unruled: boolean;
   /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
   carried: Carried[];
@@ -673,9 +675,12 @@ export type InspectionAt = { is: "ruling"; run: number; question: string; defers
  *   all three verdicts, as before the ceiling.
  * - The newest verdict block reads `undecided` and no ruling follows it
  *   (`Standing.unruled`): that verdict's ruling, so a chain cut between the
- *   verdict's commit and the ruling runs the ruling at its next start, before
- *   another inspection. It may carry the question to the person where the
- *   inspection holds more `undecided` verdicts than `ceiling`.
+ *   verdict's commit and the ruling's comes to the ruling at its next start,
+ *   before another inspection. The chain's run commits the ruling where the
+ *   worktree's record of decisions holds it, and asks for it otherwise
+ *   (`daemon-chain-run.ts#ChainRunSubject.runInspection`). A ruling asked for
+ *   may carry the question to the person where the inspection holds more
+ *   `undecided` verdicts than `ceiling`.
  * - The inspection holds more `undecided` verdicts than `ceiling`: the
  *   inspector's run, which offers `cleared` and `withheld` alone and names
  *   the questions carried to the person, so an `undecided` verdict of such a

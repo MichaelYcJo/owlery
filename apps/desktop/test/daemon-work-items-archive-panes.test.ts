@@ -19,7 +19,7 @@ import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-t
 import { type ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, cleanups, client, handedOver, onDisk, NONE_RUNNING, PROOFER, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { NOTHING_NEW, cleanups, client, handedOver, onDisk, NONE_RUNNING, PROOFER, storedWorlds, withDirectory, withStoredWorkItems, listsRead } from "./daemon-run";
 import { repository, withWorkItem, lossOf } from "./daemon-work-items-cases";
 import { until } from "./waits";
 
@@ -74,6 +74,8 @@ describe("what a person sets on a work item", () => {
     const archived = await (await client(url)).message("ready");
     expect([archived.workItems, archived.archived.map((w) => w.id), archived.sessions.map((s) => s.id), archived.headless]).toEqual([[], [workItem.id], [session.id], []]);
 
+    // The hello of the client above has the daemon read git, and what the read finds is sent to every client, so it comes before the clear.
+    await listsRead(c);
     c.messages.length = 0;
     c.send({ type: "restoreWorkItem", requestId: 5, id: workItem.id });
     const restored = await c.message("inbox", (m) => m.workItems.length === 1);

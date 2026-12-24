@@ -58,7 +58,9 @@ export interface Place {
 export interface OfferReads {
   /** The work item the store holds of the id, read only for a pane that can start again. */
   workItem: (workItemId: number) => { archivedAt: number | null; worktree: string } | undefined;
-  /** Whether a folder stands, read only for a work item not archived. */
+  /** Whether an archive is under way for the work item, read only for one the store holds as not archived. */
+  archiving: (workItemId: number) => boolean;
+  /** Whether a folder stands, read only for a work item neither archived nor being archived. */
   folderStands: (folder: string) => boolean;
   /** What was last read of the pane's place, or undefined where nothing was read yet. */
   place: Place | undefined;
@@ -71,7 +73,7 @@ export interface OfferReads {
  * nothing: its process runs, it is in no work item, its agent named no
  * conversation, its kind starts on none again, or the store holds no work
  * item of it. Otherwise, in this order, no resume where the work item is
- * archived, its folder is gone, or the place last read found its branch
+ * archived or an archive is under way for it, its folder is gone, or the place last read found its branch
  * gone or its conversation no longer kept; and a resume, cut where the
  * pane's agent was working at its end.
  */
@@ -80,7 +82,8 @@ export function resumeOffer(pane: ConversationPane, kinds: readonly PaneKindInfo
   if (info.alive || info.workItemId === null || pane.conversation === undefined || !startsAgain(kinds, info.kind)) return null;
   const held = reads.workItem(info.workItemId);
   if (held === undefined) return null;
-  if (held.archivedAt !== null) return { can: false, why: "archived" };
+  // An archive ends the work item's panes before the store holds it, and a resume is refused from its start on (`work-item-start.ts#whyNothingStarts`).
+  if (held.archivedAt !== null || reads.archiving(info.workItemId)) return { can: false, why: "archived" };
   if (!reads.folderStands(held.worktree)) return { can: false, why: "folder-gone" };
   if (reads.place?.branchGone === true) return { can: false, why: "branch-gone" };
   if (reads.place?.conversationGone === true) return { can: false, why: "conversation-gone" };

@@ -43,6 +43,7 @@ export function wirePullRequest(root: Wiring): void {
     recordsRead: root.recordsRead,
     chains: root.chains,
     waitedFor: () => parts.prerequisites.waitedFor(),
+    placeOf: (held) => parts.record.placeOf(held),
     branches: root.branches,
     pullRequestDue: root.pullRequestDue,
     turnWaits: root.turnWaits,

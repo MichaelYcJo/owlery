@@ -322,6 +322,8 @@ describe("the keyboard over a draw of the window in the built app", () => {
     await hold(PUBLISH("v0.6.0"));
     drafts("v0.8.0", "v0.7.0");
     await redraw();
+    // The daemon answers the refresh without waiting for its read of the drafts, so the draw above can still hold the draft that is gone.
+    await app.until(`!document.querySelector(${JSON.stringify(DRAFT("v0.6.0"))})`, "the row of the draft that is gone to leave the inbox");
     expect(await app.evaluate(`document.querySelectorAll("#inbox-lines .draft").length`)).toBe(2);
     expect(await keyboardOn()).toBe("the page");
     const before = opened().length;

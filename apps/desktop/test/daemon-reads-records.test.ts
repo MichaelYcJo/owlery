@@ -344,7 +344,7 @@ describe("the inspection after a restart of the daemon", () => {
     expect(await c.until(inspections(c), STATE_MS)).toEqual(before);
   });
 
-  it("does not send the inspection, the route and the roles while the worktree's folder is gone, sends the hotfix prefix of the base all the same, and sends the first three as before once the worktree stands again at the same head", async () => {
+  it("sends the inspection, the route, the roles and the hotfix prefix of the base from the branch while the worktree's folder is gone, and as before once the worktree stands again at the same head (#1922)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 60_000 });
     const a = stood.workItems[0]!;
     const branch = "hotfix/cleared-work";
@@ -368,18 +368,17 @@ describe("the inspection after a restart of the daemon", () => {
 
     rmSync(a.worktree, { recursive: true });
     const c = await chainClient(await stood.start(), cleanups);
-    const without = { inspection: undefined, route: undefined, roles: null, hotfix: before.hotfix };
-    expect(await facts(c)).toEqual(without);
+    expect(await facts(c)).toEqual(before);
     // A base that moves meanwhile has the prefix read again, and a later read at the same head asks git for the head's commits no more.
     git(stood.made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: move the base");
-    expect(await facts(c)).toEqual(without);
+    expect(await facts(c)).toEqual(before);
     const watched = watchedGit(stood.made.base);
-    expect([await facts(c), watched.calls("log")]).toEqual([without, 0]);
+    expect([await facts(c), watched.calls("log")]).toEqual([before, 0]);
     watched.stop();
     git(stood.made.repo, "worktree", "prune");
     git(stood.made.repo, "worktree", "add", "--quiet", a.worktree, branch);
     const head = git(a.worktree, "rev-parse", "HEAD").trim();
-    // The branch is gone at the read that finds the folder again, so nothing of its head is sent.
+    // The branch is gone at the read that finds the folder again, so its head is not sent.
     git(stood.made.repo, "update-ref", "-d", `refs/heads/${branch}`);
     await facts(c);
     expect(c.workItem(a.id)).toMatchObject({ id: a.id });

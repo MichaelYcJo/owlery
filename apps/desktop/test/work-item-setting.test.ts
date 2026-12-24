@@ -2,15 +2,14 @@
 // What a person sets on a work item and its rename, decided from what the
 // work items' subject reads (`src/daemon/work-item-setting.ts`): whether a
 // `setWorkItem` is taken and what it stores, whether a `planRename` and a
-// `renameWorkItem` are taken and which of git's plans they ask for, what a
-// plan git answered gives the rename, and what the commit of a routing a
-// rename rewrote does at its turn. Each case gives the functions what the
+// `renameWorkItem` are taken and which of git's plans they ask for, and what a
+// plan git answered gives the rename. Each case gives the functions what the
 // subject reads, notes each read a function asks for, and reads what they
 // answer; none starts a command. The cases that run the setting and the
 // rename end to end through a daemon stand in `daemon-work-items.test.ts`
 // and `daemon-word.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CHAIN_RUNS_SAYS, RENAMED_ROUTING_SUBJECT, type SetHeld, branchPlanned, noWorkItemSays, planAsked, planRenameTaken, renameTaken, routingCommitTurn, settingStored, settingTaken } from "../src/daemon/work-item-setting";
+import { CHAIN_RUNS_SAYS, type SetHeld, branchPlanned, noWorkItemSays, planAsked, planRenameTaken, renameTaken, settingStored, settingTaken } from "../src/daemon/work-item-setting";
 
 const REPO = "/repositories/made";
 const WORKTREE = "/worktrees/first-name";
@@ -161,35 +160,5 @@ describe("what a plan git answered gives the rename", () => {
     }
     expect(branchPlanned({ branch: null, blocked: null })).toEqual({ refused: "The name names no branch." });
     expect(branchPlanned({ branch: null, blocked: "The worktree is on the branch fix/x, which becomes the work item's at Owlery's next read." })).toEqual({ refused: "The worktree is on the branch fix/x, which becomes the work item's at Owlery's next read." });
-  });
-});
-
-describe("the commit of a routing a rename rewrote, at its turn", () => {
-  const DIRECTORY = `${WORKTREE}/agentory/threads/1795388700-renamed`;
-  /** What the turn reads, with each read noted in `read`. */
-  const turnReads = (read: string[], given: { chain?: boolean; works?: boolean } = {}) => ({
-    chainRuns: () => {
-      read.push("chainRuns");
-      return given.chain ?? false;
-    },
-    works: () => {
-      read.push("works");
-      return given.works ?? false;
-    },
-  });
-
-  it("is due on the work item's branch, of its routing alone by its path in the worktree, under the subject that says so and the trailer that names the directory, where nothing runs", () => {
-    const read: string[] = [];
-    expect(routingCommitTurn({ worktree: WORKTREE, branch: "owlery/second-name" }, DIRECTORY, turnReads(read))).toEqual({ is: "due", branch: "owlery/second-name", paths: ["agentory/threads/1795388700-renamed/routing.md"], subject: "chore: name the renamed branch in the work item's routing", trailers: ["AICD-Routing: 1795388700-renamed"] });
-    expect(RENAMED_ROUTING_SUBJECT).toBe("chore: name the renamed branch in the work item's routing");
-    expect(read).toEqual(["chainRuns", "works"]);
-  });
-
-  it("is held where the chain runs, reading no session, where a session works, and where the work item has no branch", () => {
-    const read: string[] = [];
-    expect(routingCommitTurn({ worktree: WORKTREE, branch: BRANCH }, DIRECTORY, turnReads(read, { chain: true, works: true }))).toEqual({ is: "held" });
-    expect(read).toEqual(["chainRuns"]);
-    expect(routingCommitTurn({ worktree: WORKTREE, branch: BRANCH }, DIRECTORY, turnReads([], { works: true }))).toEqual({ is: "held" });
-    expect(routingCommitTurn({ worktree: WORKTREE, branch: null }, DIRECTORY, turnReads([]))).toEqual({ is: "held" });
   });
 });

@@ -1,7 +1,9 @@
 // The inspection a work item's branch holds at its head commit: `cleared`,
-// `lapsed` or none, read from git and the committed records alone. The worktree gives one thing, the place of the work item's directory, which
-// `decision-record.ts#workItemDirectory` finds by the `routing.md` it holds,
-// as every reader of the daemon finds it. Every record under that directory
+// `lapsed` or none, read from git and the committed records alone. The caller
+// gives one thing beside the head, the place of the work item's directory
+// (`record-source.ts`): its worktree, or the repository's folder where the
+// worktree's folder is gone. A caller that gives none has it read in the
+// worktree (`record-source.ts#worktreePlace`). Every record under that directory
 // is then read as the head commit holds it: the inspection here, and the
 // round records, `decisions.md`, `trail/gate.md` and the inspection again
 // through `chain/standing.ts#standingOf`. No stored chain, no pane's output and
@@ -37,6 +39,7 @@ import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } 
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
 import { moduleNamedIn } from "./inspector-repository";
+import { type RecordPlace, worktreePlace } from "./record-source";
 import { routeRows, routedModelsOf } from "./routing-declaration";
 
 /** The reader of a caller that gives none: no workflow for any work item, so each runs the Owl Chain's skeleton, as under a daemon given no role bundle (`workflow-choice.ts#workflowReader`). */
@@ -125,8 +128,8 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
 }
 
 /**
- * The inspection the commit `head` holds for the work item's directory, a folder
- * of the worktree as `standingOf` takes it, read by the first of these that
+ * The inspection the commit `head` holds for the work item's directory, a path
+ * under `worktree`, the folder of the clone git is run in, read by the first of these that
  * holds:
  *
  * - The head holds no `inspection.md` in the directory, the reader refuses a
@@ -187,20 +190,20 @@ export async function inspectionAt(worktree: string, directory: string, head: st
 
 /**
  * The inspection the commit `head` of a work item's branch holds: `inspectionAt` on the
- * directory of the worktree whose `routing.md` names the branch, and null
- * where the worktree holds no such directory or two, and for a work item
+ * directory `place` names, read in its folder, and null where `place` is null.
+ * Without a `place` it is the one in the worktree, which is null
+ * where the worktree holds no directory whose `routing.md` names the branch or two, and for a work item
  * with no branch yet, whose directory no routing names. `workflowOf` is
  * `inspectionAt`'s.
  */
-export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
-  const directory = workItemDirectory(item.worktree, item.branch);
-  if (directory === null) return null;
-  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), [item.baseBranch, item.baseCommit], workflowOf);
+export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE, place: RecordPlace | null = worktreePlace(item)): Promise<Inspection | null> {
+  if (place === null) return null;
+  return inspectionAt(place.folder, place.directory, head, roundBase(item.baseBranch, item.baseCommit, head), [item.baseBranch, item.baseCommit], workflowOf);
 }
 
 /**
  * What the routing the commit `head` of a work item's branch holds says of
- * its route, found as `workItemInspection` finds the directory: `route`, the
+ * its route, in the directory `workItemInspection` reads, given as `place` there: `route`, the
  * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
  * inspection alone, the review alone or direct
  * (`chain/routing.ts#routeChoiceOf`), with the destination its rows give
@@ -217,29 +220,27 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * workflow or its file does not read, and `workflow`, the names of that
  * workflow and of its inspector module (`WorkItem.workflow`), read by the
  * key of `config.json` alone where the head holds no routing. `route`, `reviewed` and `roles` are
- * null where the worktree holds no directory the routing of the branch
- * names, where the head holds no routing there that declares a work item,
+ * null where no place is given or found, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
  * (`standingOf` or `stepUnder` throws a `ChainStop`), which the inspection says
  * where one stands. The workflow is read once at each head, and the order only
  * where the routing answers `Inspection` `none`. It throws what git throws other than through a
  * `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; workflow: WorkItemWorkflow | null }> {
-  const directory = workItemDirectory(item.worktree, item.branch);
-  const text = directory === null ? "" : ((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
-  const rows = directory === null ? null : routeRows(text);
-  if (directory === null || rows === null) return { route: null, reviewed: null, roles: null, skeleton: null, workflow: await workflowNamedAt(item.worktree, directory, head) };
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE, place: RecordPlace | null = worktreePlace(item)): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; workflow: WorkItemWorkflow | null }> {
+  const text = place === null ? "" : ((await fileAt(place.folder, head, join(relative(place.folder, place.directory), ROUTING_FILE))) ?? "");
+  const rows = place === null ? null : routeRows(text);
+  if (place === null || rows === null) return { route: null, reviewed: null, roles: null, skeleton: null, workflow: await workflowNamedAt(place?.folder ?? item.worktree, place?.directory ?? null, head) };
   const { route, destination } = routeChoiceOf(rows);
   const models = routedModelsOf(text);
   const shown: WorkItemRoute = { route, destination, ...(rows.left === null ? {} : { left: rows.left }), ...(models === null ? {} : { models }) };
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
-  const { skeleton, workflow } = await workflowAtHead(workflowOf, item.worktree, directory, head);
+  const { skeleton, workflow } = await workflowAtHead(workflowOf, place.folder, place.directory, head);
   if (rows.inspection !== "none") return { route: shown, reviewed: null, roles, skeleton, workflow };
   // A choice or a workflow file that does not read owes no step, as `stepAt` reads a refusal, so `reviewed` is null, as for records that do not read.
   if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton, workflow };
   try {
-    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]));
+    const step = stepUnder(skeleton, await standingOf(place.folder, place.directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]));
     return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton, workflow };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
@@ -249,7 +250,8 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
 
 /**
  * What the readers refuse of a work item's records as the commit `head` of
- * its branch holds them, found as `workItemInspection` finds them: the sentence
+ * its branch holds them, in the directory found in its worktree
+ * (`decision-record.ts#workItemDirectory`): the sentence
  * of the `ChainStop` that `standingOf` throws, and null where it throws
  * none and where the worktree holds no directory the routing of the branch
  * names. The readers are those of the round records, the broad gate's run

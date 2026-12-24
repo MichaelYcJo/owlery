@@ -19,10 +19,11 @@ import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { BatchItem } from "../shared/batch";
 import { dayOf } from "./chain/routing";
+import type { RecordSubject } from "./daemon-record";
 import type { WordSubject } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
 import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
-import type { DecisionRecord } from "./decision-record-text";
+import type { BatchRecord } from "./request-hold";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { onOwlChain } from "./records-place";
@@ -93,8 +94,10 @@ export interface RouteUses {
   works: (workItemId: number) => boolean;
   /** The stage a pane's session runs in the work item, or null. */
   paneStageOf: (item: Held["item"]) => PaneStage | null;
-  /** A work item as its request's batch reads it, from the record in its worktree, with that record. */
-  batchItemOf: (held: Held) => BatchItem & { record: DecisionRecord | null };
+  /** A work item as its request's batch reads it, with its record (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`). */
+  batchItemOf: (held: Held) => BatchItem & { record: BatchRecord | null };
+  /** Whether the work item's folder is gone with no archive's store that gives its records (`daemon-record.ts#RecordSubject.goneByHand`). */
+  goneByHand: RecordSubject["goneByHand"];
   /** Refuses a merge into a base `mergesInto` refuses. */
   mergeBase: (repo: string, asked: string | null | undefined, naming: { title: string; name?: string } | null) => Promise<void>;
   /** The bounds of every commit the daemon makes. */
@@ -131,6 +134,7 @@ export class RouteSubject {
   private readonly works: (workItemId: number) => boolean;
   private readonly paneStageOf: RouteUses["paneStageOf"];
   private readonly batchItemOf: RouteUses["batchItemOf"];
+  private readonly goneByHand: RouteUses["goneByHand"];
   private readonly mergeBase: RouteUses["mergeBase"];
   private readonly commitBounds: () => CommitBounds;
   private readonly workflowNow: () => Workflow | null;
@@ -161,6 +165,7 @@ export class RouteSubject {
     this.works = uses.works;
     this.paneStageOf = uses.paneStageOf;
     this.batchItemOf = uses.batchItemOf;
+    this.goneByHand = uses.goneByHand;
     this.mergeBase = uses.mergeBase;
     this.commitBounds = uses.commitBounds;
     this.workflowNow = uses.workflowNow;
@@ -259,6 +264,7 @@ export class RouteSubject {
   private async changeRoute(message: { workItemId: unknown; route: unknown; grounds: unknown }): Promise<Held> {
     const taken = changeTaken(message, {
       workItem: (id) => this.store.workItem(id),
+      goneByHand: (held) => this.goneByHand(held),
       onOwlChain,
       directories: workItemDirectories,
       directory: workItemDirectory,
@@ -333,7 +339,10 @@ export class RouteSubject {
    * runs holds the change, it marks it held. Otherwise it reads the work
    * item's directory, then awaits git's reason the worktree takes no commit
    * (`worktree-stands.ts#whyNoCommit`), and only after that reads what
-   * `route-change.ts#commitPlan` asks of the worktree. Where the plan fails,
+   * `route-change.ts#commitPlan` asks of the worktree. Where nothing starts
+   * in the work item any more once git has answered, or once the commit
+   * failed, as where a person removed its folder meanwhile, the change stays
+   * as `commitTurn` leaves it, with no failed try. Where the plan fails,
    * the change waits as a failed try with the reason (`routeOwedOf`). Where
    * it writes, it writes `routing.md` and commits that file alone
    * (`worktree-stands.ts#commitPaths`) with the plan's subject and trailer,
@@ -385,6 +394,8 @@ export class RouteSubject {
       return false;
     };
     const why = await whyNoCommit(worktree, branch);
+    // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
+    if (this.whyNoRun(id) !== null) return false;
     try {
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
@@ -412,6 +423,8 @@ export class RouteSubject {
     } catch (error) {
       // The close ended it, and the next daemon finds the change in the store.
       if (this.ending.signal.aborted) return false;
+      // The folder went under the commit, so no reason of git's or of the write back says what the change waits for.
+      if (this.whyNoRun(id) !== null) return false;
       return failed(error instanceof Error ? error.message : String(error));
     }
     this.routeTries.delete(id);

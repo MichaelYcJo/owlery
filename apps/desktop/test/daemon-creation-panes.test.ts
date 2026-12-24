@@ -23,7 +23,7 @@ import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { git, temporaryRepository } from "./repositories";
-import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand, listsRead } from "./daemon-run";
 import { NOW, create, picking } from "./creation-issues-cases";
 import { world } from "./worlds";
 
@@ -157,15 +157,16 @@ describe("work items", () => {
 
     const { url } = await daemon({ runDir, worktreesRoot: root });
     const second = await client(url);
-    const ready = await second.message("ready");
+    await second.message("ready");
+    const lists = await listsRead(second);
     const read = { aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] };
-    // The daemon that starts holds no count, and reads each before it answers its first hello. A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`daemon-reads.ts#ReadsSubject.branchUp`), which can end before this `ready` or after it, so the branch is not read here.
-    expect(ready.workItems.map(({ aheadOfBase, newCommits, commits }) => ({ aheadOfBase, newCommits, commits }))).toEqual([read]);
-    expect(ready.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
+    // A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`daemon-reads.ts#ReadsSubject.branchUp`), which can end before these lists or after them, so the branch is not read here.
+    expect(lists.workItems.map(({ aheadOfBase, newCommits, commits }) => ({ aheadOfBase, newCommits, commits }))).toEqual([read]);
+    expect(lists.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
     // Sessions do not outlive the daemon.
-    expect(ready.sessions).toEqual([]);
-    // Either order comes to the work item on the branch made at the two commits, which a message lists once it is made.
-    const listed = (): unknown => second.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
+    expect(lists.sessions).toEqual([]);
+    // Either order comes to the work item on the branch made at the two commits, which these lists or a later message list once it is made.
+    const listed = (): unknown => second.messages.slice(second.messages.indexOf(lists)).flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
     expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, branchHead: git(workItem.worktree, "rev-parse", "HEAD").trim(), buildCommits: 2, state: ASLEEP });
   });
 

@@ -167,6 +167,20 @@ describe("what the daemon records of a settlement", () => {
     expect(settlementGrounds(3, [long[0]!])).toBe(`round-3#1: ${long[0]!.grounds}`);
   });
 
+  it("opens the grounds with the round's record judged, reads each finding's grounds back without the opening, and leaves it its room where the grounds are cut (#1807 round 1, finding 2)", () => {
+    const line = settlementGrounds(6, settled, "0123456789ab");
+    expect(line).toBe(`On round 6's record at blob 0123456789ab: ${settlementGrounds(6, settled)}`);
+    const block = { id: 9, kind: "route" as const, decided: settlementDecided(6, settled), grounds: line };
+    expect(settlementsOf([block])).toEqual([{ id: 9, round: 6, settled }]);
+    const long: Settled[] = [1, 2, 3].map((finding) => ({ finding, settles: "fix", grounds: "The code says the guard holds; ".repeat(60) }));
+    const cut = settlementGrounds(6, long, "0123456789ab");
+    expect(cut.length).toBeLessThanOrEqual(STATE_TEXT_CHARS);
+    const [read] = settlementsOf([{ ...block, decided: settlementDecided(6, long), grounds: cut }]);
+    expect(read?.settled.map(({ grounds }) => grounds.endsWith("…"))).toEqual([true, true, true]);
+    // The opening of another round's record is none of this line's.
+    expect(settlementsOf([{ ...block, grounds: line.replace("On round 6's", "On round 5's") }])[0]?.settled[0]?.grounds).toBe("");
+  });
+
   it("reads no settlement from a decision of another kind or sentence, nor one whose findings name another round", () => {
     const block = { id: 9, kind: "route" as const, decided: settlementDecided(6, settled), grounds: settlementGrounds(6, settled) };
     expect(settlementsOf([{ ...block, kind: "fold" }])).toEqual([]);
@@ -225,7 +239,7 @@ describe("what the daemon records of a settlement", () => {
 
 describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
   const owed = (at: number): number => {
     const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });

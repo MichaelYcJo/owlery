@@ -1,15 +1,17 @@
 // layer: logic
-// The commit of the person's words, decided from what the word's subject reads
-// (`src/daemon/word-commit.ts`): what the commit's turn does before the record
+// The commit of the person's words and of the branch's new name in the work
+// item's `routing.md`, decided from what the word's subject reads
+// (`src/daemon/word-commit.ts`): whether the name is owed, what the commit's turn does before the record
 // is read and after it, and what the commit writes: its paths, its subject and
 // its trailer. Each case gives the functions what the subject reads, notes
 // each read a function asks for, and reads what they answer; none starts a
 // command. The cases that run the commit end to end through a daemon stand in
-// `daemon-word.test.ts` and `daemon-word-panes.test.ts`.
+// `daemon-word.test.ts`, `daemon-word-panes.test.ts` and
+// `daemon-branch-name.test.ts`.
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { OwedWords } from "../src/daemon/decision-record-text";
-import { wordCommit, wordSubject, wordTurn, wordTurnOpens } from "../src/daemon/word-commit";
+import { nameOwed, RENAMED_ROUTING_SUBJECT, wordCommit, wordSubject, wordTurn, wordTurnOpens } from "../src/daemon/word-commit";
 import type { WhatRuns } from "../src/daemon/word-tries";
 
 const WORKTREE = "/worktrees/worded";
@@ -19,6 +21,19 @@ const PLACE = `agentory/threads/${NAME}`;
 const DIRECTORY = join(WORKTREE, PLACE);
 /** The words a record owes, none unless given. */
 const owed = (given: Partial<OwedWords> = {}): OwedWords => ({ reversed: [], answered: [], taken: [], ...given });
+
+describe("whether the branch's new name is owed", () => {
+  /** A `routing.md` that names the branch given. */
+  const routing = (branch: string): string => `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`;
+
+  it("is owed where the routing HEAD holds names another branch, and not where it names the work item's", () => {
+    expect([nameOwed(routing("owlery/old-name"), BRANCH), nameOwed(routing(BRANCH), BRANCH)]).toEqual([true, false]);
+  });
+
+  it("is not owed where HEAD holds no routing, where the one it holds declares no branch, and for a work item with no branch", () => {
+    expect([nameOwed(null, BRANCH), nameOwed("| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n", BRANCH), nameOwed(routing("owlery/old-name"), null)]).toEqual([false, false, false]);
+  });
+});
 
 describe("what the commit's turn does before the record is read", () => {
   const ITEM = { item: { archivedAt: null } };
@@ -52,8 +67,9 @@ describe("what the commit's turn does once it read what the record owes", () => 
     expect(read).toEqual([]);
   });
 
-  it("holds the words where the work item's chain runs and where a session of it works", () => {
-    expect([wordTurn(READ, BRANCH, DIRECTORY, runs([], { chain: true })), wordTurn(READ, BRANCH, DIRECTORY, runs([], { works: true }))]).toEqual([{ is: "held" }, { is: "held" }]);
+  it("holds the words, and the branch's new name where it alone is owed, where the work item's chain runs and where a session of it works", () => {
+    const name = { text: "the routing", words: owed() };
+    for (const read of [READ, name]) expect([wordTurn(read, BRANCH, DIRECTORY, runs([], { chain: true })), wordTurn(read, BRANCH, DIRECTORY, runs([], { works: true }))]).toEqual([{ is: "held" }, { is: "held" }]);
   });
 
   it("is due where nothing holds the words, a pane's stage or a gate of the worktree among what does not, with the reading, the directory and the branch", () => {
@@ -66,6 +82,11 @@ describe("what the commit's turn does once it read what the record owes", () => 
 });
 
 describe("what the commit of the owed words writes", () => {
+  it("commits the directory's `routing.md` alone where no word is owed, under the subject of a renamed branch and with the trailer that names the directory", () => {
+    expect(wordCommit(WORKTREE, DIRECTORY, owed(), false)).toEqual({ paths: [`${PLACE}/routing.md`], subject: "chore: name the renamed branch in the work item's routing", trailer: `AICD-Routing: ${NAME}` });
+    expect(RENAMED_ROUTING_SUBJECT).toBe("chore: name the renamed branch in the work item's routing");
+  });
+
   it("commits the record alone where the routing is not owed, and the record and then the routing where it is, with the trailer that names the directory", () => {
     expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), false)).toEqual({ paths: [`${PLACE}/decisions.md`], subject: "chore: record the person's answers", trailer: `AICD-Routing: ${NAME}` });
     expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), true)).toEqual({ paths: [`${PLACE}/decisions.md`, `${PLACE}/routing.md`], subject: "chore: record the person's answers and the work item's routing", trailer: `AICD-Routing: ${NAME}` });

@@ -6,13 +6,17 @@
 // names on the remote the daemon pushes to, read from git as the look reads it
 // (`pull-request-find.ts#pushedTo`), where `gh` lists exactly one open pull
 // request of this repository with it as its head, and otherwise the branch of
-// the local branch's own name.
+// the local branch's own name. The name the upstream gives is told beside it,
+// since a pull request opened from that branch may have merged, and the sending
+// asks for the merged ones of both names before it opens one (#1899).
 import { type GitHubCli, type Listed, openPullRequests } from "./github";
 import { branchRefs, pushedTo } from "./pull-request-find";
+import { directoryFromTop } from "./record-source";
 
-/** Where a push of a work item's branch goes: the branch of the remote, and the open pull requests `gh` listed with it as their head before the push, or null where nothing was listed of that branch. */
+/** Where a push of a work item's branch goes: the branch of the remote, the one the upstream names (`pull-request-find.ts#pushedTo`), which is the local name where it names no other, and the open pull requests `gh` listed with it as their head before the push, or null where nothing was listed of that branch. */
 export interface PushName {
   name: string;
+  upstream: string;
   listed: Listed[] | null;
 }
 
@@ -54,17 +58,17 @@ export async function pushName(given: { worktree: string; branch: string; baseBr
   const { worktree, branch, baseBranch } = given;
   let upstream: string;
   try {
-    upstream = pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch, worktree }]), baseBranch);
+    upstream = pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch, directory: directoryFromTop({ worktree, branch }) }]), baseBranch);
   } catch (error) {
     const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
     throw new UpstreamUnread(line === undefined ? null : line.trim());
   }
-  if (upstream === branch) return { name: branch, listed: null };
+  if (upstream === branch) return { name: branch, upstream, listed: null };
   let there: Listed[];
   try {
     there = await openPullRequests(given.cli(), upstream);
   } catch (error) {
     throw new UpstreamUnlisted(upstream, error instanceof Error ? error.message : String(error));
   }
-  return there.filter((each) => !each.fromFork).length === 1 ? { name: upstream, listed: there } : { name: branch, listed: null };
+  return there.filter((each) => !each.fromFork).length === 1 ? { name: upstream, upstream, listed: there } : { name: branch, upstream, listed: null };
 }

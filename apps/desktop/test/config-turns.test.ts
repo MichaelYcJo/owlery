@@ -6,11 +6,13 @@
 // a running daemon that push at once are `daemon-usage-hold.test.ts`'s.
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { renameBranch } from "../src/daemon/branch-rename";
 import { inConfigTurn } from "../src/daemon/config-turns";
 import { pushBranch } from "../src/daemon/github";
 import { removeBranch } from "../src/daemon/worktree-loss";
-import { createWorktree, renameBranch } from "../src/daemon/worktrees";
+import { createWorktree } from "../src/daemon/worktrees";
 import { type HeldConfigLock, TURN_READ, heldConfigLock, oneAtATime } from "./held-config-lock";
+import { at, hangingHook, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { pause, until } from "./waits";
 import { cleanups, clone, repository, upstreamOf } from "./worktrees-cases";
@@ -83,7 +85,7 @@ describe("the daemon's writes of one repository's config", () => {
     // A worktree whose folder was removed by hand stays registered, and git refuses to add another at that folder.
     const gone = await createWorktree({ folder: repo, title: "Refused", root });
     rmSync(gone.worktree, { recursive: true, force: true });
-    const held = heldConfigLock(cleanups, base, repo, '[ "$3" = -D ]');
+    const held = heldConfigLock(cleanups, base, repo, '[ "$2" = -D ]');
     const refused = createWorktree({ folder: repo, title: "Refused", root, branch: "origin/remote-only" }).then(
       () => "",
       (error: Error) => error.message,
@@ -92,11 +94,30 @@ describe("the daemon's writes of one repository's config", () => {
     const push = pushed(worktree, branch, commit);
     // The creation asked for its turn twice, at the making and at the removal.
     await asked(held, 3);
-    expect(held.writes().at(-1)).toBe("began branch --quiet -D remote-only");
+    expect(held.writes().at(-1)).toBe("began branch -D -- remote-only");
     held.release();
     await push;
     expect(await refused).toContain("already registered");
     expect([sectionOf(repo, "remote-only"), upstreamOf(repo, branch)]).toEqual([[], `refs/remotes/origin/${branch}`]);
+  });
+
+  it.each(["a rename", "a removal"])("runs a push's write of the upstream behind %s a hook of the repository held, once the limit ended it and what it left was put back (A8)", async (act) => {
+    const { repo, root } = clone();
+    const { worktree, branch } = await branchedWorktree({ folder: repo, title: "Pushed", root });
+    const commit = commitFile(worktree, "one.txt");
+    git(repo, "branch", "--quiet", "old");
+    const { hung } = hangingHook(cleanups, repo, at("committed", "refs/heads/old"));
+    const ends: string[] = [];
+    const hanging = (act === "a rename" ? renameBranch(repo, "old", "new", SHORT_LIMIT_MS) : removeBranch(repo, "old", SHORT_LIMIT_MS)).then(
+      () => ends.push(act),
+      () => ends.push(act),
+    );
+    await until(() => (hung().length === 1 ? true : undefined), "the hook that hangs");
+    const push = pushed(worktree, branch, commit).then(() => ends.push("the push"));
+    await Promise.all([hanging, push]);
+    expect(ends).toEqual([act, "the push"]);
+    expect(upstreamOf(repo, branch)).toBe(`refs/remotes/origin/${branch}`);
+    expect(git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/old", "refs/heads/new").trim()).toBe(act === "a rename" ? "old" : "");
   });
 });
 

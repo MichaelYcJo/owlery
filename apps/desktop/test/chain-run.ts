@@ -146,8 +146,8 @@ export interface GhAnswer {
 /** How long the stand-in's call that `hangs` sleeps, which a case's bound reads: a close or a stop that waited for the call's own end would take this long from before the call started. */
 export const HANG_MS = 30_000;
 
-/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, `repo` for `gh repo view`, the reads of a failed check's output (`src/daemon/check-output.ts#readCheckOutput`): `checks` for the `gh api` of a commit's check runs, `annotations` for that of a check run's annotations, `status` for that of a commit's statuses, and `log` for `gh run view`, and the reads a merge takes: `rules` for the `gh api` of the rules on a branch (`src/daemon/merge-method.ts`), `runs` for that of a commit's workflow runs (`src/daemon/head-runs.ts`), `compare` for that of a commit's comparison with a branch (`src/daemon/base-tip.ts`) and `reviews` for the `gh api graphql` of a pull request's reviews, whose query is `REVIEWS_QUERY` (`src/daemon/merge-reviews.ts`, `isReviewsRead`). */
-export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo", "checks", "annotations", "status", "log", "rules", "runs", "compare", "reviews"] as const;
+/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, `merged` for the `gh pr list` of merged pull requests (`src/daemon/merged-of-branch.ts#mergedOfBranch`), which a case answers apart from every other list, `repo` for `gh repo view`, the reads of a failed check's output (`src/daemon/check-output.ts#readCheckOutput`): `checks` for the `gh api` of a commit's check runs, `annotations` for that of a check run's annotations, `status` for that of a commit's statuses, and `log` for `gh run view`, and the reads a merge takes: `rules` for the `gh api` of the rules on a branch (`src/daemon/merge-method.ts`), `runs` for that of a commit's workflow runs (`src/daemon/head-runs.ts`), `compare` for that of a commit's comparison with a branch (`src/daemon/base-tip.ts`) and `reviews` for the `gh api graphql` of a pull request's reviews, whose query is `REVIEWS_QUERY` (`src/daemon/merge-reviews.ts`, `isReviewsRead`). */
+export const GH_CALLS = ["list", "merged", "create", "edit", "view", "merge", "repo", "checks", "annotations", "status", "log", "rules", "runs", "compare", "reviews"] as const;
 
 /** The kind of the comments read of a pull request (`src/daemon/pull-request-comments.ts#readComments`), the one call of `gh api graphql` whose query is `COMMENTS_QUERY`, which the stand-in keys apart from `GH_CALLS` and its `calls` leaves out, so a case whose fact it is not holds as before the read. */
 export const COMMENTS_CALL = "comments";
@@ -178,6 +178,7 @@ export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | n
   if (group === "run") return call === "view" ? "log" : null;
   if (group === "api" && call === "graphql") return isReviewsRead(args) ? "reviews" : null;
   if (group === "api") return /\/annotations(\?|$)/u.test(call) ? "annotations" : /\/check-runs(\?|$)/u.test(call) ? "checks" : /\/status(\?|$)/u.test(call) ? "status" : /\/rules\/branches\//u.test(call) ? "rules" : /\/actions\/runs\?/u.test(call) ? "runs" : /\/compare\//u.test(call) ? "compare" : null;
+  if (group === "pr" && call === "list" && args.some((arg, index) => arg === "--state" && args[index + 1] === "merged")) return "merged";
   return group === "pr" && (["list", "create", "edit", "view", "merge"] as readonly string[]).includes(call) ? (call as (typeof GH_CALLS)[number]) : null;
 }
 
@@ -212,7 +213,7 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * file its `--body-file` names, and answers from the answer `answer` set when
  * the count named the call, a call that a `held` answer holds from the answer
  * that stands once the case releases it. Where the
- * case set no answer, `pr list` lists no pull request, `pr create` and `pr
+ * case set no answer, `pr list` lists no pull request, open or merged, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
  * request open into `main`, no draft, with the worktree's head as its head
  * and no check, `pr merge` prints nothing and exits with 0, `repo view`
@@ -252,8 +253,8 @@ function writeGhStandIn(folder: string): void {
     script,
     [
       `d='${folder}'`,
-      // A call's answer is keyed by its `pr` subcommand, `gh repo view`'s by `repo`, and the reads of a failed check's output by their kind (`GH_CALLS`).
-      'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; fi',
+      // A call's answer is keyed by its `pr` subcommand, the list of merged pull requests by `merged`, `gh repo view`'s by `repo`, and the reads of a failed check's output by their kind (`GH_CALLS`).
+      'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; elif [ "$1 $2" = "pr list" ]; then case "$*" in *"--state merged"*) k=merged ;; esac; fi',
       'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; */rules/branches/*) k=rules ;; */actions/runs\\?*) k=runs ;; */compare/*) k=compare ;; esac; fi',
       // The comments read is told from the read of the draft releases by its query's text, which alone reads review threads.
       // The reviews read of a merge is told by its query's name, which no other query holds.
@@ -298,7 +299,7 @@ function writeGhStandIn(folder: string): void {
       'elif [ "$k" = graphql ]; then echo \'{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}\'',
       `elif [ "$k" = ${COMMENTS_CALL} ]; then echo '${NO_WRITING}'`,
       `elif [ "$k" = reviews ]; then echo '${NO_REVIEWS}'`,
-      'elif [ "$k" = list ] || [ "$k" = annotations ]; then echo "[]"',
+      'elif [ "$k" = list ] || [ "$k" = merged ] || [ "$k" = annotations ]; then echo "[]"',
       `elif [ "$k" = checks ]; then echo '{"total_count":0,"check_runs":[]}'`,
       `elif [ "$k" = status ]; then echo '{"state":"pending","statuses":[]}'`,
       `elif [ "$k" = rules ]; then echo "[]"`,

@@ -505,8 +505,8 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * the commit the branch took from another work item's unmerged work, which
  * says how to take that work, in the colour of a failure, while the line
  * waits for it (`tookUnmerged`).
- * Above the decisions stands the sentence of a word of the person's that no
- * commit holds yet, while the work item owes one, in the colour of a
+ * Above the decisions stands the sentence of a word of the person's, or of
+ * the branch's new name, that no commit holds yet, while the work item owes one, in the colour of a
  * failure where its commit failed.
  * Under the decisions stands a line for each line of the work item's record
  * that the daemon did not read, and the section is drawn for those lines
@@ -562,7 +562,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
     });
     parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
   }
-  // The sentence of a word of the person's that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
+  // The sentence of a word of the person's, or of the branch's new name, that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));
   // The person's change of the route that no commit holds stands beside it, in the same form. Its reason is plain text, never markup.

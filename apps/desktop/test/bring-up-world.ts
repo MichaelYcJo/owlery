@@ -1,6 +1,7 @@
 // The world of the bring-up of a delegated work item's branch to its base
 // (`src/daemon/daemon-bring-up.ts`), which `daemon-bring-up.test.ts`,
-// `daemon-merge-leaves.test.ts` and `daemon-stage-turn.test.ts` start from:
+// `daemon-merge-leaves.test.ts`, `daemon-stage-turn.test.ts` and
+// `daemon-shared-commit.test.ts` start from:
 // work items whose base is a
 // remote's branch, cleared by the daemon's own chain on the fake adapter,
 // the moves of that base on the remote, and a stand-in for the person's `gh`
@@ -37,10 +38,13 @@ export const GATE_INPUT = "gated/";
  * place a set of files, each with its text, its branch commits them before
  * its chain runs. A work item whose place `keeps` names has the stored route
  * that opens the pull request and keeps the merge with the person while its
- * chain runs, so its routing answers `Merge` with `the person`. The run
+ * chain runs, so its routing answers `Merge` with `the person`. Where
+ * `whole` is given, the stored route is the whole Owl Chain, whose proofer
+ * finds nothing in round 1, and `whole` first changes the branches, given
+ * each work item's worktree. The run
  * folder then holds the store as it was before the chain.
  */
-export async function broughtCleared(titles: string[], files: Record<string, string>[] = [], keeps: readonly number[] = []): Promise<StandingWorld> {
+export async function broughtCleared(titles: string[], files: Record<string, string>[] = [], keeps: readonly number[] = [], whole?: (worktrees: string[]) => void): Promise<StandingWorld> {
   const built = await standingWorld(titles, { gate: GATE_GIVEN, keys: { "Check inputs": { "Broad gate": [GATE_INPUT] } } });
   const ends: Cleanups = [];
   try {
@@ -51,13 +55,14 @@ export async function broughtCleared(titles: string[], files: Record<string, str
       git(worktree, "add", "--", ...Object.keys(given));
       git(worktree, "commit", "--quiet", "-m", "feat: change the work's files");
     }
+    whole?.(built.workItems.map(({ worktree }) => worktree));
     git(built.made.repo, "push", "--quiet", "origin", `main:refs/heads/${BASE}`);
     git(built.made.repo, "fetch", "--quiet", "origin");
     rmSync(join(built.runDir, "work-items.json"), { force: true });
     writeStore(built.runDir, built.made.repo, built.workItems);
     const file = join(built.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, baseBranch: STORED_BASE, route: { route: "inspection", destination: keeps.includes(index) ? "pull-request" : "merge", answeredAt: NOW } }));
+    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, baseBranch: STORED_BASE, route: { route: whole === undefined ? "inspection" : "whole", destination: keeps.includes(index) ? "pull-request" : "merge", answeredAt: NOW } }));
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir: built.runDir, worktreesRoot: built.made.root, now: () => NOW, version: VERSION, gateEnv: { PATH: "/bin" } });
     const port = await d.listen(0);
@@ -165,5 +170,5 @@ export function turnGh(base: string) {
     ].join("\n"),
   );
   const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
-  return { gh: [gh] as [string], calls, set: (name: string): void => writeFileSync(join(folder, name), "") };
+  return { gh: [gh] as [string], calls, set: (name: string): void => writeFileSync(join(folder, name), ""), unset: (name: string): void => rmSync(join(folder, name)) };
 }

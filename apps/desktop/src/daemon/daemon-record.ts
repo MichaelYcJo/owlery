@@ -20,15 +20,15 @@ import { join } from "node:path";
 import type { Recorded } from "../shared/protocol-chain";
 import type { Decision, DecisionKind, LeftStep, Question, Unread } from "../shared/protocol-decisions";
 import type { WorkItemIssue } from "../shared/protocol-github";
-import { type BranchAsked, RECORD_TEXTS, branchRecord, branchToAsk } from "./branch-record";
+import { type BranchAsked, type BranchRecord, RECORD_TEXTS, branchRecord, branchToAsk } from "./branch-record";
 import { NOTHING_RECORDED } from "./chain-records";
 import { cutText } from "./daemon-text";
 import { decisionHanded } from "./decision-handed";
 import { workItemDirectory, writeRecord } from "./decision-record";
 import { type DecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { directoryFromTop } from "./late-reversals";
 import { type RecordFiles, filesOnDisk, readRecords } from "./record-files";
+import { type RecordPlace, directoryFromTop, recordPlace } from "./record-source";
 import type { RecordTimes } from "./record-times";
 import { recordSent, timedBlocks } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
@@ -82,6 +82,8 @@ export class RecordSubject {
   private readonly lastNamed = new Map<number, WorkItemIssue>();
   // The branch and its commit at which a pass last read the records of each work item whose folder is gone by hand, by the work item's id. A commit never changes, so while the branch stands there git is asked for nothing of them. A read in the folder or in a store takes the entry out.
   private readonly readAt = new Map<number, string>();
+  // The branch and the directory on it that the last answered read of the branch found for each work item whose folder was gone by hand then, by the work item's id: null where the commit it read names none or more than one. A read that failed leaves the entry as it stands, and it is used while the folder is gone by hand and the branch still answers for the work item (`placeOf`).
+  private readonly onBranch = new Map<number, { branch: string; directory: string | null }>();
   // What the last read of each such work item's branch threw where it failed, by the work item's id, so the log does not say it again at each pass. A read in the folder or in a store takes the entry out.
   private readonly failed = new Map<number, string>();
 
@@ -116,13 +118,35 @@ export class RecordSubject {
     return this.storedRecord(item.id) === undefined && !existsSync(item.worktree);
   }
 
+  /** What the daemon holds of the records of a work item whose folder is gone by hand, or undefined where the folder is not. */
+  heldWithoutFolder(held: Held): RecordRead | undefined {
+    return this.goneByHand(held) ? (this.recordsRead.get(held.item.id) ?? NO_RECORD) : undefined;
+  }
+
   /** The branch asked for the records of a work item whose folder is gone by hand, or null where the folder is not and where no branch answers for it (`branch-record.ts#branchToAsk`). */
   private branchAsked(held: Held): BranchAsked | null {
     return this.goneByHand(held) ? branchToAsk(held, this.store.workItems()) : null;
   }
 
-  /** Holds the records of a work item whose folder is gone by hand, its issue among them, from the files its branch held at the daemon's start (`start-reads.ts#readAtStart`). Where the folder came back meanwhile, the next read of its records takes the folder's own. */
-  readFromBranch({ item }: Held, files: RecordFiles): void {
+  /**
+   * Where the work item's committed records are read, by which its facts at a
+   * commit, its inspection sheet, its late reversals and the look for its pull
+   * request find them (`record-source.ts#recordPlace`). For a work item whose
+   * folder is gone by hand it is the directory the last answered read of its
+   * branch found there, and null before a read answered, where that read found
+   * none, and where no branch answers for the work item now. It asks git
+   * nothing.
+   */
+  placeOf(held: Held): RecordPlace | null {
+    return recordPlace(held, this.storedRecord(held.item.id), () => {
+      const found = this.onBranch.get(held.item.id);
+      return found !== undefined && this.branchAsked(held)?.branch === found.branch ? found.directory : null;
+    });
+  }
+
+  /** Holds the records of a work item whose folder is gone by hand, its issue among them, from the files its branch held at the daemon's start (`start-reads.ts#readAtStart`), and the directory they stood in there (`placeOf`). Where the folder came back meanwhile, the next read of its records takes the folder's own. */
+  readFromBranch({ item }: Held, files: BranchRecord): void {
+    if (item.branch !== null) this.onBranch.set(item.id, { branch: item.branch, directory: files.directory });
     this.take(item.id, files, this.issueIn(files).issue);
   }
 
@@ -137,7 +161,7 @@ export class RecordSubject {
    * not say (`branch-record.ts#branchRecord`), and where git failed or had not
    * answered in that time. The log says why, and not again while the folder
    * stays gone and the next reads fail for the same reason, and the next pass
-   * tries again. The issue stays the one the work item last named.
+   * tries again. A read that was answered gives the directory it found, or that it found none, to `placeOf`. The issue stays the one the work item last named.
    */
   async readAtHead({ item: { id } }: Held, { branch, head }: { branch: string; head: string }): Promise<boolean> {
     /** The branch to ask as the store and the disk stand now, or null where it is another by now, as after a delete, an archive, a rename or the folder's return. */
@@ -149,7 +173,7 @@ export class RecordSubject {
     const at = `${head} ${branch}`;
     const before = asked();
     if (before === null || this.readAt.get(id) === at) return false;
-    let files: RecordFiles | null;
+    let files: BranchRecord | null;
     try {
       files = await branchRecord(before, RECORD_TEXTS, AbortSignal.timeout(this.options.branchReadMs ?? BRANCH_READ_MS), head);
     } catch (error) {
@@ -160,6 +184,7 @@ export class RecordSubject {
     }
     if (asked() === null) return false;
     this.readAt.set(id, at);
+    this.onBranch.set(id, { branch, directory: files?.directory ?? null });
     if (files === null) return false;
     const changed = this.take(id, files, this.lastNamed.get(id) ?? null);
     this.flushTimes();

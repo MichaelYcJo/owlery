@@ -12,7 +12,10 @@
 // once to its end. Once the release is open, the dialog names the issues of
 // its milestone as the daemon follows it through the stand-in, and hands over
 // one a person added to the milestone (#1238), and the plan of a version typed
-// stays while a refresh reads the milestone again. The repository's `.worktreesetup` notes each
+// stays while a refresh reads the milestone again, and while the lists carry a
+// later read of the release's close (#1928). With thirty issues in the milestone
+// the list of releases scrolls, and its presses end clear of the scroll bar
+// (#1778). The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
 // no agent starts. A later case of the same app presses the dialog's ask for
@@ -27,12 +30,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
-import { RELEASE_MERGE_ASKED } from "../src/renderer/view/release";
+import { HAND_OVER, RELEASE_MERGE_ASKED, TAKE_NUMBER } from "../src/renderer/view/release";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
-import { alive, atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { alive, atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { pressRefresh } from "./refresh-press";
 import { milestone, releaseGh, viewed } from "./release-gh";
@@ -234,12 +237,12 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-cancel");
   });
 
-  it("keeps the plan of the version typed when a read of the open release's milestone fails, and when one reads another issue, since a read moves no release (round 1's finding 1)", async () => {
+  it("keeps the plan of the version typed when a read of the open release's milestone fails, when one reads another issue, and when the lists carry a later read of the release's close, since a read moves no release (round 1's finding 1, #1928 S1)", async () => {
     const plan = `document.getElementById("release-plan").textContent`;
     const says = `[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
-    // The counts are of the `planRelease` messages the window sends for each version. The one of the version typed holds the plan the case keeps: the daemon refuses it before it calls `gh`, since release 0.8.0 holds release/next, so no call of the stand-in tells of it. A plan the dialog drops is asked again and adds to that count, as one it drops at a new `readAt` of the release's `close` does. The one of 0.8.0 holds the plan the dialog asks for the setup, once at an opening. Each message is counted as it is sent, so a late answer changes neither count (#1707).
-    await app.evaluate(`(() => { window.plansAsked = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { const message = JSON.parse(said); if (message.type === "planRelease") window.plansAsked.push(message.version); return send.call(this, said); }; })()`);
+    // The counts are of the `planRelease` messages the window sends for each version. The one of the version typed holds the plan the case keeps: the daemon refuses it before it calls `gh`, since release 0.8.0 holds release/next, so no call of the stand-in tells of it. A plan the dialog drops is asked again and adds to that count. The one of 0.8.0 holds the plan the dialog asks for the setup, once at an opening. Each message is counted as it is sent, so a late answer changes neither count (#1707).
+    await app.evaluate(`(() => { window.plansAsked = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { const message = JSON.parse(said); if (message.type === "planRelease") window.plansAsked.push(message.version); if (window.daemonSocket !== this) { window.daemonSocket = this; this.addEventListener("message", (event) => { const heard = JSON.parse(event.data); if (heard.type === "inbox") window.lastInbox = heard; }); } return send.call(this, said); }; })()`);
     const plansAsked = (): Promise<number[]> => value<number[]>(`["0.8.0", "0.9.0"].map((asked) => window.plansAsked.filter((version) => version === asked).length)`);
     await openDialog();
     await put("release-version", "0.9.0", "input");
@@ -255,6 +258,28 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // A plan dropped at either draw reads "Asking what the release takes…" until the answer to its new ask comes, so once the plan reads as typed again a drop's ask stands in its count.
     await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the two reads");
     expect(await plansAsked()).toEqual([1, 1]);
+    // The daemon reads a close again by a timer of two minutes and sends its new time with the lists it sends next for another reason, so the case hands the window the last lists the daemon sent with the time and the sentence of the release's close changed, as such lists carry them. The sentence tells that the row was drawn from them.
+    const waits = "The close waits for the merge of #9.";
+    await app.evaluate(`(() => { const lists = window.lastInbox; window.daemonSocket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ ...lists, releases: lists.releases.map((release) => ({ ...release, close: { pullRequest: null, mergeCommit: null, tagged: false, ...release.close, says: ${JSON.stringify(waits)}, readAt: (release.close?.readAt ?? 0) + 120000 } })) }) })); })()`);
+    await app.until(`document.getElementById("release-releases").textContent.includes(${JSON.stringify(waits)})`, "the row with the sentence of the later read of the close");
+    await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the later read of the close");
+    expect(await plansAsked()).toEqual([1, 1]);
+    await app.click("#release-cancel");
+  });
+
+  it("ends each press of the releases' list, Hand over on the rows of a release's issues among them, 16 points or more before the list's room for its rows ends once the list scrolls, so the scroll bar covers none (#1778 S7)", async () => {
+    gh.write("milestone-issues.json", Array.from({ length: 30 }, (_, at) => ({ number: 20 + at, title: `Issue ${String(20 + at)}`, html_url: `https://github.com/owner/project/issues/${String(20 + at)}`, state: "open" })));
+    await openDialog();
+    await pressRefresh(app, "page");
+    await app.until(`document.querySelectorAll("#release-releases > li > ul button").length === 30`, "Hand over on each of the thirty issues");
+    const read = await value<{ scrolls: boolean; presses: string[]; least: number }>(`(async () => {
+      await ${FRAMES_PAST};
+      const list = document.getElementById("release-releases");
+      const end = list.getBoundingClientRect().left + list.clientLeft + list.clientWidth;
+      const presses = [...list.querySelectorAll("button")];
+      return { scrolls: list.scrollHeight > list.clientHeight, presses: [...new Set(presses.map((press) => press.textContent))].sort(), least: Math.min(...presses.map((press) => end - press.getBoundingClientRect().right)) };
+    })()`);
+    expect({ ...read, least: Math.round(read.least) }).toEqual({ scrolls: true, presses: [HAND_OVER, TAKE_NUMBER].sort(), least: 16 });
     await app.click("#release-cancel");
   });
 

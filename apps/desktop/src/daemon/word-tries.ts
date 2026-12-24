@@ -1,5 +1,5 @@
 // The tries of an owed commit, of the person's words in a work item's record
-// (`daemon-word.ts`) and of the person's change of its route in its view
+// and of the branch's new name in its `routing.md` (`daemon-word.ts`) and of the person's change of its route in its view
 // (`daemon-route.ts`): whether what runs in the work item holds a try,
 // whether a try that nothing holds is due, the failed tries after one more
 // failure, and what the commit waits for as the lists carry it. Both
@@ -11,13 +11,13 @@
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { cutText } from "./daemon-text";
 
-/** How long after a failed try to commit a word of the person's, or a change of the route, the daemon tries again, where the options name no time. Each further failure doubles the wait, to `WORD_RETRY_MAX_MS` at most. */
+/** How long after a failed try to commit a word of the person's, a branch's new name, or a change of the route, the daemon tries again, where the options name no time. Each further failure doubles the wait, to `WORD_RETRY_MAX_MS` at most. */
 export const WORD_RETRY_MS = 60_000;
 
-/** The longest wait between two tries to commit a word of the person's, or a change of the route. */
+/** The longest wait between two tries to commit a word of the person's, a branch's new name, or a change of the route. */
 export const WORD_RETRY_MAX_MS = 60 * 60_000;
 
-/** The failed tries to commit a work item's owed words, or its change of the route: how many failed one after another, what the last said, as the log holds it and as the lists carry it, when the next is due, by the daemon's clock, and the text of the file the commit holds and the branch's head the last one was made at. */
+/** The failed tries to commit a work item's owed words and its branch's new name, or its change of the route: how many failed one after another, what the last said, as the log holds it and as the lists carry it, when the next is due, by the daemon's clock, and the text of what the commit holds and the branch's head the last one was made at. */
 export interface WordTries {
   failures: number;
   said: string;
@@ -27,7 +27,7 @@ export interface WordTries {
   head: string | null;
 }
 
-/** Which owed commit is tried: the person's words in the work item's record, or the person's change of its route in its view. */
+/** Which owed commit is tried: `words`, the person's words in the work item's record and the branch's new name in its `routing.md`, or the person's change of its route in its view. */
 export type OwedKind = "words" | "route";
 
 /** What runs in the work item when a try of its owed commit is weighed, as the daemon reads it. */
@@ -40,7 +40,7 @@ export interface WhatRuns {
   paneStage: PaneStage | null;
 }
 
-/** What a turn of the pass weighs a try that nothing holds against: the daemon's clock, whether the turn before found the try held and this one finds it free, and the text of the file the commit holds and the branch's head as they stand now. */
+/** What a turn of the pass weighs a try that nothing holds against: the daemon's clock, whether the turn before found the try held and this one finds it free, and the text of what the commit holds and the branch's head as they stand now. */
 export interface TryAt {
   now: number;
   released: boolean;
@@ -48,7 +48,7 @@ export interface TryAt {
   head: string | null;
 }
 
-/** What a try that failed leaves to weigh the next against: what git said, the daemon's clock at the failure, the first wait the options name, if any, and the text of the file the commit holds and the branch's head the try was made at. */
+/** What a try that failed leaves to weigh the next against: what git said, the daemon's clock at the failure, the first wait the options name, if any, and the text of what the commit holds and the branch's head the try was made at. */
 export interface FailedTry {
   said: string;
   now: number;

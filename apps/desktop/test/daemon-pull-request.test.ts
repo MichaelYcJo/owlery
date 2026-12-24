@@ -19,7 +19,7 @@ import { outputFileName } from "../src/daemon/check-output";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
-import { cleanups, daemon, client, settled } from "./daemon-run";
+import { cleanups, daemon, client, settled, withDirectory } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
 import { CASE_MS, pause, until } from "./waits";
 
@@ -200,6 +200,19 @@ describe("the watch of an open pull request", () => {
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
     await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the comments read of the pull request the look found");
     expect(w.gh.commentReads()).toEqual([["api", "graphql", ...commentsArgs(PULL_REQUEST_URL, 1)]]);
+  });
+
+  it("follows the pull request of a work item whose folder a person removed by hand and whose branch they had pushed under another name with its records, by the directory the branch gives (#1922, R7)", async () => {
+    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      withDirectory({ worktree, branch });
+      git(worktree, "add", "--all");
+      git(worktree, "commit", "--quiet", "-m", "records");
+      git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/elsewhere");
+      rmSync(worktree, { recursive: true });
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "elsewhere", isCrossRepository: false }]) });
+    });
+    expect(await until(() => w.inStore() ?? undefined, "the pull request the look found")).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open" });
   });
 
   it("reads a pull request the look found open again after the short wait, not the rest wait, while its body carries no inspection and its stored pushed is empty (#1463, G7)", async () => {

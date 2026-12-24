@@ -12,7 +12,9 @@ configuration that git reads. The pull request's runner holds no person's
 global configuration, so a conflict that a merge driver named in
 `.gitattributes` and defined only in a person's configuration resolved is
 listed there as a path the resolution changed. The daemon runs its commands
-with no global and no system configuration for the same reading.
+with no global and no system configuration, and with no attributes file
+but the repository's own and one its configuration names, for the same
+reading.
 
 `read` judges one commit:
 

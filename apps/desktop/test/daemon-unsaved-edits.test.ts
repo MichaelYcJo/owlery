@@ -25,7 +25,7 @@ import { UNSAVED_EDITS_FOLDER, UnsavedEditStore } from "../src/daemon/unsaved-ed
 import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
 import { answerTo, archivePlanOf } from "./daemon-archive-cases";
-import { type Client, NONE_RUNNING, cleanups, client, daemon, logged, silent, storedWorlds, withStoredWorkItems } from "./daemon-run";
+import { type Client, NONE_RUNNING, cleanups, client, daemon, logged, silent, storedWorlds, withStoredWorkItems, listsRead } from "./daemon-run";
 import { type Answer, asked } from "./hand-git-cases";
 import { standIn } from "./stand-ins";
 
@@ -104,6 +104,8 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(ready.workItems.find(({ id }) => id === a.id)?.unsavedEdit).toBe(".env");
     expect(await editOf(second, a.id)).toEqual(ENV);
 
+    // The lists of the hello's read of git come before the count.
+    await listsRead(second);
     const counted = listsCount(second);
     expect(await dropped(second, a.id)).toEqual({ type: "unsavedEditDropped", requestId: expect.any(Number) as unknown, workItemId: a.id });
     expect(listsCount(second)).toBe(counted + 1);

@@ -13,6 +13,7 @@
 // it reads that other subjects share and the acts of other subjects it calls
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
@@ -27,11 +28,13 @@ import { READING_SAYS, chainStoppedSays } from "./chain/says";
 import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
-import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
+import { type BatchRecord, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
-import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
+import { readDecisionRecord } from "./decision-record-text";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { RecordSubject } from "./daemon-record";
+import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
@@ -90,6 +93,8 @@ export interface ChainStartUses {
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf" | "paneStageOf">;
   accountsSubject: Pick<AccountsSubject, "loggedUsage">;
+  /** What the daemon holds of the records of a work item whose folder is gone by hand (`daemon-record.ts#RecordSubject.heldWithoutFolder`). */
+  heldWithoutFolder: RecordSubject["heldWithoutFolder"];
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends one client a message. */
@@ -107,6 +112,10 @@ export interface ChainStartUses {
 export class ChainStartSubject {
   // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each goes on from its records once the root has built every subject (`resumeCuts`).
   private readonly cut: ReadonlySet<number>;
+  // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
+  private readonly withoutFolder: readonly number[];
+  // The requests whose turn waits in the queue of changes and has not begun (`startRequest`).
+  private readonly turnsQueued = new Set<number>();
   private readonly store: ChainStartUses["store"];
   private readonly ledger: ChainStartUses["ledger"];
   private readonly chains: ChainStartUses["chains"];
@@ -115,6 +124,7 @@ export class ChainStartSubject {
   private readonly isClosed: ChainStartUses["isClosed"];
   private readonly workItems: ChainStartUses["workItems"];
   private readonly accountsSubject: ChainStartUses["accountsSubject"];
+  private readonly heldWithoutFolder: ChainStartUses["heldWithoutFolder"];
   private readonly broadcastInbox: ChainStartUses["broadcastInbox"];
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
@@ -131,6 +141,7 @@ export class ChainStartSubject {
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
     this.accountsSubject = uses.accountsSubject;
+    this.heldWithoutFolder = uses.heldWithoutFolder;
     this.broadcastInbox = uses.broadcastInbox;
     this.send = uses.send;
     this.queueChange = uses.queueChange;
@@ -141,17 +152,45 @@ export class ChainStartSubject {
     // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
     // reads it in the request it left. A work item whose chain the load read `running`, which the load reads as `stopped`
     // (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and `resumeCut` starts it again, and leaves the
-    // request through `chainSet` where that start is refused.
-    const cut = new Set(this.store.cutAtLoad());
+    // request through `chainSet` where that start is refused. One whose folder does not stand is judged after the start's reads
+    // (`branchesReadAtStart`), since nothing says yet whether it holds its batch.
+    this.cut = new Set(this.store.cutAtLoad());
+    const withoutFolder: number[] = [];
     for (const held of this.store.workItems()) {
-      const leaves = leavesAtStart(held, {
-        cut: (id) => cut.has(id),
-        shared: ({ item }) => this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request),
-        holds: (each) => holdsBatch(this.batchItemOf(each)),
-      });
-      if (leaves) this.store.setWorkItem(held.item.id, { request: this.store.newRequest() });
+      if (existsSync(held.item.worktree)) this.leaveAtStart(held);
+      else if (held.item.archivedAt === null && held.item.request !== null) withoutFolder.push(held.item.id);
     }
-    this.cut = cut;
+    this.withoutFolder = withoutFolder;
+  }
+
+  /** Gives a work item a request of its own at the daemon's start where `request-hold.ts#leavesAtStart` says it leaves the one it names. */
+  private leaveAtStart(held: Held): void {
+    const leaves = leavesAtStart(held, {
+      cut: (id) => this.cut.has(id),
+      shared: ({ item }) => this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request),
+      holds: (each) => holdsBatch(this.batchItemOf(each)),
+    });
+    if (leaves) this.store.setWorkItem(held.item.id, { request: this.store.newRequest() });
+  }
+
+  /**
+   * Judges the work items that had no folder at the daemon's start, once the
+   * start read the archives' stores and asked the branches
+   * (`daemon-archive.ts#ArchiveSubject.recover`), before
+   * `daemon.ts#Daemon.listen` takes a client: each leaves its request as
+   * `leaveAtStart` says, one whose branch did not answer in time as one that
+   * holds no batch. Then the turn of each request they were in is taken
+   * (`startRequest`), and that of each request with a chain that rests on the
+   * hold or is parked, since a batch that a branch has now given, or an act
+   * whose turn the end of the daemon before this one cut off, may have ended
+   * the wait.
+   */
+  branchesReadAtStart(): void {
+    const items = this.withoutFolder.flatMap((id) => this.store.workItem(id) ?? []);
+    const requests = new Set(items.flatMap(({ item }) => item.request ?? []));
+    for (const held of items) this.leaveAtStart(held);
+    for (const { item } of this.store.workItems()) if (item.archivedAt === null && item.request !== null && (item.chain?.state === "parked" || restingOnHold(item.chain) !== undefined)) requests.add(item.request);
+    for (const request of requests) this.startRequest(request);
   }
 
   /** Whether the daemon closed (`ChainStartUses.isClosed`). */
@@ -486,24 +525,38 @@ export class ChainStartSubject {
   /**
    * Starts the chains a request's batch held, through the queue of changes,
    * once the batch no longer holds them: where the request's batch, read
-   * from the records of its work items as their worktrees hold them
+   * from the records of its work items as `batchItemOf` reads them
    * (`batch.ts#requestBatch`), holds no work item framing and no open
    * question (`request-hold.ts#turnHolds`), it starts each work item of the
    * request that `request-hold.ts#startsAtTurn` gives, in the order of the
-   * request's work items, one start after another. A start refused as any
-   * start is (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`, `whyNoChain`)
-   * leaves that chain `stopped` as `request-hold.ts#turnStopped` gives it,
-   * and the others start. Where the batch still holds them, it starts nothing
+   * request's work items, one start after another. Where nothing runs in a
+   * work item for now (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as
+   * while its folder is away or an archive of it is under way, or where the
+   * start is refused while no worktree stands at its path
+   * (`record-source.ts#worktreePlace`), as while the folder is copied back,
+   * its chain rests on the hold with a sentence that says why, and a later
+   * turn starts it. A start refused otherwise (`whyNoChain`) leaves that
+   * chain `stopped` as `request-hold.ts#turnStopped` gives it. The others
+   * start in each case. Where the batch still holds them, it starts nothing
    * and writes again each chain `request-hold.ts#heldAgain` gives, with the
-   * sentence `batchHeld` now gives it. A chain in any other state is left as it is,
+   * hold's sentence as the batch this turn read gives it (`request-hold.ts#holdSays`). A chain in any other state is left as it is,
    * so a second call starts nothing a first one started. It runs after the
    * answers of `daemon-word.ts#WordSubject.answerBatch` are written, the first time a run of a chain of
-   * a work item of the request passes the request's hold (`daemon-chain-run.ts#ChainRunSubject.runChain`), and
-   * at the end of each such run.
+   * a work item of the request passes the request's hold (`daemon-chain-run.ts#ChainRunSubject.runChain`),
+   * at the end of each such run, once a work item of the request is archived
+   * (`daemon-archive.ts#ArchiveSubject.archiveWorkItem`) or deleted (`daemon-work-items.ts#WorkItemsSubject.deleteOne`),
+   * at the daemon's start (`branchesReadAtStart`), and at each pass while a chain of the request rests on the
+   * hold (`daemon-reads.ts#ReadsSubject.readCommits`), which meets a folder that came back and a batch a branch gives.
+   * A call while a turn of the request waits in the queue queues no other,
+   * since that turn reads everything after the call.
    * Nothing starts after the daemon's close (`daemon.ts#Daemon.queueChange`).
    */
   startRequest(request: number): void {
+    if (this.turnsQueued.has(request)) return;
+    this.turnsQueued.add(request);
     void this.queueChange(async () => {
+      // Before the first read, so a call made from here on queues a turn of its own.
+      this.turnsQueued.delete(request);
       const batch = requestBatch(
         this.store
           .workItems()
@@ -514,26 +567,36 @@ export class ChainStartSubject {
       const resting = (id: number) => restingOnHold(this.store.workItem(id)?.item.chain);
       if (turnHolds(batch)) {
         for (const { id } of batch.workItems) {
-          const again = heldAgain(resting(id), () => this.batchHeld(id));
+          // Each pass takes this turn while the request waits for the person, so the others are those of the batch the turn read, and it reads each record once however many chains rest.
+          const again = heldAgain(resting(id), () => holdSays(requestBatch(batch.workItems.filter((other) => other.id !== id), request), (other) => this.store.workItem(other)?.item.title ?? String(other)));
           if (again !== null) this.chainSet(id, again);
         }
         return;
       }
+      let started = false;
       for (const { id, record } of batch.workItems) {
-        const chain = this.store.workItem(id)?.item.chain;
-        if (!startsAtTurn(chain, record, () => resting(id))) continue;
-        try {
-          const gone = this.workItems.whyNoRun(id);
-          if (gone !== null) throw new Error(gone);
-          const held = this.store.workItem(id);
-          if (!held) continue;
-          await this.beginChain(id, held.item.worktree, false);
-        } catch (error) {
-          const stopped = turnStopped(this.store.workItem(id)?.item.chain, error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
-          if (stopped !== null) this.chainSet(id, stopped);
+        const held = this.store.workItem(id);
+        const chain = held?.item.chain;
+        if (!held || !chain || !startsAtTurn(chain, record, () => resting(id))) continue;
+        let why = this.workItems.whyNoRun(id);
+        if (why === null) {
+          try {
+            await this.beginChain(id, held.item.worktree, false);
+            started = true;
+          } catch (error) {
+            const refused = error instanceof Error ? error.message : String(error);
+            if (worktreePlace(held.item) === null) why = refused;
+            else {
+              const stopped = turnStopped(this.store.workItem(id)?.item.chain, refused, () => (this.options.now ?? Date.now)());
+              if (stopped !== null) this.chainSet(id, stopped);
+            }
+          }
         }
+        if (why === null) continue;
+        const says = `The work item waits: ${why.replace(/\.*$/u, "")}.`;
+        if (resting(id)?.says !== says) this.chainSet(id, { ...chain, state: "rested", waits: "request", says, since: chain.state === "rested" ? chain.since : (this.options.now ?? Date.now)() });
       }
-      this.broadcastInbox();
+      if (started) this.broadcastInbox();
     });
   }
 
@@ -676,16 +739,24 @@ export class ChainStartSubject {
    * directory as its worktree holds it, committed or not, with that record.
    * The record is null where the work item has no directory of its own, its
    * directory holds no record, or the record cannot be read, and such a work
-   * item holds no batch.
+   * item holds no batch. Where the folder is gone by hand the record is the
+   * one the daemon holds, as the lists carry it (`request-hold.ts#heldRecord`),
+   * so a work item whose batch is answered holds back no other of its request.
    */
-  batchItemOf({ item }: Held): BatchItem & { record: DecisionRecord | null } {
-    const directory = workItemDirectory(item.worktree, item.branch);
-    let record: DecisionRecord | null = null;
-    try {
-      const text = directory === null ? null : repositoryFileText(join(directory, RECORD_FILE));
-      record = text === null ? null : readDecisionRecord(text);
-    } catch {
-      record = null;
+  batchItemOf(held: Held): BatchItem & { record: BatchRecord | null } {
+    const { item } = held;
+    // The folder is asked for here first, since the constructor reads work items whose folder stands before the record's subject is built.
+    const without = existsSync(item.worktree) ? undefined : this.heldWithoutFolder(held);
+    let record: (BatchRecord & { noBatch: string | null }) | null = null;
+    if (without !== undefined) record = { ...heldRecord(without.questions), noBatch: without.noBatch ?? null };
+    else {
+      const directory = workItemDirectory(item.worktree, item.branch);
+      try {
+        const text = directory === null ? null : repositoryFileText(join(directory, RECORD_FILE));
+        record = text === null ? null : readDecisionRecord(text);
+      } catch {
+        record = null;
+      }
     }
     return {
       id: item.id,
@@ -702,14 +773,14 @@ export class ChainStartSubject {
    * or null, as `request-hold.ts#holdSays` words it from the other work items
    * of its request (`othersOfRequest`) and their titles in the store. A work
    * item archived holds no other, and one whose chain stopped before its batch
-   * has taken a request of its own (`chainSet`, or the constructor's leave
-   * at the start) and holds none of the request it left.
+   * has taken a request of its own (`chainSet`, or `leaveAtStart` at the
+   * daemon's start) and holds none of the request it left.
    */
   batchHeld(workItemId: number): string | null {
     return holdSays(this.othersOfRequest(workItemId), (id) => this.store.workItem(id)?.item.title ?? String(id));
   }
 
-  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as their worktrees hold them, or null where it was handed over in no request. */
+  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as `batchItemOf` reads them, or null where it was handed over in no request. */
   private othersOfRequest(workItemId: number): RequestBatch<BatchItem> | null {
     const request = this.store.workItem(workItemId)?.item.request ?? null;
     if (request === null) return null;

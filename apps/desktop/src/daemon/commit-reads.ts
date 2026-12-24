@@ -10,6 +10,7 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type TakenWork } from "../shared/protocol-chain";
 import { mergeResolution } from "./merge-resolution";
+import { type SharedState, sameShared, sharedState } from "./shared-state";
 import { baseRef } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
@@ -84,7 +85,7 @@ export async function holdsCommit(worktree: string, holder: string, held: string
   return false;
 }
 
-/** The commit two names last shared, whole: what `git merge-base` prints for them. Null where they share none, and where either names no commit. */
+/** The commit two names last shared, whole: what `git merge-base` prints for them, which is one of them where they share more than one (`shared-state.ts` reads them all). Null where they share none, and where either names no commit. */
 export async function sharedCommit(worktree: string, one: string, other: string): Promise<string | null> {
   const asked = await gitIn(worktree, ["merge-base", one, other]);
   return asked.failed ? null : (asked.printed[0] ?? null);
@@ -232,10 +233,9 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
 /**
  * The paths the commits that `to` holds and `from` does not changed, each
  * once, a merge's own changes left out, and with `outside`, a commit, the
- * commits it holds left out too. With the commit the branch last shared
- * with its base there, which holds each commit of the base a merge
- * brought, they are the branch's own commits, as the pull request check's
- * rounds arm walks them
+ * commits it holds left out too. With the base's own commit there, they are
+ * the commits the base does not hold, as the pull request check's rounds arm
+ * walks them
  * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). A merge's
  * resolution is read apart, which the order owes a round for where it
  * changed a path outside the work item's directory
@@ -423,11 +423,10 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
 /**
  * The commits of the branch's own after `from` up to `to`, the oldest first,
  * that change a path outside the folder `folder`, from the worktree's top: a
- * merge is none of them, and with `outside`, the commit the branch last
- * shared with its base, the commits it holds are left out, as
- * `pathsOfCommits` reads the branch's own commits. A commit whose changes lie
- * in the folder alone is none of them. It throws git's words where a name
- * names no commit.
+ * merge is none of them, and with `outside`, the base's own commit, the
+ * commits it holds are left out, as `pathsOfCommits` leaves them out. A
+ * commit whose changes lie in the folder alone is none of them. It throws
+ * git's words where a name names no commit.
  */
 export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string): Promise<string[]> {
   // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
@@ -468,13 +467,59 @@ export async function newestCommitOutside(worktree: string, from: string, to: st
  */
 export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: string; on: "runner"; check: string } | { path: null; on: "unread"; merge: string; why: string };
 
-/** What the trees of `cleared`, `to` and the commits they last shared with `base` say, as `pathsSinceCleared` reads them; null where `base` names no commit or git names no commit that `to` or `cleared` shares with it. */
-async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; based: Set<string>; still: string[]; left: string } | { moved: string[]; based: null; still: null; left: null }> {
+/**
+ * What the trees of `cleared` and `to` say against the states each last
+ * shared with `base` (`shared-state.ts#sharedState`), at the paths git
+ * selects by `pathspecs`, and at every path where none is given. `moved` are
+ * the paths at which the two commits differ. `dropped` are the paths whose
+ * content on the base moved since `cleared` shared it and that `to` does not
+ * hold, though `to` and `cleared` hold one content there: the paths `to`
+ * changes against its shared state in git's order, then the ones git's merge
+ * of the shared commits conflicts at. `compared` is what the two shared
+ * states show: the paths that differ between them (`based`), the paths `to`
+ * changes against its own (`still`), the state `cleared` shared (`left`), and
+ * the paths at which git's merge of either's shared commits conflicts while
+ * the two states differ (`conflicted`). A state's content at such a path is
+ * no content the two shared, so the path is read as one the base moved.
+ *
+ * `compared` is null where either has no shared state. Where `base` names no
+ * commit, or git names none that `to` or `cleared` shares with it, `dropped`
+ * is empty. Where git could not merge the shared commits of either, `dropped`
+ * is read against each of them alone: a path that differs between a commit
+ * `cleared` shared and one `to` shares, and between `to` and one it shares.
+ * It is empty where both share the same commits.
+ */
+async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; dropped: string[]; compared: { based: Set<string>; still: string[]; left: string; conflicted: string[] } | null }> {
   const moved = await pathsBetween(worktree, cleared, to, pathspecs);
-  const fork = await sharedCommit(worktree, to, base);
-  const left = await sharedCommit(worktree, cleared, base);
-  if (fork === null || left === null) return { moved, based: null, still: null, left: null };
-  return { moved, based: new Set(await pathsBetween(worktree, left, fork, pathspecs)), still: await pathsBetween(worktree, fork, to, pathspecs), left };
+  const held = new Set(moved);
+  const fork = await sharedState(worktree, to, base);
+  const left = await sharedState(worktree, cleared, base);
+  if (fork.state === null || left.state === null) {
+    const based = new Set<string>();
+    const still = new Set<string>();
+    if (!sameShared(fork, left)) {
+      for (const shares of fork.commits) {
+        for (const path of await pathsBetween(worktree, shares, to, pathspecs)) still.add(path);
+        for (const shared of left.commits) for (const path of await pathsBetween(worktree, shared, shares, pathspecs)) based.add(path);
+      }
+    }
+    return { moved, dropped: [...still].filter((path) => !held.has(path) && based.has(path)), compared: null };
+  }
+  const based = new Set(await pathsBetween(worktree, left.state, fork.state, pathspecs));
+  const still = await pathsBetween(worktree, fork.state, to, pathspecs);
+  const conflicted = sameShared(fork, left) ? [] : await selectedConflicts(worktree, left, fork, fork.state, pathspecs);
+  const doubtful = new Set(conflicted);
+  const changed = new Set(still);
+  const dropped = [...still, ...fork.conflicts.filter((path) => doubtful.has(path) && !changed.has(path))].filter((path) => !held.has(path) && (based.has(path) || doubtful.has(path)));
+  return { moved, dropped, compared: { based, still, left: left.state, conflicted } };
+}
+
+/** The paths at which the merges of `left`'s and `fork`'s shared commits conflict, each once, of those git selects by `pathspecs` among the paths of the worktree's index and of the commit `state`. It starts git only where there is a conflict and a pathspec. */
+async function selectedConflicts(worktree: string, left: SharedState, fork: SharedState, state: string, pathspecs: readonly string[]): Promise<string[]> {
+  const conflicts = [...new Set([...left.conflicts, ...fork.conflicts])];
+  if (conflicts.length === 0 || pathspecs.length === 0) return conflicts;
+  const selected = new Set(nulPaths(await git(worktree, ["ls-files", "-z", `--with-tree=${state}`, "--", ...pathspecs], BRANCH_OUTPUT_BYTES)));
+  return conflicts.filter((path) => selected.has(path));
 }
 
 /** Whether a path is the folder's own or below it, as `chain/step.ts#inFolder` reads one. */
@@ -520,47 +565,56 @@ async function writtenSince(worktree: string, cleared: string, to: string, base:
  * (`pr-check/skills/code-review/scripts/chain_check.py#since_cleared`):
  * first each merge after `cleared` that `writtenSince` lists whose
  * resolution cannot be read (`on` `unread`); then each path `to` still
- * changes against the commit it last shared with `base`, in git's order,
+ * changes against the state it last shared with `base`
+ * (`shared-state.ts#sharedState`), in git's order,
  * whose content at `to` moved since `cleared` and that a commit of the
  * branch's own after `cleared` changed (`on` `head`) or else only a merge's
  * resolution changed (`on` `resolution`), or, outside `folder`, a folder
- * from the worktree's top, whose content on the base moved since the commit
+ * from the worktree's top, whose content on the base moved since the state
  * `cleared` last shared with it (`on` `base`); then, in git's order, each
  * path `to` no longer changes whose content at `to` moved since `cleared`
- * and whose content on the base did not move since the commit `cleared`
+ * and whose content on the base did not move since the state `cleared`
  * last shared with it (`on` `head`): a commit after `cleared`, a merge's
  * resolution among them, took the change there back; and each such path
  * whose content on the base did move, that the pull request changed at
- * `cleared` against the commit `cleared` last shared with the base, and
+ * `cleared` against the state `cleared` last shared with the base, and
  * that a commit of the branch's own after `cleared` (`on` `head`) or else a
  * merge's resolution (`on` `resolution`) changed: it took the inspected
  * change back to the base's content. A path whose content
  * at `to` git's own merge of the base gave, which no commit of the branch's
  * own and no resolution changed, joins changes the inspection and the
  * base's own pull request cleared, so a merge of the base whose resolution
- * git made lapses nothing. Where `base` names no commit, or git names no
- * commit that `to` or `cleared` shares with it, each path at which the trees
- * of `cleared` and `to` differ is one, `on` `head`. The closing records are
+ * git made lapses nothing. A path at which git's own merge of the shared
+ * commits conflicts is read as one whose content on the base moved, where
+ * `to` and `cleared` share different commits with `base` (`treesSince`), so a
+ * merge that dropped nothing there can be named `on` `base`. Where `base`
+ * names no commit, or git names no commit that `to` or `cleared` shares with
+ * it, or git cannot merge the commits one of them shares, each path at which
+ * the trees of `cleared` and `to` differ is one, `on` `head`, and in the last
+ * of these each path outside `folder` that `treesSince` gives as dropped is
+ * one too, `on` `base`. The closing records are
  * among the paths, and the caller leaves them out. It throws git's words
  * where `cleared` or `to` names no commit.
  */
 export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
-  const { moved, based, still, left } = await treesSince(worktree, cleared, to, base, []);
-  if (based === null) return moved.map((path) => ({ path, on: "head" }));
+  const { moved, dropped, compared } = await treesSince(worktree, cleared, to, base, []);
+  const inFolder = ownPath(folder);
+  if (compared === null) return [...moved.map((path): LapsedPath => ({ path, on: "head" })), ...dropped.filter((path) => !inFolder(path)).map((path): LapsedPath => ({ path, on: "base" }))];
+  const { based, still, left, conflicted } = compared;
   const { own, resolved, unread } = await writtenSince(worktree, cleared, to, base);
   const held = new Set(moved);
-  const inFolder = ownPath(folder);
   const kept = new Set(still);
-  const lapsed = still.flatMap((path): LapsedPath[] => {
+  const unheld = new Set(dropped);
+  const lapsed = [...still, ...dropped.filter((path) => !kept.has(path))].flatMap((path): LapsedPath[] => {
     if (held.has(path)) {
       if (own.has(path)) return [{ path, on: "head" }];
       const merge = resolved.get(path);
       return merge === undefined ? [] : [{ path, on: "resolution", merge }];
     }
-    return based.has(path) && !inFolder(path) ? [{ path, on: "base" }] : [];
+    return unheld.has(path) && !inFolder(path) ? [{ path, on: "base" }] : [];
   });
   // A path `to` no longer changes against its fork with the base, whose content moved since `cleared`: where the base never moved it, a commit after `cleared`, a merge's resolution among them, took the change there back; where the base moved it too, the head holds the base's content, and the inspection lapses only where the pull request changed the path at `cleared` and a commit of the branch's own or a merge's resolution wrote it since.
-  const inspected = new Set(await pathsBetween(worktree, left, cleared, []));
+  const inspected = new Set([...(await pathsBetween(worktree, left, cleared, [])), ...conflicted]);
   const takenBack = moved.flatMap((path): LapsedPath[] => {
     if (kept.has(path)) return [];
     if (!based.has(path)) return [{ path, on: "head" }];
@@ -575,10 +629,11 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
 /**
  * The paths, outside `folder`, a folder from the worktree's top, at which a
  * merge of `base` after the commit `from` left the commit `to` without the
- * base's content: each path `to` still changes against the commit it last
+ * base's content: each path `to` still changes against the state it last
  * shared with `base`, in git's order, whose content at `to` did not move
- * since `from` and whose content on the base moved since the commit `from`
- * last shared with it. These are the paths `pathsSinceCleared` gives `on`
+ * since `from` and whose content on the base moved since the state `from`
+ * last shared with it, as `treesSince` reads them, where the shared commits
+ * conflict and where git cannot merge them. These are the paths `pathsSinceCleared` gives `on`
  * `base` for `from`, read by trees alone. None where `base` names no commit
  * or git names no commit that `to` or `from` shares with it. With
  * `pathspecs`, each tree is compared at the paths git selects by them alone
@@ -586,11 +641,8 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
  * commit and where git refuses a pathspec.
  */
 export async function pathsDroppedSince(worktree: string, from: string, to: string, base: string, folder: string, pathspecs: readonly string[] = []): Promise<string[]> {
-  const { moved, based, still } = await treesSince(worktree, from, to, base, pathspecs);
-  if (based === null) return [];
-  const held = new Set(moved);
   const inFolder = ownPath(folder);
-  return still.filter((path) => !held.has(path) && based.has(path) && !inFolder(path));
+  return (await treesSince(worktree, from, to, base, pathspecs)).dropped.filter((path) => !inFolder(path));
 }
 
 /**
@@ -637,6 +689,16 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
   } catch {
     return null;
   }
+}
+
+/**
+ * The first 12 characters of the id of the blob a path has in a commit, which
+ * names the text that stands there and no other: two commits that hold one
+ * text give one id, and `git show <id>` prints it while the repository holds
+ * it. It throws git's words where the commit holds nothing at the path.
+ */
+export async function blobIdAt(worktree: string, commit: string, path: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--verify", `${commit}:${path}`], BRANCH_OUTPUT_BYTES)).trim().slice(0, 12);
 }
 
 /** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `git show`, which `fileAt` runs, prints a folder's list of names, and `git cat-file blob` refuses a folder. For a path a client names. */

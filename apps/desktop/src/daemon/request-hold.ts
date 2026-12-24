@@ -9,11 +9,27 @@
 // each read of a record (`ChainStartSubject.batchItemOf`), each start in
 // turn, each write of the store, the leave at the daemon's start before
 // `daemon.ts#Daemon.listen`, and their order.
-import { type BatchItem, type RequestBatch, openInBatch } from "../shared/batch";
+import { type BatchItem, type RequestBatch, holdsBatch, openInBatch } from "../shared/batch";
 import type { Chain } from "../shared/protocol-chain";
-import type { DecisionRecord } from "./decision-record-text";
+import type { Question } from "../shared/protocol-decisions";
+import type { QuestionBlock } from "./decision-record-text";
 import { notResumedSays } from "./chain/says";
 import { joinedWithAnd } from "./daemon-text";
+
+/** The questions of a work item's record as its request reads them: those of the record its worktree holds, or, where a person removed the folder by hand, those the daemon holds of it (`heldRecord`). */
+export interface BatchRecord {
+  questions: readonly Omit<QuestionBlock, "line">[];
+}
+
+/** The questions the daemon holds of a work item's record, as the lists carry them, in the form its request reads a record's in. */
+export function heldRecord(questions: readonly Question[]): BatchRecord {
+  return { questions: questions.map(({ id, asks, grounds, by, asked, sets, options, default: taken, answer }) => ({ id, asks, grounds, by, asked: asked ?? "park", sets: sets ?? null, options, default: taken, state: answer === null ? { is: "open" } : { is: "answered", answer } })) };
+}
+
+/** Whether a request's batch needs a word of the person's in a work item of it: the work item holds no batch, or a question of its batch stands open. */
+export function needsWord(item: BatchItem): boolean {
+  return !holdsBatch(item) || openInBatch(item.questions).length > 0;
+}
 
 /**
  * Why a start of a work item that holds its batch waits for its request,
@@ -51,7 +67,7 @@ export function heldAgain(resting: Chain | undefined, says: () => string | null)
 }
 
 /** Whether a request's turn starts a work item's chain once its batch no longer holds it: a chain `parked` whose record holds no open question, or one that rests on the hold. Whether it rests on the hold is read only for a chain that is not so parked. */
-export function startsAtTurn(chain: Chain | null | undefined, record: Pick<DecisionRecord, "questions"> | null | undefined, resting: () => Chain | undefined): boolean {
+export function startsAtTurn(chain: Chain | null | undefined, record: BatchRecord | null | undefined, resting: () => Chain | undefined): boolean {
   const parked = chain?.state === "parked" && !(record?.questions ?? []).some((question) => question.state.is === "open");
   return parked || resting() !== undefined;
 }

@@ -72,6 +72,7 @@ import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
+import { type RecordPlace, placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
@@ -104,6 +105,8 @@ export interface PullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
   waitedFor: () => ReadonlySet<number>;
+  /** Where a work item's committed records are read, or null where no place gives them (`daemon-record.ts#RecordSubject.placeOf`). */
+  placeOf: (held: Held) => RecordPlace | null;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: ReadonlyMap<number, BranchReading>;
   /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
@@ -148,7 +151,7 @@ export class PullRequestSubject {
   private readonly mergeAsks = new Map<number, MergeAsk>();
   /** The turns of the daemon's merges into each base, the watch's and a person's press of "Merge" (`daemon-merge-pull-request.ts`), so one merge into a base is asked at a time. */
   readonly mergeTurns = new MergeTurns();
-  /** The reads that find a merge a person made on GitHub since the daemon last read the stored pull request, which the chain's run, its stage, its gate and the sending call (`merged-meanwhile.ts`). */
+  /** The reads that find a merge a person made on GitHub since the daemon last read the stored pull request, or of a pull request of the branch the store does not hold, which the chain's run, its stage, its gate and the sending call (`merged-meanwhile.ts`). */
   readonly mergedMeanwhile: MergedMeanwhile;
   // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed and the sentence that read stored, so the watch asks gh again at that head only once `prRestPollMs` has passed, and each read before then stores that sentence again (`followHead`).
   private readonly follows = new Map<number, SaidRewrite>();
@@ -211,7 +214,7 @@ export class PullRequestSubject {
     this.inspectionOf = uses.inspectionOf;
     this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
-    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)) });
+    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)) });
     this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new KeptOutputs(options.runDir);
@@ -251,7 +254,7 @@ export class PullRequestSubject {
    * whose remote-tracking branch holds the work item's own `routing.md`
    * (`pull-request-find.ts#pushedTo`) and on which the person's `gh` lists
    * exactly one open pull request of the repository before the push. It
-   * writes that branch as the local branch's upstream where the repository's `config` does not name it yet, and takes that
+   * writes that branch as the local branch's upstream where the repository's `config` does not name it yet (`pull-request-send.ts#sendHead`), and takes that
    * branch's open pull requests from the person's
    * `gh`, of which it keeps those of this repository and, of those GitHub
    * lists from another repository's fork, only the one the work item stores
@@ -266,8 +269,10 @@ export class PullRequestSubject {
    * the work item's title, its base and the body `github.ts#pullRequestBody`
    * composes. Before it sends either body, it counts the body's links
    * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
-   * the pull request the work item stores again, where it stores one
-   * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`). It then reads the pull request
+   * the pull request the work item stores again, where it stores one, and,
+   * whether or not it stores one, lists the merged ones of the branch's name,
+   * and of the branch its upstream names where that is another, for the branch's
+   * own (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`). It then reads the pull request
    * with `gh pr view` and stores it with the work item. `gh` is the
    * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
    * environment, and runs with that environment, no prompt and no colour.
@@ -284,7 +289,7 @@ export class PullRequestSubject {
    * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
-   * limit, where an answer of `gh` does not read, where the stored pull request merged by the time it would open one, where it keeps more than
+   * limit, where an answer of `gh` does not read, where the stored pull request, or one of the branch that the work item does not store, merged by the time it would open one, or whether one did cannot be read, where it keeps more than
    * one open pull request of the branch, where the body it keeps holds the
    * markers of any of Owlery's sections otherwise than once each, and where
    * the body it would send leaves a file under the work item's
@@ -329,7 +334,7 @@ export class PullRequestSubject {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: () => this.mergedMeanwhile.beforeCreate(item.id), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -481,7 +486,7 @@ export class PullRequestSubject {
    * sentence that says why, and the next read is due after `prRestPollMs`.
    * The bring-up counts such a call too (`BringUpSubject.onUnanswered`), and `held` may gain or lose its sentence on the base's turn there (`heldAfter`).
    * That wait counts from this read whether or not the read stores what it
-   * gave, since it asked GitHub. Where `ClientsSubject.readOutside` made every pull request
+   * gave, since it asked GitHub. A read that ends while the work item's chain runs stores nothing and sets no wait: where the run set none either, the turn at its end reads again a pull request the watch still follows. Where `ClientsSubject.readOutside` made every pull request
    * due while `gh` was asked, or a stage, or the press that opens a pull
    * request, stored the work item's pull request and set its next read
    * meanwhile, that time stands. A read of an output that stored meanwhile
@@ -529,8 +534,8 @@ export class PullRequestSubject {
     }
     if (this.closed) return false;
     read = this.bringUp.heldAfter(item.id, read);
-    // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
-    if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
+    // The read asked GitHub, so its wait counts from it whether or not it stores, except where the work item's chain runs now: this read is dropped below, no turn reads the work item while its chain runs (`watched`), and the time it was due stands for the turn after the run. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
+    if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due && !this.chains.has(item.id)) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A read of an output stores the pull request with that event's output and title alone changed (`readOutput`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs, titles and hands and their comment events. Any other store replaced it: a stage's or the press that opens a pull request's, and the press of "Merge"'s, which sets the fields its own reads give.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
     const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, title: __, ...event }) => ({ ...event, output: "unread" as const }))), []));
@@ -561,10 +566,10 @@ export class PullRequestSubject {
    * no pull request carries the newest cleared inspection once its head
    * does, as one the chain opened. It gives the pull request with that head
    * as the commit sent where the body went, and as it was given otherwise.
-   * It lists the branch's open pull requests under the name the remote holds
+   * It lists the branch's open pull requests under the names the remote holds
    * the branch under, as the look finds a pull request
-   * (`pull-request-find.ts#pushedAs`), and under the local name where git
-   * holds none, and sets aside a fork's pull request of that name other than
+   * (`pull-request-find.ts#pushedAs`), up to the one the pull request it
+   * follows stands on, and under the local name where git holds none, and sets aside a fork's pull request of that name other than
    * the one it follows, as the look sets a fork's aside. Where it is left
    * with other than one it rewrites none and reads again at the next read.
    * A failure is logged, the body stays as it was, and that head is tried
@@ -599,9 +604,9 @@ export class PullRequestSubject {
     if (head === undefined && (await branchHead(repository.folder, branch)) !== read.head) return read;
     const body = this.pullRequestBodyFile(item.id);
     try {
-      // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const remote = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch) ?? branch;
-      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit]))) });
+      // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`), or is one of two, as where a stage pushed the local name and failed before it wrote the upstream. Where git holds no name of it on a remote, the local name is the one left to ask by.
+      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }) }]), item.baseBranch);
+      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit]))) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
@@ -830,7 +835,7 @@ export class PullRequestSubject {
   /**
    * Stores a pull request a place newly read for a work item, the chain's
    * pull request stage, the look's adoption (`adopt`), a person's open press and a read
-   * that finds a merge (`merged-meanwhile.ts`) alike, and answers what it stored. The read carries no event of the daemon's own.
+   * that finds a merge, of the stored pull request or of one the work item stored nothing of (`merged-meanwhile.ts`), alike, and answers what it stored. The read carries no event of the daemon's own.
    * Where the pull request the work item stores at that moment, after `gh`
    * answered, is at the read's address, it is the same pull request: its
    * comment events stand as they were (`comment-events.ts#commentsCarried`),
