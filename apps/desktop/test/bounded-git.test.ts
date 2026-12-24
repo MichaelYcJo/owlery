@@ -6,10 +6,10 @@
 // commit are `worktree-stands.test.ts`'s. Each case runs git in a temporary
 // repository.
 import { execFile, type ExecFileException } from "node:child_process";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commandOf, execGit, GIT_LIMIT_MS, gitLimitMs, setGitLimit } from "../src/daemon/bounded-git";
+import { commandOf, commitRunner, execGit, GIT_LIMIT_MS, gitLimitMs, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { readFolder } from "../src/daemon/file-reads";
 import { commitStaged } from "../src/daemon/hand-commit";
@@ -23,6 +23,7 @@ import { git as gitText, gitIn } from "../src/daemon/worktree-git";
 import { gitWith } from "../src/daemon/worktree-setup";
 import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -58,6 +59,27 @@ describe("a git that a program of the repository holds", () => {
     expect(await refusal(gitText(made.repo, ["status", "--porcelain"]))).toBe(notEnded("status"));
     // The answer comes after the end of the last process of git's group, but the system can still name one it was sent the signal a moment ago.
     await expect.poll(() => hung().length === 1 && hung().every((pid) => !alive(pid)), { timeout: 1000 }).toBe(true);
+  });
+
+  it("has the time its caller gives to take back what it wrote before it is killed, two seconds where it gives none, and what it started and left is ended two seconds after its exit (C3)", async () => {
+    /** A stand-in for a git that takes four seconds to end at a SIGTERM, and what the runner gives of it. */
+    const ended = async (name: string, graceMs: number | undefined, traps = "sleep 4; echo took > took; exit 5") => {
+      const { base } = repository(name);
+      standIn(join(base, "git"), `trap '${traps}' TERM\necho begun > begun\nwhile :; do sleep 0.05; done`);
+      const given = await commitRunner({ limitMs: SHORT_LIMIT_MS, graceMs, env: { PATH: `${base}:${process.env.PATH ?? ""}` } })(base, ["worktree", "add"]);
+      return { code: given.code, ended: given.ended, took: existsSync(join(base, "took")), begun: existsSync(join(base, "begun")) };
+    };
+    const says = { ended: notEnded("worktree add"), begun: true };
+    expect(await Promise.all([ended("long", 60_000), ended("short", undefined), ended("bounded", 500)])).toEqual([
+      { ...says, code: 5, took: true },
+      { ...says, code: null, took: false },
+      { ...says, code: null, took: false },
+    ]);
+    // The minute git has is git's alone: a hook that ignores the SIGTERM goes once git has exited.
+    const made = touched();
+    const { ended: gone } = hangingProgram(cleanups, made.hook, made.pids, { deaf: true });
+    const status = await commitRunner({ limitMs: SHORT_LIMIT_MS, graceMs: 600_000 })(made.repo, ["status", "--porcelain"]);
+    expect([status.ended, await gone()]).toEqual([notEnded("status"), 1]);
   });
 
   it("gives what git gave where git ended by itself and a process its hook left in the background holds the pipe, and ends that process at the limit", async () => {

@@ -33,6 +33,7 @@ import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
+import { withoutHooks } from "./worktree-git";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
@@ -43,13 +44,13 @@ import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, wo
  * Removes what a creation from issue `number` made, once a later step of it
  * failed: the worktree, with every file the creation wrote there, and then
  * `owned`, the branch the creation made, where it made one, since git deletes
- * no branch a worktree has checked out. An undo that fails is logged, as is
+ * no branch a worktree has checked out. No hook of the repository runs for either. An undo that fails is logged, as is
  * what git left of the branch's removal, and the failure that called it is what the creation answers.
  */
 async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<void> {
   try {
     await removeWorktree(place.repo, place.worktree, true);
-    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs);
+    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, await withoutHooks(place.repo));
     if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
@@ -101,8 +102,10 @@ export interface CreationUses {
   branches: Map<number, BranchReading>;
   /** The fetches of the bases work items start from. */
   fetches: BaseFetches;
-  /** Fired once the daemon's close has waited for the commits under way. */
+  /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
   ending: { readonly signal: AbortSignal };
+  /** Settled as the daemon's close begins. */
+  closes: Promise<void>;
   /** The acts of other subjects a creation calls, by the name the root holds each subject under. */
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
   panes: Pick<PanesSubject, "startSetup" | "startSession">;
@@ -145,6 +148,8 @@ export interface CreationUses {
 }
 
 export class CreationSubject {
+  // Fired as the daemon's close begins: it ends the read of a creation's issue at once, before the wait the close gives the making of a worktree.
+  private readonly closing = new AbortController();
   private readonly store: CreationUses["store"];
   private readonly times: CreationUses["times"];
   private readonly commitCounts: CreationUses["commitCounts"];
@@ -183,6 +188,7 @@ export class CreationSubject {
     this.branches = uses.branches;
     this.fetches = uses.fetches;
     this.ending = uses.ending;
+    void uses.closes.then(() => this.closing.abort());
     this.machine = uses.machine;
     this.panes = uses.panes;
     this.record = uses.record;
@@ -228,7 +234,7 @@ export class CreationSubject {
         const chosen = await this.portsFor();
         // A creation that names no branch takes the ready worktree where it is still what this creation would make, with the command this creation was shown.
         const take = async (repo: string, commit: string, folder: string): Promise<boolean> => (took.taken = await this.ready.take(repo, commit, folder, shownCommand(message))) !== null;
-        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, take });
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, ended: this.ending.signal, take });
         // A taken worktree keeps the block its setup ran with, where it holds one.
         const ports = took.taken?.ports ?? chosen;
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
@@ -409,7 +415,7 @@ export class CreationSubject {
    * so a creation the close ended leaves nothing made (`daemon.ts#Daemon.close`).
    */
   private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
-    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
+    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.closing.signal }, number);
   }
 
   /**
@@ -521,7 +527,7 @@ export class CreationSubject {
       for (const issue of picked) {
         // Each block is chosen before its worktree is made, apart from the blocks this request chose already.
         const ports = await this.portsFor(places.map((chosen) => chosen.ports));
-        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs }));
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, ended: this.ending.signal }));
         const title = issue.title.trim() || basename(made.worktree);
         places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true, given.release)), title, number: issue.number, ports });
       }

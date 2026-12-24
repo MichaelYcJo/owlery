@@ -7,7 +7,7 @@
 // the rename of a branch (`branch-rename.ts#renameBranch`) and the removal of
 // one (`worktree-loss.ts#removeBranch`). The turns stand in this process's memory
 // alone, so a git another process runs takes none and can hold the lock.
-import { commitRunner } from "./bounded-git";
+import { type CommitBounds, commitRunner } from "./bounded-git";
 import { gitFolderOf } from "./commit-reads";
 
 /** How long, in milliseconds, the commands a turn runs through its runner may run together before the one under way is ended. A hook of the repository runs inside them, and git itself takes hundredths of a second. */
@@ -29,12 +29,14 @@ const newest = new Map<string, Promise<void>>();
  * `act` is given a runner of git (`bounded-git.ts#commitRunner`), whose
  * limit, `limitMs`, is counted from the turn's own begin: a git that does not
  * end in it, as one a hook of the repository holds, is ended with its process
- * group, and the turn goes on to what `act` does then. A git `act` starts
- * otherwise is under no limit of the turn's.
+ * group, and the turn goes on to what `act` does then. `bounds` gives that
+ * runner the rest of its bounds, such as the signal of the daemon's close,
+ * after which it starts no git. A git `act` starts otherwise is under no
+ * limit of the turn's.
  */
-export async function inConfigTurn<T>(folder: string, act: (run: ReturnType<typeof commitRunner>) => Promise<T>, limitMs = CONFIG_LIMIT_MS): Promise<T> {
+export async function inConfigTurn<T>(folder: string, act: (run: ReturnType<typeof commitRunner>) => Promise<T>, limitMs = CONFIG_LIMIT_MS, bounds: Omit<CommitBounds, "limitMs"> = {}): Promise<T> {
   const repository = await gitFolderOf(folder).catch(() => folder);
-  const done = (newest.get(repository) ?? Promise.resolve()).then(() => act(commitRunner({ limitMs })));
+  const done = (newest.get(repository) ?? Promise.resolve()).then(() => act(commitRunner({ ...bounds, limitMs })));
   const ended = done.then(
     () => undefined,
     () => undefined,

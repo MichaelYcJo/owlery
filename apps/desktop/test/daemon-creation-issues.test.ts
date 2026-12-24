@@ -27,7 +27,7 @@ import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
 import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client, logged } from "./daemon-run";
 import { NOW, URL, VIEWED, create, picking } from "./creation-issues-cases";
-import { hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
+import { gitThat, NOT_ENDED, REMOVES_A_BRANCH, SHORT_LIMIT_MS } from "./hanging-hook";
 import { until } from "./waits";
 
 describe("a work item made from an issue", () => {
@@ -62,15 +62,15 @@ describe("a work item made from an issue", () => {
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
   });
 
-  it("ends at its close a creation's read of its issue under way, through the close's signal, makes no work item and leaves the read's gh running nowhere", async () => {
-    const { repo, gh, d, c } = await picking();
+  it("ends as its close begins a creation's read of its issue under way, before the wait the close gives the making of a worktree, makes no work item and leaves the read's gh running nowhere", async () => {
+    const { repo, gh, d, c } = await picking(true, { commitCloseWaitMs: 60_000 });
     // The read of the issue stands until a signal ends it, as a gh that waits on the network does.
     gh.answer("view", { out: JSON.stringify(VIEWED), hold: true });
     c.send(create(repo, 1));
     await until(() => (gh.held().length === 1 ? true : undefined), "the held read of the issue", { read: () => gh.held() });
     const before = Date.now();
     await d.close();
-    // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
+    // The close ends the read well inside the 5 s the app gives a daemon to stop, and neither at gh's own limit nor at the end of its wait, a minute here.
     const took = Date.now() - before;
     recordReading("the milliseconds the daemon's close took with a read of the issue held", took);
     expect(took).toBeLessThan(5000);
@@ -331,9 +331,9 @@ describe("a work item made from an issue", () => {
   });
 
   it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
-    const { repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
+    const { base, repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
-    const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/owlery/start-from-an-issue") true ;; *) false ;; esac`);
+    const { ended } = gitThat(cleanups, base, REMOVES_A_BRANCH, "hang");
     const said = logged();
     c.send(create(repo, 1));
     expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");

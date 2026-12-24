@@ -71,6 +71,8 @@ export interface ArchiveUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
+  ending: { readonly signal: AbortSignal };
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
@@ -99,6 +101,7 @@ export class ArchiveSubject {
   private readonly turns: ArchiveUses["turns"];
   private readonly send: ArchiveUses["send"];
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
+  private readonly ending: ArchiveUses["ending"];
   private readonly queueChange: ArchiveUses["queueChange"];
   private readonly readBranchNow: ArchiveUses["readBranchNow"];
   private readonly readyPorts: ArchiveUses["readyPorts"];
@@ -120,6 +123,7 @@ export class ArchiveSubject {
     this.turns = uses.turns;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
+    this.ending = uses.ending;
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
     this.readyPorts = uses.readyPorts;
@@ -434,7 +438,7 @@ export class ArchiveSubject {
       if (manifest === undefined || store === null || held.item.archivedAt === null) return this.send(socket, { type: "done", requestId: message.requestId });
       const refused = restorePlanChecked(await planRestore(store, manifest), stamp);
       if (refused !== null) throw new Error(refused);
-      await restoreFromStore(store, manifest);
+      await restoreFromStore(store, manifest, this.ending.signal);
       this.stores.delete(id);
       const ports = await chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...this.readyPorts()], this.options.ports);
       if (ports === null) console.error(noBlockSaid(id, this.options.ports?.pool));

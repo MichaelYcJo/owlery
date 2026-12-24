@@ -38,7 +38,7 @@ export function wireSessions(root: Wiring): void {
     readyWorktrees: () => parts.ready.readyWorktrees(),
     leftWorktrees: () => parts.ready.leftWorktrees(),
   });
-  parts.ready = new ReadyKeeper(options, { store: parts.store, turnGiver: () => parts.machine.turnGiver(), planDisk: (repo) => parts.machine.planDisk(repo), measureFolder: (folder, keep) => parts.machine.measureFolder(folder, keep), worktreesCounted: () => parts.machine.worktreesCounted(), chosenBase: (repo) => parts.repositories.chosenBase(repo), queueChange: root.queueChange, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.ready = new ReadyKeeper(options, { store: parts.store, turnGiver: () => parts.machine.turnGiver(), planDisk: (repo) => parts.machine.planDisk(repo), measureFolder: (folder, keep) => parts.machine.measureFolder(folder, keep), worktreesCounted: () => parts.machine.worktreesCounted(), chosenBase: (repo) => parts.repositories.chosenBase(repo), ending: root.ending, queueChange: root.queueChange, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.times = new RecordTimes(options.runDir, options.now);
   parts.turns = new TurnBounds({ snapshot: (worktree, ended) => snapshotWorktree(worktree, snapshotFolder(options.runDir), ended), boundMs: options.snapshotBoundMs, nameOf: (id) => parts.panes.paneName(id), now: options.now });
   parts.panes = new PanesSubject(options, {

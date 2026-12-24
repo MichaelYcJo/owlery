@@ -26,10 +26,12 @@ import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
+import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { SHOTS_FOLDER } from "./shot-links";
-import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, withoutHooks } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
+import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 import { gitWith, readSetup } from "./worktree-setup";
 import { underWay } from "./worktree-stands";
@@ -612,8 +614,15 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
  * intent-to-add entry is added again with `git add --intent-to-add`, each
  * path as itself and not as a pattern, an ignored one too. The
  * caller reads `planRestore` first, and a blocked plan is not restored.
+ *
+ * Where git does not finish making the worktree, which is
+ * `worktree-making.ts#addWorktree`'s to answer, or the branch, it throws git's
+ * words, with the store as it stood. The worktree is taken back, and so is
+ * the branch made here where it stands at the archived commit still, with the
+ * hooks off, so a restore asked again meets the state this one met. `ended`,
+ * the signal of the daemon's close, ends either making.
  */
-export async function restoreFromStore(store: string, manifest: Manifest): Promise<void> {
+export async function restoreFromStore(store: string, manifest: Manifest, ended?: AbortSignal): Promise<void> {
   const { repo, worktree, head } = manifest;
   await writeFile(join(store, RESTORING), "");
   // `git worktree add` refuses a folder git lists until its worktree goes. The plan the caller read blocks a folder that holds anything no step of the store left, so a worktree git lists here is one a cut step of the store left, or one whose folder is gone, as after a removal of the folder by hand, which holds nothing.
@@ -627,13 +636,22 @@ export async function restoreFromStore(store: string, manifest: Manifest): Promi
   };
   if (head.branch === null) {
     await needed();
-    await git(repo, ["worktree", "add", "--quiet", "--detach", worktree, head.commit]);
-  } else {
-    if (!(await branchExists(repo, head.branch))) {
-      await needed();
-      await git(repo, ["branch", "--quiet", "--no-track", head.branch, head.commit]);
+    await addWorktree(repo, worktree, ["--detach"], head.commit, ended);
+  } else if (await branchExists(repo, head.branch)) await addWorktree(repo, worktree, [], head.branch, ended);
+  else {
+    await needed();
+    const made = await commitRunner({ limitMs: gitLimitMs(), ended, aborted: endedAtClose })(repo, ["branch", "--quiet", "--no-track", head.branch, head.commit]);
+    // A making git refused by itself made none, and a branch that stands then is another process's.
+    if (made.code !== 0 && made.ended === null) throw new Error(made.said || "git branch failed");
+    try {
+      if (made.code !== 0) throw new Error(made.ended ?? "");
+      await addWorktree(repo, worktree, [], head.branch, ended);
+    } catch (error) {
+      // The old value is named, so a branch that moved on since stays. The branch holds no settings of the config, so no turn of that file is taken.
+      const back = await commitRunner({ limitMs: gitLimitMs(), env: await withoutHooks(repo) })(repo, ["update-ref", "-d", `refs/heads/${head.branch}`, head.commit]);
+      if (back.code !== 0 && (await branchExists(repo, head.branch))) console.error(`the branch ${head.branch} of a refused restore was not removed: ${back.ended ?? back.said}`);
+      throw error;
     }
-    await git(repo, ["worktree", "add", "--quiet", worktree, head.branch]);
   }
   for (const path of manifest.deleted) await rm(join(worktree, path), { recursive: true, force: true });
   for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, STORE_FILES, bare(path)), join(worktree, bare(path)));

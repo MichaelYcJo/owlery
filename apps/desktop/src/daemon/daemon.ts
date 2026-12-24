@@ -87,7 +87,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gitLimitMs?: number;
   /** How long the git of a rename of a branch, of its removal and of the making of one that tracks a remote's may run before it is ended; `CONFIG_LIMIT_MS` of `config-turns.ts` when absent. */
   configLimitMs?: number;
-  /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
+  /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) and for the step of the queue of changes under way before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
   /** How often the pass over the person's words, the branches' new names and the changes of a route that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
   wordPassMs?: number;
@@ -177,7 +177,7 @@ export class Daemon {
   private readonly wordCommits = new Map<string, Promise<void>>();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
-  // Fired once the daemon's close has waited for the commits under way: every commit the daemon makes takes it, so one still running is ended, and one whose turn comes later starts nothing.
+  // Fired once the daemon's close has waited for the commits and the step of the queue under way: every commit the daemon makes and every making of a worktree takes it, so one still running is ended, and one whose turn comes later starts nothing.
   private readonly ending = new AbortController();
   // The failed tries to commit each work item's change of the route in its view (`StoredWorkItem.routeChange`), by its id, kept apart from the words' tries: `text` is the routing as the worktree held it at the failure, or the empty text where it held none.
   private readonly routeTries = new Map<number, WordTries>();
@@ -364,15 +364,17 @@ export class Daemon {
    * turn of the watch, a fetch, a step of the queue, a measure or an
    * export's read of a further work item whose turn comes after the close
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
-   * written and for the acts under way in the worktrees' turns (`wordCommits`),
-   * then ends each commit that still runs, the git that writes and the calls
-   * of `gh` of an act of the Changes tab or a save (`commitBounds`), the push,
-   * git's write of the upstream and the calls of `gh` of a press that opens a
-   * pull request, the watch's calls of `gh`, a
-   * creation's read of its issue, a carry's calls of `gh` and a measure's `du`, with a commit's
-   * files left written, and waits for each to end. A creation's checkout
-   * takes no signal, so a `post-checkout` hook of the repository runs to its
-   * own end before the close resolves. A commit whose turn comes
+   * written, for the acts under way in the worktrees' turns (`wordCommits`)
+   * and for the step of the queue under way. Then it ends the making of a
+   * worktree, whose half is taken back, each commit that still runs, the git
+   * that writes and the calls of `gh` of an act of the Changes tab or a save
+   * (`commitBounds`), the push, git's write of the upstream and the calls of
+   * `gh` of a press that opens a pull request, the watch's calls of `gh`, a
+   * carry's calls of `gh` and a measure's `du`, with a commit's files left
+   * written, and waits for each to end. A creation's read of its issue is
+   * ended as the close begins. The removal of a worktree takes no signal,
+   * since git may be deleting its files, and the close waits for it within
+   * `gitLimitMs`. A commit whose turn comes
    * after that starts nothing, a press whose turn comes after the close began
    * starts nothing either, and a word such a commit left is found in the tree by
    * the next daemon. A pane's process is the person's: the close signals it
@@ -433,9 +435,9 @@ export class Daemon {
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then every act asked for in a worktree's turn, a commit and a press that opens the pull request among them, so the close leaves no git at work in a worktree.
     const words = Promise.all(this.words.values()).then(() => Promise.all(this.wordCommits.values()));
-    // A commit that does not end within the wait is ended, with its files left written, and so are the git that writes and the calls of gh of an act of the Changes tab or a save, and the push, git's write of the upstream and the calls of gh of a press that opens a pull request; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
+    // The step of the queue under way has the same wait: a git of its that makes a worktree is then ended, and what it made taken back. A commit that does not end within the wait is ended, with its files left written, and so are the git that writes and the calls of gh of an act of the Changes tab or a save, and the push, git's write of the upstream and the calls of gh of a press that opens a pull request; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
     let waitTimer: NodeJS.Timeout | undefined;
-    await Promise.race([words, new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
+    await Promise.race([Promise.all([words, this.changing]), new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).

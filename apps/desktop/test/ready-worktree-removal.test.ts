@@ -4,20 +4,23 @@
 // before git is asked, by every path that removes one, git removes it under
 // its lock, a refusal the repair of its `.git` file answers ends in its
 // removal, and one git refused or a stop cut is tried again at the next start,
-// whatever the store keeps; and what the keeper gives of one whose folder
+// whatever the store keeps; one whose making git did not finish is taken
+// back, at its limit and at the daemon's close; and what the keeper gives of one whose folder
 // still stands (`leftWorktrees`). A refusal of a removal comes from a folder
 // put in place of the worktree's `.git` file, which git's repair does not
 // answer, and its cause is taken away by removing that folder, after which
 // the repair writes the file back. The keeper's other arms stand in
 // `ready-worktree.test.ts`.
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { setGitLimit } from "../src/daemon/bounded-git";
 import { READY_PREFIX, READY_REASON, unlistedSays, unreadSays } from "../src/daemon/ready-worktree";
+import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { readKeepings, writeKeepings } from "./ready-file";
 import { COMMAND, keeperCases, linked, reaches, startOf } from "./ready-keeper";
-import { git } from "./repositories";
+import { commitFile, git } from "./repositories";
 import { until } from "./waits";
 
 // A new ready worktree's folder takes six random hexadecimal digits, so a case that has the keeper meet a folder its file lists gives the digits.
@@ -152,6 +155,35 @@ describe("a ready worktree the keeper removes", () => {
     second();
     expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^git did not make the ready worktree: /u);
     expect(readKeepings(k.runDir).leaving).toEqual(new Map());
+  });
+
+  it("is taken back where the hook of its making does not end, says so with the command and the limit, and is not tried again until what it is made from changed (C5)", async () => {
+    const k = await keeperOf();
+    const hook = hangingProgram(cleanups, join(k.repo, ".git", "hooks", "post-checkout"), join(k.base, "hung.txt"));
+    setGitLimit(SHORT_LIMIT_MS);
+    cleanups.push(() => setGitLimit());
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    expect(await reaches(k.keeper, k.repo, "failed")).toMatchObject({ why: `git did not make the ready worktree: ${notEnded("worktree add")}.`, commit: null });
+    expect([linked(k.repo), readdirSync(join(k.root, "project")), readKeepings(k.runDir).leaving, k.keeper.readyPorts()]).toEqual([[], [], new Map(), []]);
+    await k.keeper.refresh(k.repo);
+    expect([k.keeper.shown(k.repo)?.state, await hook.ended()]).toEqual(["failed", 1]);
+    rmSync(join(k.repo, ".git", "hooks", "post-checkout"));
+    const moved = commitFile(k.repo, "moved.txt");
+    await k.keeper.refresh(k.repo);
+    expect(linked(k.repo)).toMatchObject([{ head: moved, lock: READY_REASON }]);
+  });
+
+  it("is taken back in the step that made it where the daemon's close ends git, since no later step runs, and the next start makes it again (E1)", async () => {
+    const k = await keeperOf();
+    const hook = hangingProgram(cleanups, join(k.repo, ".git", "hooks", "post-checkout"), join(k.base, "hung.txt"));
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs");
+    k.queue.closed = true;
+    const closed = k.keeper.close();
+    k.ending.abort();
+    await closed;
+    expect([linked(k.repo), readdirSync(join(k.root, "project")), await hook.ended()]).toEqual([[], [], 1]);
+    expect([readKeepings(k.runDir).leaving, readKeepings(k.runDir).keepings.get(k.repo)?.state]).toEqual([new Map(), "waiting"]);
   });
 
   it("is listed as leaving and kept locked where git refuses the removal of the switch's turn-off, with its folder and git's line given, and the next start removes it once the refusal's cause is gone", async () => {

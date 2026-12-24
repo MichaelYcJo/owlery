@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { commitRunner } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
-import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, closed, git, gitIn, withoutHooks } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
@@ -48,20 +48,7 @@ function newestIn(log: string | null): string | null {
   }
 }
 
-/** The environment of a git that runs none of the repository's hooks: those of its hooks folder, and those its configuration names, which git 2.54 and later run beside them. */
-async function withoutHooks(repo: string): Promise<Record<string, string>> {
-  const named = (await git(repo, ["config", "--null", "--name-only", "--get-regexp", "^hook\\..*\\.event$"]).catch(() => "")).split("\0").filter((key) => key !== "");
-  const set: [string, string][] = [["core.hooksPath", "/dev/null"], ...named.map((key): [string, string] => [`${key.slice(0, -".event".length)}.enabled`, "false"])];
-  const given = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
-  const env = { ...process.env, GIT_CONFIG_COUNT: String(given + set.length) } as Record<string, string>;
-  set.forEach(([key, value], index) => Object.assign(env, { [`GIT_CONFIG_KEY_${String(given + index)}`]: key, [`GIT_CONFIG_VALUE_${String(given + index)}`]: value }));
-  return env;
-}
-
 const REFLOG = "owlery: put back a rename git did not finish";
-
-/** Git's words, or why git was ended, closed as a sentence. */
-const closed = (words: string): string => (/[.!?]$/u.test(words) ? words : `${words}.`);
 
 /** Whether a commit holds another: it is that commit, or descends from it. */
 const holds = async (repo: string, holder: string, held: string): Promise<boolean> => holder === held || (await holdsCommit(repo, holder, held));

@@ -214,12 +214,16 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * (`config-turns.ts#inConfigTurn`). No ref of a remote is named to git, and
  * nothing is pushed.
  *
+ * `env` is the environment of that git, the daemon's own where none is
+ * given: a branch Owlery takes back goes with the hooks off
+ * (`worktree-git.ts#withoutHooks`).
+ *
  * It returns null where git exited 0, and where the branch did not exist.
  * Where git did not exit 0 and the branch is gone, it returns a sentence that
  * says so with git's words, or that git was ended. Where the branch stands,
  * or git cannot say, it throws them.
  */
-export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS): Promise<string | null> {
+export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, env?: Record<string, string>): Promise<string | null> {
   if (!(await branchExists(repo, branch))) return null;
   return inConfigTurn(
     repo,
@@ -232,5 +236,6 @@ export async function removeBranch(repo: string, branch: string, limitMs = CONFI
       return `The branch ${branch} is gone, but git did not say that it finished: ${/[.!?]$/u.test(words) ? words : `${words}.`}`;
     },
     limitMs,
+    { env },
   );
 }

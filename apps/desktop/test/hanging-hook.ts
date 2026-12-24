@@ -4,9 +4,11 @@
 // hook of git's rename, removal and making of a branch
 // (`src/daemon/config-turns.ts`), which git calls at each phase of each
 // change of a ref, so a case picks the point git is ended at (`hangingHook`).
+// What Owlery takes back runs no hook, so a `git` before the real one on the
+// path refuses such a command or hangs after it (`gitThat`).
 // Each program that hangs writes its process id, and its cleanup ends each
 // that still runs, so a case that failed before git was ended leaves none.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -51,6 +53,30 @@ export function hangingProgram(cleanups: (() => Promise<void> | void)[], file: s
 export function hangingHook(cleanups: (() => Promise<void> | void)[], repo: string, when: string, body = ":"): Hanging {
   return hangingProgram(cleanups, join(repo, ".git", "hooks", "reference-transaction"), join(repo, ".git", "hung-hooks.txt"), { when, body: `refs=$(cat)\n${body}` });
 }
+
+/**
+ * Puts a `git` before the real one on the case's `PATH`, until its cleanup,
+ * which runs the real one for each call and then, for a call `when` holds
+ * for, a test of the shell over git's arguments, does `act`. An `act` of
+ * `hang` does not end, and one of `refuse` runs no git and exits 1 with the
+ * words `kept by the stand-in`; any other is a text of the shell.
+ */
+export function gitThat(cleanups: (() => Promise<void> | void)[], base: string, when: string, act: string): Hanging {
+  const bin = join(base, "that-bin");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  const real = `PATH='${path}' git "$@"`;
+  const does = act === "refuse" ? 'echo "kept by the stand-in" >&2; exit 1' : act === "hang" ? real : `${real}\n${act}`;
+  const made = hangingProgram(cleanups, join(bin, "git"), join(base, "hung-gits.txt"), { body: `if ${when}; then\n${does}\nelse PATH='${path}' exec git "$@"; fi` });
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => {
+    process.env.PATH = path;
+  });
+  return made;
+}
+
+/** The test `gitThat` is given for the removal of a branch. */
+export const REMOVES_A_BRANCH = '[ "$1" = branch ] && case " $* " in *" -D "*) true ;; *) false ;; esac';
 
 /** The test `hangingHook` is given to hang at the phase where git has taken, made or moved what `ref` names. */
 export const at = (phase: "preparing" | "prepared" | "committed", ref: string): string => `[ "$1" = ${phase} ] && case "$refs" in *" ${ref}") true ;; *) false ;; esac`;
