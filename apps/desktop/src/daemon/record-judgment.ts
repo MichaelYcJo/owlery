@@ -4,8 +4,8 @@
 // `judgment-records.ts` gives of each judgment; and the settlement of a
 // round's open findings and the weighing of its open `should` findings on
 // it, with the close blocks of the round's record. A block an earlier run
-// wrote and no commit of its judgment carried, as `judgment-left.ts` finds
-// it, is written no second time, and no failure takes it back. The chain's
+// wrote, as `judgment-left.ts` finds it, is written no second time, and no
+// failure takes it back. The chain's
 // run (`daemon-chain-run.ts#ChainRunSubject`) calls each with the acts it
 // takes (`JudgmentActs`). Nothing here starts a session or keeps state.
 import { join, relative } from "node:path";

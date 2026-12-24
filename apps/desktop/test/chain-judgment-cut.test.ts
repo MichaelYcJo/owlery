@@ -2,7 +2,8 @@
 // A settlement or a weighing the daemon wrote into the work item's record of
 // decisions and did not commit before it ended (#1807, #660): the chain's
 // next run commits it once, with one filing step and with what the person
-// wrote on either, and asks nothing again. One case ends a daemon in a
+// wrote on either, and asks nothing again, unless a person rewrote the
+// decision by hand to one the judgment could not have made. One case ends a daemon in a
 // process of its own (`cut-judgment-daemon.ts`) with `SIGKILL` while a git
 // hook holds the commit. The others copy the work item's directory in the
 // hook, as the daemon left it when it asked git for the commit, let the
