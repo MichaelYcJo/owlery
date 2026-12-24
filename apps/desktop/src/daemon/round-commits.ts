@@ -1,5 +1,5 @@
 // What a verifying round reads of the commits after the last round's target
-// when a merge stands among them: the merges, each with what its resolution
+// when a merge or a commit of the base stands among them: the merges, each with what its resolution
 // changed, and the changes of the commits of the branch's own and of each
 // resolution, with none of the content the base alone brought. The order
 // reads the merges to owe the round (`chain/standing.ts#standingOf`), and the
