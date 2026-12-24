@@ -14,8 +14,8 @@ The scripts started from AgenticSeal 0.38.4 (https://github.com/MichaelYcJo/Agen
 
 The refusals of the broad gate's arm, of the inspection's arm and of the body's arm say what Owlery's daemon does: what it writes where a record is missing or holds no block, what follows a verdict that is not `cleared`, and what the daemon copies into the body's inspection section. The refusals of the other arms still name AgenticSeal's commands, the orchestrator and AgenticSeal's templates. The issue that builds each stage of a work item rewrites what its stage prints.
 
+Git leaves a moved submodule out of a list of changes where a setting hides it, so `lib/gitcmd.py` gives each command that lists changes the option that names it, by the rule Owlery's daemon holds too. `apps/desktop/test/pr-check-submodules.test.ts` runs the check over a branch that moved a submodule, and gives each example of the rule to both.
+
 ## The cases
 
 `apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts` and `pr-check-test-runner.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
-
-`pr-check-submodules.test.ts` runs it the same way over a branch that moved a submodule, and gives each example of the option git takes on submodules to `lib/gitcmd.py` and to the daemon's rule alike.
