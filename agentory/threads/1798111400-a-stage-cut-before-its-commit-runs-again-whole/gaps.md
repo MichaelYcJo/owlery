@@ -26,3 +26,5 @@ state: open
 ## Not done
 
 - The kept commit is let go before the ruling on the questions a stage asked, so a daemon that ends in between loses them. `frame/design.md` leaves this out of scope.
+- Where a frame's commit is taken back after the person answered some questions of its batch, the answered ones stay in `decisions.md`, and the framer that runs again hands over no second batch. A question left unanswered there is then asked no more. H4 of `frame/design.md` keeps the answered block, and no item of the frame names the rest.
+- Where the kept commit of a merge record does not read, the decision says that the fix pass runs again, though its merge stays and no pass follows. A file that does not read names no path to tell the two apart.
