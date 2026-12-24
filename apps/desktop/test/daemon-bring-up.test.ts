@@ -121,6 +121,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
+      storeHeld: () => undefined,
       hands: (workItemId, at) => {
         asked.push([workItemId, at]);
         return Promise.resolve(hands(workItemId));
@@ -447,7 +448,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says.startsWith(chainStoppedSays(`Owlery's merge of \`${STORED_BASE}\` into the branch failed: `).replace(/\.$/u, ""))).toBe(true);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), pushedHead(stood)]).toEqual([at, [], false, null]);
-    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which no merge reads, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
+    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
     rmSync(hook);
     gh.answer("view", viewAt(at, { mergeable: "MERGEABLE", mergeStateStatus: "BEHIND" }));
     c.send({ type: "readLists", requestId: 7 });

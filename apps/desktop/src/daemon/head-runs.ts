@@ -5,6 +5,8 @@
 // apart, through the person's `gh` in a work item's worktree, with one `gh
 // api` of the runs of the commit. `headRunsOf` decides from the answer alone;
 // `readHeadRuns` makes the call, never throws, and stores nothing.
+// `readRunUnended` makes the same call for the turn of a base, whose holder
+// lists no check (#1903): whether a run of the head has still to end.
 import type { GhRead } from "./check-output";
 
 /** How many runs one page of the answer holds at most. */
@@ -70,11 +72,25 @@ export function headRunsOf(answer: unknown): HeadRuns {
   return { ended: true, why: null };
 }
 
+/** What `gh api` prints of the runs of GitHub's Actions on `head`, the newest page of them. It throws where the call fails. */
+const runsText = (read: GhRead, head: string): Promise<string> => read("api", `repos/{owner}/{repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${String(PAGE)}`, []);
+
+/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. A call that fails, and an answer that is no whole list of runs, count as such a run, since neither says that none stands. */
+export async function readRunUnended(read: GhRead, head: string): Promise<boolean> {
+  try {
+    const answer = JSON.parse(await runsText(read, head)) as unknown;
+    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return true;
+    return (answer.workflow_runs as unknown[]).some((run) => !isRecord(run) || run.status !== "completed");
+  } catch {
+    return true;
+  }
+}
+
 /** Reads the runs of GitHub's Actions on `head` through the person's `gh`, and judges them (`headRunsOf`). A call that fails gives a hold with its sentence. */
 export async function readHeadRuns(read: GhRead, head: string): Promise<HeadRuns> {
   let text: string;
   try {
-    text = await read("api", `repos/{owner}/{repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${String(PAGE)}`, []);
+    text = await runsText(read, head);
   } catch (error) {
     return { ended: false, reason: "unread", why: `Owlery could not read the workflow runs of the pull request's head, so it does not merge it: ${error instanceof Error ? error.message : String(error)}.` };
   }

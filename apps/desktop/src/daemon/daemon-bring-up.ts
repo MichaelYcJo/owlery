@@ -1,7 +1,8 @@
 // The bring-up of a work item's branch to its base, one subject of the daemon
 // (`frame/design.md` *Scope* item 3 of #683): at a read of the watch whose
-// merge is owed on every other condition and held on the base's tip
-// (`chain/pull-request.ts#mergeOwed`), inside that read's turn of the base
+// merge is held on the base's tip, being owed on every other condition or
+// lacking also a needed check that GitHub does not list, or both, for a pull
+// request in conflict with its base (`chain/pull-request.ts#mergeOwed`), inside that read's turn of the base
 // (`merge-turns.ts`), it fetches the base through the daemon's keeper of
 // fetches where the base is a remote's branch, asks whether the branch's head
 // lacks the commit the clone's ref of the base then holds, and asks git
@@ -18,17 +19,23 @@
 // at the end of its pull request stage, which left its pull request open
 // while its checks run (`onStage`, H2 of #1081), and each other that waits
 // says which work item it waits behind, until the watch's reads or the store
-// show that the holder freed it (`base-bring-up.ts#turnFreed`). Where it read the base's commit,
+// show that the holder freed it (`base-bring-up.ts#turnFreed`), or the reads
+// of the holder pass it over, since its checks do not come or do not end, or
+// GitHub does not answer for its pull request
+// (`base-bring-up.ts#holderRead`, #1903), which its pull request then says
+// (`heldAfter`). Where it read the base's commit,
 // the pull request also carries, after its sentence, the sentence of the
 // order of the merges into the base that leaves the fewest merges git cannot
 // make alone, which the act it is given lists
 // (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
-// and which changes no turn. It keeps in memory the turns, and
+// and which changes no turn. It keeps in memory the turns, what the reads of
+// each holder gave, which work items were passed over, and
 // the head and the commit of each start, so a merge that did not go through
 // is not tried again at them until the start is forgotten (`forgetsStart`). It writes nothing to the branch, the worktree or
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
-import { BaseTurns, type BringUp, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictSays, takesAtStage, turnFreed } from "./base-bring-up";
+import type { PullRequest } from "../shared/protocol-github";
+import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictSays, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -49,6 +56,10 @@ export interface BringUpUses {
   hands: (workItemId: number, head: string) => Promise<boolean>;
   /** The sentence of the order of the merges into `base`, as GitHub names it, of the repository whose folder is `folder`, at the base's commit `commit`, or null where it says none (`daemon-merge-leaves.ts#MergeLeavesSubject.says`). */
   listing: (folder: string, base: string, commit: string) => Promise<string | null>;
+  /** Stores the pull request given as the work item's, and sends every client the lists. */
+  storeHeld: (workItemId: number, pullRequest: PullRequest) => void;
+  /** How long after the first read that found a holder's checks running a read that finds them so passes it over; `base-bring-up.ts#CHECKS_LIMIT_MS` when absent. */
+  checksLimitMs?: number;
 }
 
 /** A start of the chain for a merge of the base: the branch's head and the base's commit it was made at. */
@@ -63,10 +74,16 @@ export class BringUpSubject {
   private readonly workItem: BringUpUses["workItem"];
   private readonly hands: BringUpUses["hands"];
   private readonly listing: BringUpUses["listing"];
+  private readonly storeHeld: BringUpUses["storeHeld"];
   // The turn of each base of each repository, which one work item holds at a time (`frame/design.md` H4 of #683), in memory alone.
   private readonly turns = new BaseTurns();
   // The start of a chain for the merge of the base each work item had last, by its id, which the daemon keeps in memory alone: a later read at the same head and the same commit of the base finds the merge not gone through, since the merge would have moved the head, and starts nothing (`frame/design.md` H2's seventh case of #683). A person's start of the chain forgets it, and so does a start of a chain that rested on a hold (`forgetsStart`).
   private readonly tried = new Map<number, Tried>();
+  // What the reads of each work item that holds a turn gave since it took it (`base-bring-up.ts#HolderReads`), by its id, in memory alone as the turn is.
+  private readonly reads = new Map<number, HolderReads>();
+  // Each work item its base's turn passed over, by its id, with the address of the pull request it stored then and why, in memory alone: its pull request says so until `clears`, `takes` or `heldAfter` drops it.
+  private readonly passed = new Map<number, { url: string; why: PassedWhy }>();
+  private readonly checksLimitMs: number;
 
   constructor(uses: BringUpUses) {
     this.fetches = uses.fetches;
@@ -74,6 +91,8 @@ export class BringUpSubject {
     this.workItem = uses.workItem;
     this.hands = uses.hands;
     this.listing = uses.listing;
+    this.storeHeld = uses.storeHeld;
+    this.checksLimitMs = uses.checksLimitMs ?? CHECKS_LIMIT_MS;
   }
 
   /**
@@ -137,7 +156,10 @@ export class BringUpSubject {
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
     if (!owed.merges) return this.leaves(item.id, { merges: false, held: listed(owed.held) });
     const ahead = this.ahead(repository.folder, base, item.id);
-    if (ahead !== null) return { merges: false, held: listed(`${tipSays} ${behindSays(base, ahead)}`) };
+    if (ahead !== null) {
+      this.asks(repository.folder, base);
+      return { merges: false, held: listed(`${tipSays} ${behindSays(base, ahead)}`) };
+    }
     const tried = this.tried.get(item.id);
     if (tried !== undefined && tried.head === head && tried.commit === commit) return this.leaves(item.id, { merges: false, held: listed(test?.merges === false ? conflictSays(base, test.paths) : tipSays) });
     try {
@@ -146,7 +168,7 @@ export class BringUpSubject {
       return this.leaves(item.id, { merges: false, held: listed(error instanceof Error ? error.message : String(error)) });
     }
     this.tried.set(item.id, { head, commit });
-    this.turns.take(repository.folder, base, item.id);
+    this.takes(repository.folder, base, item.id);
     return { merges: true, held: listed(owed.held) };
   }
 
@@ -171,7 +193,8 @@ export class BringUpSubject {
     const base = this.workItem(item.id)?.pullRequest?.base;
     if (base === undefined) return;
     const reads: StageReads = { ...stage, remote: ref !== null && ref !== `refs/heads/${stored ?? ""}`, ahead: this.ahead(repository.folder, base, item.id) !== null };
-    if (takesAtStage(reads)) this.turns.take(repository.folder, base, item.id);
+    if (takesAtStage(reads)) this.takes(repository.folder, base, item.id);
+    else if (takesAtStage({ ...reads, ahead: false })) this.asks(repository.folder, base);
   }
 
   /**
@@ -179,10 +202,78 @@ export class BringUpSubject {
    * not judge it (`daemon-pull-request.ts#PullRequestSubject.mergeRead`): where the work item holds
    * a base's turn, and that read or what the store holds of it frees the turn
    * (`base-bring-up.ts#turnFreed`), the turn is free for the next work item
-   * that waits.
+   * that waits, and a work item passed over before is no longer named so.
+   * Otherwise the read counts among the holder's reads
+   * (`base-bring-up.ts#holderRead`), which may pass it over. `at` gives the
+   * head GitHub gave the checks at, and reads whether a workflow run of it has
+   * not ended (`head-runs.ts#readRunUnended`), which is asked only where the
+   * holder lists no check. It is null where the read's merge is held on the
+   * base's tip: that read counts for nothing, since `onTip` follows it, and
+   * either takes the turn anew or frees it.
    */
-  onRead(workItemId: number, read: TurnRead): void {
-    if (this.turns.holds(workItemId) && turnFreed(this.holderOf(workItemId, read))) this.turns.free(workItemId);
+  async onRead(workItemId: number, read: TurnRead, at: { head: string; unended: () => Promise<boolean> } | null = null): Promise<void> {
+    if (this.clears(workItemId, read) || !read.given || at === null || !this.turns.holds(workItemId)) return;
+    this.counts(workItemId, read.checks === "pending" || (await at.unended()) ? { is: "running", head: at.head } : { is: "none" });
+  }
+
+  /** A read of the work item's pull request to which GitHub gave no answer that reads. Where the work item holds a base's turn, it counts among the holder's reads as `onRead`'s do. */
+  onUnanswered(workItemId: number): void {
+    if (!this.clears(workItemId, null)) this.counts(workItemId, { is: "unanswered" });
+  }
+
+  /** The pull request a read of the watch gave for the work item, with the hold it stores (`base-bring-up.ts#heldWith`): the sentence that its base's turn passed it over stands after the hold while the work item stands passed over at the same open pull request, once, and at no other time. */
+  heldAfter(workItemId: number, read: PullRequest): PullRequest {
+    const passed = this.passed.get(workItemId);
+    if (passed !== undefined && (read.state !== "open" || read.url !== passed.url)) this.passed.delete(workItemId);
+    else this.clears(workItemId, null);
+    const before = read.held ?? null;
+    const held = read.base === undefined ? before : heldWith(before, read.base, this.passed.get(workItemId)?.why ?? null);
+    if (held === before) return read;
+    if (held !== null) return { ...read, held };
+    const { held: _, ...rest } = read;
+    return rest;
+  }
+
+  /** Whether the read given, or what the store holds, frees each turn the work item would hold (`base-bring-up.ts#turnFreed`): where it does, the turn is free, and the work item no longer stands passed over. */
+  private clears(workItemId: number, read: TurnRead | null): boolean {
+    if (!turnFreed(this.holderOf(workItemId, read))) return false;
+    this.frees(workItemId);
+    this.passed.delete(workItemId);
+    return true;
+  }
+
+  /** Adds what a read of the work item found to the reads of the turn it holds, where it holds one, and frees the turn where they pass it over (`base-bring-up.ts#holderRead`), on the machine's clock. */
+  private counts(workItemId: number, found: HolderFound): void {
+    const url = this.workItem(workItemId)?.pullRequest?.url;
+    if (url === undefined || !this.turns.holds(workItemId)) return;
+    const { reads, passes } = holderRead(this.reads.get(workItemId) ?? NO_READS, found, Date.now(), this.checksLimitMs);
+    this.reads.set(workItemId, reads);
+    if (passes === null) return;
+    this.frees(workItemId);
+    this.passed.set(workItemId, { url, why: passes });
+  }
+
+  /** Notes, on the reads of the work item that holds the turn of `base`, that another asked for it, at a read or a stage GitHub had answered. */
+  private asks(folder: string, base: string): void {
+    const holder = this.turns.holder(folder, base);
+    if (holder !== null) this.reads.set(holder, { ...(this.reads.get(holder) ?? NO_READS), asked: true });
+  }
+
+  /** Gives the work item the turn of `base`, with none of its earlier reads counted, and not passed over. Where the pull request it stores says that it was, that sentence goes here, since the read that starts the chain stores nothing. */
+  private takes(folder: string, base: string, workItemId: number): void {
+    this.turns.take(folder, base, workItemId);
+    this.reads.delete(workItemId);
+    this.passed.delete(workItemId);
+    const stored = this.workItem(workItemId)?.pullRequest;
+    if (stored?.held == null || stored.base === undefined) return;
+    const held = heldWith(stored.held, stored.base, null);
+    if (held !== stored.held) this.storeHeld(workItemId, { ...stored, held });
+  }
+
+  /** Frees each turn the work item holds, and forgets its reads. */
+  private frees(workItemId: number): void {
+    this.turns.free(workItemId);
+    this.reads.delete(workItemId);
   }
 
   /** The title of the work item other than `workItemId` that holds the turn of `base` in the repository whose folder is `folder`, or null where none does, after the turn of a holder the store shows freed it is freed. */
@@ -190,7 +281,7 @@ export class BringUpSubject {
     const holder = this.turns.holder(folder, base);
     if (holder === null || holder === workItemId) return null;
     if (turnFreed(this.holderOf(holder, null))) {
-      this.turns.free(holder);
+      this.frees(holder);
       return null;
     }
     return this.workItem(holder)?.title ?? null;
@@ -204,7 +295,7 @@ export class BringUpSubject {
 
   /** Frees each turn the work item holds, for which nothing starts, and gives what it owes. */
   private leaves(workItemId: number, owed: BringUp): BringUp {
-    this.turns.free(workItemId);
+    this.frees(workItemId);
     return owed;
   }
 
