@@ -44,6 +44,11 @@ window.addEventListener("scroll", (event) => event.target instanceof Element && 
 // 스크롤 막대를 끌거나 글을 끌어 선택할 때처럼 누른 채 Changes 탭이 스크롤되면 기다림이 바로 끝납니다. 화면에 가까워진 파일을 탭이 그사이 읽어 그리기 때문입니다(#1971).
 ```
 
+```aicd
+verdict: fixed 5b23bff7d
+answer: The hold of the Changes tab's answers (`draws.ts`, `tabDraws`) ends once the tab scrolls under a press that began in it on no control, so a drag of the scroll bar or of a selection shows the files it reaches. The listener the finding gives was not taken: it ends every press, and a press on "Open file" under which the page scrolled the tab lost its button to an answer. What was pressed tells the two apart, since a scroll does not say who made it. The lists, a started pane and the dialogs stay held during a drag. The case of `held-answers.test.ts` opening "draws the lines of the files a drag reaches" and the case of `press.test.ts` opening "ends a press at a scroll" hold it, with six mutants, all red. The tab's list of files is the one part of the window that asks the daemon for lines as the person scrolls. The comments of `press.ts` and `diff-view.ts`, both editions of the rule with their `check:` lines, `## Rule changes`, *Scope* item 1 and the changelog follow the fix.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. What takes the click is named: the tab drew the finding, its button with it, at each of the finding's own answers. Each answer and each refusal now goes through `finding-view.ts#takeHeld`, and `showFinding` draws nothing where none of them came. This round listed the calls of `showView`, `openView`, `opened(` and `showModal` under `apps/desktop/src/renderer` against every handler of `renderer.ts`, and found no other message of the daemon that replaces, hides or covers the finding's button during a press.
