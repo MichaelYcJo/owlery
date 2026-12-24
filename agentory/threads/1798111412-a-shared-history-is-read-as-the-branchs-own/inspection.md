@@ -39,3 +39,31 @@ No note.
 target: 0b4ff631f958ef21c29a0fcc724f8fb4326f7410 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
 Verdict: withheld reason: the crafter's sentence at `changelog.md:9`, "A verdict that names another commit than the one its prompt gave is refused", is contradicted by `apps/desktop/src/daemon/stage-records.ts#answeredTarget`, which records in a pane a verdict that names any whole commit the base is or holds, an older one than the prompt gave among them (run: `inspect` exited 0 and recorded it as cleared)
 ```
+
+# Run 2, over what followed the first verdict
+
+The branch's one commit since is `2bcc760f6`, which changes `changelog.md`, `inspection.md` and `trail/gate.md` alone. No merge followed.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| A verdict whose line does not name the base with a whole commit that the base is or holds is refused | `changelog.md:9` | in `<clone>`, whose code is HEAD's, a probe through the chain command: once with the base `main`, and once with `OWLERY_BASE` naming the base by a commit's first 10 characters | does not hold where the base is given by a commit. With `main`, the lines with the name alone, a cut commit, an unknown one, one `main` does not hold and the commit alone each exited 1, and an older commit of `main` was recorded. With the short commit, the prompt gave `<inspected> against 20347e5fb6`, and the answer with that line exited 0 and was recorded as cleared |
+| The prompts of the first round and of the first inspection name a file at which the shared commits conflict | `changelog.md:8` | read `build-stages.ts#roundStage`, `stage-records.ts#inspectionStage` and the case of S5a, which passed in the first run | holds |
+| The broad gate's run answers for the audited commit | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 0b4ff631f..HEAD ^origin/release/next` | holds: it passed at `0b4ff631f`, and only paths of this work item's records follow |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The first verdict's reason, on a verdict that names an older commit of the base | `changelog.md:9` | settled: the sentence no longer says that such a verdict is refused |
+| The release note, on a base given by a commit | `inspection-records.ts#baseWord`, `readBaseWord`; `base_gained.py#recorded` | does not hold in two sentences. Line 9 is the row above. Line 10 says that an inspection an earlier version recorded names no commit of the base and is read as before, while one recorded against a base given by a commit names that commit alone, which both readers take as the recorded one |
+
+## Notes
+
+No note.
+
+```aicd
+target: 2bcc760f6aa21d763ab50de912c61052dfc3c915 against 750d8b24123eec6c7fe76847af22e306a9a4f3d7
+Verdict: withheld reason: two sentences of `changelog.md` are contradicted where the base is given by a commit. Line 9, in the inspector's own words of the first run, says a verdict whose line does not name the base with a whole commit is refused, while `apps/desktop/src/daemon/inspection-records.ts#baseWord` gives a base named by a shortened commit as it stands and `inspect` recorded that line as cleared. Line 10 says an inspection of an earlier version names no commit of the base and is read as before, while one recorded against such a base names it, and `readBaseWord` and `pr-check/lib/base_gained.py#recorded` read it
+```
