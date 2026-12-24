@@ -27,10 +27,11 @@ import { BRANCH_OUTPUT_BYTES, gitIn } from "./worktree-git";
  * commit where there is one, git's merge of them where there are more, and
  * null where there is none or git made no merge of them, as a git older than
  * 2.38 makes none, and as git makes none under `MERGE_ENV` in a repository
- * that only the person's own configuration trusts (`safe.directory`). `conflicts` are the paths at which that merge conflicted,
- * where `state` holds what git wrote there: a file with its marks, or one
- * side whole, as for a binary file or a file one side deleted. So the content
- * of `state` at such a path says nothing of what the two shared.
+ * that only the person's own configuration trusts (`safe.directory`).
+ * `conflicts` are the paths at which that merge conflicted, where `state`
+ * holds what git wrote there: a file with its marks, or one side whole, as
+ * for a binary file or a file one side deleted. So the content of `state` at
+ * such a path says nothing of what the two shared.
  */
 export interface SharedState {
   commits: string[];

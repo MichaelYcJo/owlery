@@ -7,7 +7,7 @@ Issue #1907: another work item's branch can hold a commit of this branch, and re
 - **The inspection stands in such a history.** Owlery and the pull request check now compare with git's own merge of the commits the two share, so what the base held already reads neither as a change of the branch nor as one of the base.
 - **Owlery owes no review round for a commit the base holds.** Its walks of the branch's commits leave out every commit the base holds, as the check's walks did before. A commit of the branch's own still counts as it did, and so does a merge on the branch whose conflict was resolved by hand.
 - **A line the base took back now lapses the inspection where the merge keeps it.** In such a history, the answer turned on which of the two shared commits was the newer one, and one of the two orders let the inspection stand.
-- **A merge reads the same whatever attributes file you keep.** A git attributes file of your own, such as `~/.config/git/attributes`, can have git end a conflict by itself. Owlery read a merge under that file, and the pull request check does not have it, so the two could differ on whether an inspection lapsed. Owlery now reads merges without it. This holds with one shared commit too.
+- **An attributes file of your own no longer changes how a merge reads.** A git attributes file of your own, such as `~/.config/git/attributes`, can have git end a conflict by itself. Owlery read a merge under that file, and the pull request check does not have it, so the two could differ on whether an inspection lapsed. Owlery now reads merges without it, unless the repository's own git configuration names it. This holds with one shared commit too.
 
 ## What stays
 
@@ -16,6 +16,6 @@ Issue #1907: another work item's branch can hold a commit of this branch, and re
 ## What this does not cover
 
 - Where the shared commits conflict with each other at a file, a merge of the base that dropped nothing there can still lapse the inspection. It costs a new inspection.
-- A git older than 2.38 cannot make the merge the two readers compare with. There a merge of the base can still lapse the inspection in such a history.
+- A git older than 2.38 cannot make the merge the two readers compare with. There a merge of the base can still lapse the inspection in such a history. The same holds for Owlery in a repository that another user of your Mac owns and that git trusts only through your own `safe.directory` setting.
 - A connected repository's workflow runs the check at the release it is pinned to. Until the pin moves to a release that holds this change, the check there can say that an inspection lapsed where Owlery says it stands, or the reverse for a line the base took back.
 - Where the branch took the common commit back before its inspection, and the base gains that commit after it, neither reader lapses the inspection. #1948 holds that.
