@@ -251,13 +251,12 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
  * What `routing.md` is written with where the commit of a change of the route
  * failed, so that the change alone leaves it, from the text before the
  * change, the text the change wrote and the text the file holds now: the
- * text before where the file stands as the change wrote it; that text with
- * the new branch in its `Branch` row where the file differs by a rename of the
- * branch alone; and null, for a file left as it stands, where it was edited
- * otherwise, is gone or cannot be read.
+ * text before, naming the branch the file names now, where the file is what
+ * the change wrote but for that name, which a rename can have changed; and
+ * null, for a file left as it stands, where it was edited otherwise, is gone
+ * or cannot be read.
  */
 export function takenBack(before: string, written: string, now: string | null): string | null {
-  if (now === written) return before;
   const branch = now === null ? null : declaredBranch(now);
   return branch !== null && withBranch(written, branch) === now ? withBranch(before, branch) : null;
 }
