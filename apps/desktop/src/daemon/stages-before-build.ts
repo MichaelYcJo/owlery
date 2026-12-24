@@ -352,7 +352,8 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * made again on a built diff writes no second question, a routing that
  * names a framer has its batch written with its frame (`recordFrame`), and
  * a judgment made from a pane's chain command, which calls this too,
- * writes the same batch as the daemon's chain. The question is an open
+ * writes the batch whether or not the work item stands in a request. The
+ * question is an open
  * question, so the order then owes `parked` (`chain/step.ts#stepOwed`). A
  * record that stands and cannot be read refuses the commit with nothing
  * written. It gives whether the commit holds the route question, so its caller
