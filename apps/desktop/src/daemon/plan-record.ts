@@ -104,12 +104,13 @@ export function readPhases(text: string): Phase[] {
  * first eight characters between backticks, which `readPhases` reads back as
  * closed, and every other line and every line end as it stood. It throws a
  * `PhasesUnread` where the plan does not read, and an `Error` where it holds
- * no such phase or the phase is closed already.
+ * no such phase or the phase is closed already, but for one closed by a commit
+ * where `renamed` is true, whose cell then names the commit given.
  */
-export function withClosed(text: string, phase: number, commit: string): string {
+export function withClosed(text: string, phase: number, commit: string, renamed = false): string {
   const row = rowsOf(text).find((each) => each.phase === phase);
   if (row === undefined) throw new Error(`the plan holds no phase ${String(phase)}`);
-  if (row.status.text !== "") throw new Error(`phase ${String(phase)}'s Status cell is closed already`);
+  if (row.status.text !== "" && !(renamed && CLOSED[0]?.test(row.status.text) === true)) throw new Error(`phase ${String(phase)}'s Status cell is closed already`);
   // The line ends are kept as they stand, so the line is found by its offset in the text.
   const ends = [...text.matchAll(/\r\n|\r|\n/gu)];
   const start = row.index === 0 ? 0 : (ends[row.index - 1]?.index ?? 0) + (ends[row.index - 1]?.[0].length ?? 0);

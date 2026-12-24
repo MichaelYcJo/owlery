@@ -20,6 +20,7 @@ import type { ChainStage } from "../src/shared/protocol-chain";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
+import { keepsNoCommit } from "./cut-stages";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 
@@ -157,16 +158,17 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
     expect(again[1]?.prompt).toContain(`- The chain's last pass stopped: ${commentsLeftOpen(1, [2])}. Read why before you hand back your answer.\n`);
   });
 
-  it("writes the batch's record back as committed before the pass where the worktree holds lines of it no commit does, and again where the record's commit does not land, stops with the sentence that says so, and records the closes the pass the chain's next start runs hands back (#869 S13, S15)", async () => {
+  it("writes the batch's record back as committed before the pass where the worktree holds lines of it no commit does, and again where the record's commit does not land and the run folder took no file to keep it by, stops with the sentence that says so, and records the closes the pass the chain's next start runs hands back (#869 S13, S15)", async () => {
     const closes = (commit: string): Record<number, string[]> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
     const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter(closes) }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems, runDir } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const sent = sentBatch(a.worktree, branchOf(a));
     // A close block a pass under an earlier build appended to the record by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it.
     writeFileSync(join(a.worktree, RECORD), `${sent}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
     git(a.worktree, "add", "--", RECORD);
     refuseOnce(a.worktree, "chore: record the fix pass of line comments, batch 1");
+    keepsNoCommit(runDir);
 
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");

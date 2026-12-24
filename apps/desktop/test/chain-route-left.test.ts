@@ -6,7 +6,7 @@
 // pane, the chain command's `owed` names such a judgment, its `route`
 // commits it with no file, and `owed` refuses over a person's edit. One case
 // ends a daemon in a process of its own with `SIGKILL` while a hook holds
-// the commit (`killed-commit.ts`). The others that cut one have the hook
+// the commit (`cut-daemon-run.ts`). The others that cut one have the hook
 // copy the daemon's store at the commit and refuse it, close the daemon and
 // put that store back, which with the files the refusal leaves is what such
 // an end leaves. Which text is Owlery's stands in `route-left.test.ts`, and
@@ -28,7 +28,7 @@ import { commandOn, commandWorld } from "./chain-command-run";
 import { judgesRoute, noted, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
-import { killedInCommit } from "./killed-commit";
+import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until, within } from "./waits";
@@ -108,7 +108,7 @@ describe("a judgment of the route the daemon's end cut before its commit", () =>
   it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a git hook held the commit (S2)", async () => {
     const stood = await left("direct");
     await stood.d.close();
-    await killedInCommit(cleanups, stood, ROUTE_SUBJECT, "route");
+    await killedAt(cleanups, stood, { worktree: stood.worktree, subject: ROUTE_SUBJECT, roles: "judges" });
     const routing = routingOf(stood.worktree);
     expect([judgments(stood.worktree), routing.includes("\nby: orchestrator\n")]).toEqual([0, true]);
     const { c, orchestrators } = await stood.next();

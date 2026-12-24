@@ -1,6 +1,6 @@
 // What deleting a work item would remove, read in its repository, in its
 // worktree, in the store of an archive that removed its folder and among the
-// copies kept of its merges that were taken back (`readLoss`), and the
+// copies kept of texts Owlery took back or wrote over (`readLoss`), and the
 // removal of its worktree and of its branch, each through the one git command
 // that removes it. The worktrees git lists (`listedWorktrees`) are read here,
 // by the making of a worktree and by the making and the rename of a branch,
@@ -108,7 +108,8 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * so the lists stay empty and `archive` names the store that stays.
  *
  * `copies` are the texts the daemon keeps of what was written in the work
- * item's merges that it took back, each by its path from the run folder, and
+ * item's merges that it took back and at a record a stage wrote again
+ * (`cut-commit.ts#takesBack`), each by its path from the run folder, and
  * each folder of them the daemon cannot read, by its path and a slash
  * (`taken-back-copies.ts#keptTexts`). They join the untracked files, which a
  * delete loses only by force: it removes the texts with the worktree, and
