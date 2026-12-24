@@ -16,4 +16,6 @@ The refusals of the broad gate's arm, of the inspection's arm and of the body's 
 
 ## The cases
 
-`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts`, `pr-check-submodules.test.ts` and `pr-check-test-runner.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts` and `pr-check-test-runner.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+
+`pr-check-submodules.test.ts` runs it the same way over a branch that moved a submodule, and gives each example of the option git takes on submodules to `lib/gitcmd.py` and to the daemon's rule alike.
