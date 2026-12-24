@@ -111,18 +111,17 @@ export async function sharedCommit(worktree: string, one: string, other: string)
 /**
  * Where two names went apart, as a commit to read what one of them changed
  * from: the state they last shared (`shared-state.ts#sharedState`), or
- * `sharedCommit` where git makes no merge of the commits they share.
- * `merged` is true where it is git's merge of more than one shared commit: a
- * commit no name holds, whose ancestors are what the shared commits hold, so
- * a walk that leaves it out leaves each of them out. `shared` is the state
- * it was read from. Null where the two share no commit, and where either
- * names none.
+ * `sharedCommit` where git makes no merge of the commits they share. Git's
+ * merge of more than one shared commit is a commit no name holds, whose
+ * ancestors are what the shared commits hold, so a walk that leaves it out
+ * leaves each of them out. `shared` is the state it was read from. Null where
+ * the two share no commit, and where either names none.
  */
-export async function branchedAt(worktree: string, one: string, other: string): Promise<{ commit: string; merged: boolean; shared: SharedState } | null> {
+export async function branchedAt(worktree: string, one: string, other: string): Promise<{ commit: string; shared: SharedState } | null> {
   const shared = await sharedState(worktree, one, other);
-  if (shared.state !== null) return { commit: shared.state, merged: shared.commits.length > 1, shared };
+  if (shared.state !== null) return { commit: shared.state, shared };
   const commit = shared.commits.length === 0 ? null : await sharedCommit(worktree, one, other);
-  return commit === null ? null : { commit, merged: false, shared };
+  return commit === null ? null : { commit, shared };
 }
 
 /**

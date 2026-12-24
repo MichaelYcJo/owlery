@@ -73,10 +73,9 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
  * shared commit where the line holds none. Once the branch has merged its
  * base, the commit it last shared with the base is the base's merged tip,
  * so the first parent is what keeps the paths that merge brought among
- * those read. Where the two share more than one commit, no commit of that
- * line parts the branch's own work from what they share, and it gives git's
- * merge of the shared commits (`commit-reads.ts#branchedAt`), so a path that
- * one of them alone changed is not read. A merge on that line is one commit,
+ * those read. It is given where the two share more than one commit too, since
+ * the heavy runs ask what this tree was not run with, and not whose work it
+ * is. A merge on that line is one commit,
  * so a merge of the base is read as a commit after the stage it follows. The base is read as the
  * chain reads the branch against it, by `base.reads`, and not by the name
  * round 1's record gives (`Standing.base`), which names no commit once that
@@ -91,7 +90,6 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
     const stage = stageRecorded(subject);
     if (stage !== null) return { commit, stage };
   }
-  if (fork.merged) return { commit: fork.commit, stage: null };
   const oldest = line.at(-1);
   const left = oldest === undefined ? null : await commitNamed(worktree, `${oldest.commit}^`);
   return { commit: left ?? fork.commit, stage: null };

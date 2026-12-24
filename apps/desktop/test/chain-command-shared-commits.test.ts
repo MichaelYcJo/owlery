@@ -204,15 +204,15 @@ describe("a branch that shares two newest commits with its base", () => {
     }
   }, 60_000);
 
-  it("starts a fix pass's heavy runs and a first phase, its commits among them, where the branch and its base went apart, with none of either shared commit's (S4)", async () => {
+  it("starts a fix pass's heavy runs at the first parent of the branch's oldest commit, with the paths its merge of the base brought, and a first phase, its commits among them, where the branch and its base went apart, with none of either shared commit's (S4)", async () => {
     for (const newer of ORDERS) {
       const on = await commandOn(cleanups, { world: worlds[newer] });
       const [one = "", two = ""] = shared(on.repo);
       await findingTo(on, 1);
       const pass = read((await on.said(["owed"])).prompt);
       const since = /^Heavy runs since `([0-9a-f]{8})`, where the branch left its base:$/mu.exec(pass)?.[1] ?? "";
-      expect(git(on.repo, "show", "-s", "--format=%P", since).trim().split(" ").sort(), newer).toEqual([one, two]);
-      expect(pass, newer).toContain("its input changed in `common.txt`, `feature.txt`, `taken.txt`. ");
+      expect(git(on.repo, "rev-parse", since), newer).toBe(git(on.repo, "rev-parse", "other~1"));
+      expect(pass, newer).toContain("its input changed in `base.txt`, `common.txt`, `feature.txt`, `minutes.txt`, `taken.txt`. ");
 
       const build = await commandOn(cleanups, { world: worlds[newer] });
       for (const [file, text] of Object.entries(framedFiles(planOf([""])))) write(build.repo, `${DIRECTORY}/${file}`, text);
