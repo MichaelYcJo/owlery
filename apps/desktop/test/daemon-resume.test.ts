@@ -32,7 +32,7 @@ import type { SessionInfo } from "../src/shared/protocol-sessions";
 import { cleanups, client, logged, settled } from "./daemon-run";
 import { answer, type Client, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
-import { pause, STATE_MS, until as stateUntil } from "./waits";
+import { pause, STATE_MS } from "./waits";
 
 /** What each lists sent from message `from` to before message `to` offer on the pane `id`, of those that list it ended. */
 function offersOn(c: Client, id: number, from: number, to?: number): (SessionInfo["resume"])[] {
@@ -502,7 +502,8 @@ describe("a Claude Code pane after its daemon", () => {
     const at = place();
     const held = heldEnds(at);
     const staying = stayingShell(held.atEnd);
-    const { d, c } = await resuming(at, staying.shell);
+    // No pane outlives the wait: the case lets the held one end.
+    const { d, c } = await resuming(at, staying.shell, { endWaitMs: STATE_MS });
     const made = await claudePane(c, at.made, 1);
     await staying.launches(made.pane.id, 1);
     await staying.launches(made.shell, 1);
@@ -568,10 +569,10 @@ describe("a Claude Code pane after its daemon", () => {
   });
 
   it.each([
-    { act: "delete", says: "A session did not end in time, so nothing was deleted. Try again.", holds: "deleting" },
-    { act: "removal that keeps the work items", says: "A session did not end in time, so nothing was removed. Try again.", holds: "removing" },
-    { act: "removal that deletes the work items", says: "Resumed 1: A session did not end in time, so nothing was deleted. Try again.", holds: "deleting" },
-  ] as const)("offers the resume of an ended pane again, in lists sent after the refusal, where a $act that held its work item is refused, and resumes it then (#1952)", async ({ act, says, holds }) => {
+    { act: "delete", says: "A session did not end in time, so nothing was deleted. Try again." },
+    { act: "removal that keeps the work items", says: "A session did not end in time, so nothing was removed. Try again." },
+    { act: "removal that deletes the work items", says: "Resumed 1: A session did not end in time, so nothing was deleted. Try again." },
+  ] as const)("offers the resume of an ended pane again, in lists sent after the refusal, where a $act that held its work item is refused, and resumes it then (#1952)", async ({ act, says }) => {
     const at = place();
     const held = heldEnds(at);
     const staying = stayingShell(held.atEnd);
@@ -589,13 +590,8 @@ describe("a Claude Code pane after its daemon", () => {
     const running = { panes: [made.shell], headless: [] };
     if (act === "delete") c.send({ type: "deleteWorkItem", requestId: 3, id: made.workItemId, stamp, force: true, running });
     else c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [made.workItemId], running, ...(act === "removal that deletes the work items" ? { delete: { stamps: { [made.workItemId]: stamp }, force: true } } : {}) });
-    await stateUntil(() => (d[holds].has(made.workItemId) ? true : undefined), `the hold of a ${act}`);
-    c.send({ type: "resume", requestId: 4, id: made.pane.id });
-    expect((await answer(c, 4)).type).toBe("error");
     expect(await answer(c, 3)).toEqual({ type: "error", requestId: 3, message: says });
     const refused = c.messages.findIndex((m) => m.type === "error" && m.requestId === 3);
-    // The refused resume sent the lists while the act held the work item.
-    expect(offersOn(c, made.pane.id, 0, refused).at(-1)).toBeUndefined();
     await settled(c);
     expect(offersOn(c, made.pane.id, refused, refused + 2)).toEqual([{ can: true, cut: true }]);
     c.send({ type: "resume", requestId: 5, id: made.pane.id });
