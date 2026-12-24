@@ -73,13 +73,13 @@ No message between the window and the daemon changes, and nothing stored does.
 - change
   file: docs/architecture.ko.md
   section: 화면 프레임워크: Electron
-  from: Changes 탭은 아직 이 모듈을 거치지 않습니다(#962, #1301).
-  to: Changes 탭은 diff가 바뀌지 않은 파일의 요소를 그대로 두고, 파일을 다시 그릴 때는 자기 규칙으로 키보드를 돌려줍니다. 줄의 코멘트 버튼은 그 줄을 따라가고, 스테이징 버튼은 그 파일의 버튼들 사이에서 있던 자리를 따라갑니다(#962, #1301).
+  from: Changes 탭은 아직 이 모듈을 거치지 않습니다(#962, #1301). 멈춘 작업의 질문에 답하는 입력란도 거치지 않습니다.
+  to: Changes 탭은 diff가 바뀌지 않은 파일의 요소를 그대로 두고, 파일을 다시 그릴 때는 자기 규칙으로 키보드를 돌려줍니다. 줄의 코멘트 버튼은 그 줄을 따라가고, 스테이징 버튼은 그 파일의 버튼들 사이에서 있던 자리를 따라갑니다(#962, #1301). 멈춘 작업의 질문에 답하는 입력란은 이 모듈을 거치지 않습니다.
 - change
   file: docs/architecture.md
   section: Screen framework: Electron
-  from: The Changes tab does not go through that module yet (#962, #1301).
-  to: The Changes tab keeps the elements of a file whose diff did not change, and gives the keyboard back by rules of its own where it draws a file again: a line's comment control goes by its line, and a staging control by its place among the file's controls (#962, #1301).
+  from: The Changes tab does not go through that module yet (#962, #1301). The fields that answer a parked work item's questions do not either:
+  to: The Changes tab keeps the elements of a file whose diff did not change, and gives the keyboard back by rules of its own where it draws a file again: a line's comment control goes by its line, and a staging control by its place among the file's controls (#962, #1301). The fields that answer a parked work item's questions do not go through that module:
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
