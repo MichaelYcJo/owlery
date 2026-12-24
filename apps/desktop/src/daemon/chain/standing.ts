@@ -275,7 +275,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The key of the base and never the branch's own, so a branch cannot take its own run away.
   const asked = new Map<string, string | null>();
   const runner = await testRunnerAt(worktree, [first, ...stored], undefined, asked);
-  // The one read of the base's commit for this standing: the read of the key above gave it, and git is asked by a process of its own only where that read did not ask the base's name, as where the caller stores another base before it or git failed.
+  // The base's commit for each read below that takes `baseHead`: the read of the key above gave it, and git is asked for it by a process of its own only where that read did not ask the base's name, as where the caller stores another base before it or git failed. A read below that takes `against` gives git the base's name again.
   const answered = asked.get(against);
   const baseHead = answered === undefined ? await commitNamed(worktree, against) : answered;
   const testRunner = namedCheck(runner);
