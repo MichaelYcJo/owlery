@@ -81,7 +81,7 @@ export interface SessionInfo {
   name?: string | null;
   /** The colour a person marked the pane's tab with, or null where it has none. It lasts as the name does, and a daemon of an earlier build sends no such field either. */
   colour?: TabColour | null;
-  /** What a pane whose process ended offers, for a kind that declares `resumes` and whose agent's hook events named the pane's conversation. Absent where the pane offers nothing: its process runs, its kind resumes nothing, or no conversation of it is known. A daemon of an earlier build sends no such field. The pane's conversation itself stays in the daemon. */
+  /** What a pane whose process ended offers, for a kind that declares `resumes` and whose agent's hook events named the pane's conversation. Absent where the pane offers nothing: its process runs, its kind resumes nothing, no conversation of it is known, or its work item is being deleted or its repository is being removed, unless the work item is archived or being archived. A daemon of an earlier build sends no such field. The pane's conversation itself stays in the daemon. */
   resume?: PaneResume | null;
 }
 

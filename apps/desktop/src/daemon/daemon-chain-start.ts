@@ -207,7 +207,7 @@ export class ChainStartSubject {
   /** Starts a work item's chain (`daemon.ts#Daemon.startChain`). */
   startChain(workItemId: number, byPerson: boolean): Promise<void> {
     return this.queueChange(async () => {
-      // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted.
+      // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted, nor in one whose repository is being removed.
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
       const held = this.store.workItem(workItemId);
@@ -508,11 +508,11 @@ export class ChainStartSubject {
    * begins no read that merges for a work item already archived, though one
    * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that was archived meanwhile, is being
-   * deleted or lost its folder (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base
-   * and takes no step of the queue of changes, which a step that clones or
-   * sets up a repository holds for minutes. It returns once the chain is stored
-   * `running`, and the bring-up reads how the run ended from the stored chain
-   * (`base-bring-up.ts#turnFreed`).
+   * deleted, lost its folder or is in a repository being removed
+   * (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
+   * takes no step of the queue of changes, which a step that clones or sets up
+   * a repository holds for minutes. It returns once the chain is stored
+   * `running`, and the bring-up reads how the run ended from the stored chain (`base-bring-up.ts#turnFreed`).
    */
   async startBringUp(workItemId: number, base: TakenBase): Promise<void> {
     const held = this.store.workItem(workItemId);

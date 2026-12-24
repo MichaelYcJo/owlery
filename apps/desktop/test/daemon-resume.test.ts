@@ -5,7 +5,9 @@
 // kind that resumes, the resume and each refusal of it, and the records'
 // lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7),
 // across an archive that removes the work item's folder and its restore
-// (#60), and an archive refused after it ended the pane (#1788), among them.
+// (#60), and an archive refused after it ended the pane (#1788), among them,
+// and what the pane offers while its work item is deleted or its repository
+// removed, and after such an act was refused (#1952).
 // Each refusal of a resume, a bring-in and a change of account before its
 // place is read, and each arm of the checks the live listing stands between,
 // is a call of `src/daemon/conversation-start.ts` in
@@ -26,10 +28,30 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
 import { cleanups, client, logged, settled } from "./daemon-run";
-import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
+import { answer, type Client, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
-import { pause } from "./waits";
+import { pause, STATE_MS } from "./waits";
+
+/** What each lists sent from message `from` to before message `to` offer on the pane `id`, of those that list it ended. */
+function offersOn(c: Client, id: number, from: number, to?: number): (SessionInfo["resume"])[] {
+  return c.messages.slice(from, to).flatMap((m) => (m.type === "inbox" ? m.sessions.filter((session) => session.id === id && !session.alive).map((session) => session.resume) : []));
+}
+
+/** A command for `stayingShell` that keeps a pane's process past the signal that ends it while the case holds the pane, and `hold`, which holds one and gives its release. Each hold is let go at the case's end, before the stand-in shells are waited for. */
+function heldEnds(at: { made: { base: string } }): { atEnd: string; hold: (pane: number) => () => void } {
+  const file = (pane: string): string => join(at.made.base, `held-${pane}`);
+  return {
+    atEnd: `while [ -f "${file("$OWLERY_PANE_ID")}" ]; do sleep 0.05; done`,
+    hold: (pane) => {
+      writeFileSync(file(String(pane)), "");
+      const release = (): void => rmSync(file(String(pane)), { force: true });
+      cleanups.push(release);
+      return release;
+    },
+  };
+}
 
 describe("a Claude Code pane after its daemon", () => {
   it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut turn's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
@@ -468,14 +490,112 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "archiveWorkItem", requestId: 4, id: made.workItemId, running: { panes: [made.pane.id, made.shell], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
     expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: ARCHIVE_CHANGED });
     const refused = c.messages.findIndex((m) => m.type === "error" && m.requestId === 4);
-    /** What each lists sent from message `from` to before message `to` offer on the pane, of those that list it ended. */
-    const offers = (from: number, to?: number) => c.messages.slice(from, to).flatMap((m) => (m.type === "inbox" ? m.sessions.filter((session) => session.id === made.pane.id && !session.alive).map((session) => session.resume) : []));
-    const before = offers(0, refused);
+    const before = offersOn(c, made.pane.id, 0, refused);
     expect(before.length).toBeGreaterThan(0);
     for (const offer of before) expect(offer).toEqual({ can: false, why: "archived" });
     // The daemon sends the refusal and its lists together, so they are the next message. Other lists can follow, as those of the read of the pane's branch, and the answer to what the client sends next comes after the refusal's.
     await settled(c);
-    expect(offers(refused, refused + 2)).toEqual([{ can: true, cut: true }]);
+    expect(offersOn(c, made.pane.id, refused, refused + 2)).toEqual([{ can: true, cut: true }]);
+  });
+
+  it("offers nothing on a pane a delete ended, in every list sent while the delete waits for another pane to end and until it is answered (#1952)", async () => {
+    const at = place();
+    const held = heldEnds(at);
+    const staying = stayingShell(held.atEnd);
+    // No pane outlives the wait: the case lets the held one end.
+    const { d, c } = await resuming(at, staying.shell, { endWaitMs: STATE_MS });
+    const made = await claudePane(c, at.made, 1);
+    await staying.launches(made.pane.id, 1);
+    await staying.launches(made.shell, 1);
+    d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    const release = held.hold(made.shell);
+    const loss = await readLoss(at.made.repo, made.branch, made.worktree);
+    c.send({ type: "deleteWorkItem", requestId: 3, id: made.workItemId, stamp: loss.stamp, force: true, running: { panes: [made.pane.id, made.shell], headless: [] } });
+    await until(c, made.pane.id, (session) => !session.alive);
+    // A refused resume sends the lists again, so more than the lists of the pane's end are read.
+    c.send({ type: "resume", requestId: 4, id: made.pane.id });
+    expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: `work item ${String(made.workItemId)} is being deleted` });
+    release();
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    const offers = offersOn(c, made.pane.id, 0, c.messages.findIndex((m) => m.type === "done" && m.requestId === 3));
+    expect(offers.length).toBeGreaterThan(1);
+    for (const offer of offers) expect(offer).toBeUndefined();
+  });
+
+  it.each([
+    { removes: "keeps the work items on disk", deletes: false },
+    { removes: "deletes the work items", deletes: true },
+  ])("offers nothing on the ended panes of every work item of a repository while a removal that $removes waits for a pane to end, says archived on an archived one's, resumes none of them, and is then carried out (#1952)", async ({ deletes }) => {
+    const at = place();
+    const held = heldEnds(at);
+    const staying = stayingShell(held.atEnd);
+    // No pane outlives the wait: the case lets the held one end.
+    const { d, c } = await resuming(at, staying.shell, { endWaitMs: STATE_MS });
+    const first = await claudePane(c, at.made, 1);
+    const second = await claudePane(c, at.made, 3);
+    const archived = await claudePane(c, at.made, 5);
+    for (const [index, made] of [first, second, archived].entries()) {
+      await staying.launches(made.pane.id, 1);
+      await staying.launches(made.shell, 1);
+      d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: [CONVERSATION, LATER, SUBAGENT][index] });
+    }
+    c.send({ type: "archiveWorkItem", requestId: 7, id: archived.workItemId, running: { panes: [archived.pane.id, archived.shell], headless: [] } });
+    expect(await answer(c, 7)).toEqual({ type: "done", requestId: 7 });
+    // The second work item's agent ends by itself, so its pane offers a resume before the removal, whose turn to end or delete that work item comes after the first's.
+    process.kill(staying.pidOf(second.pane.id), "SIGTERM");
+    await until(c, second.pane.id, (session) => session.resume?.can === true);
+    const release = held.hold(first.shell);
+    const stamps: Record<number, string> = {};
+    for (const made of [first, second, archived]) stamps[made.workItemId] = (await readLoss(at.made.repo, made.branch, made.worktree)).stamp;
+    const from = c.messages.length;
+    c.send({ type: "removeRepository", requestId: 8, id: 1, workItems: [first.workItemId, second.workItemId, archived.workItemId], running: { panes: [first.pane.id, first.shell, second.shell], headless: [] }, ...(deletes ? { delete: { stamps, force: true } } : {}) });
+    await until(c, first.pane.id, (session) => !session.alive);
+    for (const [requestId, made] of [[9, first], [10, second]] as const) {
+      c.send({ type: "resume", requestId, id: made.pane.id });
+      expect(await answer(c, requestId)).toEqual({ type: "error", requestId, message: deletes ? `work item ${String(made.workItemId)} is being deleted` : `the repository of work item ${String(made.workItemId)} is being removed` });
+    }
+    release();
+    expect(await answer(c, 8)).toEqual({ type: "done", requestId: 8 });
+    // The first work item's lists count from its pane's end, which the removal made, and the second's from the refusals, by when the removal held it.
+    const refused = c.messages.findIndex((m) => m.type === "error" && m.requestId === 9);
+    const done = c.messages.findIndex((m) => m.type === "done" && m.requestId === 8);
+    for (const offers of [offersOn(c, first.pane.id, from, done), offersOn(c, second.pane.id, refused - 1, done)]) {
+      expect(offers.length).toBeGreaterThan(0);
+      for (const offer of offers) expect(offer).toBeUndefined();
+    }
+    const said = offersOn(c, archived.pane.id, refused - 1, done);
+    expect(said.length).toBeGreaterThan(0);
+    for (const offer of said) expect(offer).toEqual({ can: false, why: "archived" });
+  });
+
+  it.each([
+    { act: "delete", says: "A session did not end in time, so nothing was deleted. Try again." },
+    { act: "removal that keeps the work items", says: "A session did not end in time, so nothing was removed. Try again." },
+    { act: "removal that deletes the work items", says: "Resumed 1: A session did not end in time, so nothing was deleted. Try again." },
+  ] as const)("offers the resume of an ended pane again, in lists sent after the refusal, where a $act that held its work item is refused, and resumes it then (#1952)", async ({ act, says }) => {
+    const at = place();
+    const held = heldEnds(at);
+    const staying = stayingShell(held.atEnd);
+    const { d, c } = await resuming(at, staying.shell, { endWaitMs: 400 });
+    const made = await claudePane(c, at.made, 1);
+    await staying.launches(made.pane.id, 1);
+    await staying.launches(made.shell, 1);
+    d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    // The agent ends before the act, so no wait of the case stands on how soon the act ends it.
+    process.kill(staying.pidOf(made.pane.id), "SIGTERM");
+    await until(c, made.pane.id, (session) => session.resume?.can === true);
+    // The shell outlives the wait of the act, which is then refused.
+    held.hold(made.shell);
+    const { stamp } = await readLoss(at.made.repo, made.branch, made.worktree);
+    const running = { panes: [made.shell], headless: [] };
+    if (act === "delete") c.send({ type: "deleteWorkItem", requestId: 3, id: made.workItemId, stamp, force: true, running });
+    else c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [made.workItemId], running, ...(act === "removal that deletes the work items" ? { delete: { stamps: { [made.workItemId]: stamp }, force: true } } : {}) });
+    expect(await answer(c, 3)).toEqual({ type: "error", requestId: 3, message: says });
+    const refused = c.messages.findIndex((m) => m.type === "error" && m.requestId === 3);
+    await settled(c);
+    expect(offersOn(c, made.pane.id, refused, refused + 2)).toEqual([{ can: true, cut: true }]);
+    c.send({ type: "resume", requestId: 5, id: made.pane.id });
+    expect(await answer(c, 5)).toEqual({ type: "done", requestId: 5 });
   });
 
   it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {
