@@ -74,7 +74,7 @@ export const refusedCalls = (worktree: string): number => readRefusals(readsHead
 /** The commits under a subject, the newest first. */
 export const under = (worktree: string, subject: string): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
 export const keptAt = (runDir: string): string => join(runDir, "stage-commits", "1.json");
-export type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; after: string }[]; paths: string[]; blocks: unknown[]; applied: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
+type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; after: string }[]; paths: string[]; blocks: unknown[]; applied: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
 /** Puts a file where the run folder's folder of kept commits stands, so the daemon can keep no stage's commit. */
 export const keepsNoCommit = (runDir: string): void => writeFileSync(join(runDir, "stage-commits"), "a file where the folder stands");
 export const readsKept = (runDir: string): Kept => JSON.parse(readFileSync(keptAt(runDir), "utf8")) as Kept;
@@ -89,8 +89,6 @@ export const ended = (c: Client) =>
 
 /** Changes the text of the worktree's record of decisions, as a person's word leaves it. */
 export const rewrites = (change: (text: string) => string) => (worktree: string): void => writeFileSync(join(worktree, DECISIONS), change(readFileSync(join(worktree, DECISIONS), "utf8")));
-/** Changes the kept commit of the run folder. */
-export const rekept = (change: (kept: Kept) => unknown) => (_worktree: string, runDir: string): void => writeFileSync(keptAt(runDir), JSON.stringify(change(readsKept(runDir))));
 /** Puts the work item's directory back as the head holds it, as an end of the daemon before its first write leaves it. */
 export const nothingWritten = (worktree: string): void => {
   git(worktree, "checkout", "--quiet", "HEAD", "--", DIRECTORY);
