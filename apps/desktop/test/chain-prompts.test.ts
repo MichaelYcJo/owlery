@@ -301,6 +301,7 @@ describe("a stage's prompt", () => {
       "chore: record issue #54, which the work item is made from",
       "chore: declare the routing of the work item made from issue #54, and record the issue",
       "chore: record the person's change of the work item's route",
+      "chore: record why a cut stage runs again",
       commentsSubject(3),
       commentsPassSubject(3),
       failurePassSubject(12),
