@@ -526,17 +526,18 @@ describe("the orchestrator's judgment of a route left to it", () => {
         commitAll(repo, "chore: record a question of a stage");
       };
       for (const again of [false, true]) {
-        const made = routed();
+        const made = again ? fromIssue() : routed();
         if (!again) built(made.repo);
-        await leaves(made, LOOKED);
-        if (!again) cutsRecord(made);
+        await leaves(made, again ? RECOMMENDED : LOOKED);
+        cutsRecord(made);
         taken(made);
         if (again) built(made.repo);
         asks(made);
         const standing = await made.read();
         expect([stepOwed(standing).is, stepOwed({ ...standing, unruledQuestions: [] }).is], String(again)).toEqual(["ruling", again ? "route" : "reviewed"]);
         expect(await owes(made), String(again)).toBe(!again);
-        expect(recordAt(made.repo).steps, String(again)).toHaveLength(again ? 0 : 1);
+        const { questions, steps } = recordAt(made.repo);
+        expect([questions.length, steps.length], String(again)).toEqual([0, again ? 0 : 1]);
       }
     });
 
