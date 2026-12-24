@@ -14,7 +14,7 @@
 import { type OrchestratorRoute, lookStep } from "./chain/judgments";
 import { JUDGED_ROWS, judgedRoutingText, modelQuestions } from "./chain/routing";
 import { oneLine, readDecisionRecord } from "./decision-record-text";
-import { chosenModels, routeApplies, routeRecommends, routeRows, withModels } from "./routing-declaration";
+import { routeApplies, routeRecommends, routeRows, withModels } from "./routing-declaration";
 import type { LeftStep } from "../shared/protocol-decisions";
 import { type ModelChoice, type StageName, isChainStageName, isModelChoice } from "../shared/stage-models";
 
@@ -54,15 +54,13 @@ export function routingLeft(head: string, worktree: string | null): RoutingLeft 
 function written(head: string, worktree: string, { route, grounds, read }: LeftRoute, day: string): string | null {
   try {
     const held = routeApplies(head);
-    const routed = routeRows(head)?.models;
-    const named = routeRows(worktree)?.models;
-    // A line the head does not hold is this judgment's. One the head holds too is this judgment's only where the head's row names no model for its stage and the worktree's does, as after a person took the stage out of the row and the judgment chose it again.
-    const chosen = routeApplies(worktree).filter((line) => !held.some((each) => same(each, line)) || (routed?.reads === true && !routed.choice.has(line.stage as StageName) && named?.reads === true && named.choice.has(line.stage as StageName)));
-    const kept = held.filter(({ stage }) => !chosen.some((each) => each.stage === stage));
-    const models = chosen.map(({ stage, model }): [StageName, ModelChoice] => {
-      if (!isChainStageName(stage) || !isModelChoice(model)) throw new Error("the writer names no such stage or model");
-      return [stage, model];
+    const [routed, named] = [choiceOf(head), choiceOf(worktree)];
+    // This judgment's lines are those of the stages whose model it put into the row: the head's row names none for them, and the worktree's does. A stage the head's row names keeps its model there, and the judgment applies none to it.
+    const chosen = routeApplies(worktree).flatMap((line) => {
+      const { stage, model } = line;
+      return isChainStageName(stage) && isModelChoice(model) && !routed.has(stage) && named.has(stage) ? [{ ...line, stage, model }] : [];
     });
+    const kept = held.filter(({ stage }) => !chosen.some((each) => each.stage === stage));
     const recommends = routeRecommends(worktree).map(({ stage, model, grounds: why }) => {
       if (!isChainStageName(stage) || !isModelChoice(model)) throw new Error("the writer names no such stage or model");
       return { stage, model, grounds: why };
@@ -70,19 +68,17 @@ function written(head: string, worktree: string, { route, grounds, read }: LeftR
     const text = judgedRoutingText(head, { route, grounds, look: null }, read, day, recommends, [...kept, ...chosen]);
     // The batch asks each recommendation, so a line it could not ask is none the writer leaves.
     modelQuestions(text);
-    if (models.length === 0) return text;
-    const choice = chosenModels(routed ?? { reads: true, choice: new Map() });
-    // A stage the head's row names keeps its model, so the judgment applies none to it.
-    return models.some(([stage]) => choice.has(stage)) ? null : withModels(text, new Map([...choice, ...models]));
+    return chosen.length === 0 ? text : withModels(text, new Map([...routed, ...chosen.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
   } catch {
     // What the writers refuse to write, Owlery did not leave.
     return null;
   }
 }
 
-/** Whether two `applies:` lines say the same of the same stage. */
-function same(one: ReturnType<typeof routeApplies>[number], other: ReturnType<typeof routeApplies>[number]): boolean {
-  return one.stage === other.stage && one.model === other.model && one.from === other.from && one.grounds === other.grounds;
+/** The models a routing's `Models` row chooses, and none where the row does not read: a judgment that applies no model leaves such a row as it stands. */
+function choiceOf(text: string): ReadonlyMap<StageName, ModelChoice> {
+  const models = routeRows(text)?.models;
+  return models?.reads === true ? models.choice : new Map();
 }
 
 /** How the person looks at the change where the judgment's own words for it were lost: they stand in the step alone, which was not written. */

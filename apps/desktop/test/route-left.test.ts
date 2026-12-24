@@ -77,6 +77,11 @@ describe("the worktree's routing beside the head's", () => {
     expect(routingLeft(lost, withModels(judged(lost, "review", READ, [], [other]), new Map([["build", "opus"]])))).toEqual(again);
   });
 
+  it("is a judgment Owlery left over a `Models` row that does not read, which a judgment that applies no model leaves as it stands", () => {
+    const unread = edited(HEAD, "| Branch |", "| Models | round: owl |\n| Branch |");
+    expect(routingLeft(unread, judged(unread))).toMatchObject({ is: "judgment" });
+  });
+
   it("is a person's edit where any byte differs from what Owlery writes: a row, the grounds' line, the prose, a line's end, a line of a model or the block, beside a judgment or alone (S4)", () => {
     const left = judged(HEAD);
     const branch = withBranch(left, "owlery/other");
