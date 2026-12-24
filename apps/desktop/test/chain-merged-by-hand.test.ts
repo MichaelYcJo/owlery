@@ -126,11 +126,11 @@ describe("a pull request a person opened and merged while the daemon looked for 
     expect(await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).toMatchObject({ number: 7, state: "merged", mergeCommit: merge, pushed: "" });
   });
 
-  it("opens the work item's own pull request where the merged ones of the name are an earlier part's, whose merge the branch holds, and a stranger's fork's, with one call of gh more than the list, the create and the view (S3, S4, S9)", async () => {
+  it("opens the work item's own pull request where the merged ones of the name are an earlier part's, whose merge the branch holds, an earlier branch's, whose commits the work's start holds, and a stranger's fork's, with one call of gh more than the list, the create and the view (S3, S4, S9)", async () => {
     const { c, a, gh, remote } = await storing("none", { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     // The first part is the branch's first commit, and the commit after it stands for its merge, which the branch holds.
     const [first = "", second = ""] = git(a.worktree, "rev-list", "--reverse", "main..HEAD").trim().split("\n");
-    gh.answer("merged", { out: JSON.stringify([merged([first], B, { isCrossRepository: true, number: 6 }), merged([first], second)]) });
+    gh.answer("merged", { out: JSON.stringify([merged([first], B, { isCrossRepository: true, number: 6 }), merged([first], second), merged([git(a.worktree, "rev-parse", "main").trim()], B, { number: 5 })]) });
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     expect(kindsOf(gh.calls())).toEqual(["list", "merged", "create", "view"]);
@@ -251,6 +251,22 @@ describe("the read of a merged pull request found before a create", () => {
       make(at);
       at.gh.release("view");
       expect([await asked, at.on.stored.length, at.on.sent], change).toEqual([says, stores, stores]);
+    }
+  });
+
+  it("keeps the commit pushed of a closed pull request the work item stores that a person reopened and merged after it was read again, and stores that merge once where another act of the daemon stored it meanwhile", async () => {
+    for (const meanwhile of [false, true]) {
+      const stored = { ...closedAt(A), number: 7, url: BY_HAND_URL };
+      const at = reading(stored);
+      at.gh.answer("view", viewed(7, "CLOSED", at.at));
+      at.gh.answer("merged", { out: JSON.stringify([merged([at.at], B)]), held: true });
+      const asked = at.before();
+      await until(() => (kindsOf(at.gh.calls()).includes("merged") ? true : undefined), "the list of the merged ones");
+      at.gh.answer("view", viewed(7, "MERGED", at.at, B));
+      if (meanwhile) at.item.pullRequest = { ...stored, state: "merged" };
+      at.gh.release("merged");
+      expect(await asked).toBe(OPENS_NO_OTHER);
+      expect(at.on.stored.map(({ state, pushed }) => [state, pushed]), String(meanwhile)).toEqual(meanwhile ? [] : [["merged", A]]);
     }
   });
 
