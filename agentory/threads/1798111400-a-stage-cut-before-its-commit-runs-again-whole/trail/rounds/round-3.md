@@ -60,6 +60,11 @@ const mends = head === null ? "Mend that record, and start the chain again" : "T
 
 It owes the case "stops the chain with the reader's words, and takes nothing back, where the branch's text of the record does not read" that sentence.
 
+```aicd
+verdict: deferred #1982
+answer: The stop of the chain at its third finding puts off each `should`. The sentence is wrong for the text the branch holds, and #1982 gives it with a case in release 0.19.7.
+```
+
 ## Confirmations
 
 ```aicd
