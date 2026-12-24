@@ -224,6 +224,14 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
     expect(owed.map((read) => [stepOwed(read), read.inspected])).toEqual(owed.map(() => [expect.objectContaining({ is: "inspection", commit: left.gate, run: 2 }), left.gate]));
   });
 
+  it("where the head's gate record names a commit the repository does not hold, the daemon says the gate is owed after the verdict and its step, and names no change of the record of decisions", async () => {
+    const made = await held.copy(cleanups);
+    verdict(made, [step("inspector")]);
+    byHand(made.repo, `run: ${made.gate}`, `run: ${"0123456789".repeat(4)}`, `${DIRECTORY}/trail/gate.md`);
+    commitAll(made.repo, "chore: record the broad gate's run");
+    expect(await inspected(made)).toMatchObject({ state: "lapsed", why: expect.stringMatching(/^The broad gate/u) as string });
+  });
+
   it("a commit of source after the verdict and its step lapses the inspection, and the daemon names that commit, and never the verdict's, as the one that lapsed it and the one the next inspection is owed on (S9)", async () => {
     const made = await held.copy(cleanups);
     const { repo, gate } = made;
@@ -316,6 +324,11 @@ describe("any other change of decisions.md after the inspected commit lapses the
       record(made.repo, taken(2));
       chmodSync(join(made.repo, RECORD), 0o755);
       commit(made.repo);
+    })],
+    ["a file that becomes one a shell can run, before a mark", cleared((made) => {
+      chmodSync(join(made.repo, RECORD), 0o755);
+      commit(made.repo);
+      later(made, taken(2));
     })],
     ["a mark, then a decision, then the mark of another step", cleared((made) => {
       later(made, taken(2));
