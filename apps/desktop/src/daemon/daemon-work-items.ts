@@ -48,9 +48,8 @@ import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
-import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename } from "./worktrees";
-import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, routingCommitTurn, settingStored, settingTaken } from "./work-item-setting";
+import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
 
 /** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
@@ -127,8 +126,6 @@ export interface WorkItemsUses {
   times: RecordTimes;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, Promise<void>>;
-  /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists. */
-  wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the work items call, by the name the root holds each subject under. */
@@ -136,7 +133,7 @@ export interface WorkItemsUses {
   machine: Pick<MachineSubject, "turns">;
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless" | "endedHeadless">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
-  word: Pick<WordSubject, "wordOwedOf">;
+  word: Pick<WordSubject, "wordOwedOf" | "tryWord">;
   route: Pick<RouteSubject, "routeOwedOf">;
   lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   /** Sends one client a message. */
@@ -157,8 +154,6 @@ export interface WorkItemsUses {
   unsavedEdits: Pick<UnsavedEditsSubject, "pathOf" | "letGo">;
   /** Ends the command of a work item's broad gate, where one runs, and gives the promise of its end. */
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
-  /** The bounds of every commit the daemon makes. */
-  commitBounds: () => CommitBounds;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
@@ -191,7 +186,6 @@ export class WorkItemsSubject {
   private readonly recordsRead: WorkItemsUses["recordsRead"];
   private readonly times: WorkItemsUses["times"];
   private readonly chains: WorkItemsUses["chains"];
-  private readonly wordCommits: WorkItemsUses["wordCommits"];
   private readonly isClosed: WorkItemsUses["isClosed"];
   private readonly accountsSubject: WorkItemsUses["accountsSubject"];
   private readonly machine: WorkItemsUses["machine"];
@@ -209,7 +203,6 @@ export class WorkItemsSubject {
   private readonly comments: WorkItemsUses["comments"];
   private readonly unsavedEdits: WorkItemsUses["unsavedEdits"];
   private readonly stopGate: WorkItemsUses["stopGate"];
-  private readonly commitBounds: WorkItemsUses["commitBounds"];
   private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
@@ -231,7 +224,6 @@ export class WorkItemsSubject {
     this.recordsRead = uses.recordsRead;
     this.times = uses.times;
     this.chains = uses.chains;
-    this.wordCommits = uses.wordCommits;
     this.isClosed = uses.isClosed;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
@@ -249,7 +241,6 @@ export class WorkItemsSubject {
     this.comments = uses.comments;
     this.unsavedEdits = uses.unsavedEdits;
     this.stopGate = uses.stopGate;
-    this.commitBounds = uses.commitBounds;
     this.dropPaneRecords = uses.dropPaneRecords;
     this.folderRemovedOf = uses.folderRemovedOf;
     this.storedWorkOf = uses.storedWorkOf;
@@ -304,8 +295,8 @@ export class WorkItemsSubject {
         if ("refused" in taken) throw new Error(taken.refused);
         const { held, title, asked } = taken;
         let { branch, ownsBranch } = held.item;
-        // The work item's directory, where the rename wrote the new branch into its routing.
-        let routed: string | null = null;
+        // Whether the rename wrote the new branch into the routing of the work item's directory.
+        let routed = false;
         // What git left of the branch's rename, where it did not end well and the branch bears its new name.
         let said: string | null = null;
         if (asked !== null) {
@@ -328,7 +319,8 @@ export class WorkItemsSubject {
         }
         // What was read of the branch is kept by the work item's id, and its head did not move, so the counts and the commits stand.
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
-        if (routed !== null) this.commitWord(held, routed);
+        // The routing is committed as a person's word is, and tried again as one.
+        if (routed) this.word.tryWord(held);
         this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
         if (changed) this.broadcastInbox();
       } catch (error) {
@@ -554,7 +546,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -679,56 +671,26 @@ export class WorkItemsSubject {
   /**
    * Writes a renamed branch's new name into the `Branch` row of the work
    * item's `routing.md`, through the writer of a work item's records, and
-   * gives the work item's directory: the one whose routing named the branch's
-   * old name. It gives null, with nothing written, where no one directory's
+   * says that it did: the one of the directory whose routing named the branch's
+   * old name. It says that it did not, with nothing written, where no one directory's
    * routing named it, and where the row cannot be rewritten or the writer
    * refuses the path, which the log then says. The branch is then renamed
    * all the same, and the work item's records are found again once a person
    * writes the row.
    */
-  private routeRenamed(worktree: string, from: string, to: string): string | null {
+  private routeRenamed(worktree: string, from: string, to: string): boolean {
     const directory = workItemDirectory(worktree, from);
-    if (directory === null) return null;
+    if (directory === null) return false;
     try {
       const file = join(directory, ROUTING_FILE);
       const text = repositoryFileText(file);
-      if (text === null) return null;
+      if (text === null) return false;
       writeRecordFile(worktree, file, withBranch(text, to));
-      return directory;
+      return true;
     } catch (error) {
       console.error(`the renamed branch was not written into the work item's routing: ${error instanceof Error ? error.message : String(error)}`);
-      return null;
+      return false;
     }
-  }
-
-  /**
-   * Commits the `routing.md` of a work item's directory, and that file
-   * alone, on the work item's branch in its worktree, after a rename of the
-   * branch wrote the new name into it, under the daemon's bounds of a commit
-   * (`daemon.ts#Daemon.commitBounds`). It returns at once, and the commit's
-   * turn comes after every earlier commit of the same worktree has ended.
-   * What the turn does, held or due with its path, its subject and its
-   * trailer, is `work-item-setting.ts#routingCommitTurn`'s, from the chain
-   * and the sessions as they stand at the turn. A held commit leaves the file
-   * written, and a commit a session makes of it carries it, or the next
-   * commit of a person's word (`daemon-word.ts#WordSubject.commitOwed`),
-   * which holds the routing where the worktree's differs from HEAD's
-   * (`daemon-word.ts#WordSubject.routingOwed`). A commit that fails or is
-   * ended leaves the file written and says git's words in the log, and
-   * nothing tries it again.
-   */
-  private commitWord(held: Held, directory: string): void {
-    const { id, worktree, branch } = held.item;
-    const commit = async (): Promise<void> => {
-      const turn = routingCommitTurn({ worktree, branch }, directory, { chainRuns: () => this.chains.has(id), works: () => this.works(id) });
-      if (turn.is === "held") return;
-      try {
-        await commitPaths(worktree, turn.branch, turn.paths, turn.subject, turn.trailers, this.commitBounds());
-      } catch (error) {
-        console.error(`the renamed branch's routing was not committed: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    };
-    this.wordCommits.set(worktree, (this.wordCommits.get(worktree) ?? Promise.resolve()).then(commit));
   }
 
   /** Whether a live pane of the work item says it is working, or a headless session of it is working. */

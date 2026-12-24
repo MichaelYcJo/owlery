@@ -196,11 +196,11 @@ export class ReadsSubject {
    * records say of its chain, or, where a person removed the worktree's folder,
    * from its branch once the pass knows its head (`readFromBranch`), and from each
    * repository's working tree what it holds of the records place, then
-   * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), then what the merged commit
+   * which words of the person's each record owes, and whether the branch's new name is owed (`daemon-word.ts#WordSubject.readOwedAt`), then what the merged commit
    * of each merged work item with a reversed decision holds (`late-reversals.ts#LateReversalsSubject.read`), and tells
    * every client where a count changed, a branch's head moved, the facts of a head were read again, a record
    * reads otherwise, a repository's records place is another, what a
-   * work item's owed words wait for changed, its late reversals changed or why a person's hand act is
+   * work item's owed commit waits for changed, its late reversals changed or why a person's hand act is
    * held reads otherwise than in the list last given, as where the work
    * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
