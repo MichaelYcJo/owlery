@@ -190,12 +190,12 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     expect(await readAt(made)).toEqual([]);
   }, 60_000);
 
-  /** `feature` holds `other` and a commit of `main` that conflicts with it at `places.txt`, resolved its own way, and `main` then takes `other`, resolved another way. */
-  async function conflicting(): Promise<Made & { cleared: string }> {
+  /** `feature` holds `other` and a commit of `main` that conflicts with it at `places.txt`, resolved its own way, whose last line is `last`, and `main` then takes `other`, resolved another way. */
+  async function conflicting(last = "nine, by the other work"): Promise<Made & { cleared: string }> {
     const made = await held.copy(cleanups);
     const { repo } = made;
     on(repo, "main", () => write(repo, "places.txt", nine("one, by the base", "nine")));
-    merge(repo, "main", [], () => write(repo, "places.txt", nine("one, by the branch", "nine, by the other work")));
+    merge(repo, "main", [], () => write(repo, "places.txt", nine("one, by the branch", last)));
     write(repo, "whole.txt", nine("one", "nine"));
     commitAll(repo, "feat: take the other work back");
     const main = headOf(repo, "main");
@@ -206,26 +206,31 @@ describe("a cleared inspection whose base gains work the branch had taken back",
   }
 
   it("lapses at a path where the commits the head shares with the base conflict, and names it once after a merge that keeps the branch's side (S14)", async () => {
-    const made = await conflicting();
-    expect(await readAt(made)).toEqual(["places.txt: base", "whole.txt: base"]);
-    merge(made.repo, "main", [], () => write(made.repo, "places.txt", nine("one, by the branch", "nine, by the other work")));
+    expect(await readAt(await conflicting())).toEqual(["places.txt: base", "whole.txt: base"]);
+    // The branch's side lacks a line of the other work, so the reading of the base's own content names the file after the merge, and the one of the work gained does too.
+    const made = await conflicting("nine");
+    merge(made.repo, "main", [], () => write(made.repo, "places.txt", nine("one, by the branch", "nine")));
     expect(await lapsedAt(made)).toEqual(["places.txt: base", "whole.txt: base"]);
   }, 60_000);
 
-  it("lapses at a path where the commits the inspected commit shared with the recorded base conflict (S14)", async () => {
+  it("lapses at a path where the commits the inspected commit shared with the recorded base conflict, though the ones the head shares with the base now do not (S14)", async () => {
     const made = await conflicting();
     const { repo } = made;
-    const main = headOf(repo, "main");
-    // The base then gains work of a third branch, which the inspected commit held and the branch leaves as it is.
-    git(repo, "branch", "third", "main~1");
-    on(repo, "third", () => write(repo, "third.txt", "A third file\n"));
-    merge(repo, "third");
-    const next = { ...made, cleared: commitVerdict(repo, { workItem: "1-x", against: `main@${main}` }) };
+    // The branch's merge of the two, in a history of its own.
+    git(repo, "branch", "part", `${made.cleared}~3`);
+    expect(git(repo, "log", "-1", "--format=%P", "part").trim().split(" ")).toHaveLength(2);
+    write(repo, "places.txt", nine("one, by the branch again", "nine, by the other work"));
+    commitAll(repo, "feat: the branch's own line anew");
+    const next = { ...made, cleared: commitVerdict(repo, { workItem: "1-x", against: `main@${headOf(repo, "main")}` }) };
+    expect(shared(repo, next.cleared)).toBe(2);
+    // A commit of the base's own is no work the inspected commit held, so nothing is read there, a conflict among it.
+    on(repo, "main", () => write(repo, "main.txt", "The base's own file\n"));
     expect(await lapsedAt(next)).toEqual([]);
     git(repo, "checkout", "--quiet", "main");
-    merge(repo, "third");
+    merge(repo, "part", [], () => write(repo, "places.txt", nine("one, by the branch", "nine, by the other work")));
     git(repo, "checkout", "--quiet", "feature");
-    expect(await lapsedAt(next)).toEqual(["places.txt: base"]);
+    expect(shared(repo, "HEAD")).toBe(1);
+    expect(await lapsedAt(next)).toContain("places.txt: base");
   }, 60_000);
 
   it("lapses at each path the other work changed, and at none the branch alone did, where git cannot merge the shared commits, as one older than 2.38 cannot (S14)", async () => {
