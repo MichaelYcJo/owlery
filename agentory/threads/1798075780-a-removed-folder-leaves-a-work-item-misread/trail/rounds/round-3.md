@@ -50,6 +50,11 @@ The case below belongs beside the new one. It passed at the target and failed un
   });
 ```
 
+```aicd
+verdict: deferred #1074
+answer: the code holds and the missing case is written into that issue, since this is the chain's third finding.
+```
+
 ## Confirmations
 
 ```aicd
