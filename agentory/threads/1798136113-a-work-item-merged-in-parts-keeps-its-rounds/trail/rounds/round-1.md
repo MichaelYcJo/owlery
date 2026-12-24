@@ -25,6 +25,11 @@ The case that inspects a later part with no round of its own takes one more asse
       expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${head(repo, "main")}\`, which the base holds`);
 ```
 
+```aicd
+verdict: fixed f82f9656a
+answer: the case of `apps/desktop/test/merged-rounds.test.ts` that inspects a later part with no round of its own now holds the whole sentence, with round 2 and the shared commit, for the small part and for the one of the records alone. With `...earlierPartLine(given.rounds, given.part),` taken out of `inspectionPrompt` it fails on that assertion. The round's prompt, the other text that takes the sentence, was held already.
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks. The check takes a `fixed` close whose commit the head lacks where the commit shared with the base holds the same close (`pr-check/lib/merged_rounds.py`, wired in `chain_check.py#records`), and `docs/aicd.md` and `docs/roadmap.md` say how such a work item goes on, each with its Korean twin.
