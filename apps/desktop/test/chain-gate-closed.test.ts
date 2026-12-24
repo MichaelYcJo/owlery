@@ -68,9 +68,8 @@ describe("a run of the broad gate whose daemon closes before it entered the run"
     const commit = waits.startsWith("the commit") ? heldGit(cleanups, made.base, '[ "$1" = commit ]') : null;
     expect(await c.startChain(id)).toBe("done");
     await c.until(() => (existsSync(join(out, "runs")) || reading || commit?.waiting() ? true : undefined));
-    const stage = c.workItem(id)?.chain?.stages.at(-1);
-    expect(stage).toMatchObject({ kind: "gate", state: "working" });
-    const { startedAt = 0, round = 0 } = stage ?? {};
+    // The lists that hold the stage at work can reach the client after the command's sign.
+    const { startedAt, round } = await c.until(() => c.workItem(id)?.chain?.stages.slice(-1).find((stage) => stage.kind === "gate" && stage.state === "working" && stage.gate?.waits !== true));
     const closed = d.close();
     // What the next daemon writes of a stage it reads as cut (`chain-restart.ts#cutEntry`), told from the closing one's by its end.
     const ofNext: LedgerEntry = { workItemId: id, repo: made.repo, branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt: startedAt + 7, state: "failed", stopped: "daemon", usage: null, account: null, model: null };

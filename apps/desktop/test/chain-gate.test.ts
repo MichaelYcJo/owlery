@@ -279,8 +279,10 @@ describe("the broad gate of a work item's chain", () => {
       expect(existsSync(mark(out, a.worktree, "ended"))).toBe(true);
       await c.until(() => (held.waiting() ? true : undefined));
       held.release();
-      await c.until(() => (c.workItem(b.id)?.machineWait === null ? true : undefined));
-      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false }, pid: expect.any(Number) as number }));
+      // The lists that hold the second gate at work can reach the client after its command's sign.
+      const works = await c.until(() => c.workItem(b.id)?.chain?.stages.slice(-1).find((stage) => stage.kind === "gate" && stage.state === "working" && stage.gate?.waits !== true));
+      expect(c.workItem(b.id)?.machineWait).toBeNull();
+      expect(works).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false }, pid: expect.any(Number) as number }));
       writeFileSync(mark(out, b.worktree, "go"), "");
       for (const item of [a, b]) {
         expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
