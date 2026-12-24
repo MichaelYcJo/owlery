@@ -43,3 +43,4 @@ No migration, no environment variable, no dependency and no field of the protoco
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-24 | What the reading of the frame against the issue proposed: 0 proposals, 0 agreed, 0 agreed with a change, 0 rejected. | The frame as it stands in this work item's first commit, read against the issue | The plugin's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-24 | Which prefix the pull request's title takes: `fix:` | Two dialogs of the app lost a press; no feature is added. | `docs/roadmap.md` *Releases and the tracker*; the AgenticSeal plugin's `skills/commit-pr-convention/SKILL.md` |
