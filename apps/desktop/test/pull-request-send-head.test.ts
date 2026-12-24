@@ -12,13 +12,13 @@
 // sentence and keeps the pull request as it was, stands in
 // `chain-pull-request.test.ts`, and the calls of gh one by one in
 // `pull-request.test.ts`.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
 import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
-import { PullRequestFind, branchRefs, pushedAs } from "../src/daemon/pull-request-find";
+import { PullRequestFind, branchRefs, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 import type { Held } from "../src/daemon/repositories";
 import type { SentBranch } from "../src/daemon/merged-meanwhile";
 import { clearedBody, followCleared, sendHead } from "../src/daemon/pull-request-send";
@@ -151,14 +151,14 @@ describe("the sending of a cleared head", () => {
   it("asks before a create, and before no tie, with the head and the branch pushed to, and with the branch the upstream names after it where that is another; and leaves that upstream as it stood where the create is refused, so the next sending asks for both names again (#1899, S5 and S6)", async () => {
     const on = await cleared();
     expect(await on.send()).toBe("sent");
-    expect(on.asked).toEqual([{ head: head(on.repo), names: [BRANCH] }]);
+    expect(on.asked).toEqual([{ head: head(on.repo), names: [BRANCH], pruned: null, base: "main" }]);
     on.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: on.main, body: "", isCrossRepository: false }]) });
     expect(await on.send()).toBe("sent");
     expect(on.asked).toHaveLength(1);
 
     const other = await cleared();
     other.pushedUnder("person-named");
-    const both = { head: head(other.repo), names: [BRANCH, "person-named"] };
+    const both = { head: head(other.repo), names: [BRANCH, "person-named"], pruned: null, base: "main" };
     expect(await other.send("main", null, "none may open")).toBe("none may open");
     expect([other.upstream(), other.gh.calls().some((call) => call[1] === "create")]).toEqual(["refs/heads/person-named", false]);
     // The look then finds a pull request the person opens from either branch, the pushed one among them (round 1 finding 3).
@@ -174,6 +174,45 @@ describe("the sending of a cleared head", () => {
     tied.cli.gh = [gh];
     expect(await tied.send()).toBe("sent");
     expect([tied.asked, tied.upstream(), tied.gh.calls().map((call) => call[1])]).toEqual([[], `refs/heads/${BRANCH}`, ["list", "edit", "view"]]);
+  });
+
+  it("asks before a create with the name a pruned upstream still gives and the work item's directory, lists no open pull request under it, and leaves that upstream as it stood where the push or the create is refused, so the next sending asks for it again, and with the base as GitHub names it (#1953, S6)", async () => {
+    const on = await cleared();
+    on.pushedUnder("person-named");
+    git(on.remote, "update-ref", "-d", "refs/heads/person-named");
+    git(on.repo, "fetch", "--quiet", "--prune", "origin");
+    const hook = join(on.remote, "hooks", "pre-receive");
+    standIn(hook, "echo 'the branch is refused here'\nexit 1");
+    expect(await on.send()).toContain("the branch is refused here");
+    expect([on.asked, on.upstream()]).toEqual([[], "refs/heads/person-named"]);
+    rmSync(hook);
+    const asks = { head: head(on.repo), names: [BRANCH], pruned: { name: "person-named", directory: DIRECTORY }, base: "main" };
+    expect(await on.send("origin/main", null, "none may open")).toBe("none may open");
+    expect([on.upstream(), on.asked, on.gh.calls().map(heads)]).toEqual(["refs/heads/person-named", [asks], [`pr list --head ${BRANCH}`]]);
+    expect(await on.send()).toBe("sent");
+    expect([on.asked, on.upstream()]).toEqual([[asks, asks], `refs/heads/${BRANCH}`]);
+    expect(await on.send("main", null, "none may open")).toBe("none may open");
+    expect(on.asked.at(-1)).toEqual({ ...asks, pruned: null });
+  });
+
+  it("reads an upstream of another name as pruned only on the remote pushed to, where it is not the base, where the clone holds no remote-tracking branch of it, and where the work item's directory is known (#1953, S6, S7)", async () => {
+    const on = await cleared();
+    bareRemote(on.base, on.repo, "fork");
+    const prunedAs = async (remote: string, name: string, { baseBranch = "main", directory = DIRECTORY as string | null } = {}): Promise<string | undefined> => {
+      git(on.repo, "config", `branch.${BRANCH}.remote`, remote);
+      git(on.repo, "config", `branch.${BRANCH}.merge`, `refs/heads/${name}`);
+      const refs = await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory }]);
+      expect([pushedAs(BRANCH, refs, baseBranch), pushedTo(BRANCH, refs, baseBranch)]).toEqual([name === BRANCH ? [BRANCH] : [], BRANCH]);
+      return refs.pruned.get(BRANCH);
+    };
+    expect(await prunedAs("origin", "gone")).toBe("gone");
+    expect(await prunedAs("fork", "gone")).toBeUndefined();
+    expect(await prunedAs("origin", "gone", { directory: null })).toBeUndefined();
+    for (const baseBranch of ["gone", "origin/gone"]) expect(await prunedAs("origin", "gone", { baseBranch }), baseBranch).toBeUndefined();
+    expect(await prunedAs("origin", BRANCH)).toBeUndefined();
+    // A shared branch that stands holds no record of the work item, and is no pruned one.
+    git(on.repo, "push", "--quiet", "origin", "main:refs/heads/release");
+    expect(await prunedAs("origin", "release")).toBeUndefined();
   });
 
   it("reads the branch under the upstream's name alone where another person's branch of the local name stands on the remote, so the look adopts no pull request of theirs, and under both once that branch holds the work item's records (#1899, round 2 finding 1)", async () => {

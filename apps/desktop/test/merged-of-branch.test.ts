@@ -5,7 +5,7 @@
 // and how the list `gh` prints is read. The list goes to a stand-in for `gh`,
 // so nothing reaches GitHub. The read and the store of the one found, and the
 // stage and the press that ask, stand in `chain-merged-by-hand.test.ts`.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,8 +27,8 @@ const MERGES: readonly Merge[] = ["squash", "merge commit", "rebase"];
 /** When the merges of these cases happened, on GitHub's clock. */
 const MERGED_AT = Date.parse("2026-12-24T03:00:00Z");
 
-/** Pull request #`number` of this repository as the list gives it, with the commits and the merge commit given, merged at `MERGED_AT`. */
-const listed = (number: number, commits: string[], mergeCommit: string | null, fromFork = false) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, fromFork, commits, mergeCommit, mergedAt: MERGED_AT });
+/** Pull request #`number` of this repository as the list gives it, with the commits and the merge commit given, merged into `main` at `MERGED_AT`. */
+const listed = (number: number, commits: string[], mergeCommit: string | null, fromFork = false) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, fromFork, base: "main", commits, mergeCommit, mergedAt: MERGED_AT });
 
 /**
  * A repository whose branch `feat` holds two commits, `one` and `two`, after
@@ -55,8 +55,8 @@ function merged(by: Merge) {
     git(repo, "switch", "--quiet", "--detach", at);
     return commitFile(repo, "next.txt");
   };
-  /** The number of the pull request told as the own merged work of a branch at `at`, of a work item that starts from `from` and was made at `made`, by default a day before the merge. */
-  const own = async (at: string, from: string | null = start, pulls = [listed(7, [one, two], merge)], made = MERGED_AT - 86_400_000): Promise<number | null> => (await ownMerged(pulls, { worktree: repo, head: at, start: from, made }))?.number ?? null;
+  /** The number of the pull request told as the own merged work of a branch at `at`, of a work item that starts from `from` and was made at `made`, by default a day before the merge, whose pull request would merge into `base`. `directory` is the work item's, for a pull request of a pruned upstream's name. */
+  const own = async (at: string, from: string | null = start, pulls = [listed(7, [one, two], merge)], made = MERGED_AT - 86_400_000, { base = "main" as string | null, directory = null as string | null, folder = repo } = {}): Promise<number | null> => (await ownMerged(pulls, { worktree: folder, head: at, start: from, made, base }, directory))?.number ?? null;
   return { repo, start, one, two, merge, cut, own };
 }
 
@@ -107,6 +107,43 @@ describe("the branch's own merged pull request", () => {
     expect(await on.own(on.two, on.start, [fork, listed(7, [on.one, on.two], on.merge)])).toBe(7);
   });
 
+  it("is none that merged into another branch than the base, and is the one that merged into it beside that one; and is whichever merged first in the list where no base can be told (#1953, S4)", async () => {
+    const on = merged("squash");
+    const elsewhere = { ...listed(6, [on.one, on.two], on.merge), base: "develop" };
+    const into = listed(7, [on.one, on.two], on.merge);
+    expect(await on.own(on.two, on.start, [elsewhere])).toBeNull();
+    expect(await on.own(on.two, on.start, [elsewhere, into])).toBe(7);
+    expect(await on.own(on.two, on.start, [elsewhere, into], undefined, { base: null })).toBe(6);
+  });
+
+  it("is, for a pull request of a pruned upstream's name, the one a commit of which, held by the branch past the work's start, holds the work item's own `routing.md`; and none of a shared branch the branch was cut from and pulled in, though its later commits stand on the branch past the start (#1953, S6, S7)", async () => {
+    const directory = "agentory/threads/1-work";
+    const on = merged("squash");
+    // The work item's branch was cut from the shared branch at `one` and took `two` in, and then holds its own records and a commit after them.
+    git(on.repo, "switch", "--quiet", "--detach", on.two);
+    mkdirSync(join(on.repo, directory), { recursive: true });
+    writeFileSync(join(on.repo, directory, "routing.md"), "# Routing\n");
+    git(on.repo, "add", directory);
+    git(on.repo, "commit", "--quiet", "-m", "docs: route the work");
+    const routed = head(on.repo);
+    const at = commitFile(on.repo, "work.txt");
+    const shared = listed(6, [on.one, on.two], on.merge);
+    const own = listed(7, [on.two, routed, at], B);
+    expect(await on.own(at, on.one, [shared]), "with no record asked for").toBe(6);
+    expect(await on.own(at, on.one, [shared], undefined, { directory })).toBeNull();
+    expect(await on.own(at, on.one, [shared, own], undefined, { directory })).toBe(7);
+    // From another folder of the clone, and with the record in a commit that is not the newest.
+    git(on.repo, "rm", "--quiet", "-r", directory);
+    git(on.repo, "commit", "--quiet", "-m", "chore: remove the record");
+    const removed = head(on.repo);
+    mkdirSync(join(on.repo, "folder"));
+    expect(await on.own(removed, on.one, [listed(7, [routed, removed], B)], undefined, { directory, folder: join(on.repo, "folder") })).toBe(7);
+    // The record of another work item, one the start holds already, and one of a commit the branch does not hold count for nothing.
+    expect(await on.own(at, on.one, [own], undefined, { directory: "agentory/threads/2-other" })).toBeNull();
+    expect(await on.own(removed, routed, [listed(7, [routed, removed], B)], undefined, { directory })).toBeNull();
+    expect(await on.own(on.two, on.one, [own], undefined, { directory })).toBeNull();
+  });
+
   it("is told by the commits the clone holds, where it lacks a commit or the merge commit, and is none where it lacks them all (S7)", async () => {
     const on = merged("squash");
     expect(await on.own(on.two, on.start, [listed(7, [on.one, A], B)])).toBe(7);
@@ -127,12 +164,12 @@ describe("the branch's own merged pull request", () => {
   it("is not told where git fails, which throws git's words", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-no-repository-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    await expect(ownMerged([listed(7, [A], B)], { worktree: folder, head: A, start: null, made: 0 })).rejects.toThrow("not a git repository");
+    await expect(ownMerged([listed(7, [A], B)], { worktree: folder, head: A, start: null, made: 0, base: null }, null)).rejects.toThrow("not a git repository");
   });
 });
 
 /** A merged pull request as `gh pr list` prints it, with what `given` names in place of its fields. */
-const printed = (given: object = {}): object => ({ number: 7, url: "https://github.com/owner/project/pull/7", isCrossRepository: false, headRefOid: B, commits: [{ oid: A, messageHeadline: "one" }], mergeCommit: { oid: A }, mergedAt: "2026-12-24T03:00:00Z", ...given });
+const printed = (given: object = {}): object => ({ number: 7, url: "https://github.com/owner/project/pull/7", isCrossRepository: false, baseRefName: "main", headRefOid: B, commits: [{ oid: A, messageHeadline: "one" }], mergeCommit: { oid: A }, mergedAt: "2026-12-24T03:00:00Z", ...given });
 
 describe("the list of a branch's merged pull requests", () => {
   it("reads each pull request with its listed commits and its head, since gh lists the first 100 commits alone, and a merge commit GitHub names none of as null", () => {
@@ -142,7 +179,7 @@ describe("the list of a branch's merged pull requests", () => {
 
   it("is not read where it is no list, or where a pull request of it lacks a field or holds one of another shape", () => {
     for (const text of ["not json", "{}"]) expect(() => listedMerged(text), text).toThrow("gh pr list printed no list Owlery reads");
-    for (const given of [{ number: "7" }, { url: undefined }, { isCrossRepository: undefined }, { headRefOid: "" }, { commits: undefined }, { commits: [{}] }, { commits: [{ oid: "--all" }] }, { mergeCommit: undefined }, { mergeCommit: {} }, { mergedAt: undefined }, { mergedAt: null }, { mergedAt: "soon" }]) expect(() => listedMerged(JSON.stringify([printed(given)])), JSON.stringify(given)).toThrow("gh pr list printed a merged pull request Owlery does not read");
+    for (const given of [{ number: "7" }, { url: undefined }, { isCrossRepository: undefined }, { baseRefName: undefined }, { headRefOid: "" }, { commits: undefined }, { commits: [{}] }, { commits: [{ oid: "--all" }] }, { mergeCommit: undefined }, { mergeCommit: {} }, { mergedAt: undefined }, { mergedAt: null }, { mergedAt: "soon" }]) expect(() => listedMerged(JSON.stringify([printed(given)])), JSON.stringify(given)).toThrow("gh pr list printed a merged pull request Owlery does not read");
     expect(() => listedMerged("[null]")).toThrow("gh pr list printed a merged pull request Owlery does not read");
   });
 
@@ -150,13 +187,22 @@ describe("the list of a branch's merged pull requests", () => {
     const on = merged("squash");
     const gh = ghStandIn(cleanups, on.repo);
     const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: on.repo, limitMs: 20_000 };
-    const ask = { cli, worktree: on.repo, names: ["feat", "person-named"], head: on.two, start: on.start, made: 0 };
+    const ask = { cli, worktree: on.repo, names: ["feat", "person-named"], pruned: null, head: on.two, start: on.start, made: 0, base: "main" };
     const call = (name: string): string[] => ["pr", "list", "--head", name, "--state", "merged", "--json", MERGED_FIELDS];
     expect(await mergedOfBranch(ask)).toBeNull();
     expect(gh.calls()).toEqual([call("feat"), call("person-named")]);
     gh.answer("merged", { out: JSON.stringify([printed({ commits: [{ oid: on.one }], headRefOid: on.two, mergeCommit: { oid: on.merge } })]) });
     expect((await mergedOfBranch(ask))?.number).toBe(7);
     expect(gh.calls().slice(2)).toEqual([call("feat")]);
+    // The name a pruned upstream gives is asked for last, and its list holds no record of the work item here.
+    const pruned = { name: "pruned-name", directory: "agentory/threads/1-work" };
+    expect(await mergedOfBranch({ ...ask, names: [], pruned })).toBeNull();
+    expect(gh.calls().slice(3)).toEqual([call("pruned-name")]);
+    expect((await mergedOfBranch({ ...ask, names: ["feat"], pruned }))?.number).toBe(7);
+    expect(gh.calls().slice(4)).toEqual([call("feat")]);
+    gh.answer("merged", {});
+    expect(await mergedOfBranch({ ...ask, names: ["feat"], pruned })).toBeNull();
+    expect(gh.calls().slice(5)).toEqual([call("feat"), call("pruned-name")]);
     gh.answer("merged", { err: "HTTP 502\n", exit: 1 });
     await expect(mergedOfBranch(ask)).rejects.toThrow("gh pr list exited with code 1: HTTP 502");
   });
