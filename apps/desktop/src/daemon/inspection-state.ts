@@ -175,7 +175,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
     const standing = await standingOf(worktree, directory, head, base, "head", stored);
     step = await stepAt(workflowOf, worktree, directory, head, standing);
     read = standing.directory;
-    since = standing.sinceCleared ?? (await pathsSinceCleared(worktree, whole, head, standing.base, read, readBaseWord(standing.verdicts.at(-1)?.base ?? "").commit));
+    since = standing.sinceCleared ?? (await pathsSinceCleared(worktree, whole, head, standing.base, read, readBaseWord(standing.verdicts.at(-1)?.base ?? "").commit, standing.baseHead));
     const last = standing.rounds.at(-1);
     if (step.is === "round" && last !== undefined) unconfirmed = unconfirmedBy(standing, confirmationsOwed(last, standing.recordsOnly));
   } catch (error) {

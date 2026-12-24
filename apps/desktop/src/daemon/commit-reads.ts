@@ -617,20 +617,22 @@ async function writtenSince(worktree: string, cleared: string, to: string, base:
  * `recorded` is the id of the base's commit the inspection's verdict names
  * (`inspection-records.ts#readBaseWord`), and none of those paths is read
  * where it is null, where `base` names no commit, and where the repository
- * does not hold that commit or the base no longer does (`heldCommit`). A path
+ * does not hold that commit or the base no longer does (`heldCommit`).
+ * `named` is the commit `base` names, null where it names none, and git is
+ * asked for it where a caller that read it already gives nothing. A path
  * can stand twice, `on` `head` or `on` `resolution` and `on` `base`. It throws
  * git's words where `cleared` or `to` names no commit.
  */
-export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string, recorded: string | null): Promise<LapsedPath[]> {
+export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string, recorded: string | null, named?: string | null): Promise<LapsedPath[]> {
   const moved = await movedSinceCleared(worktree, cleared, to, base, folder);
-  const now = recorded === null ? null : await commitNamed(worktree, base);
+  const now = recorded === null ? null : named === undefined ? await commitNamed(worktree, base) : named;
   // A base that stands where the inspection read it gained nothing.
   if (recorded === null || now === null || now === recorded) return moved;
   const seen = await heldCommit(worktree, recorded, now);
   if (seen === null) return moved;
-  const named = new Set(moved.flatMap(({ path, on }) => (on === "base" ? [path] : [])));
+  const listed = new Set(moved.flatMap(({ path, on }) => (on === "base" ? [path] : [])));
   const taken = await takenFromGained(worktree, { cleared, recorded: seen, head: to, base: now, folder });
-  return [...moved, ...taken.filter((path) => !named.has(path)).map((path): LapsedPath => ({ path, on: "base" }))];
+  return [...moved, ...taken.filter((path) => !listed.has(path)).map((path): LapsedPath => ({ path, on: "base" }))];
 }
 
 /**

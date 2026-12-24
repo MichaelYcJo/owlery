@@ -382,7 +382,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
     unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
   }
-  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit) : null;
+  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit, baseHead) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
     const check = await runnerBrought(worktree, config, clearedCommit, head, against);
     if (check !== null) sinceCleared.push(...(await runnerChanges(worktree, config, head, against)).workflows.map((path) => ({ path, on: "runner" as const, check })));
