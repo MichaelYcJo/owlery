@@ -16,6 +16,7 @@ import { FRAME_FOLDER, ROUTING_TRAILER, REFUSALS_FILE } from "./chain/record-nam
 import { ChainStop, commitAgainSays } from "./chain/says";
 import { type StageRefusals, refusalsText } from "./chain/answers";
 import { inFolder } from "./chain/step";
+import type { CommitBounds } from "./bounded-git";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { addedBlocks, appliedReversals } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
@@ -27,7 +28,7 @@ import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-r
 import { withClosed } from "./plan-record";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper, KeptThen } from "./stage-commit-kept";
-import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {

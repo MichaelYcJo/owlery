@@ -510,3 +510,27 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     expect(said).toContain(`The branch's commit is ${from.commit}.`);
   });
 });
+
+describe("a rename the daemon's close ends", () => {
+  it("is answered as at the limit: the old name is put back and nothing of it is left, and where it cannot be put back the refusal names the branch's commit (E2, E3)", async () => {
+    for (const back of [true, false]) {
+      const { repo, commit, stands, beforeGit } = await renaming();
+      const { hung, ended } = hangingHook(cleanups, repo, at("committed", `refs/heads/${OLD}`));
+      if (!back) beforeGit('[ "$1" = update-ref ]', "echo 'kept by the case' >&2; exit 1");
+      const ending = new AbortController();
+      const refused = renameBranch(repo, OLD, NEW, undefined, ending.signal).then(String, (error: Error) => error.message);
+      await until(() => (hung().length === 1 ? true : undefined), "the hook that hangs");
+      ending.abort();
+      const words = "git branch was ended as Owlery's daemon closed. ";
+      expect(await refused).toBe(back ? `${words}Owlery put the branch back under its name ${OLD}.` : `${words}Owlery could not put the branch back under its name ${OLD}: kept by the case. The branch's commit is ${commit}.`);
+      expect(back ? stands() : stands().branches).toEqual(back ? whole(OLD, commit) : {});
+      expect(await ended()).toBe(1);
+    }
+  });
+
+  it("does not begin where the signal fired before its turn, and changes nothing (E5)", async () => {
+    const { repo, commit, stands } = await renaming();
+    await expect(renameBranch(repo, OLD, NEW, undefined, AbortSignal.abort())).rejects.toThrow(/^git branch was ended as Owlery's daemon closed$/u);
+    expect(stands()).toEqual(whole(OLD, commit));
+  });
+});

@@ -31,6 +31,7 @@ import { type StagePrompt, framePrompt, issueRecordPath, reframePrompt } from ".
 import type { StageRefusals } from "./chain/answers";
 import { type RouteAnswer, dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "./chain/routing";
 import type { ModelChoice, StageName } from "../shared/stage-models";
+import type { CommitBounds } from "./bounded-git";
 import { type DecisionRecord, type NewBatchQuestion, oneLine, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
@@ -48,7 +49,7 @@ import { chosenModels, routeApplies, routeRows, withModels } from "./routing-dec
 import { type OpenStage, judgedModelsOf } from "./judged-models";
 import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
 import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
-import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { commitPaths } from "./worktree-stands";
 import { smallChangeAt } from "./small-change";
 import { slugFor } from "./worktrees";
 

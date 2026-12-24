@@ -7,9 +7,9 @@
 // the daemon makes, so the daemon's close ends one still running.
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { CommitBounds } from "./bounded-git";
 import type { RepositoryStore } from "./repositories";
 import { planSettle, settleRecords } from "./settle-removal";
-import type { CommitBounds } from "./worktree-stands";
 
 /** The state of the daemon the settle reads, and the acts of other subjects it calls, each by name. */
 export interface SettleUses {

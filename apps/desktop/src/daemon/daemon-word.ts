@@ -16,6 +16,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import type { BatchItem } from "../shared/batch";
 import { dayOf } from "./chain/routing";
+import type { CommitBounds } from "./bounded-git";
 import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText } from "./daemon-text";
@@ -25,14 +26,14 @@ import { writeRecordFile } from "./record-writer";
 import { type BatchRecord, needsWord } from "./request-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { commitPaths, whyNoCommit } from "./worktree-stands";
 import { fileAt } from "./commit-reads";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 
-/** How long the daemon's close waits for the acts under way in the worktrees' turns before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
+/** How long the daemon's close waits for the acts under way in the worktrees' turns and for the step of the queue of changes under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
 
 /** How often the pass over the person's words and the branches' new names that no commit holds turns while a work item owes one, where the options name no time. */

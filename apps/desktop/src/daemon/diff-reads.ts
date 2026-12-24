@@ -8,11 +8,11 @@
 // reads them. An untracked file is read here, from disk, into the entry and
 // the hunk git prints for it once it is taken into the index with intent to
 // add.
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { lstat, open, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource } from "../shared/protocol-diff";
+import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { readDiff } from "./diff-text";
@@ -59,7 +59,7 @@ interface Range {
 /** Runs git in a folder with paths read as they are, never as patterns, and gives what it printed, or null where it printed more than `bound` bytes. It throws git's words where git failed. */
 function gitBounded(cwd: string, args: string[], bound: number): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
       if ((error as { code?: unknown } | null)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") resolve(null);
       else if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -70,7 +70,7 @@ function gitBounded(cwd: string, args: string[], bound: number): Promise<string 
 /** Runs git in a folder, with arguments that name no path, and gives what it printed as bytes. It throws git's words where git failed. */
 function gitBytes(cwd: string, args: string[], bound: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, encoding: "buffer", maxBuffer: bound }, (error, stdout, stderr) => {
+    execGit(args, { cwd, encoding: "buffer", maxBuffer: bound }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.toString("utf8").trim() || error.message));
       else resolve(stdout);
     });

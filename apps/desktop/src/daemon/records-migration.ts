@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { MARKER, ROOT } from "../shared/protocol-repository";
+import { commitRunner } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
 import { gfmLines, walk } from "./markdown-walk";
@@ -29,7 +30,6 @@ import { WORKFLOW, git, heavyCommandsIn, opensWithMarker, rootOf, workflowText }
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
 import { OWL_CHAIN } from "./workflow";
-import { commitRunner } from "./worktree-stands";
 
 /** The first line of the `README.md` of a records root in the earlier form, which the AgenticSeal plugin wrote. */
 export const EARLIER_MARKER = "# What AgenticSeal maintains in seal/";

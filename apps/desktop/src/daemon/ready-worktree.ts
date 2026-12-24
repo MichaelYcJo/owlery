@@ -29,6 +29,7 @@ import type { RepositoryStore } from "./repositories";
 import type { TurnGiver } from "./turn-socket";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 import { linkedAt, listedWorktrees, placeOf } from "./worktree-loss";
+import { runAdd } from "./worktree-making";
 import { type PortsOptions, chooseBlock } from "./worktree-ports";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 import { copyIncluded, endedSetup, readSetup, setupOf } from "./worktree-setup";
@@ -137,6 +138,8 @@ export interface ReadyUses {
   worktreesCounted: () => void;
   /** The base a person chose for a repository's new work items (`daemon-repositories.ts#RepositoriesSubject.chosenBase`). */
   chosenBase: (repo: string) => string | null;
+  /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
+  ending: { readonly signal: AbortSignal };
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Sends every client the lists, whose repositories carry the ready worktree. */
@@ -613,8 +616,12 @@ export class ReadyKeeper {
    * `from.commit` and locked with `READY_REASON`. Then it copies the
    * included paths, and starts the command kept with the switch
    * (`runSetup`). A repository whose keeping keeps no command is ready once
-   * the copy is whole. A worktree git refuses, and a copy that fails, leave
-   * the state failed with why, and the worktree is removed.
+   * the copy is whole. A worktree git refuses or did not finish making
+   * (`worktree-making.ts#runAdd`), and a copy that fails, leave the state
+   * failed with why, and the worktree is removed. Where the daemon's close
+   * ended git, the worktree is removed in the same step of the queue, since
+   * no later one runs, and the state stays as it was, so the next start makes
+   * the ready worktree again.
    */
   private async make(repo: string, keeping: Keeping, from: MadeFrom): Promise<void> {
     keeping.made = from;
@@ -626,11 +633,14 @@ export class ReadyKeeper {
       const ports = await chooseBlock([...this.uses.store.workItems().map(({ item }) => item.ports), ...this.readyPorts()], this.options.ports);
       try {
         mkdirSync(dirname(folder), { recursive: true });
-        await git(repo, ["worktree", "add", "--quiet", "--detach", "--lock", "--reason", READY_REASON, folder, from.commit]);
-        keeping.worktree = { folder, ports, setup: null };
+        refused = await runAdd(repo, folder, ["--detach", "--lock", "--reason", READY_REASON], from.commit, this.uses.ending.signal);
+        if (refused === null) keeping.worktree = { folder, ports, setup: null };
       } catch (error) {
         refused = error instanceof Error ? error.message : String(error);
       }
+      if (refused === null || !this.closed) return;
+      this.leave(repo, [folder]);
+      await this.attempt(repo, folder);
     });
     if (this.closed) return;
     if (refused !== null) {

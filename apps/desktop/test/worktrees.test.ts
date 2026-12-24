@@ -1,7 +1,8 @@
 // layer: process
 // The making of a work item's worktree (`src/daemon/worktrees.ts`): the
 // folder of a creation, the base it starts at, a branch the person picked,
-// and the naming and the making of the work item's branch. A
+// and the naming of the work item's branch, whose making is
+// `branch-making.test.ts`'s. A
 // case that runs git runs it in a temporary repository or clone. The slug a
 // title gives and the folder the worktrees stand under, which start no
 // process, are `worktrees-folder.test.ts`'s.
@@ -10,9 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
-import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, planBranchRename, planWorktree } from "../src/daemon/worktrees";
+import { branchName, createWorktree, headStands, planBranchMaking, planBranchRename, planWorktree } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
-import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
+import { at, gitThat, hangingHook, NOT_ENDED, REMOVES_A_BRANCH, SHORT_LIMIT_MS } from "./hanging-hook";
 import { heldConfigLock } from "./held-config-lock";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -343,23 +344,79 @@ describe("createWorktree", () => {
       cleanups.push(() => spy.mockRestore());
       return { ...made, logged: () => spy.mock.calls.map((parts) => parts.join(" ")) };
     }
-    /** The test of a `reference-transaction` hook's call that removes `remote-only`: the making's call names a commit there. */
-    const REMOVES = 'case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/remote-only") true ;; *) false ;; esac';
-
     it("logs what git left where the removal of a refused creation's branch did not end, and refuses with why git made no worktree", async () => {
-      const { repo, create, logged } = await refusedAfterTheBranch();
-      const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
+      const { base, repo, create, logged } = await refusedAfterTheBranch();
+      const { ended } = gitThat(cleanups, base, REMOVES_A_BRANCH, "hang");
       await expect(create()).rejects.toThrow("already registered");
       expect(logged()).toEqual([`The branch remote-only is gone, but git did not say that it finished: ${NOT_ENDED}.`]);
       expect([await ended(), localBranches(repo)]).toEqual([1, ["main"]]);
     });
 
-    it("logs that the branch of a refused creation was not removed where the repository refuses its removal", async () => {
-      const { repo, create, logged } = await refusedAfterTheBranch();
-      standIn(join(repo, ".git", "hooks", "reference-transaction"), `refs=$(cat)\nif ${REMOVES}; then echo "kept by the hook" >&2; exit 1; fi\nexit 0`);
+    it("logs that the branch of a refused creation was not removed where git refuses its removal", async () => {
+      const { base, repo, create, logged } = await refusedAfterTheBranch();
+      gitThat(cleanups, base, REMOVES_A_BRANCH, "refuse");
       await expect(create()).rejects.toThrow("already registered");
-      expect(logged()).toEqual([expect.stringMatching(/^the branch remote-only of a refused creation was not removed: [^]*kept by the hook/u)]);
+      expect(logged()).toEqual([expect.stringMatching(/^the branch remote-only of a refused creation was not removed: [^]*kept by the stand-in/u)]);
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
+    });
+
+    it("leaves the branch of a refused creation where a commit landed on it since it was made, and logs that commit", async () => {
+      const { repo, create, folder } = fromRemote();
+      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      cleanups.push(() => spy.mockRestore());
+      standIn(join(repo, ".git", "hooks", "post-checkout"), 'git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken\necho "refused by the hook" >&2\nexit 3');
+      await expect(create()).rejects.toThrow(/^refused by the hook$/u);
+      expect([localBranches(repo), existsSync(folder), git(repo, "log", "-1", "--format=%s", "remote-only").trim()]).toEqual([["main", "remote-only"], false, "taken"]);
+      expect(spy.mock.calls.map((parts) => parts.join(" "))).toEqual([`the branch remote-only of a refused creation was not removed: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`]);
+    });
+
+    it("leaves the branch where a commit landed on it before git refused its upstream, and names that commit", async () => {
+      const { repo, create, lock } = fromRemote();
+      standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "committed "*" refs/heads/remote-only") [ -e '${lock}' ] || { : > '${lock}'; git -c core.hooksPath=/dev/null update-ref refs/heads/remote-only "$(git commit-tree -p refs/heads/remote-only -m taken 'refs/heads/remote-only^{tree}')"; } ;; esac\nexit 0`);
+      const { message } = await create().then(() => new Error("made"), (error: Error) => error);
+      expect(message).toContain("could not lock config file");
+      expect(git(repo, "log", "-1", "--format=%s", "remote-only").trim()).toBe("taken");
+      expect(message).toContain(`\nThe branch remote-only was not removed again: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`);
+    });
+
+    it("says that no branch is left where a hook removed the one it made before git refused its upstream", async () => {
+      const { repo, create, lock } = fromRemote();
+      standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "committed "*" refs/heads/remote-only") [ -e '${lock}' ] || { : > '${lock}'; git -c core.hooksPath=/dev/null update-ref -d refs/heads/remote-only; } ;; esac\nexit 0`);
+      await expect(create()).rejects.toThrow("The branch remote-only is gone");
+      expect(localBranches(repo)).toEqual(["main"]);
+    });
+
+    it("removes no branch it made where git cannot say at which commit it stands: the refusal says so where the upstream was not written, and the log where git made no worktree", async () => {
+      const { base, repo, create, lock, logged } = await refusedAfterTheBranch();
+      gitThat(cleanups, base, '[ "$1" = for-each-ref ] && [ "$3" = refs/heads/remote-only ]', "refuse");
+      await expect(create()).rejects.toThrow("already registered");
+      expect(logged()).toEqual(["the branch remote-only of a refused creation was not removed: kept by the stand-in"]);
+      expect(localBranches(repo)).toEqual(["main", "remote-only"]);
+      git(repo, "branch", "--quiet", "-D", "remote-only");
+      writeFileSync(lock, "");
+      await expect(create()).rejects.toThrow(/could not lock config file[^]*\nThe branch remote-only was not removed again: kept by the stand-in$/u);
+      expect(localBranches(repo)).toEqual(["main", "remote-only"]);
+    });
+
+    it("is ended by the caller's signal while git makes the branch, says so, and leaves no branch", async () => {
+      const { base, repo, create, folder } = fromRemote();
+      const ending = new AbortController();
+      const { hung, ended } = gitThat(cleanups, base, '[ "$3" = --no-track ]', "hang");
+      const refused = create(ending.signal).then(() => "", (error: Error) => error.message);
+      await until(() => (hung().length === 1 ? true : undefined), "the making of the branch, which hangs");
+      ending.abort();
+      expect(await refused).toBe("git branch was ended as Owlery's daemon closed");
+      expect([existsSync(folder), await ended(), localBranches(repo)]).toEqual([false, 1, ["main"]]);
+    });
+
+    it("removes the branch it made with the hooks off: a hook that refuses every removal of a branch holds neither the branch of a creation a `post-checkout` hook refused nor the one whose upstream was not written", async () => {
+      const [refused, unwritten] = [fromRemote(), fromRemote()];
+      for (const { repo } of [refused, unwritten]) standIn(join(repo, ".git", "hooks", "reference-transaction"), 'case "$(cat)" in *" 0000000000000000000000000000000000000000 refs/heads/"*) exit 1 ;; esac\nexit 0');
+      standIn(join(refused.repo, ".git", "hooks", "post-checkout"), 'echo "refused by the hook" >&2\nexit 3');
+      writeFileSync(unwritten.lock, "");
+      await expect(refused.create()).rejects.toThrow(/^refused by the hook$/u);
+      await expect(unwritten.create()).rejects.toThrow("could not lock config file");
+      expect([localBranches(refused.repo), localBranches(unwritten.repo), existsSync(refused.folder)]).toEqual([["main"], ["main"], false]);
     });
 
     /** A clone whose `origin` holds `remote-only`, which no local branch of the clone names, and a creation from it. */
@@ -367,7 +424,7 @@ describe("createWorktree", () => {
       const made = clone();
       git(made.origin, "branch", "--quiet", "remote-only");
       git(made.repo, "fetch", "--quiet", "origin");
-      return { ...made, create: () => createWorktree({ folder: made.repo, title: "Picked", root: made.root, branch: "origin/remote-only", configLimitMs }), folder: join(made.root, "project", "picked"), lock: join(made.repo, ".git", "config.lock") };
+      return { ...made, create: (ended?: AbortSignal) => createWorktree({ folder: made.repo, title: "Picked", root: made.root, branch: "origin/remote-only", configLimitMs, ended }), folder: join(made.root, "project", "picked"), lock: join(made.repo, ".git", "config.lock") };
     }
 
     it("refuses with git's words where another process holds the lock of the config, with no folder and no local branch left, and makes the branch with its upstream once the lock is gone (A9)", async () => {
@@ -394,31 +451,31 @@ describe("createWorktree", () => {
       expect([localBranches(repo), existsSync(folder)]).toEqual([["main", "remote-only"], false]);
     });
 
-    it("says that the branch was not removed again where the repository refuses its removal", async () => {
-      const { repo, create, lock } = fromRemote();
+    it("says that the branch was not removed again where git refuses its removal", async () => {
+      const { base, repo, create, lock } = fromRemote();
       writeFileSync(lock, "");
-      standIn(join(repo, ".git", "hooks", "reference-transaction"), 'case "$(cat)" in *" 0000000000000000000000000000000000000000 refs/heads/remote-only") echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0');
+      gitThat(cleanups, base, REMOVES_A_BRANCH, "refuse");
       const refused = await create().then(() => "", (error: Error) => error.message);
       expect(refused).toContain("The branch remote-only was not removed again: ");
-      expect(refused).toContain("kept by the hook");
+      expect(refused).toContain("kept by the stand-in");
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
     it("says that the branch is gone where git was ended once it had removed it again", async () => {
-      const { repo, create, folder, lock } = fromRemote(SHORT_LIMIT_MS);
+      const { base, repo, create, folder, lock } = fromRemote(SHORT_LIMIT_MS);
       writeFileSync(lock, "");
-      const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
+      const { ended } = gitThat(cleanups, base, REMOVES_A_BRANCH, "hang");
       const refused = await create().then(() => "", (error: Error) => error.message);
       expect(refused).toContain("could not lock config file");
       expect(refused.split("\n").at(-1)).toBe(`The branch remote-only is gone, but git did not say that it finished: ${NOT_ENDED}`);
       expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main"], false]);
     });
 
-    it("says that git was ended, and that the branch stands, where a hook of the repository held the making of the branch until the limit", async () => {
+    it("says that git was ended where a hook of the repository held the making of the branch until the limit, and takes the branch away again", async () => {
       const { repo, create, folder } = fromRemote(SHORT_LIMIT_MS);
       const { ended } = hangingHook(cleanups, repo, at("committed", "refs/heads/remote-only"));
-      expect(await create().then(() => "", (error: Error) => error.message)).toBe(`${NOT_ENDED}. The branch remote-only stands, with no upstream.`);
-      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main", "remote-only"], false]);
+      expect(await create().then(() => "", (error: Error) => error.message)).toBe(NOT_ENDED);
+      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main"], false]);
     });
   });
 
@@ -528,7 +585,7 @@ describe("renaming a work item's branch", () => {
   });
 });
 
-describe("making the branch of a work item with no branch yet", () => {
+describe("what the branch of a work item with no branch yet is named and made from", () => {
   /** A worktree a creation made with no branch picked: its `HEAD` detached at the base commit, which `main` holds. */
   async function detached(made: { repo: string; root: string }, title: string) {
     return (await createWorktree({ folder: made.repo, title, root: made.root })).worktree;
@@ -581,66 +638,6 @@ describe("making the branch of a work item with no branch yet", () => {
     expect(await headStands(worktree, baseCommit)).toBeNull();
     const first = commitFile(worktree, "first.txt");
     expect(await headStands(worktree, baseCommit)).toEqual({ commit: first });
-  });
-
-  it("makes the branch at the commit the worktree's HEAD is detached at and puts the worktree on it, with the worktree's files as they were", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Detached");
-    const lone = commitFile(worktree, "lone.txt");
-    writeFileSync(join(worktree, "loose.txt"), "not committed\n");
-    await makeBranch(worktree, "owlery/made");
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(commitOf(made.repo, "refs/heads/owlery/made")).toBe(lone);
-    expect(git(worktree, "status", "--porcelain")).toBe("?? loose.txt\n");
-  });
-
-  it("refuses with git's words where a rebase is under way in the worktree, and makes no branch", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Rebasing");
-    commitFile(worktree, "lone.txt");
-    mkdirSync(gitPath(worktree, "rebase-merge"));
-    await expect(makeBranch(worktree, "owlery/made")).rejects.toThrow("cannot switch branch while rebasing");
-    expect(await branchHead(made.repo, "owlery/made")).toBeNull();
-    expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("HEAD");
-  });
-
-  /**
-   * Runs `makeBranch` with a `git` before the real one on the path, which
-   * runs the shell lines `instead` in place of a `git switch`, with `real`
-   * the real git and `$4` the branch's name, and the real git for every
-   * other command.
-   */
-  async function makeBranchWith(base: string, worktree: string, instead: string): Promise<void> {
-    const bin = join(base, "switch-bin");
-    const path = process.env.PATH ?? "";
-    mkdirSync(bin);
-    standIn(join(bin, "git"), `real() { PATH='${path}' git "$@"; }\nif [ "$1" = switch ]; then\n  ${instead}\n  exit $?\nfi\nreal "$@"`);
-    process.env.PATH = `${bin}:${path}`;
-    cleanups.push(() => {
-      process.env.PATH = path;
-    });
-    await makeBranch(worktree, "owlery/made");
-    process.env.PATH = path;
-  }
-
-  it("moves the branch on to a commit made in the worktree between git's read of HEAD and its switch onto the branch, which the switch leaves off the branch", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Racing");
-    const lone = commitFile(worktree, "lone.txt");
-    // The order git 2.54 gives where a commit lands while it switches: the switch reads HEAD, the commit lands on the detached HEAD, and the switch makes the branch at the commit it read and points HEAD at it.
-    await makeBranchWith(made.base, worktree, `read=$(real rev-parse HEAD) && real commit --quiet --allow-empty -m racing && real branch "$4" "$read" && real symbolic-ref -m "checkout: moving from $read to $4" HEAD "refs/heads/$4"`);
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(git(worktree, "log", "--format=%s %P", "-1", "refs/heads/owlery/made").trim()).toBe(`racing ${lone}`);
-    expect(git(worktree, "status", "--porcelain")).toBe("");
-  });
-
-  it("leaves the branch where a commit landed on it after the switch, and moves it back to no commit HEAD's reflog names", async () => {
-    const made = repository();
-    const worktree = await detached(made, "After");
-    const lone = commitFile(worktree, "lone.txt");
-    await makeBranchWith(made.base, worktree, `real switch "$2" "$3" "$4" && real commit --quiet --allow-empty -m after`);
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(git(worktree, "log", "--format=%s %P", "-1", "refs/heads/owlery/made").trim()).toBe(`after ${lone}`);
   });
 
   it("plans the branch a rename makes for a work item with no branch, and says why none is made where an operation is under way in the worktree or its HEAD names a branch", async () => {

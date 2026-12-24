@@ -9,6 +9,8 @@
 // `DaemonParts`, and its construction into its group's builder
 // (docs/architecture.md *Overall layout*).
 import type { WebSocket } from "ws";
+import type { CommitBounds } from "./bounded-git";
+import type { BranchOwed } from "./branch-making";
 import type { DaemonOptions } from "./daemon";
 import type { StageModelsStore } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
@@ -73,7 +75,6 @@ import type { RecordTimes } from "./record-times";
 import type { RepositoryStore } from "./repositories";
 import type { BaseFetches } from "./worktree-bases";
 import type { SourceReads } from "./source-reads";
-import type { CommitBounds } from "./worktree-stands";
 
 /** Every part the root builds, each under its name, in the order the builders build them. */
 export interface DaemonParts {
@@ -220,6 +221,7 @@ export interface Wiring {
   readonly routeHeld: Set<number>;
   readonly routeRunning: Map<number, number>;
   readonly branches: Map<number, BranchReading>;
+  readonly branchOwed: Map<number, BranchOwed>;
   readonly renaming: Set<number>;
   readonly archiving: Set<number>;
   readonly deleting: Set<number>;

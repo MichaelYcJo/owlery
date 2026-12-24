@@ -41,13 +41,13 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Carry, CarryDraft, CarryTo } from "../shared/protocol-carry";
+import type { CommitBounds } from "./bounded-git";
 import type { CarryPlaces } from "./carry-place";
 import { checkCarry, readCarryDraft, writeCarried } from "./decision-carry-checkout";
 import type { GitHubCli } from "./github";
 import { issueToOpen, openIssue } from "./issue-opening";
 import { readOpenIssue } from "./issues";
 import { originRepository } from "./origin-repository";
-import type { CommitBounds } from "./worktree-stands";
 
 /** The state of the daemon the carry reads, and the acts of other subjects it calls, each by name. */
 export interface CarryUses {

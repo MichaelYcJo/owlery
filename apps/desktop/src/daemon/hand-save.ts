@@ -24,12 +24,13 @@ import { basename, dirname, join, relative } from "node:path";
 import type { FileSave, FileSaved } from "../shared/protocol-hand-git";
 import type { FileEdit } from "../shared/protocol-files";
 import { closingRecord } from "./chain/step";
+import { type BoundedGit, type CommitBounds, commitRunner } from "./bounded-git";
 import { ignoredAmong } from "./commit-reads";
 import { workItemDirectories } from "./decision-record";
 import { DIFF_FILE_BYTES } from "./diff-reads";
 import { ACT_WORDS, sentenceOf } from "./hand-git-act";
 import { git, gitIn } from "./worktree-git";
-import { type BoundedGit, type CommitBounds, commitRunner, whyNoCommit } from "./worktree-stands";
+import { whyNoCommit } from "./worktree-stands";
 
 /** What a refusal of a save opens with. */
 const NOT_SAVED = ACT_WORDS.save.notDone;
@@ -242,7 +243,7 @@ async function headOf(worktree: string): Promise<string | null> {
 /**
  * Commits the one path with the message, as the person's own commit: one
  * `git commit` that names the path, so what else is staged stays staged,
- * under `bounds`, as `worktree-stands.ts#commitRunner` states. Git stages
+ * under `bounds`, as `bounded-git.ts#commitRunner` states. Git stages
  * the path for such a commit in an index of its own and writes it into the
  * worktree's index only once the commit stands, so where git refuses or the
  * bounds end it the file stands written and not staged, and the answer

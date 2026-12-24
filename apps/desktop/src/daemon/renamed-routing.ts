@@ -12,7 +12,7 @@ import { THREADS, branchesNamed, directoriesNaming, filesUnderThreads } from "./
 import { recordPathRefused, writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch, withBranch } from "./routing-declaration";
-import { branchOfHead } from "./worktrees";
+import { branchOfHead } from "./worktree-git";
 
 /** The work item a rename of its branch is asked for: the repository's folder, its worktree, the branch's name before the rename, and whether an archive removed the worktree's folder. */
 export interface Renamed {

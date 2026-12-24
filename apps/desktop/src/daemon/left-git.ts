@@ -1,6 +1,6 @@
 // The git a daemon that ended left running in a work item's worktree. A
 // commit of Owlery's runs the repository's hooks in a process group of its
-// own (`worktree-stands.ts#commitRunner`), so where the daemon's process is
+// own (`bounded-git.ts#commitRunner`), so where the daemon's process is
 // killed that git runs on, and holds the worktree's index by its lock until
 // its hook ends. A commit made meanwhile is refused, whichever it is, so the
 // chain's run (`daemon-chain-run.ts#ChainRunSubject.runChain`) waits for the
@@ -8,11 +8,11 @@
 // and removes none: a lock whose git is gone is the person's to remove.
 import { existsSync } from "node:fs";
 import type { Chain } from "../shared/protocol-chain";
+import { COMMIT_LIMIT_MS, type CommitBounds } from "./bounded-git";
 import { ChainStop, gitLockedSays, gitWaitSays } from "./chain/says";
 import type { Held } from "./repositories";
 import type { InTurn } from "./stage-commit";
 import { gitIn } from "./worktree-git";
-import { COMMIT_LIMIT_MS, type CommitBounds } from "./worktree-stands";
 
 /** How long, in milliseconds, the wait lets pass between two looks at the lock. */
 const LOOK_MS = 200;

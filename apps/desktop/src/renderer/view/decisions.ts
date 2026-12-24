@@ -5,7 +5,7 @@
 import { isFilingStep } from "../../shared/filing-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
-import type { WorkItem } from "../../shared/protocol-work-item";
+import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
 import { ageOf } from "./words";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { lookedAt } from "./work-item";
@@ -195,6 +195,23 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
   return owed.waits === "retry"
     ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
     : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
+/**
+ * What the preview and a work item's view say, above the sentence of a word
+ * of the person's (`wordOwedSays`), where git did not finish making the work
+ * item's branch at the first commit. Where the work item has no branch,
+ * because git was ended (`WorkItem.branchOwed`): why, and when Owlery tries
+ * again. Where it has one (`WorkItem.branchUnfinished`): that the branch was
+ * made, and git's words. Null where neither is so, and for a daemon of an
+ * earlier build, which sends neither field. The inbox's line carries no mark
+ * of it.
+ */
+export function branchOwedSays(workItem: WorkItem): string | null {
+  const unfinished = workItem.branchUnfinished ?? null;
+  if (workItem.branch !== null && unfinished !== null) return madeButSays(workItem.branch, unfinished);
+  const owed = workItem.branchOwed ?? null;
+  return owed === null ? null : `The work item's branch was not made: ${owed}. Owlery tries again at the next commit and when you rename the work item with its branch.`;
 }
 
 /** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */

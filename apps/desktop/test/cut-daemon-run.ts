@@ -30,7 +30,7 @@ function runs(pid: number): boolean {
  * `subject` until `release` is called or its folder is gone, and then refuses
  * it; once released it refuses nothing. It gives the ids of the hook's
  * process and of git's, the leader of the group both run in
- * (`worktree-stands.ts#commitRunner`), once the hook holds a commit.
+ * (`bounded-git.ts#commitRunner`), once the hook holds a commit.
  */
 export function holdsCommitOf(worktree: string, subject: string): { held: () => number[]; release: () => void; over: () => Promise<true> } {
   const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
