@@ -1,6 +1,6 @@
-// What a run of the broad gate takes, after the documents' leg and the
-// notice of `scripts/gate.mjs`: one course for every run of a work item's
-// gate (`course`).
+// What a run of the broad gate takes, after the documents' leg, the notice and
+// the check of the records of `scripts/gate.mjs`: one course for every run of
+// a work item's gate (`course`).
 //
 // The record is the `trail/gate.md`, as the working tree holds it, of the one
 // work item whose `routing.md` names HEAD's branch in its one `Branch` row,

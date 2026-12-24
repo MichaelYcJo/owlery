@@ -1,6 +1,7 @@
 // layer: process
 // What a run of the broad gate takes (`scripts/gate-course.mjs`, which
-// `scripts/gate.mjs` runs after its documents' leg and its notice), and the
+// `scripts/gate.mjs` runs after its documents' leg, its notice and its check
+// of the records, which finds no workflow here and so runs nothing), and the
 // line it writes of the run into the work item's record
 // (`scripts/gate-record.mjs`; rows R1 to R4, R6 to R8 of #1011). Each case
 // takes a copy of one repository built once for the file: a commit on `main`,
