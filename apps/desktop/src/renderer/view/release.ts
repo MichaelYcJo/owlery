@@ -52,13 +52,12 @@ export type ReleaseMerger = "person" | "owlery";
 /**
  * What the dialog holds: the repository's milestones, the one shown, the
  * issues of each milestone it was shown, the picks in their order, the
- * version typed with the plan the daemon gave for it, the releases the
- * daemon keeps as the dialog last drew them, without what the daemon read of
- * each one's milestone (#1238, H1), the issue whose pull request
- * moves the version, the order for the milestone's description, the three
- * answers, the plan whose setup a hand-over of an open release's issue
- * runs, or nothing before the daemon answered it (#1238, W1), the part of
- * the daemon's proposal (./release-proposal), and what each release's row
+ * version typed with the plan the daemon gave for it, what moves a plan of
+ * the releases the daemon keeps, as the dialog last drew them
+ * (`releaseMoves`), the issue whose pull request moves the version, the
+ * order for the milestone's description, the three answers, the plan whose
+ * setup a hand-over of an open release's issue runs, or nothing before the
+ * daemon answered it (#1238, W1), the part of the daemon's proposal (./release-proposal), and what each release's row
  * holds of the person's word on the release's number (`WordField`, issue
  * #1699), by the release's id.
  */
@@ -89,6 +88,39 @@ export interface WordField {
 
 /** What the dialog holds when it opens, before the daemon answers anything. */
 export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person", setup: null, proposal: NO_PROPOSAL, words: new Map() };
+
+/**
+ * What moves a plan of the releases the daemon keeps, as one text the dialog
+ * compares with the one of its last draw (issue #1928, `frame/design.md` S1 to
+ * S5): it drops the plan it holds and asks it again where the two differ. The
+ * fields are named here, so a field a later build adds moves no plan until it
+ * is named. Its id, version and state are what the daemon's plan reads of a
+ * release, beside its repository and its branch, which stand as its opening
+ * wrote them. The others tell that the release changed the remote or GitHub,
+ * or may have: the commit its branch was cut from, its milestone's number and
+ * title, why its opening stopped, and of its close the pull request, the merge
+ * commit and whether the remote holds its tag. A release with no close compares as one
+ * whose close holds none of the three, so the first read of a close that found
+ * nothing moves no plan, and a field a daemon of an earlier build does not
+ * send compares as none.
+ */
+export function releaseMoves(releases: readonly ListedRelease[]): string {
+  return JSON.stringify(
+    releases.map(({ id, version, state, cutFrom, milestone, stopped, close }) => [
+      id,
+      version,
+      state,
+      cutFrom ?? null,
+      milestone?.number ?? null,
+      milestone?.title ?? null,
+      stopped?.step ?? null,
+      stopped?.says ?? null,
+      close?.pullRequest?.number ?? null,
+      close?.mergeCommit ?? null,
+      close?.tagged ?? false,
+    ]),
+  );
+}
 
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };

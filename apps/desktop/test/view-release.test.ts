@@ -9,13 +9,14 @@
 // "Hand over" for, what a hand-over's work item runs, and that press's message;
 // and, of #1699 (R1 to R4), what a release's row names of the number it took,
 // the field of the person's word on it with its hint, the press's message,
-// and the refusal the row shows.
+// and the refusal the row shows; and, of #1928 (S1 to S5), which changes of
+// the releases move a plan.
 import { describe, expect, it } from "vitest";
 import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
 import { type ListedRelease, type Milestone, type ReleasePlan, type TakenNumber, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
 import { codeParts } from "../src/renderer/view/inspection";
-import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, RELEASE_WORD_OLDER_SAYS, TAKE_NUMBER, WORD_EMPTY, WORD_HINTS, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, numberSays, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "../src/renderer/view/release";
+import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, RELEASE_WORD_OLDER_SAYS, TAKE_NUMBER, WORD_EMPTY, WORD_HINTS, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, numberSays, openingOf, planSays, refusedList, releaseIssues, releaseMoves, releaseRows, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -132,6 +133,56 @@ describe("the press", () => {
 
 describe("the repository's releases", () => {
   const release = (id: number, more: Partial<ListedRelease>): ListedRelease => ({ id, repositoryId: 1, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "w", at: 0 }, releaseMerge: { by: "person", words: "r", at: 0 } }, request: null, state: "opening", stopped: null, openedAt: 0, close: null, proposal: null, numberTaken: null, repo: REPO, ...more });
+
+  it("moves a plan where a release appeared or went, or where its version, its state, the commit it was cut from, its milestone's number or title, its stop, or its close's pull request, merge commit or tag changed, and by no other change: a later read, the first close that found nothing, a sentence, a hold, an answer, an issue, the number taken with the version as it was, a reading of the milestone, or a field this window does not name (#1928 S1 to S5)", () => {
+    const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 1 };
+    const milestone = { number: 4, title: "release: 0.1.0", url: "https://github.com/owner/project/milestone/4", made: true, description: null };
+    const cut = { state: "open", cutFrom: "a".repeat(40), milestone, close };
+    const kept = release(1, cut);
+    /** Whether the plan moves where the kept release changes so. */
+    const moves = (more: Partial<ListedRelease>, from = kept): boolean => releaseMoves([{ ...from, ...more }]) !== releaseMoves([from]);
+    const unread = release(1, { ...cut, close: null });
+    const later = { fieldOfALaterBuild: 1 } as Partial<ListedRelease>;
+    const stands: Record<string, boolean> = {
+      "a later read of the close": moves({ close: { ...close, readAt: 2 } }),
+      "the first close, which found nothing": moves({ close }, unread),
+      "what the close waits for": moves({ close: { ...close, says: "Waits for the settle of the release" } }),
+      "the start of the hold": moves({ close: { ...close, holdsSince: 2 } }),
+      "the lifting of the hold": moves({ close: { ...close, holdsSince: null, liftedBy: "settle" } }),
+      "the answers": moves({ answers: { ...kept.answers, releaseMerge: { by: "owlery", words: "w", at: 2 } } }),
+      "the issues": moves({ issues: [7, 8] }),
+      "the number taken as planned": moves({ numberTaken: { planned: "0.1.0", proposed: null, grounds: null, says: "kept", word: null, milestoneSays: null, at: 2 } }),
+      "a reading of the milestone": moves({ milestoneIssues: { open: [], closed: [], cut: false, readAt: 2 } }),
+      "a failed reading of the milestone": moves({ milestoneFailure: "HTTP 502" }),
+      "a field this window does not name": moves(later),
+      "a field of the close this window does not name": moves({ close: { ...close, ...(later as object) } }),
+      // A daemon of an earlier build sends a release with no close, no milestone and no stop.
+      "a daemon that sends none of them": moves({ close: undefined, milestone: undefined, stopped: undefined, cutFrom: undefined } as unknown as Partial<ListedRelease>, release(1, { state: "open" })),
+    };
+    expect(Object.keys(stands).filter((change) => stands[change])).toEqual([]);
+    const stop = { step: "milestone" as const, says: "HTTP 422" };
+    const stopped = release(1, { stopped: stop });
+    const moved: Record<string, boolean> = {
+      "the version": moves({ version: "0.2.0" }),
+      "the state": moves({ state: "closing" }),
+      "the commit it was cut from": moves({ cutFrom: "b".repeat(40) }),
+      "the milestone the opening made": moves({ milestone }, release(1, {})),
+      "the milestone's number": moves({ milestone: { ...milestone, number: 5 } }),
+      "the milestone's title": moves({ milestone: { ...milestone, title: "release: 0.2.0" } }),
+      "the stop": moves({ stopped: stop }),
+      "the stop's step": moves({ stopped: { ...stop, step: "issues" } }, stopped),
+      "the stop's sentence": moves({ stopped: { ...stop, says: "HTTP 502" } }, stopped),
+      "the close's pull request": moves({ close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" } } }),
+      "the close's merge commit": moves({ close: { ...close, mergeCommit: "c".repeat(40) } }),
+      "the close's tag": moves({ close: { ...close, tagged: true } }),
+      "a first close that found a pull request": moves({ close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" } } }, unread),
+      "a release that appeared": releaseMoves([kept, release(2, {})]) !== releaseMoves([kept]),
+      "a release that went, with another like it in its place": releaseMoves([{ ...kept, id: 2 }]) !== releaseMoves([kept]),
+    };
+    expect(Object.keys(moved).filter((change) => !moved[change])).toEqual([]);
+    // The dialog opens holding what no release gives, so where the daemon keeps none its first draw asks no plan.
+    expect(releaseMoves([])).toBe(OPENED.releases);
+  });
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
     const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "paused" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
