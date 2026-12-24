@@ -28,6 +28,12 @@ With the condition below, the probe's chain stayed `parked` after the first answ
   if ((from === "cut" || from === "parked") && (why === BATCH_WAITS || why === QUESTIONS_WAIT)) return { ...chain, state: "parked", says: PARKED_SAYS, since: now() };
 ```
 
+```aicd
+verdict: fixed 5911347ea
+answer: a start from `parked` that the work item's own open questions refuse leaves the chain `parked`, so the answers start it in either order. `test/chain-no-request.test.ts` answers the two kinds in the failing order, and `test/chain-restart.test.ts` holds the value; both are red with the condition taken back to `cut` alone. 14503337f corrects two more comments that said the answers leave no open question at all. A sibling was reproduced and not taken: a work item parked outside its batch, whose request holds another that still waits, is stored `stopped`. That refusal is worded with the other work items' titles, so the condition does not reach it, and a request the daemon gives holds one work item, so this work does not lead there.
+location: `apps/desktop/test/chain-no-request.test.ts`, `apps/desktop/src/daemon/daemon-chain-start.ts`, `apps/desktop/src/daemon/daemon-word.ts`, `agentory/threads/1798136105-a-chain-asks-where-a-person-can-answer/changelog.md`
+```
+
 ### 2. Three comments still give the old reading of who is asked, beside comments of this change that give the new one
 
 ```aicd
@@ -66,6 +72,12 @@ apps/desktop/src/daemon/daemon-chain-start.ts, the comment of `batchOwedBeforeBu
 in place of "the work item was handed over in a request":
 
   the work item stands in a request
+```
+
+```aicd
+verdict: fixed 5911347ea
+answer: the three comments hold the record's text, with one condition added in the comment of `route`: that this is the route's first judgment, since a later one asks nothing. 5cec486ba corrects the row of R2 that marked that comment `stands`, and 5911347ea the row the nit names.
+location: `agentory/threads/1798136105-a-chain-asks-where-a-person-can-answer/frame/design.md`
 ```
 
 ## Confirmations
