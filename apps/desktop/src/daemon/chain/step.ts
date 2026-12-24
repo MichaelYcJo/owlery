@@ -235,7 +235,7 @@ export interface Standing {
   converged: number[];
   /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
-  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or sends on a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
   settlements: Settlement[];
   /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
   shoulds: number[];
@@ -243,7 +243,7 @@ export interface Standing {
   weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];
-  /** Whether the newest verdict block of the inspection reads `undecided` no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, and the record of decisions the head holds has no ruling on that verdict's question (`inspector-ruling.ts#holdsRuling`), so the question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
+  /** Whether the newest verdict block of the inspection reads `undecided`, no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, and the record of decisions the head holds has no ruling on that verdict's question (`inspector-ruling.ts#holdsRuling`), so the question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
   unruled: boolean;
   /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
   carried: Carried[];
