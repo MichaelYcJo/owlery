@@ -25,7 +25,7 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
-import { fileDraws } from "./draws";
+import { tabDraws } from "./draws";
 import { codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
@@ -253,7 +253,7 @@ export function holdDraft(commits: boolean): void {
   if (current === null) return;
   current.commits = commits;
   askRefusedAgain(current);
-  fileDraws.draw(() => {
+  tabDraws.draw(() => {
     if (current.drawing === null) return;
     if (current.drawing.takesTyping() === current.disabled) drawChoices(current);
     drawSaves(current);
@@ -283,7 +283,7 @@ export function draftChanged(): void {
   current.pause = setTimeout(() => {
     drawMark(current);
     ask(current);
-    fileDraws.draw(() => drawChoices(current));
+    tabDraws.draw(() => drawChoices(current));
   }, DRAFT_PAUSE_MS);
 }
 
@@ -295,7 +295,7 @@ function takeAnswer(requestId: number, answer: DraftAnswer, refused: boolean): b
   const { asked, drawing } = current;
   if (asked !== null && answersText(asked, requestId, drawing?.text() ?? asked.text)) {
     current.read = { text: asked.text, answer };
-    fileDraws.draw(() => {
+    tabDraws.draw(() => {
       drawSays(current);
       drawMark(current);
       drawChoices(current);

@@ -30,7 +30,7 @@ import type { WorktreeFileRead } from "../shared/protocol-files";
 import type { UnsavedEdit } from "../shared/protocol-unsaved-edits";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { TextDrawing } from "./diff-editor";
-import { fileDraws } from "./draws";
+import { tabDraws } from "./draws";
 import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
 import { askTree, drawTree, dropTree, readRefusedFoldersAgain, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
@@ -332,7 +332,7 @@ export function takeFolderRead(message: Extract<ServerMessage, { type: "folder" 
 export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktreeFile" }>): boolean {
   if (letGoAsks.delete(message.requestId)) return true;
   if (tab?.file?.request !== message.requestId) return false;
-  fileDraws.draw(() => takeRead(message));
+  tabDraws.draw(() => takeRead(message));
   return true;
 }
 
@@ -360,7 +360,7 @@ export function takeFilesRefusal(requestId: number, refusal: { message: string; 
   }
   if (letGoAsks.delete(requestId)) return true;
   if (tab?.file?.request !== requestId) return false;
-  fileDraws.draw(() => takeReadRefused(requestId, said));
+  tabDraws.draw(() => takeReadRefused(requestId, said));
   return true;
 }
 
