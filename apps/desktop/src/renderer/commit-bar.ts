@@ -7,9 +7,9 @@
 // the worktree's turn, so neither button is greyed from the window's lists:
 // a button waits only while its own act is on its way, with `aria-disabled`,
 // so a button pressed by the keyboard keeps it.
-// The bar of each work item is one element the window keeps, so a redraw of
-// the tab's bar, at each read of its list, keeps what was typed, where the
-// caret stood and what the daemon last said. The words are ./view/hand-git.
+// The bar of each work item is one element the window keeps, so a new bar of
+// the tab, which it draws as it opens a source, keeps what was typed, where
+// the caret stood and what the daemon last said. The words are ./view/hand-git.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { newInspectionIn } from "./new-inspection";
 import { held, request, send, withCode } from "./shared";
@@ -99,7 +99,7 @@ function made(workItemId: number): Kept {
  * or the control. `readAgain` reads the tab's source again, as its
  * "Refresh" does, once an act is answered. Where the field or
  * a button of the bar held the keyboard, it holds it again once the bar
- * stands in the new drawing, the field with the caret where it stood.
+ * stands in a new bar of the tab, the field with the caret where it stood.
  */
 export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElement {
   const bar = kept.get(workItem.id) ?? made(workItem.id);
@@ -109,7 +109,7 @@ export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElemen
   bar.wayBack.says.textContent = wayBack ?? "";
   bar.wayBack.control.draw(workItem);
   bar.wayBack.element.hidden = !wayBackStands(workItem);
-  // The bar moves into the new drawing after this call, which takes the keyboard from it; the field keeps its caret, so a focus gives the keyboard back where it was.
+  // Where the tab opens a source, the bar moves into the tab's new bar after this call, which takes the keyboard from it; the field keeps its caret, so a focus gives the keyboard back where it was.
   const holding = document.activeElement instanceof HTMLElement && bar.element.contains(document.activeElement) ? document.activeElement : null;
   if (holding !== null) queueMicrotask(() => holding.focus());
   return bar.element;
