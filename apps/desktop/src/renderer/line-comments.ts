@@ -13,6 +13,7 @@ import type { DiffHunk, DiffSide, DiffSource } from "../shared/protocol-diff";
 import type { LineComment } from "../shared/protocol-line-comments";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type DrawnLine, drawHunks, type HunksDrawing } from "./diff-editor";
+import { tabDraws } from "./draws";
 import { held, part, request, send, withCode } from "./shared";
 import type { MarkedLines } from "./view/diff";
 import { CANCEL, cardLine, COMMENTS_READING, commentKey, commentLineSays, commentsOn, COMPOSER_PLACEHOLDER, countSays, EDIT, linesSay, NO_COMMENTS, pendingCount, REMOVE, SAVE, SEND, sentSays, spanEnd, spanSays } from "./view/line-comments";
@@ -71,8 +72,11 @@ let shown:
     }
   | undefined;
 
-/** The requests of the comments that wait for their answer: their ids, each with what it asked. */
-const asks = new Map<number, "read" | "add" | "edit" | "remove" | "send">();
+/** What a request of the comments asks. */
+type AskKind = "read" | "add" | "edit" | "remove" | "send";
+
+/** The requests of the comments that wait for their answer: their ids, each with what it asked and the work item it asked it for. */
+const asks = new Map<number, { kind: AskKind; workItemId: number }>();
 
 /** The files the tab draws now, by their paths. */
 const files = new Map<string, DrawnFile>();
@@ -102,14 +106,14 @@ function take(workItem: WorkItem): NonNullable<typeof shown> {
 /** Asks the daemon for the shown work item's comments. */
 function readComments(): void {
   if (shown === undefined) return;
-  shown.read = ask("read");
+  shown.read = ask("read", shown.workItemId);
   send({ type: "readLineComments", requestId: shown.read, workItemId: shown.workItemId });
 }
 
-/** A request's id, noted with what it asks. */
-function ask(kind: "read" | "add" | "edit" | "remove" | "send"): number {
+/** A request's id, noted with what it asks and the work item it asks it for. */
+function ask(kind: AskKind, workItemId: number): number {
   const id = request();
-  asks.set(id, kind);
+  asks.set(id, { kind, workItemId });
   return id;
 }
 
@@ -143,7 +147,7 @@ function drawControls(): void {
   sender.textContent = SEND;
   sender.disabled = count === 0 || now.sending !== null;
   sender.addEventListener("click", () => {
-    now.sending = ask("send");
+    now.sending = ask("send", now.workItemId);
     now.said = null;
     send({ type: "sendLineComments", requestId: now.sending, workItemId: now.workItemId });
     drawControls();
@@ -186,7 +190,7 @@ function body(comment: LineComment, where: "card" | "list"): HTMLElement[] {
   const removing = (): boolean => [...(shown?.removing.values() ?? [])].includes(comment.id);
   const remove = button(REMOVE, "quiet line-comment-remove", () => {
     if (shown === undefined || removing()) return;
-    const requestId = ask("remove");
+    const requestId = ask("remove", shown.workItemId);
     shown.removing.set(requestId, comment.id);
     send({ type: "removeLineComment", requestId, workItemId: shown.workItemId, commentId: comment.id });
     redraw();
@@ -254,7 +258,7 @@ function openEdit(comment: LineComment, where: "card" | "list"): void {
   const made = wordsField("line-comment-editing", comment.text, "The comment's words", (text) => {
     // One edit at a time: a second press while the first waits asks nothing.
     if (now.editing === null || now.editing.asked !== null) return;
-    now.editing.asked = ask("edit");
+    now.editing.asked = ask("edit", now.workItemId);
     send({ type: "editLineComment", requestId: now.editing.asked, workItemId: now.workItemId, commentId: comment.id, text });
   }, () => {
     now.editing = null;
@@ -304,7 +308,7 @@ function compose(path: string, anchor: DrawnLine, from: DrawnLine, to: DrawnLine
     const file = composing === null ? undefined : files.get(composing.path);
     // One add at a time: a second press of Save, or of Return with the Command key, while the first waits asks nothing.
     if (composing === null || composing.asked !== null || file === undefined) return;
-    composing.asked = ask("add");
+    composing.asked = ask("add", now.workItemId);
     send({ type: "addLineComment", requestId: composing.asked, workItemId: now.workItemId, source: file.source, path: composing.path, start: spanEnd(composing.from), end: spanEnd(composing.to), text });
   }, () => {
     now.composing = null;
@@ -386,31 +390,39 @@ export function takeCommentKey(event: KeyboardEvent, mac: boolean): boolean {
   return false;
 }
 
+/** Has `take` take the answer to one of the comments' requests once no press is held and no menu of the tab stands open (./draws), with what the request asked and what the tab holds then, and draws the controls and the cards again. It does nothing where the tab does not hold that work item's comments by then, as where the click left it. It answers at once whether the request was theirs. */
+function takeHeld(requestId: number, take: (kind: AskKind, now: NonNullable<typeof shown>) => void): boolean {
+  const asked = asks.get(requestId);
+  if (asked === undefined) return false;
+  asks.delete(requestId);
+  tabDraws.draw(() => {
+    if (shown?.workItemId !== asked.workItemId) return;
+    take(asked.kind, shown);
+    redraw();
+  });
+  return true;
+}
+
 /** Takes the daemon's `lineComments`, and answers whether it answered the tab. */
 export function takeLineComments(message: Extract<ServerMessage, { type: "lineComments" }>): boolean {
-  const kind = asks.get(message.requestId);
-  if (kind === undefined) return false;
-  asks.delete(message.requestId);
-  if (shown === undefined || shown.workItemId !== message.workItemId) return true;
-  shown.comments = message.comments;
-  if (kind === "read") shown.readRefusal = null;
-  if (kind === "add" && shown.composing?.asked === message.requestId) shown.composing = null;
-  if (kind === "edit" && shown.editing?.asked === message.requestId) shown.editing = null;
-  if (kind === "remove" || kind === "add") shown.said = null;
-  redraw();
-  return true;
+  return takeHeld(message.requestId, (kind, now) => {
+    now.comments = message.comments;
+    if (kind === "read") now.readRefusal = null;
+    if (kind === "add" && now.composing?.asked === message.requestId) now.composing = null;
+    if (kind === "edit" && now.editing?.asked === message.requestId) now.editing = null;
+    if (kind === "remove" || kind === "add") now.said = null;
+  });
 }
 
 /** Takes the daemon's `lineCommentsSent`, and answers whether it answered the tab's send. */
 export function takeLineCommentsSent(message: Extract<ServerMessage, { type: "lineCommentsSent" }>): boolean {
-  if (!asks.delete(message.requestId)) return false;
-  if (shown === undefined || shown.sending !== message.requestId) return true;
-  shown.sending = null;
-  shown.comments = [];
-  shown.editing = null;
-  shown.said = { text: sentSays(message), failed: false };
-  redraw();
-  return true;
+  return takeHeld(message.requestId, (_kind, now) => {
+    if (now.sending !== message.requestId) return;
+    now.sending = null;
+    now.comments = [];
+    now.editing = null;
+    now.said = { text: sentSays(message), failed: false };
+  });
 }
 
 /** Reads the shown work item's comments again where the daemon says they changed. */
@@ -420,25 +432,20 @@ export function takeLineCommentsChanged(message: Extract<ServerMessage, { type: 
 
 /** Takes the daemon's refusal of one of the comments' requests, which the composer, the edit or the bar then says, and answers whether the request was theirs. */
 export function takeLineCommentsRefusal(requestId: number, said: string): boolean {
-  const kind = asks.get(requestId);
-  if (kind === undefined) return false;
-  asks.delete(requestId);
-  const now = shown;
-  if (now === undefined) return true;
-  if (kind === "read" && now.read === requestId) now.readRefusal = said;
-  else if (kind === "add" && now.composing?.asked === requestId) {
-    now.composing.asked = null;
-    now.composing.refusal = said;
-  } else if (kind === "edit" && now.editing?.asked === requestId) {
-    now.editing.asked = null;
-    now.editing.refusal = said;
-  } else if (kind === "send" && now.sending === requestId) {
-    now.sending = null;
-    now.said = { text: said, failed: true };
-  } else if (kind === "remove") now.said = { text: said, failed: true };
-  now.removing.delete(requestId);
-  redraw();
-  return true;
+  return takeHeld(requestId, (kind, now) => {
+    if (kind === "read" && now.read === requestId) now.readRefusal = said;
+    else if (kind === "add" && now.composing?.asked === requestId) {
+      now.composing.asked = null;
+      now.composing.refusal = said;
+    } else if (kind === "edit" && now.editing?.asked === requestId) {
+      now.editing.asked = null;
+      now.editing.refusal = said;
+    } else if (kind === "send" && now.sending === requestId) {
+      now.sending = null;
+      now.said = { text: said, failed: true };
+    } else if (kind === "remove") now.said = { text: said, failed: true };
+    now.removing.delete(requestId);
+  });
 }
 
 /** Lets the comments go as the tab leaves the front: their answers that still come are let go. */

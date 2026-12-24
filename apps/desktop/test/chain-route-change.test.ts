@@ -95,7 +95,7 @@ describe("the person's change of the route in the work item's view, as the work 
     const a = workItems[0]!;
     onOwlChain(made.repo);
     // The chain is held where it reads round 1's diff, after its read of the head: it is running, and no session of it works.
-    const held = heldGit(cleanups, made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
+    const held = heldGit(cleanups, made.base, '[ "$1" = diff ] && [ "$3" = --name-only ]');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);

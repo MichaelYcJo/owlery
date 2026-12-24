@@ -20,6 +20,7 @@
 import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { frontDraws } from "./draws";
 import { keepKeyboard } from "./keyboard";
 import { openMenu as openItemMenu } from "./menu";
 import { byId, detail, entries, held, icon, openFileButton, part, request, send, showState, stateClass } from "./shared";
@@ -151,12 +152,17 @@ function conversationsButton(): HTMLButtonElement[] {
  * the Files tab, while that place's tab is in front. It starts no process.
  * The facts, the detail and the tabs are drawn anew at each call, and a
  * button of theirs that has the keyboard has it again in the new drawing,
- * where that still holds it (./keyboard).
+ * where that still holds it (./keyboard). Where the lists no longer hold the
+ * work item, the view gives way to another screen, once no press is held
+ * (./draws) and where that view is still the one on screen then.
  */
 export function showView(): void {
   const entry = entries().find((listed) => listed.workItem.id === held.viewing);
   if (!entry) {
-    leave();
+    const gone = held.viewing;
+    frontDraws.draw(() => {
+      if (held.viewing === gone && !entries().some((listed) => listed.workItem.id === gone)) leave();
+    });
     return;
   }
   const { workItem, line } = entry;
@@ -280,16 +286,21 @@ export function leaveView(): number | undefined {
   return left;
 }
 
-/** Takes a pane this window started: it is in front the next time its work item's view is drawn, which is now where that view is on screen. */
+/** Takes a pane this window started: once no press is held (./draws), where the lists still hold the pane, it is in front the next time its work item's view is drawn, which is then where that view is on screen. */
 export function takeStarted(session: SessionInfo): void {
   // The `inbox` that lists the pane comes after the answer that carries it.
   if (!held.sessions.some((known) => known.id === session.id)) held.sessions = [...held.sessions, session];
   if (session.workItemId === null) return;
-  broughtToFront(session.workItemId, session.id);
-  if (held.viewing !== session.workItemId) return;
-  // A pane started in the view on screen comes in front, in place of the place in front.
-  putInFront(null);
-  showView();
+  const { id, workItemId } = session;
+  frontDraws.draw(() => {
+    // An `inbox` that came during the press can have dropped the pane again.
+    if (!held.sessions.some((known) => known.id === id)) return;
+    broughtToFront(workItemId, id);
+    if (held.viewing !== workItemId) return;
+    // A pane started in the view on screen comes in front, in place of the place in front.
+    putInFront(null);
+    showView();
+  });
 }
 
 /** Asks the daemon to run a work item's setup again, as the view's "Run setup again" does, with the command the view named, which the daemon runs only where `.worktreesetup` still holds it: its answer, `started`, puts the new setup pane in front, and its refusal is said in the status line. */

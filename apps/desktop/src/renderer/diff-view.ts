@@ -13,7 +13,10 @@
 // the list is read again where the daemon's reason that holds the work item
 // changed since. Another source, a press of a file, of a commit or of a
 // comment's place, and the way back from a finding's file draw the tab from
-// nothing. It lets everything go when the tab leaves the front. In place of a
+// nothing. Each answer the tab waits for is taken whole once the mouse's
+// button is up, or a drag has scrolled the tab, and no menu of the tab stands
+// open (./draws), and judged against what the tab shows then: one it let go
+// meanwhile draws nothing. It lets everything go when the tab leaves the front. In place of a
 // source it shows a finding's file where a place of the inspection sheet
 // opened one (./finding-view), and it opens the source `branch` at the place of a
 // comment on the pull request's diff that the view's pull request section
@@ -29,6 +32,7 @@ import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { drawHunks, type HunksDrawing, type KeyboardOfDrawing, markedRow } from "./diff-editor";
 import { stillOwed } from "./drawn-keyboard";
+import { tabDraws } from "./draws";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
@@ -466,27 +470,38 @@ function scrollToComment(now: Asked, place: FilePlace, body: DiffFileBody): void
   if (row !== null) place.drawing?.scrollToLine(row + 1);
 }
 
+/** Has `list` take the answer or the refusal of the tab's list, or `file` that of a file's lines, once no press is held and no menu of the tab stands open (./draws), where the tab still waits for it then. It answers at once whether the request was the tab's. */
+function takeHeld(requestId: number, list: (now: Asked) => void, file: (now: Asked, place: FilePlace) => void): boolean {
+  if (letGoAsks.delete(requestId)) return true;
+  if (asked?.listRequest !== requestId && placeAsked(requestId) === undefined) return false;
+  tabDraws.draw(() => {
+    // The tab let the request go meanwhile: another source, a file that left the list or the screen, a read asked again, or the tab itself.
+    if (letGoAsks.delete(requestId) || asked === undefined) return;
+    const place = placeAsked(requestId);
+    if (asked.listRequest === requestId) list(asked);
+    else if (place !== undefined) file(asked, place);
+  });
+  return true;
+}
+
 /** Takes the daemon's `diffFiles`, and answers whether it answered the tab's list. The list is drawn where the tab is in front. */
 export function takeDiffFiles(message: Extract<ServerMessage, { type: "diffFiles" }>): boolean {
-  if (takeFindingAnswer(message) || letGoAsks.delete(message.requestId)) return true;
-  if (asked === undefined || message.requestId !== asked.listRequest) return false;
-  Object.assign(asked, { answered: true, answer: message, refusal: null });
-  redraw();
-  return true;
+  if (takeFindingAnswer(message)) return true;
+  return takeHeld(message.requestId, (now) => {
+    Object.assign(now, { answered: true, answer: message, refusal: null });
+    redraw();
+  }, () => undefined);
 }
 
 /** Takes the daemon's `diffFile`, and answers whether it answered a file's place. Its lines are drawn where the place still waits for them. */
 export function takeDiffFile(message: Extract<ServerMessage, { type: "diffFile" }>): boolean {
   if (takeFindingAnswer(message)) return true;
-  if (letGoAsks.delete(message.requestId)) return true;
-  const place = placeAsked(message.requestId);
-  if (place === undefined) return false;
-  const now = asked!;
-  const workItem = held.workItems.find((item) => item.id === now.workItemId);
-  if (workItem === undefined) return true;
-  showIn(place, { body: message.body, deleted: place.entry.status === "deleted" }, () => drawBody(workItem, now, place, message.body));
-  scrollToComment(now, place, message.body);
-  return true;
+  return takeHeld(message.requestId, () => undefined, (now, place) => {
+    const workItem = held.workItems.find((item) => item.id === now.workItemId);
+    if (workItem === undefined) return;
+    showIn(place, { body: message.body, deleted: place.entry.status === "deleted" }, () => drawBody(workItem, now, place, message.body));
+    scrollToComment(now, place, message.body);
+  });
 }
 
 /** Takes the daemon's `fileAt`, and answers whether it answered the finding's file. */
@@ -496,19 +511,16 @@ export function takeFileAt(message: Extract<ServerMessage, { type: "fileAt" }>):
 
 /** Takes the daemon's refusal of one of the tab's requests, which the tab then says in its place, and answers whether the request was the tab's. */
 export function takeChangesRefusal(requestId: number, said: string): boolean {
-  if (takeFindingRefusal(requestId, said) || letGoAsks.delete(requestId)) return true;
-  if (asked !== undefined && requestId === asked.listRequest) {
-    Object.assign(asked, { answered: true, answer: null, refusal: said });
+  if (takeFindingRefusal(requestId, said)) return true;
+  return takeHeld(requestId, (now) => {
+    Object.assign(now, { answered: true, answer: null, refusal: said });
     redraw();
-    return true;
-  }
-  const place = placeAsked(requestId);
-  if (place === undefined) return false;
-  showIn(place, { refused: said }, () => {
-    place.body.append(withCode("file-refused", said, "p"));
-    return null;
+  }, (_now, place) => {
+    showIn(place, { refused: said }, () => {
+      place.body.append(withCode("file-refused", said, "p"));
+      return null;
+    });
   });
-  return true;
 }
 
 /** Draws the tab again where it is in front. */

@@ -126,7 +126,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     const watched = watchedGit(s.base);
     expect(await factsNow(c, s.id)).toEqual(s.stood);
     // The facts cost no read. The one there is asks whether HEAD's routing names the branch (`daemon-word.ts#WordSubject.readOwed`), which this daemon, started with the folder gone, had not asked yet.
-    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([`show HEAD:${DIRECTORY}/routing.md`]);
+    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([`show --ignore-submodules=none HEAD:${DIRECTORY}/routing.md`]);
     watched.stop();
     expect(itemOf(newest(c), s.id)?.decisions).toMatchObject([{ says: "Not committed." }]);
 

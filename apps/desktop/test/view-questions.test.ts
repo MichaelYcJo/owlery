@@ -259,7 +259,7 @@ describe("the batch of a request", () => {
     const all = [...later, ...earlier, ...notReady, LOGIN];
     const screen = questionScreen(all, 12 * 60_000);
     expect(screen.head).toBe("3 questions for 3 work items");
-    expect(screen.requests.map(({ request, head }) => [request, head])).toEqual([[8, "Handed over 10 min ago"], [7, "Handed over 3 min ago"]]);
+    expect(screen.requests.map(({ request, head }) => [request, head])).toEqual([[8, "Asked 10 min ago"], [7, "Asked 3 min ago"]]);
     const [, seven] = screen.requests;
     expect(seven?.workItems.map(({ id, title, issue: number }) => [id, title, number])).toEqual([[1, "Work item 1", "#7"], [2, "Work item 2", ""]]);
     expect(seven?.workItems[0]?.questions).toEqual([
@@ -277,7 +277,7 @@ describe("the batch of a request", () => {
     expect(questionScreen([later[0]!, { ...later[1]!, questions: [framersOf(1, { answer: "Default" })] }], 0).requests.map(({ key }) => key)).not.toEqual([seven?.key]);
     expect(questionsCount(all)).toBe("2");
     expect([questionsCount(notReady), questionScreen(notReady, 0)]).toEqual(["", { head: "No question waits for you.", requests: [] }]);
-    expect(questionScreen([of(1, { questions: [routeOf7(1, { since: null })] })], 0).requests[0]?.head).toBe("Handed over");
+    expect(questionScreen([of(1, { questions: [routeOf7(1, { since: null })] })], 0).requests[0]?.head).toBe("Asked");
     expect(questionScreen([of(1, { questions: [routeOf7(1)] })], 0).head).toBe("1 question for 1 work item");
   });
 

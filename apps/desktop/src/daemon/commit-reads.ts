@@ -185,7 +185,7 @@ function nulPaths(printed: string): string[] {
  * files git ignores are none. It throws git's words where git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
-  const printed = await git(worktree, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+  const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
   const paths: string[] = [];
   const entries = printed.split("\0");
   for (let index = 0; index < entries.length; index += 1) {
