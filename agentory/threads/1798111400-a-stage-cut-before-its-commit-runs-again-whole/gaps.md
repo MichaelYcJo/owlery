@@ -9,6 +9,20 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 2
+item: The two promises of the issue on the real path with a real agent, as phase 3's *Verified by* cell gives them, bound 30 minutes
+answerer: before the preflight: the orchestrator, skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
+```aicd
+unverified: 3
+item: The screenshot run, which phase 2's words of a decision in `src/renderer/view/decisions.ts` and `src/shared/` select
+answerer: before the preflight: the orchestrator, skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
 ## Not done
 
 - The kept commit is let go before the ruling on the questions a stage asked, so a daemon that ends in between loses them. `frame/design.md` leaves this out of scope.
