@@ -25,6 +25,11 @@ The wait itself is right by `docs/testing.md` *Waits*: its fact is that no commi
     expect(await within(() => (head(worktree) !== routed ? "a commit beside the push" : undefined), { ms: 1_000, poll: 100 })).toBeUndefined();
 ```
 
+```aicd
+verdict: fixed f747b272b
+answer: the wait now opens with the comment `docs/testing.md` *Waits* asks for; `apps/desktop/test/chain-route-left.test.ts` passed whole
+```
+
 ## Confirmations
 
 ```aicd
