@@ -329,15 +329,16 @@ describe("the pull request check on a work item merged in parts", () => {
     for (const clash of [true, false]) {
       const made = await squashed.copy(cleanups);
       const { repo } = made;
-      const answered = (text: string): void => {
-        write(repo, roundPath(1), readFileSync(join(repo, roundPath(1)), "utf8").replace("answer: Done.", `answer: ${text}`));
+      // A line outside every block, so git's marks around it leave each block of the record reading whole.
+      const titled = (text: string): void => {
+        write(repo, roundPath(1), readFileSync(join(repo, roundPath(1)), "utf8").replace("# Review round 1: 1-x", `# Review round 1: 1-x, ${text}`));
         commitAll(repo, `docs: ${text}`);
       };
       git(repo, "checkout", "--quiet", "-b", "side");
-      if (clash) answered("Done, as the side says.");
+      if (clash) titled("as the side says");
       else commit(repo, { "side.txt": "side\n" });
       git(repo, "checkout", "--quiet", "main");
-      answered("Done, as main says.");
+      titled("as main says");
       const mains = readFileSync(join(repo, roundPath(1)), "utf8");
       laterPart(repo);
       git(repo, "branch", "main-before", "main");
