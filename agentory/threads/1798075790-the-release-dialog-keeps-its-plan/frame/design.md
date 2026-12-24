@@ -46,15 +46,15 @@ The work has no handover: no phase reads what the other makes, and no message or
 ## Rule changes
 
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: A field the keyboard's focus moves to, and a refusal the dialog shows, come into sight above the foot where the dialog stands scrolled away from them.
-  to: A field the keyboard's focus moves to, and a refusal the dialog shows, come into sight above the foot where the dialog stands scrolled away from them. Where a list inside a dialog scrolls, its rows end `--space-6` before the edge the system draws the scroll bar over, so the bar covers no control and no word at a row's end, and where the list fits, its rows reach its edge.
-- change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 키보드 초점이 옮겨 간 필드와 대화 상자가 보여 주는 거절은, 대화 상자가 그것에서 벗어난 곳에 스크롤되어 있으면 발 위로 들어와 보입니다.
   to: 키보드 초점이 옮겨 간 필드와 대화 상자가 보여 주는 거절은, 대화 상자가 그것에서 벗어난 곳에 스크롤되어 있으면 발 위로 들어와 보입니다. 대화 상자 안의 목록이 스크롤되면 그 행은 시스템이 스크롤 막대를 겹쳐 그리는 가장자리보다 `--space-6`만큼 앞에서 끝나서, 막대가 행 끝의 단추나 글을 가리지 않습니다. 목록이 다 들어가면 행은 목록의 가장자리까지 닿습니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: A field the keyboard's focus moves to, and a refusal the dialog shows, come into sight above the foot where the dialog stands scrolled away from them.
+  to: A field the keyboard's focus moves to, and a refusal the dialog shows, come into sight above the foot where the dialog stands scrolled away from them. Where a list inside a dialog scrolls, its rows end `--space-6` before the edge the system draws the scroll bar over, so the bar covers no control and no word at a row's end, and where the list fits, its rows reach its edge.
 
 ## Removes
 
