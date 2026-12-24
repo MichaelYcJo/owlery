@@ -431,7 +431,7 @@ export class ChainRunSubject {
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
           // A judgment an earlier run wrote and did not commit is committed in place of a new one, and a person's change of the routing no commit holds stops the chain before a session starts.
-          const judged = (await commitLeftRoute(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item))) ?? (await this.runRoute(held, directory, standing, base));
+          const judged = (await commitLeftRoute(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item), held.item.request !== null)) ?? (await this.runRoute(held, directory, standing, base));
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request; with nothing built and no framer, the chain waits for the build (`chain-turn.ts#judgedAct`).
           const after = judgedAct(judged, act.step.built, standing.planning, alone === "route");
           if (after.is === "rests") return rest(after.state, after.says, after.marks);
@@ -589,7 +589,7 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
-    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), null, skeleton));
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), null, skeleton, item.request !== null));
   }
 
   /**
@@ -697,11 +697,13 @@ export class ChainRunSubject {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow), skeletonOf(workflow));
+    // Read once, so the prompt and the commit agree on whether the judgment owes a batch.
+    const requested = item.request !== null;
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow), skeletonOf(workflow), requested);
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
       // The stages the prompt listed, with their ranges, decide what each choice comes to, whatever the person changed in Settings since.
       const judged = routeJudgmentOf(answer, skeletonOf(workflow), prompt.open);
-      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, skeletonOf(workflow), judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
+      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, skeletonOf(workflow), judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item), requested);
       return { route: judged.route, asked };
     });
   }
@@ -846,7 +848,7 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const prompt = await reframeStage(place, standing, fold);
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
-    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), fold.round, skeleton));
+    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), fold.round, skeleton, item.request !== null));
   }
 
   /**

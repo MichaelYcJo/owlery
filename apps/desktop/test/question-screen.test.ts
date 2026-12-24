@@ -158,7 +158,7 @@ describe("the question screen in the built app", () => {
     // Lists that arrive meanwhile draw the screen again and keep what was chosen and typed: the request's head is said anew, and its section is the one that holds them.
     await app.evaluate(`(() => { window.__section = document.querySelector('section.request[data-request="1"]'); window.__section.querySelector("h2").textContent = "drawn before"; })()`);
     await pressRefresh(app);
-    await app.until(`document.querySelector('section.request[data-request="1"] h2')?.textContent.startsWith("Handed over")`, "the screen drawn again by the lists the refresh brought");
+    await app.until(`document.querySelector('section.request[data-request="1"] h2')?.textContent.startsWith("Asked")`, "the screen drawn again by the lists the refresh brought");
     expect(await app.evaluate(`document.querySelector('section.request[data-request="1"]') === window.__section`)).toBe(true);
     expect(await chosen(1)).toEqual(["0", "other"]);
     await app.click(`#questions-screen .work-item[data-work-item="1"] fieldset[data-question="2"] input.other-answer`);

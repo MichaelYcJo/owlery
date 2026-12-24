@@ -7,8 +7,8 @@
 // a microtask queued at the release runs before the click is sent. The module
 // touches no page when it is imported, so a test file of the layer `logic`
 // imports it. The same loss threatens a menu that stands open, which a draw
-// closes, so `holdMenus` keeps a draw for one too. The window's one hold and
-// the Files tab's stand in ./draws.
+// closes, so `holdMenus` keeps a draw for one too. The window's holds stand in
+// ./draws.
 
 /** Runs a function in a later task of the page. */
 export type Schedule = (run: () => void) => void;
@@ -32,7 +32,7 @@ export const BLUR_HOLD_MS = 10_000;
 export interface DrawHold {
   /** The main button went down. */
   press(): void;
-  /** The press ended, by a release, a cancel, or `BLUR_HOLD_MS` after the window lost the focus. Each draw kept during it runs once, in a later task. */
+  /** The press ended, by a release, a cancel, a scroll under it that `holdDraws` was told ends it, or `BLUR_HOLD_MS` after the window lost the focus. Each draw kept during it runs once, in a later task. */
   release(): void;
   /** Runs `draw` at once where no press is held. During a press it keeps `draw` for the release, once however often it is asked for. */
   draw(draw: () => void): void;
@@ -87,10 +87,17 @@ export function drawHold(schedule: Schedule): DrawHold {
  * stop them. A release where no press is held changes nothing, so a
  * `pointermove` with no press costs one test of a flag. A press, a release
  * and a cancel let the wait a blur started go, so that wait never ends a
- * press that began after the blur.
+ * press that began after the blur. `endsAt` is given where a scroll can end
+ * the press as well: whether one of the element `scrolled` ends a press that
+ * began on the element `pressed`. A `scroll` event does not say whether the
+ * person or the page scrolled, and comes up to a frame late, so what was
+ * pressed is what tells a drag from a click. A `scroll` does not bubble, so
+ * it is read in the capture phase too.
  */
-export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedule: Schedule = (run) => setTimeout(run), delay: Delay = defaultDelay): DrawHold {
+export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedule: Schedule = (run) => setTimeout(run), delay: Delay = defaultDelay, endsAt?: (pressed: EventTarget | null, scrolled: EventTarget | null) => boolean): DrawHold {
   const hold = drawHold(schedule);
+  /** The element the last press of the main button began on. */
+  let pressed: EventTarget | null = null;
   /** Lets go the wait the last blur started, where one still waits. */
   let afterBlur: (() => void) | null = null;
   const settle = (): void => {
@@ -106,6 +113,7 @@ export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedul
     (event) => {
       if ((event as PointerEvent).button !== 0) return;
       settle();
+      pressed = event.target;
       hold.press();
     },
     true,
@@ -113,6 +121,7 @@ export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedul
   target.addEventListener("pointerup", release, true);
   target.addEventListener("pointermove", (event) => ((event as PointerEvent).buttons & 1) === 0 && release(), true);
   target.addEventListener("pointercancel", release, true);
+  if (endsAt !== undefined) target.addEventListener("scroll", (event) => endsAt(pressed, event.target) && release(), true);
   target.addEventListener("blur", () => {
     settle();
     afterBlur = delay(BLUR_HOLD_MS, () => {

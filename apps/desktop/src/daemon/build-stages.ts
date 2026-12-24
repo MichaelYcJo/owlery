@@ -21,7 +21,7 @@ import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
-import { type Standing, type Step, closingRecord, inFolder } from "./chain/step";
+import { type Standing, type Step, closingRecord, inFolder, readFrom } from "./chain/step";
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
@@ -32,7 +32,7 @@ import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, he
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
-import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
+import { type MergeAfter, brought, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
 import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
@@ -368,7 +368,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * A round's prompt (`chain/prompts.ts#roundPrompt`): the round's target, the
  * paths the reviewed commits changed and their diff. Round 1 reads the branch
  * from where it left its base (`commit-reads.ts#diffBetween`), and a verifying round the commits after the last
- * record's target. Where a merge stands among those commits, the paths and
+ * record's target, or after the commit the branch and its base last shared
+ * where the base already holds that record (`chain/step.ts#readFrom`), which
+ * the prompt then names. Where a merge or a commit of the base stands among those commits, the paths and
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
@@ -395,11 +397,13 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   // The commits the base holds are none of the branch's own, read at the base's commit the standing was read with, and a base that names no commit leaves out none.
   const held = standing.baseHead;
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, held);
-  const { paths, text, conflicts } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : { ...(await roundChanges(worktree, step.from, standing.head, held, merges)), conflicts: [] };
+  // A base that took the last round's commits by a merge commit brings its later work with no merge of the branch's own among the commits after them.
+  const own = step.from !== null && (merges.length > 0 || (await brought(worktree, step.from, standing.head, held)));
+  const { paths, text, conflicts } = step.from === null || !own ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : { ...(await roundChanges(worktree, step.from, standing.head, held, merges)), conflicts: [] };
   // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
   const fork = step.from === null ? await branchedAt(worktree, standing.head, base.reads) : null;
   const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork.commit, standing.head, null);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), part: standing.rounds.at(-1)?.shared, decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
 }
 
 /**
@@ -467,6 +471,12 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
+/** The commit a fix pass's commits follow: the one the commits after the last round are read from (`chain/step.ts#readFrom`), and the head where no round stands. */
+function passFrom({ rounds, head }: Pick<Standing, "rounds" | "head">): string {
+  const last = rounds.at(-1);
+  return last === undefined ? head : readFrom(last);
+}
+
 /**
  * A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open
  * finding whose unit recurs, read from the round records the standing holds
@@ -518,7 +528,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, passFrom(standing)], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -573,7 +583,7 @@ export async function recordFixPass(
 ): Promise<{ asks: Ask[]; open: number[] }> {
   const { worktree, directory } = place;
   const file = join(directory, ROUNDS_FOLDER, roundFile(step.round));
-  const target = standing.rounds.at(-1)?.target.commit ?? standing.head;
+  const target = passFrom(standing);
   const asks = asksOf(given.answer);
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head the chain read before the pass`);

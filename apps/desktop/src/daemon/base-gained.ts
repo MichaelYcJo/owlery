@@ -37,8 +37,8 @@ const MERGEABLE = new Set(["100644", "100755", ABSENT]);
 /** How many of a file's first bytes git looks for a NUL in, to tell a binary file from a text. */
 const BINARY_BYTES = 8000;
 
-/** The arguments of git's listing of the paths at which two commits differ, a moved submodule pointer among them, and a moved file as both of its paths. */
-const DIFFER = ["diff-tree", "-r", "-z", "--no-renames", "--ignore-submodules=none"] as const;
+/** The arguments of git's listing of the paths at which two commits differ, a moved file as both of its paths. A moved submodule pointer is among them by the option every such git is given (`submodule-pointers.ts`). */
+const DIFFER = ["diff-tree", "-r", "-z", "--no-renames"] as const;
 
 /** The paths outside `folder`, a folder from the worktree's top, at which `from` and `to` differ, in git's order, with what each holds there. */
 async function differing(worktree: string, from: string, to: string, folder: string): Promise<Map<string, { from: Side; to: Side }>> {

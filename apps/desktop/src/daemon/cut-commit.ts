@@ -499,11 +499,15 @@ function withoutKept(text: string, committed: string, { blocks, applied }: KeptC
  * stands where it holds the phase.
  *
  * It throws a `ChainStop` with the reader's words where the record does not
- * read, since then nothing says whether the stage is owed.
+ * read, since then nothing says whether the stage is owed. The sentence names
+ * the act that ends the stop: a text the branch's head holds is read there
+ * again until a commit mends it, and a text the worktree alone holds is
+ * committed as it stands by the next start once it reads.
  */
 async function landed(worktree: string, kept: KeptCommit, head: string | null, path?: string): Promise<"commit" | "record" | null> {
   const { directory, stage, cell, texts, applied } = kept;
   const inside = (file: string): string => `${directory}/${file.split("\\").join("/")}`;
+  const mend = head === null ? "Mend that record, and start the chain again" : "Mend that record, commit it, and start the chain again";
   for (const { commit } of head === null ? [] : (await lineSubjects(worktree, kept.head, head).catch(() => [])).filter(({ subject }) => subject === kept.subject)) {
     const same = await Promise.all(texts.map(async ({ path: file, after }) => (await fileAt(worktree, commit, file)) === after));
     if (same.every((each) => each)) return "commit";
@@ -519,7 +523,7 @@ async function landed(worktree: string, kept: KeptCommit, head: string | null, p
   if (typeof text !== "string") return null;
   const reads = <T extends Parameters<typeof firstRefusal>[0]>(read: T): T => {
     const refused = firstRefusal(read, file);
-    if (refused !== null) throw new ChainStop(`${refused}. Mend that record, and start the chain again`);
+    if (refused !== null) throw new ChainStop(`${refused}. ${mend}`);
     return read;
   };
   // What a text of the record leaves to its stage: the open phases, findings or comments by their numbers, and 0 for a record that lacks its one thing.
@@ -548,6 +552,6 @@ async function landed(worktree: string, kept: KeptCommit, head: string | null, p
     return applied.length > 0 && applied.every(({ id }) => decisions.some((each) => each.id === id && each.state.is === "applied")) ? "record" : null;
   } catch (error) {
     if (!(error instanceof PhasesUnread)) throw error;
-    throw new ChainStop(`the reader refuses ${error.line === 0 ? "" : `line ${String(error.line)} of `}${file}: ${error.why}. Mend that record, and start the chain again`);
+    throw new ChainStop(`the reader refuses ${error.line === 0 ? "" : `line ${String(error.line)} of `}${file}: ${error.why}. ${mend}`);
   }
 }

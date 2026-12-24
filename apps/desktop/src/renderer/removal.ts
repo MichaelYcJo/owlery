@@ -15,6 +15,7 @@ import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
+import { frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
 export const removeDialog = byId<HTMLDialogElement>("remove-dialog");
@@ -374,34 +375,43 @@ export function archive(workItemId: number): void {
   send({ type: "planArchive", requestId, id: workItemId });
 }
 
-/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). It answers whether the read was one of these. */
+/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). The answer to the menu's press is taken once no press is held (./draws), where no later press of the item asked for another plan by then, and judged against the lists as they are then. It answers whether the read was one of these. */
 export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
   const { id } = archivePlanAsked;
-  archivePlanAsked = undefined;
-  if (sessionsDialog.open) {
-    if (archiving === id) {
-      archivePlan = plan;
-      showArchive();
-    }
+  if (!sessionsDialog.open) {
+    frontDraws.draw(() => {
+      if (archivePlanAsked?.requestId !== requestId) return;
+      archivePlanAsked = undefined;
+      openArchive(id, plan);
+    });
     return true;
   }
+  archivePlanAsked = undefined;
+  if (archiving === id) {
+    archivePlan = plan;
+    showArchive();
+  }
+  return true;
+}
+
+/** Opens the archive dialog of a work item on its archive's plan, or sends the archive where nothing is to be asked. */
+function openArchive(id: number, plan: ArchivePlan): void {
   tell("");
   const workItem = held.workItems.find((known) => known.id === id);
-  if (!workItem) return true;
+  if (!workItem) return;
   const told = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
   if (!archiveAsks(plan, told.sessions)) {
     send({ type: "archiveWorkItem", requestId: request(), id, ...archiveRequest(plan, false, archiveKept, told.running) });
-    return true;
+    return;
   }
-  if (!opened(SESSIONS)) return true;
+  if (!opened(SESSIONS)) return;
   archiving = id;
   archivePlan = plan;
   archiveKept.clear();
   archiveRemove.checked = true;
   showArchive();
   byId("sessions-cancel").focus();
-  return true;
 }
 
 /** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. It answers whether the read was one of these. */

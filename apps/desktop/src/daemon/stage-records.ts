@@ -34,7 +34,7 @@ import { type ChainBase, batchesSince } from "./chain/standing";
 import { ChainStop, withheldSays } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
-import type { Carried, Standing, Step } from "./chain/step";
+import { type Carried, type Standing, type Step, readFrom } from "./chain/step";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -243,7 +243,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const lastRound = await roundsUnread(worktree, standing, step.commit);
   const memo = await memoRowsUnread(worktree, standing, step.commit);
   const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
-  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, withBase: withBase === null ? null : { paths: lapsedAt, diff: withBase.text }, carried, paths, diff, owed: step.owed, changed, conflicts: [...new Set([...conflicts, ...shares])], checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
+  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), part: standing.rounds.at(-1)?.shared, decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, withBase: withBase === null ? null : { paths: lapsedAt, diff: withBase.text }, carried, paths, diff, owed: step.owed, changed, conflicts: [...new Set([...conflicts, ...shares])], checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
   const prompt = inspectionPrompt(given);
   const before = earlierInspection(standing, await verdictReads(worktree, standing, step.commit));
   if (before === null || standing.verdictCommit === null) return { prompt, target, mayResume: null };
@@ -268,7 +268,7 @@ async function verdictReads(worktree: string, standing: Standing, inspected: str
   return {
     startedOn: recorded === null ? null : await commitNamed(worktree, `${recorded}^`),
     held: await holdsCommit(worktree, inspected, verdictCommit),
-    roundAfter: last !== undefined && !(await holdsCommit(worktree, verdictCommit, last.target.commit)),
+    roundAfter: last !== undefined && !(await holdsCommit(worktree, verdictCommit, readFrom(last))),
   };
 }
 
@@ -288,9 +288,10 @@ async function batchesCleared(worktree: string, standing: Standing, inspected: s
 
 /**
  * What the last round record leaves no round to read, for the inspection's
- * prompt: that record's target commit, the findings of it closed `fixed` by a
+ * prompt: the commit the commits after that round are read from
+ * (`chain/step.ts#readFrom`), the findings of it closed `fixed` by a
  * fix of the work item's records alone (`Standing.recordsOnly`), as
- * `round-<N>#<n>`, and the commits of the branch's own after the target, up to
+ * `round-<N>#<n>`, and the commits of the branch's own after it, up to
  * the inspected commit, that change a path outside the work item's directory,
  * merges and the commits the base holds aside. A commit a close of that record
  * names is among them: the inspector's definition has it read the commits
@@ -301,15 +302,15 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   const last = standing.rounds.at(-1);
   if (last === undefined) return null;
   const recordsOnly = last.findings.flatMap(({ number }) => (standing.recordsOnly.includes(number) ? [`round-${String(last.round)}#${String(number)}`] : []));
-  const unread = await commitsOutside(worktree, last.target.commit, inspected, standing.baseHead, standing.directory);
-  return { target: last.target.commit, recordsOnly, unread };
+  const unread = await commitsOutside(worktree, readFrom(last), inspected, standing.baseHead, standing.directory);
+  return { target: readFrom(last), recordsOnly, unread };
 }
 
 /** The rows of the closing memo no round read, or why it does not read, from the memo as the inspected commit and the last round record's target hold it (`memo-unread.ts#memoUnread`). */
 async function memoRowsUnread(worktree: string, standing: Standing, inspected: string): Promise<MemoUnread> {
   const memoAt = (commit: string): Promise<string | null> => fileAt(worktree, commit, join(standing.directory, CLOSING_MEMO_FILE));
   const last = standing.rounds.at(-1);
-  return memoUnread(await memoAt(inspected), last === undefined ? null : { memo: await memoAt(last.target.commit) });
+  return memoUnread(await memoAt(inspected), last === undefined ? null : { memo: await memoAt(readFrom(last)) });
 }
 
 /**

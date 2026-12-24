@@ -49,13 +49,17 @@ not judged (`carried_by`). The arms are ten:
                 section and finding headings (`round_read`), and every
                 finding has a close block; a `fixed` commit is on the branch
                 and touches a path its finding's or its close's `location:`
-                line names; every `fixed` or `rejected` finding
-                is named by the next record's `confirms:`, `reopens:` or
-                `regression:` lines, and no `rejected` one stands in the
-                last record; a `fixed` one stands there where its own
-                `location:` names a place in the work item's own records
+                line names, or, where it is not on the branch, the record
+                the base already holds closes the finding by it at the same
+                places, as where an earlier part of the work item merged by
+                a squash (`lib/merged_rounds.py`); every `fixed` or
+                `rejected` finding is named by the next record's `confirms:`,
+                `reopens:` or `regression:` lines, and no `rejected` one
+                stands in the last record; a `fixed` one stands there where
+                its own `location:` names a place in the work item's own records
                 (`located_in_records`) and its commit touched them alone
-                (`records_only`), or where the commits of one parent after
+                (`records_only`), a close the base holds being such a fix by
+                its places alone, or where the commits of one parent after
                 the last record's `target:` are small by count by
                 `lib/small_change.py`, the `Small change` key's reader, and
                 no merge after it owes the verifying round, and the newest
@@ -71,7 +75,10 @@ not judged (`carried_by`). The arms are ten:
                 `confirms:` line; the last record's `target:` commit is
                 HEAD, or every commit after it touches only the work item's
                 own directory, or the commits of one parent after it are
-                small by count and no such merge follows them (`records`)
+                small by count and no such merge follows them; where HEAD
+                does not hold that commit and the base holds the record with
+                it, the commits after it are the branch's own that the base
+                does not hold (`records`)
   original      where git carries `agentory/parity.json` at HEAD and the pull
                 request changes a path outside the document roots
                 `lib/gate.py#touches_code` reads: the config's `Baseline
@@ -408,6 +415,9 @@ try:
     SHARED_STATE = sibling.load("lib/shared_state.py")
     # `lib/base_gained.py`, the reading of a lapse at work the base gained.
     BASE_GAINED = sibling.load("lib/base_gained.py")
+    # `lib/merged_rounds.py`, the reading of the round records an earlier part
+    # of a work item left on the base.
+    MERGED_ROUNDS = sibling.load("lib/merged_rounds.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -1035,9 +1045,9 @@ def channel(rounds, read_at_head=lambda finding: False, count=""):
     verifying round, since nothing after it read the fix or the rejection,
     the refusal of a `fixed` one ending with COUNT where it is given.
     `records` passes it a `fixed` finding located in the work item's own
-    records alone whose commit touched them alone, and each `fixed` one
-    where the commits of one parent after the last record are small by
-    count and no merge after it owes the verifying round (a merge whose
+    records alone whose commit touched them alone, or whose close the base
+    holds (`lib/merged_rounds.py`), and each `fixed` one where the commits
+    of one parent after the last record are small by count and no merge after it owes the verifying round (a merge whose
     resolution changed a path outside the work item's directory, or cannot
     be read, owes it whatever the count), which the inspector reads at HEAD
     in the first case, and hands it as COUNT why those commits are not
@@ -1896,7 +1906,9 @@ def verdict_problems(root, path, f):
     """[(path, line, problem)] for one finding's verdict: no close block, at
     its heading; a `fixed` whose commit HEAD does not descend from; a
     `fixed` whose commit changed no path the finding's or its close's
-    `location:` names or lies under, named with what it did change."""
+    `location:` names or lies under, named with what it did change.
+    `records` asks it of no close the base already holds
+    (`lib/merged_rounds.py`)."""
     kind, commit = f.verdict
     if kind == OPEN:
         return [(path, f.line, f"{f.heading} {DASH} {OPEN_SAYS}")]
@@ -1954,18 +1966,25 @@ def records(
 ):
     """[(path, line, problem)] for a work item declared through the review
     chain: no record; a record `round_of` cannot read; a finding with no
-    close block; a `fixed` naming a commit HEAD does not descend from, or
-    one that changed no path the finding's or its close's `location:` names
-    or lies under; what `channel` names between the rounds, each `fixed` or
-    `rejected` finding the next record does not name among it, a `fixed` of
-    the last record whose own `location:` names a place in the work item's
-    own records, and whose commit touched them alone, passing as read at
-    HEAD by the inspector; a last record behind HEAD, where a commit of one
-    parent after its target, or a merge's resolution
+    close block; a `fixed` naming a commit HEAD does not descend from, where
+    the base holds no such close of an earlier part, or one that changed no
+    path the finding's or its close's `location:` names or lies under; what
+    `channel` names between the rounds, each `fixed` or `rejected` finding
+    the next record does not name among it, a `fixed` of the last record
+    whose own `location:` names a place in the work item's own records, and
+    whose commit touched them alone or whose close the base holds, passing
+    as read at HEAD by the inspector; a last record behind HEAD, where a
+    commit of one parent after its target, or a merge's resolution
     (`lib/merge_resolution.py`), changed a path outside the work item's
     directory, or the resolution cannot be read. A finding is named by its
     line and its heading. Where the last record is behind HEAD, what
     `follows` answered is appended to BEHIND.
+
+    **An earlier part's rounds stand by the base's record.** Where HEAD does
+    not hold the commit of a `fixed` close, or of the last record's
+    `target:`, `lib/merged_rounds.py` says whether the record the base
+    already holds stands for it. It gives, for such a last record, the
+    commit read below in place of its `target:`.
 
     **A last pass that is small by count is the inspection's.** Each other
     `fixed` finding of the last record, and each commit after its `target:`
@@ -1996,6 +2015,20 @@ def records(
             )
         ]
     problems, rounds = [], []
+    earlier = MERGED_ROUNDS.Earlier(
+        git,
+        root,
+        base,
+        lambda text, path: round_of(reader, text, path, routing.round_number(path)),
+    )
+
+    def closed_on_base(path, f):
+        return (
+            f.verdict[0] == FIXED
+            and not is_ancestor(root, f.verdict[1], "HEAD")
+            and earlier.closes(path, f)
+        )
+
     for path in found:
         text = read_record(root, path)
         number = routing.round_number(path)
@@ -2003,20 +2036,27 @@ def records(
         rounds.append(read)
         problems.extend(errors)
         for f in read.findings:
-            problems.extend(verdict_problems(root, path, f))
+            if not closed_on_base(path, f):
+                problems.extend(verdict_problems(root, path, f))
     last = rounds[-1]
 
     def in_records(f):
-        return located_in_records(item, f) and records_only(root, item, f.verdict[1])
+        return located_in_records(item, f) and (
+            closed_on_base(last.path, f) or records_only(root, item, f.verdict[1])
+        )
 
     judged = [f for f in last.findings if f.verdict[0] == FIXED and not in_records(f)]
+    # The commit the commits after the last round are read from.
+    since = last.target
+    if since is not None and not is_ancestor(root, since, "HEAD"):
+        since = earlier.since(last.path, since) or since
     # A record naming no commit it reviewed was refused by `round_read`.
-    found = None if last.target is None else follows(root, last.target, base, item)
+    found = None if since is None else follows(root, since, base, item)
     tail, small = None, None
-    if last.target is not None and (judged or (found and found[0] == "after")):
+    if since is not None and (judged or (found and found[0] == "after")):
         small = sibling.load(SMALL_CHANGE_READER)
         home = OPTIN.home_at(root, OPTIN.git_common_dir(root))
-        tail = small.read(git, root, home, item, last.target, base)
+        tail = small.read(git, root, home, item, since, base)
         if notices is not None and tail.notices:
             at = config_at(root, home)
             notices.extend((at, 0, said) for said in tail.notices)
@@ -2025,7 +2065,7 @@ def records(
         # The tail of one-parent commits is small by count, which owes no
         # round, and a merge after them whose resolution wrote a path still
         # owes one whatever the count (`follows`).
-        found = follows(root, last.target, base, item, merges_only=True)
+        found = follows(root, since, base, item, merges_only=True)
     count = "" if tail is None or held else small.said(tail)
     if found is not None and found[0] in ("merge", "unreadable"):
         # The merge owes the verifying round whatever the count, so no

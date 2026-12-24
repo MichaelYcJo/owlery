@@ -16,7 +16,8 @@ import { routeFields, routeModelsSays, routeOf } from "./view/route";
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
-import { type Asking, forget, PLAN_WAIT_MS, ask, answered } from "./dialog";
+import { type Asking, forget, PLAN_WAIT_MS, ask, answered, repositoryOf } from "./dialog";
+import { frontDraws } from "./draws";
 import { openRecords } from "./records";
 
 // The request the "New work item" form is waiting on.
@@ -110,7 +111,15 @@ let destinationChoice: DestinationChoice | null = "pull-request";
 function afterRegistration(folder: string): void {
   const found = registered(folder, held.repositories, held.repositories);
   if (!found) registeredLate = { folder, before: held.repositories, until: Date.now() + REGISTERED_WAIT_MS };
-  else if (lacksRecords(found)) openRecords(found.id);
+  else openLacking(found.id);
+}
+
+/** Opens the dialog of the records place on a repository once no press is held (./draws), where the lists hold it then and it lacks a part of the place. */
+function openLacking(repositoryId: number): void {
+  frontDraws.draw(() => {
+    const repository = repositoryOf(repositoryId);
+    if (repository !== undefined && lacksRecords(repository)) openRecords(repositoryId);
+  });
 }
 
 /** What the form shows for the issues it holds picked, the choice "Open" holds and the route "Route" holds where it stands (./view/form, `pickedForm`). With "Register the repository only" taken, no issue counts. */
@@ -434,7 +443,7 @@ export function takeLateRegistration(): void {
   registeredLate = undefined;
   if (late && Date.now() <= late.until) {
     const found = registered(late.folder, late.before, held.repositories);
-    if (found && lacksRecords(found)) openRecords(found.id);
+    if (found) openLacking(found.id);
   }
 }
 

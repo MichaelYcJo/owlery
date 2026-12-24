@@ -65,14 +65,15 @@ describe("the chain stored where a start again is refused", () => {
     expect(read).toBe(4);
   });
 
-  it("rests a chain the daemon's end cut `parked` where its own open questions refuse the start, of its batch or not, and stops one of another start or refused for another reason (#1941)", () => {
+  it("rests a chain the daemon's end cut, or one that was parked, `parked` where its own open questions refuse the start, of its batch or not, and stops one of another start or refused for another reason (#1941, #1978)", () => {
     const now = () => NOW;
     const cut = chain("stopped", [CUT]);
     for (const why of [BATCH_WAITS, QUESTIONS_WAIT]) {
       expect(restartStopped(cut, "cut", why, now)).toEqual({ ...cut, state: "parked", says: PARKED_SAYS, since: NOW });
-      for (const from of ["parked", "rested", "usage"] as const) expect(restartStopped(cut, from, why, now)?.state, from).toBe("stopped");
+      expect(restartStopped(chain("parked"), "parked", why, now)).toEqual({ ...chain("parked"), says: PARKED_SAYS, since: NOW });
+      for (const from of ["rested", "usage"] as const) expect(restartStopped(cut, from, why, now)?.state, from).toBe("stopped");
     }
-    expect(restartStopped(cut, "cut", `${BATCH_WAITS} Another work item waits.`, now)?.state).toBe("stopped");
+    for (const from of ["cut", "parked"] as const) expect(restartStopped(cut, from, `${BATCH_WAITS} Another work item waits.`, now)?.state, from).toBe("stopped");
   });
 
   it("stores none where the work item holds no chain, and reads no time", () => {

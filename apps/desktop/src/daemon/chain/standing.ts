@@ -10,7 +10,7 @@ import { readDecisionRecord } from "../decision-record-text";
 import { routeRows } from "../routing-declaration";
 import { ROUND_BASE } from "../record-blocks";
 import { repositoryFileText } from "../repository-file";
-import { readRoundRecord } from "../round-record";
+import { type Finding, readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, newestRunOf, readBaseWord, readGate, readInspection } from "../inspection-records";
 import { GATE_INPUT_KEY, gateInputOf } from "../records-place";
 import { namedCheck, testRunnerAt } from "../test-runner";
@@ -18,8 +18,9 @@ import { runnerBrought, runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, heldCommit, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { mergesAfter, owingRound } from "../round-commits";
+import { mergedRounds } from "../merged-rounds";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
@@ -35,7 +36,7 @@ import { ChainStop, firstRefusal } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { Check } from "../workflow";
 import type { Run } from "../inspection-records";
-import { type CheckStanding, type FailureStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
+import { type CheckStanding, type FailureStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder, readFrom } from "./step";
 
 /**
  * What round 1's target names the branch against: the work item's base
@@ -152,15 +153,21 @@ export async function whyTookUnmerged(worktree: string, head: string, base: Chai
  * its close's `location:` lines name a path, and each lies in the work
  * item's directory `item`, from the worktree's top; and the `fixed` commit
  * changed a path, and each lies there too. A commit git cannot name is no
- * such fix, so its finding is owed a confirmation.
+ * such fix, so its finding is owed a confirmation, but where `closed` says
+ * that the base already holds the close (`merged-rounds.ts#MergedRounds.closes`):
+ * its places alone then decide, and its commit is not read.
  */
-export async function recordsOnlyFixes(worktree: string, record: RoundStanding, item: string): Promise<number[]> {
+export async function recordsOnlyFixes(worktree: string, record: RoundStanding, item: string, closed: (finding: Finding) => Promise<boolean> = () => Promise.resolve(false)): Promise<number[]> {
   const only: number[] = [];
   for (const finding of record.findings) {
     const { close } = finding;
     if (close?.verdict !== "fixed" || close.commit === null) continue;
     const located = [...finding.located, ...close.located];
     if (located.length === 0 || !located.every((path) => inFolder(path, item))) continue;
+    if (await closed(finding)) {
+      only.push(finding.number);
+      continue;
+    }
     let touched: string[];
     try {
       touched = await pathsOfCommit(worktree, close.commit);
@@ -178,6 +185,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * questions where `decisionsAt` says, the base, which is the one round 1's
  * record names where the head holds that record and `base` otherwise, the
  * paths the branch's own commits after the last record's target changed,
+ * read from the commit the head and the base last shared where the head
+ * does not hold that target and the base already holds the record
+ * (`merged-rounds.ts`), as after an earlier part of the work item merged,
  * the commits of the base a merge brought left out, the merges after that
  * target whose resolution changed a path outside the work item's directory
  * or cannot be read (`round-commits.ts#owingRound`), the last record's
@@ -246,7 +256,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * made on a base under which another run answered for the suite.
  * It throws a `ChainStop` where a
  * round record the head holds does not read whole or names no target,
- * where its target names no commit, where the plan the head holds under a
+ * where its target names no commit and the base does not hold the record
+ * with that target, where the plan the head holds under a
  * crafter does not read before the first round record, where the reader
  * refuses a line of a batch of line comments or of a failure record, or the
  * batch's or the failure's block names another number than its file, and
@@ -288,21 +299,25 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const testRunner = namedCheck(runner);
   const last = rounds.at(-1);
   const open = (last?.findings ?? []).filter(({ close }) => close === null).map(({ number }) => number);
+  const merged = mergedRounds(worktree, head, baseHead);
+  const lastPath = numbered.at(-1)?.path ?? "";
   let changed: string[] = [];
   let resolved: MergeAfter[] = [];
   if (last !== undefined) {
-    if ((await commitNamed(worktree, last.target.commit)) === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
+    const since = await merged.since(lastPath, last.target.commit);
+    if (since === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
+    if (since !== last.target.commit) last.shared = since;
     // The commits the base holds are the base's, which its own rounds read, whichever merge brought them. A base that names no commit leaves out none.
-    changed = await pathsOfCommits(worktree, last.target.commit, head, baseHead);
+    changed = await pathsOfCommits(worktree, since, head, baseHead);
     // A merge after the target whose resolution a party wrote is a change no round read, as a commit of the branch's own is.
-    resolved = owingRound(await mergesAfter(worktree, last.target.commit, head, baseHead), from(directory));
+    resolved = owingRound(await mergesAfter(worktree, since, head, baseHead), from(directory));
   }
-  const recordsOnly = last === undefined ? [] : await recordsOnlyFixes(worktree, last, from(directory));
+  const recordsOnly = last === undefined ? [] : await recordsOnlyFixes(worktree, last, from(directory), (finding) => merged.closes(lastPath, finding));
   // The gate's input and the count as the records root's config.json at the head names them.
   const config = configPathOf(from(directory));
   // The count is read where it decides a step, as the check reads it: for a finding owed a confirmation or a commit outside the records.
   const counts = last !== undefined && (confirmationsOwed(last, recordsOnly).length > 0 || changed.some((path) => !inFolder(path, from(directory))));
-  const count = last !== undefined && counts ? await smallChangeAt(worktree, head, config, from(directory), last.target.commit, against) : null;
+  const count = last !== undefined && counts ? await smallChangeAt(worktree, head, config, from(directory), readFrom(last), against) : null;
   const gateFile = join(from(directory), GATE_FILE);
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
   const unread = firstRefusal(gate, gateFile);
@@ -316,8 +331,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
   }
   // A block that names a check on its `check:` line is a run of another check of the module, so the broad gate's newest run is the newest block with none.
   const newest = newestRunOf(gate.runs, null);
-  // A run that names a commit the repository does not hold is no run of this branch, and the gate is owed.
-  const gateCommit = newest === undefined ? null : await commitNamed(worktree, newest.commit);
+  // A run that names a commit the head does not hold is no run of this branch, though the repository may hold it, and the gate is owed, as the pull request check's gate arm has it.
+  const gateCommit = newest === undefined ? null : await heldCommit(worktree, newest.commit, head);
   const inspectionFile = join(from(directory), INSPECTION_FILE);
   const inspection = readInspection((await fileAt(worktree, head, inspectionFile)) ?? "");
   const unreadVerdict = firstRefusal(inspection, inspectionFile);
@@ -371,7 +386,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   for (const check of checks) {
     if (check.name === BROAD_GATE_CHECK.name) continue;
     const run = newestRunOf(gate.runs, check.name);
-    const commit = run === undefined ? null : await commitNamed(worktree, run.commit);
+    const commit = run === undefined ? null : await heldCommit(worktree, run.commit, head);
     const declared = checkInputOf(configText, from(directory), check);
     if (commit === null) {
       beyond.push({ name: check.name, commit: null, holds: false, inputUnread: declared.unread });
@@ -440,9 +455,9 @@ export async function standingOf(worktree: string, directory: string, head: stri
     carried: carriedOf(decisions?.decisions ?? []),
     built,
     comments: await batchesOwed(worktree, head, from(directory)),
-    batchesAfter: await batchesSince(worktree, head, from(directory), last?.target.commit ?? null),
+    batchesAfter: await batchesSince(worktree, head, from(directory), last === undefined ? null : readFrom(last)),
     failures,
-    failuresAfter: await failuresSince(worktree, failures, last?.target.commit ?? null),
+    failuresAfter: await failuresSince(worktree, failures, last === undefined ? null : readFrom(last)),
   };
 }
 
