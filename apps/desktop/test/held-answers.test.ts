@@ -11,7 +11,7 @@
 // commit that fixed it, and its worktree holds two hunks of `two.txt` not
 // staged; the second is another work item to open. The login shell names a
 // script CLI, so no real `claude` runs.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MENU_ASK_MS } from "../src/renderer/press";
@@ -330,6 +330,88 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app.until(`${inFront("files")} && document.querySelector("#files .file-head .path")?.textContent === "two.txt"`, "the file in the Files tab");
     await value(FRAMES_PAST);
     expect(await value(`document.getElementById("changes").childElementCount`)).toBe(0);
+  });
+
+  it("draws the lines of the files a drag reaches before its release, of the tab's scroll bar and of a selection, and keeps every other press held where something scrolls under it, a press on a control among them (#1971, S4)", async () => {
+    const many = Array.from({ length: 30 }, (_, at) => `many/file-${String(at + 10)}.txt`);
+    mkdirSync(join(found.worktree, "many"));
+    for (const path of many) writeFileSync(join(found.worktree, path), Array.from({ length: 60 }, (_, at) => `line ${String(at + 1)} of ${path}`).join("\n") + "\n");
+    git(found.worktree, "add", "--intent-to-add", "many");
+    /** The paths of the files on the screen below the tab's bar, each with whether its lines are drawn. */
+    const onScreen = `(() => {
+      const tab = document.getElementById("changes").getBoundingClientRect();
+      return [...document.querySelectorAll("#changes .diff-file")].filter((file) => { const box = file.getBoundingClientRect(); return box.bottom > tab.top + 100 && box.top < tab.bottom; })
+        .map((file) => ({ path: file.dataset.path, lines: file.querySelector(".cm-line") !== null }));
+    })()`;
+    const reached = `(() => { const files = ${onScreen}; return document.getElementById("changes").scrollTop > 2000 && files.length > 0 && files.every(({ lines }) => lines); })()`;
+    const mouse = (type: string, at: { x: number; y: number }, more: Record<string, unknown> = {}): Promise<unknown> => app.rawInput("Input.dispatchMouseEvent", { type, ...at, ...more });
+    const LEFT = { button: "left", buttons: 1, clickCount: 1 };
+    /** The tab at its start again on the source, with the lists of files drawn. */
+    const atStart = async (): Promise<{ x: number; y: number }> => {
+      await openView(found);
+      await app.click("#place-tabs .tab.changes .label");
+      await value(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+      await app.until(`document.querySelectorAll('#changes .diff-file[data-path^="many/"]').length === 30 && document.querySelector('#changes [data-path="${many[0] ?? ""}"] .cm-line')`, "the files, with the first one's lines");
+      await value(`document.getElementById("changes").scrollTop = 0`);
+      await value(FRAMES_PAST);
+      return value(`(() => { const box = document.getElementById("changes").getBoundingClientRect(); return { x: box.right - 7, y: box.top + 12 }; })()`);
+    };
+    try {
+      // The scroll bar, given a width as macOS shows it where scroll bars always stand.
+      await value(`document.head.append(Object.assign(document.createElement("style"), { id: "wide-bar", textContent: "#changes::-webkit-scrollbar { width: 14px; } #changes::-webkit-scrollbar-thumb { background: grey; }" }))`);
+      const bar = await atStart();
+      await mouse("mousePressed", bar, LEFT);
+      await mouse("mouseMoved", { x: bar.x, y: bar.y + 200 }, LEFT);
+      await app.until(reached, "the lines of the files the scroll bar was dragged to, with the button held");
+      await mouse("mouseReleased", { x: bar.x, y: bar.y + 200 }, { button: "left", clickCount: 1 });
+
+      // A selection, from a line of the first file, with the wheel turned while the button is held.
+      await atStart();
+      const line = await value<{ x: number; y: number }>(`(() => { const box = document.querySelector('#changes [data-path="${many[0] ?? ""}"] .cm-line').getBoundingClientRect(); return { x: box.x + 40, y: box.y + box.height / 2 }; })()`);
+      await mouse("mousePressed", line, LEFT);
+      await mouse("mouseMoved", { x: line.x + 30, y: line.y + 40 }, LEFT);
+      await mouse("mouseWheel", { x: line.x + 30, y: line.y + 40 }, { deltaX: 0, deltaY: 5000, buttons: 1 });
+      await app.until(reached, "the lines of the files the selection reached, with the button held");
+      await mouse("mouseReleased", { x: line.x + 30, y: line.y + 40 }, { button: "left", clickCount: 1 });
+
+      // No drag of the tab: a scroll of a file's own text sideways, and a scroll of the tab under a press beside it.
+      const FIRST = `#changes [data-path="${many[0] ?? ""}"]`;
+      const byPage = `document.getElementById("changes").scrollTop += 4`;
+      for (const [pressed, scroll] of [
+        [`${FIRST} .cm-line`, `document.querySelector('${FIRST} .cm-scroller').dispatchEvent(new Event("scroll"))`],
+        ["#view-title", byPage],
+      ] as const) {
+        await atStart();
+        await keep("diffFiles");
+        await app.click("#changes .changes-bar > button.quiet");
+        await keptBack(1);
+        expect(await pressWhile(pressed, async () => {
+          await value(scroll);
+          await value(FRAMES_PAST);
+          await refuse("diffFiles", "The daemon refused the list.");
+        }), pressed).toEqual(UNTOUCHED);
+        await app.until(`document.querySelectorAll("#changes .diff-file").length === 0`, "the refusal in place of the files, after the release");
+        await keep();
+        await app.click("#changes .changes-bar > button.quiet");
+      }
+
+      // A control, under which the page itself scrolls the tab, as a draw that puts the reader's place back does.
+      await atStart();
+      await keep("diffFiles");
+      await app.click("#changes .changes-bar > button.quiet");
+      await keptBack(1);
+      expect(await pressWhile(`${FIRST} .file-head > button.quiet:not([data-index-act])`, async () => {
+        await value(byPage);
+        await value(FRAMES_PAST);
+        expect(await value(`document.getElementById("changes").scrollTop`)).toBe(4);
+        await refuse("diffFiles", "The daemon refused the list.");
+      })).toEqual(UNTOUCHED);
+      await app.until(`${inFront("files")} && document.querySelector("#files .file-head .path")?.textContent === "${many[0] ?? ""}"`, "the file in the Files tab");
+    } finally {
+      await value(`document.getElementById("wide-bar")?.remove()`);
+      git(found.worktree, "reset", "--quiet");
+      rmSync(join(found.worktree, "many"), { recursive: true });
+    }
   });
 
   it("keeps the open menu of the tab's source open where an answer arrives, and draws the answer once the menu closed (#1971, S5)", async () => {

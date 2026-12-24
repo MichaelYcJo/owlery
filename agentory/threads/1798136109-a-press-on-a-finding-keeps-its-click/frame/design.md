@@ -6,7 +6,7 @@ The tree as read at `c81c330f179f13a181eb3ef2b2f0c7459efea620`.
 
 In:
 
-1. The Changes tab takes each answer of the daemon that one of its requests waits for only once a press held in the window has ended and no menu of the tab stands open, in the order the answers came (S1 to S5). Its requests are the source's list, a file's lines, a finding's file and its fix, the line comments, the staging controls' acts, and the commit bar's commit and push. A refusal counts as an answer. It is the hold the file of the Files tab has today, in `apps/desktop/src/renderer/draws.ts`, which from now on reads the menus of both tabs.
+1. The Changes tab takes each answer of the daemon that one of its requests waits for only once a press held in the window has ended and no menu of the tab stands open, in the order the answers came (S1 to S5). Its requests are the source's list, a file's lines, a finding's file and its fix, the line comments, the staging controls' acts, and the commit bar's commit, push, "New inspection" and "First inspection". A refusal counts as an answer. It is the hold the file of the Files tab has today, in `apps/desktop/src/renderer/draws.ts`, which from now on reads the menus of both tabs. A press on no control of the tab, under which the tab scrolls, is a drag and no click, and ends this wait, so the files it reaches show their lines.
 2. What an answer of the daemon puts in front of the person waits for the end of a press (S6 to S8): the pane that started, the view of the work item that was made, the archive dialog, and the dialog of the records place after a registration. So does the leaving of a view whose work item the daemon's lists no longer hold.
 3. The rule in both editions of `docs/architecture.md` (`## Rule changes`).
 
@@ -53,12 +53,12 @@ The work has no handover: it is one phase, no message of the protocol changes, a
   file: docs/architecture.md
   section: Screen framework: Electron
   from: The repository's settings and the dialog of the records place take the answer to their plan the same way (#1645).
-  to: The repository's settings and the dialog of the records place take the answer to their plan the same way (#1645). The Changes tab takes each answer it waits for the same way, and only once no menu of the tab stands open. A work item's view, a pane in it or a dialog that an answer puts in front comes there only after the release (#1971).
+  to: The repository's settings and the dialog of the records place take the answer to their plan the same way (#1645). The Changes tab takes each answer it waits for the same way, and only once no menu of the tab stands open. Where the person presses in that tab on no button or field and the tab then scrolls, as at a drag of its scroll bar or of a selection, that tab's wait ends at once, so the files the person reaches show their lines. A work item's view, a pane in it or a dialog that an answer puts in front comes there only after the release (#1971).
 - change
   file: docs/architecture.ko.md
   section: 화면 프레임워크: Electron
   from: 저장소 설정과 기록 자리의 대화상자도 자기 계획의 답을 이와 같이 받습니다(#1645).
-  to: 저장소 설정과 기록 자리의 대화상자도 자기 계획의 답을 이와 같이 받습니다(#1645). Changes 탭도 자기가 기다리는 답을 모두 이와 같이 받고, 탭의 메뉴가 열려 있으면 그 메뉴가 닫힐 때까지도 기다립니다. 데몬의 답이 앞에 세우는 작업 화면과 그 안의 pane과 대화상자도 버튼을 뗀 뒤에야 앞에 옵니다(#1971).
+  to: 저장소 설정과 기록 자리의 대화상자도 자기 계획의 답을 이와 같이 받습니다(#1645). Changes 탭도 자기가 기다리는 답을 모두 이와 같이 받고, 탭의 메뉴가 열려 있으면 그 메뉴가 닫힐 때까지도 기다립니다. 이 탭에서 버튼이나 입력란이 아닌 곳을 누른 채 스크롤 막대나 글의 선택을 끌어 탭이 스크롤되면 이 탭의 기다림은 바로 끝나고, 사람이 이른 파일은 줄을 보여 줍니다. 데몬의 답이 앞에 세우는 작업 화면과 그 안의 pane과 대화상자도 버튼을 뗀 뒤에야 앞에 옵니다(#1971).
 
 ## Statements of a rewritten fact
 
