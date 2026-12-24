@@ -10,6 +10,7 @@
 // (docs/architecture.md *Overall layout*).
 import type { WebSocket } from "ws";
 import type { CommitBounds } from "./bounded-git";
+import type { BranchOwed } from "./branch-making";
 import type { DaemonOptions } from "./daemon";
 import type { StageModelsStore } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
@@ -220,6 +221,7 @@ export interface Wiring {
   readonly routeHeld: Set<number>;
   readonly routeRunning: Map<number, number>;
   readonly branches: Map<number, BranchReading>;
+  readonly branchOwed: Map<number, BranchOwed>;
   readonly renaming: Set<number>;
   readonly archiving: Set<number>;
   readonly deleting: Set<number>;

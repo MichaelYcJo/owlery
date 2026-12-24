@@ -14,7 +14,7 @@ import type { StageModels } from "../shared/stage-models";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
-import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
 import { CARRY_OPENS } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, placeShown } from "./view/inspection";
@@ -562,6 +562,9 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
     });
     parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
   }
+  // The sentence of a branch git was ended over stands above those of the commits, since no word is committed before the branch stands. Git's words in it are plain text, never markup.
+  const unmade = branchOwedSays(entry.workItem);
+  if (unmade !== null) parts.push(part("word-owed branch-owed failed", unmade));
   // The sentence of a word of the person's, or of the branch's new name, that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));

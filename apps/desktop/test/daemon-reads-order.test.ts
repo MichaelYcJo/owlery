@@ -43,6 +43,8 @@ async function crossing() {
     record: { placeOf: () => records.place() } as unknown as ReadsUses["record"],
     renaming,
     branches,
+    branchOwed: new Map(),
+    ending: new AbortController(),
     commitCounts,
     aheadCounts,
     branchReads: new Set(),

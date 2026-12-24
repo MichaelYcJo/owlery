@@ -16,6 +16,7 @@ import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { CommitBounds } from "./bounded-git";
+import { makeBranch } from "./branch-making";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -38,7 +39,7 @@ import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
-import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
+import { type Worktree, branchName, createWorktree, planWorktree, worktreesRoot } from "./worktrees";
 
 /**
  * Removes what a creation from issue `number` made, once a later step of it
@@ -50,7 +51,7 @@ import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, wo
 async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<void> {
   try {
     await removeWorktree(place.repo, place.worktree, true);
-    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, await withoutHooks(place.repo));
+    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, { env: await withoutHooks(place.repo) });
     if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
@@ -422,7 +423,9 @@ export class CreationSubject {
    * The steps a creation from an issue takes once its worktree stands, before
    * anything else of the work item: it makes the work item's branch where
    * none was picked, named by `worktrees.ts#branchName` from the title and
-   * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
+   * made by `branch-making.ts#makeBranch`, which the daemon's close ends, so
+   * the work item owns it, and a making git did not end well fails the
+   * creation though the branch stands; it refuses
    * a worktree that holds no records root, with a sentence that names the
    * base or the picked branch (`creation-checks.ts#noRecordsPlaceSays`); and it writes and commits the issue's record
    * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
@@ -445,7 +448,8 @@ export class CreationSubject {
         branch = await branchName(place.repo, title, place.worktree);
         // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
         made = branch;
-        await makeBranch(place.worktree, branch);
+        const unfinished = await makeBranch(place.worktree, branch, this.ending.signal);
+        if (unfinished !== null) throw new Error(unfinished);
       }
       if (rootOf(place.worktree) === null) throw new Error(noRecordsPlaceSays(place));
       const now = (this.options.now ?? Date.now)();

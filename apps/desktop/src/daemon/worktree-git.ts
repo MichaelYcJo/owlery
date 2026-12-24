@@ -3,7 +3,7 @@
 // whether it failed with its words and the lines it printed; the bound on
 // what a read of a branch's log or diff, or of the repository's refs, holds;
 // the read of a local branch that the making, the naming and the removal of a
-// branch share; the environment of a git that runs no hook of the repository
+// branch share, and that of the branch a folder's `HEAD` is on; the environment of a git that runs no hook of the repository
 // (`withoutHooks`), for what Owlery takes back or puts back; and git's words
 // as a sentence (`closed`).
 import { execGit } from "./bounded-git";
@@ -32,6 +32,16 @@ export async function branchExists(repo: string, branch: string): Promise<boolea
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The name of the branch HEAD is on in the folder, or null where it is on none. */
+export async function branchOfHead(folder: string): Promise<string | null> {
+  try {
+    const ref = (await git(folder, ["symbolic-ref", "--quiet", "HEAD"])).trim();
+    return ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
+  } catch {
+    return null;
   }
 }
 

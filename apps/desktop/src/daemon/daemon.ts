@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
+import type { BranchOwed } from "./branch-making";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { workflowReader } from "./workflow-choice";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
@@ -177,7 +178,7 @@ export class Daemon {
   private readonly wordCommits = new Map<string, Promise<void>>();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
-  // Fired once the daemon's close has waited for the commits and the step of the queue under way: every commit the daemon makes and every making of a worktree takes it, so one still running is ended, and one whose turn comes later starts nothing.
+  // Fired once the daemon's close has waited for the commits and the step of the queue under way: every commit the daemon makes, every making of a worktree, and the making, the rename and the removal of a work item's branch take it, so one still running is ended, and one whose turn comes later starts nothing.
   private readonly ending = new AbortController();
   // The failed tries to commit each work item's change of the route in its view (`StoredWorkItem.routeChange`), by its id, kept apart from the words' tries: `text` is the routing as the worktree held it at the failure, or the empty text where it held none.
   private readonly routeTries = new Map<number, WordTries>();
@@ -187,6 +188,8 @@ export class Daemon {
   private readonly routeRunning = new Map<number, number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
+  // The try to make each work item's branch at its first commit that git was ended at, by the work item's id (`branch-making.ts#BranchOwed`). It lives in memory alone, so a daemon that starts again tries once more.
+  private readonly branchOwed = new Map<number, BranchOwed>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
   // The work items an archive is under way for, by their ids. Each is archived once the wait for its panes is over, and for an archive that removes the folder once the folder is removed, so no pane and no headless session starts in one meanwhile.
@@ -235,6 +238,7 @@ export class Daemon {
       routeHeld: this.routeHeld,
       routeRunning: this.routeRunning,
       branches: this.branches,
+      branchOwed: this.branchOwed,
       renaming: this.renaming,
       archiving: this.archiving,
       deleting: this.deleting,
@@ -366,7 +370,8 @@ export class Daemon {
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
    * written, for the acts under way in the worktrees' turns (`wordCommits`)
    * and for the step of the queue under way. Then it ends the making of a
-   * worktree, whose half is taken back, each commit that still runs, the git
+   * worktree, whose half is taken back, the making, the rename and the
+   * removal of a work item's branch, each answered by what stands, each commit that still runs, the git
    * that writes and the calls of `gh` of an act of the Changes tab or a save
    * (`commitBounds`), the push, git's write of the upstream and the calls of
    * `gh` of a press that opens a pull request, the watch's calls of `gh`, a
@@ -435,7 +440,7 @@ export class Daemon {
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then every act asked for in a worktree's turn, a commit and a press that opens the pull request among them, so the close leaves no git at work in a worktree.
     const words = Promise.all(this.words.values()).then(() => Promise.all(this.wordCommits.values()));
-    // The step of the queue under way has the same wait: a git of its that makes a worktree is then ended, and what it made taken back. A commit that does not end within the wait is ended, with its files left written, and so are the git that writes and the calls of gh of an act of the Changes tab or a save, and the push, git's write of the upstream and the calls of gh of a press that opens a pull request; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
+    // The step of the queue under way has the same wait: a git of its that makes a worktree is then ended, and what it made taken back, and so is one that makes, renames or removes a branch, which is answered by what stands. A commit that does not end within the wait is ended, with its files left written, and so are the git that writes and the calls of gh of an act of the Changes tab or a save, and the push, git's write of the upstream and the calls of gh of a press that opens a pull request; a commit whose turn comes after it starts nothing, and a press starts nothing once the close began.
     let waitTimer: NodeJS.Timeout | undefined;
     await Promise.race([Promise.all([words, this.changing]), new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
     clearTimeout(waitTimer);

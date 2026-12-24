@@ -195,6 +195,19 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
     : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
 }
 
+/**
+ * What the preview and a work item's view say, above the sentence of a word
+ * of the person's (`wordOwedSays`), where the work item has no branch
+ * because git was ended while Owlery made it at the first commit
+ * (`WorkItem.branchOwed`): why, and when Owlery tries again. Null where none
+ * is owed, and for a daemon of an earlier build, which sends no such field.
+ * The inbox's line carries no mark of it.
+ */
+export function branchOwedSays(workItem: WorkItem): string | null {
+  const owed = workItem.branchOwed ?? null;
+  return owed === null ? null : `The work item's branch was not made: ${owed}. Owlery tries again at the next commit and when you rename the work item with its branch.`;
+}
+
 /** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" && workItem.wordOwed.of !== "branch" ? "word not committed" : "";

@@ -1,7 +1,8 @@
 // layer: process
 // The making of a work item's worktree (`src/daemon/worktrees.ts`): the
 // folder of a creation, the base it starts at, a branch the person picked,
-// and the naming and the making of the work item's branch. A
+// and the naming of the work item's branch, whose making is
+// `branch-making.test.ts`'s. A
 // case that runs git runs it in a temporary repository or clone. The slug a
 // title gives and the folder the worktrees stand under, which start no
 // process, are `worktrees-folder.test.ts`'s.
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
-import { branchName, createWorktree, headStands, makeBranch, planBranchMaking, planBranchRename, planWorktree } from "../src/daemon/worktrees";
+import { branchName, createWorktree, headStands, planBranchMaking, planBranchRename, planWorktree } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { at, gitThat, hangingHook, NOT_ENDED, REMOVES_A_BRANCH, SHORT_LIMIT_MS } from "./hanging-hook";
 import { heldConfigLock } from "./held-config-lock";
@@ -359,15 +360,15 @@ describe("createWorktree", () => {
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
-    it("is ended by the caller's signal while git makes the branch, and says so", async () => {
+    it("is ended by the caller's signal while git makes the branch, says so, and leaves no branch", async () => {
       const { base, repo, create, folder } = fromRemote();
       const ending = new AbortController();
       const { hung, ended } = gitThat(cleanups, base, '[ "$3" = --no-track ]', "hang");
       const refused = create(ending.signal).then(() => "", (error: Error) => error.message);
       await until(() => (hung().length === 1 ? true : undefined), "the making of the branch, which hangs");
       ending.abort();
-      expect(await refused).toBe("git branch was ended as Owlery's daemon closed. The branch remote-only stands, with no upstream.");
-      expect([existsSync(folder), await ended(), localBranches(repo)]).toEqual([false, 1, ["main", "remote-only"]]);
+      expect(await refused).toBe("git branch was ended as Owlery's daemon closed");
+      expect([existsSync(folder), await ended(), localBranches(repo)]).toEqual([false, 1, ["main"]]);
     });
 
     it("removes the branch it made with the hooks off: a hook that refuses every removal of a branch holds neither the branch of a creation a `post-checkout` hook refused nor the one whose upstream was not written", async () => {
@@ -432,11 +433,11 @@ describe("createWorktree", () => {
       expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main"], false]);
     });
 
-    it("says that git was ended, and that the branch stands, where a hook of the repository held the making of the branch until the limit", async () => {
+    it("says that git was ended where a hook of the repository held the making of the branch until the limit, and takes the branch away again", async () => {
       const { repo, create, folder } = fromRemote(SHORT_LIMIT_MS);
       const { ended } = hangingHook(cleanups, repo, at("committed", "refs/heads/remote-only"));
-      expect(await create().then(() => "", (error: Error) => error.message)).toBe(`${NOT_ENDED}. The branch remote-only stands, with no upstream.`);
-      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main", "remote-only"], false]);
+      expect(await create().then(() => "", (error: Error) => error.message)).toBe(NOT_ENDED);
+      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main"], false]);
     });
   });
 
@@ -546,7 +547,7 @@ describe("renaming a work item's branch", () => {
   });
 });
 
-describe("making the branch of a work item with no branch yet", () => {
+describe("what the branch of a work item with no branch yet is named and made from", () => {
   /** A worktree a creation made with no branch picked: its `HEAD` detached at the base commit, which `main` holds. */
   async function detached(made: { repo: string; root: string }, title: string) {
     return (await createWorktree({ folder: made.repo, title, root: made.root })).worktree;
@@ -599,66 +600,6 @@ describe("making the branch of a work item with no branch yet", () => {
     expect(await headStands(worktree, baseCommit)).toBeNull();
     const first = commitFile(worktree, "first.txt");
     expect(await headStands(worktree, baseCommit)).toEqual({ commit: first });
-  });
-
-  it("makes the branch at the commit the worktree's HEAD is detached at and puts the worktree on it, with the worktree's files as they were", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Detached");
-    const lone = commitFile(worktree, "lone.txt");
-    writeFileSync(join(worktree, "loose.txt"), "not committed\n");
-    await makeBranch(worktree, "owlery/made");
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(commitOf(made.repo, "refs/heads/owlery/made")).toBe(lone);
-    expect(git(worktree, "status", "--porcelain")).toBe("?? loose.txt\n");
-  });
-
-  it("refuses with git's words where a rebase is under way in the worktree, and makes no branch", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Rebasing");
-    commitFile(worktree, "lone.txt");
-    mkdirSync(gitPath(worktree, "rebase-merge"));
-    await expect(makeBranch(worktree, "owlery/made")).rejects.toThrow("cannot switch branch while rebasing");
-    expect(await branchHead(made.repo, "owlery/made")).toBeNull();
-    expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("HEAD");
-  });
-
-  /**
-   * Runs `makeBranch` with a `git` before the real one on the path, which
-   * runs the shell lines `instead` in place of a `git switch`, with `real`
-   * the real git and `$4` the branch's name, and the real git for every
-   * other command.
-   */
-  async function makeBranchWith(base: string, worktree: string, instead: string): Promise<void> {
-    const bin = join(base, "switch-bin");
-    const path = process.env.PATH ?? "";
-    mkdirSync(bin);
-    standIn(join(bin, "git"), `real() { PATH='${path}' git "$@"; }\nif [ "$1" = switch ]; then\n  ${instead}\n  exit $?\nfi\nreal "$@"`);
-    process.env.PATH = `${bin}:${path}`;
-    cleanups.push(() => {
-      process.env.PATH = path;
-    });
-    await makeBranch(worktree, "owlery/made");
-    process.env.PATH = path;
-  }
-
-  it("moves the branch on to a commit made in the worktree between git's read of HEAD and its switch onto the branch, which the switch leaves off the branch", async () => {
-    const made = repository();
-    const worktree = await detached(made, "Racing");
-    const lone = commitFile(worktree, "lone.txt");
-    // The order git 2.54 gives where a commit lands while it switches: the switch reads HEAD, the commit lands on the detached HEAD, and the switch makes the branch at the commit it read and points HEAD at it.
-    await makeBranchWith(made.base, worktree, `read=$(real rev-parse HEAD) && real commit --quiet --allow-empty -m racing && real branch "$4" "$read" && real symbolic-ref -m "checkout: moving from $read to $4" HEAD "refs/heads/$4"`);
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(git(worktree, "log", "--format=%s %P", "-1", "refs/heads/owlery/made").trim()).toBe(`racing ${lone}`);
-    expect(git(worktree, "status", "--porcelain")).toBe("");
-  });
-
-  it("leaves the branch where a commit landed on it after the switch, and moves it back to no commit HEAD's reflog names", async () => {
-    const made = repository();
-    const worktree = await detached(made, "After");
-    const lone = commitFile(worktree, "lone.txt");
-    await makeBranchWith(made.base, worktree, `real switch "$2" "$3" "$4" && real commit --quiet --allow-empty -m after`);
-    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/made");
-    expect(git(worktree, "log", "--format=%s %P", "-1", "refs/heads/owlery/made").trim()).toBe(`after ${lone}`);
   });
 
   it("plans the branch a rename makes for a work item with no branch, and says why none is made where an operation is under way in the worktree or its HEAD names a branch", async () => {

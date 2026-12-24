@@ -21,6 +21,7 @@ import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
 import type { CameBack, Changes, CommitInfo, CommitMark, PaneStage, WorkItem, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
+import { type BranchOwed, madeButSays, makeBranch } from "./branch-making";
 import { renameBranch } from "./branch-rename";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
@@ -48,7 +49,7 @@ import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
-import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename } from "./worktrees";
+import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
 
@@ -120,6 +121,10 @@ export interface WorkItemsUses {
   aheadCounts: Map<number, { ahead: number; behind: number } | null>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: Map<number, BranchReading>;
+  /** The try to make each work item's branch at its first commit that git was ended at, by the work item's id. */
+  branchOwed: Map<number, BranchOwed>;
+  /** Fired once the daemon's close has waited: it ends the making, the rename and the removal of a branch as it ends a commit (`daemon.ts#Daemon.close`). */
+  ending: { readonly signal: AbortSignal };
   /** What was last read of each work item's record, by the work item's id, which the lists carry. */
   recordsRead: Map<number, RecordRead>;
   /** When the daemon first read each block of each work item's record. */
@@ -185,6 +190,8 @@ export class WorkItemsSubject {
   private readonly commitCounts: WorkItemsUses["commitCounts"];
   private readonly aheadCounts: WorkItemsUses["aheadCounts"];
   private readonly branches: WorkItemsUses["branches"];
+  private readonly branchOwed: WorkItemsUses["branchOwed"];
+  private readonly ending: WorkItemsUses["ending"];
   private readonly recordsRead: WorkItemsUses["recordsRead"];
   private readonly times: WorkItemsUses["times"];
   private readonly chains: WorkItemsUses["chains"];
@@ -224,6 +231,8 @@ export class WorkItemsSubject {
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
     this.branches = uses.branches;
+    this.branchOwed = uses.branchOwed;
+    this.ending = uses.ending;
     this.recordsRead = uses.recordsRead;
     this.times = uses.times;
     this.chains = uses.chains;
@@ -301,7 +310,7 @@ export class WorkItemsSubject {
         let { branch, ownsBranch } = held.item;
         // Whether the rename wrote the new branch into the routing of the work item's directory.
         let routed = false;
-        // What `branch-rename.ts#renameBranch` says of a rename that was carried out: what git left where it did not end well, and a branch of the old name that stands again.
+        // What is said of a rename that was carried out: what git left where it did not end the rename or the making of the branch well, and a branch of the old name that stands again (`branch-rename.ts#renameBranch`).
         let said: string | null = null;
         if (asked !== null) {
           // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses. Where git does not end well, `branch-rename.ts#renameBranch` says whether the branch bears its new name, and the rename is answered by that.
@@ -309,13 +318,14 @@ export class WorkItemsSubject {
           if ("refused" in planned) throw new Error(planned.refused);
           if (asked.making) {
             // A work item with no branch yet gets its branch, at the commit its worktree's HEAD stands at, committed or not. No routing names a work item with no branch, so none is rewritten.
-            await makeBranch(held.item.worktree, planned.branch);
+            const words = await makeBranch(held.item.worktree, planned.branch, this.ending.signal);
+            if (words !== null) said = madeButSays(planned.branch, words);
             branch = planned.branch;
             ownsBranch = true;
           } else {
             this.renaming.add(message.id);
             holds = true;
-            said = await renameBranch(held.repository.folder, asked.branch, planned.branch, this.options.configLimitMs);
+            said = await renameBranch(held.repository.folder, asked.branch, planned.branch, this.options.configLimitMs, this.ending.signal);
             // The work item's directory is found by the branch its routing names, so the row follows the branch while the reads are still held off.
             routed = this.routeRenamed(held.item.worktree, asked.branch, planned.branch);
             branch = planned.branch;
@@ -326,8 +336,10 @@ export class WorkItemsSubject {
         // The routing is committed as a person's word is, and tried again as one.
         if (routed) this.word.tryWord(held);
         this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
+        if (said !== null) this.saidAtClose(message.id, said);
         if (changed) this.broadcastInbox();
       } catch (error) {
+        if (message.branch === true) this.saidAtClose(message.id, error instanceof Error ? error.message : String(error));
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       } finally {
         if (holds) this.renaming.delete(message.id);
@@ -336,6 +348,11 @@ export class WorkItemsSubject {
     // A rename that takes a branch waits behind the creations and the other renames. One of the name alone takes none, and runs at once.
     if (message.branch === true) void this.queueChange(rename);
     else void rename();
+  }
+
+  /** Has the log say what a rename or a delete of a work item answers, where the daemon's close began meanwhile: the close ended every client, so no window hears it. */
+  private saidAtClose(workItemId: number, said: string): void {
+    if (this.closed) console.error(`work item ${String(workItemId)}, at the daemon's close: ${said}`);
   }
 
   /** Answers a client's `readLoss` with what a delete of the work item would lose. */
@@ -423,6 +440,7 @@ export class WorkItemsSubject {
       this.commitCounts.delete(id);
       this.aheadCounts.delete(id);
       this.branches.delete(id);
+      this.branchOwed.delete(id);
       this.recordsRead.delete(id);
       this.lateReversals.drop(id);
       this.dropKept(id);
@@ -458,6 +476,8 @@ export class WorkItemsSubject {
    *   work item's folder, whose kept files and commits the loss named, which
    *   frees the folder's path for a creation, and the copies of what was
    *   written in its merges that were taken back, whose texts the loss named.
+   *   The daemon's close ends the removal of the branch, and not the
+   *   worktree's: where the branch stands then, the work item stays listed.
    *   Where a folder of the copies cannot be read, the loss named that
    *   folder and every copy stays. Where git reads nothing in the
    *   repository's folder, nothing on disk is removed, neither the store nor
@@ -488,7 +508,13 @@ export class WorkItemsSubject {
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
     if (!(await read())) {
       await removeWorktree(folder, worktree, force);
-      if (branch !== null) said = await removeBranch(folder, branch, this.options.configLimitMs);
+      if (branch !== null) {
+        said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal }).catch((error: unknown) => {
+          this.saidAtClose(id, error instanceof Error ? error.message : String(error));
+          throw error;
+        });
+        if (said !== null) this.saidAtClose(id, said);
+      }
       if (stored !== null) await this.removeStoreOf(id);
       this.dropCopies(id);
       // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
@@ -583,11 +609,18 @@ export class WorkItemsSubject {
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
+      branchOwed: this.branchOwedOf(item, read?.head ?? null),
       paneStage: this.paneStageOf(item),
       handHeld: this.heldGiven(item),
       lineComments: this.comments.count(item.id),
       unsavedEdit: this.unsavedEdits.pathOf(item.id),
     };
+  }
+
+  /** Why git did not make the work item's branch at its first commit, as the lists carry it (`WorkItem.branchOwed`), `head` being the commit its worktree was last read at: null once that is another commit than the one git was ended at. */
+  private branchOwedOf(item: Held["item"], head: string | null): string | null {
+    const owed = this.branchOwed.get(item.id);
+    return owed === undefined || item.branch !== null || item.archivedAt !== null || (head !== null && head !== owed.commit) ? null : owed.said;
   }
 
   /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), kept as the one a list was last given, which `heldMoved` compares. */

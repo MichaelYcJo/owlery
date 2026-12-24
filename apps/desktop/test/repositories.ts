@@ -3,7 +3,8 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
-import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { makeBranch } from "../src/daemon/branch-making";
+import { branchName, createWorktree, type Worktree } from "../src/daemon/worktrees";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
 
@@ -77,7 +78,7 @@ export function writeStore(runDir: string, repo: string, workItems: readonly Sto
 /**
  * A worktree a creation makes, with no branch picked, then given the branch
  * Owlery makes for it at its first commit or a rename: the name
- * `worktrees.ts#branchName` gives, made by `worktrees.ts#makeBranch`, the
+ * `worktrees.ts#branchName` gives, made by `branch-making.ts#makeBranch`, the
  * function both call, at the base commit. A case whose work item needs a
  * branch from the start, and builds it outside a daemon, makes it this way.
  */

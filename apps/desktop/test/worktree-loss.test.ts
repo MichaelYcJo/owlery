@@ -263,4 +263,11 @@ describe("removing a work item's worktree and branch", () => {
     expect(git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").trim().split("\n")).toEqual(["main", "stands"]);
     expect(await ended()).toBe(2);
   });
+
+  it("does not begin where the signal of the daemon's close fired before its turn, and the branch stands (E5)", async () => {
+    const { repo } = repository();
+    git(repo, "branch", "--quiet", "stands");
+    await expect(removeBranch(repo, "stands", undefined, { ended: AbortSignal.abort() })).rejects.toThrow(/^git branch was ended as Owlery's daemon closed$/u);
+    expect(git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").trim().split("\n")).toEqual(["main", "stands"]);
+  });
 });
