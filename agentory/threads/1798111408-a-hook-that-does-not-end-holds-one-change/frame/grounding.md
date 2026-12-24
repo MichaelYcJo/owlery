@@ -1,4 +1,4 @@
-# Grounding: a hook that does not end holds one change, and no other repository's
+# Grounding: a hook that does not end holds a change within a limit
 
 Runs were made on 2026-12-24 with git 2.54.0 on macOS, in repositories made in a scratch folder, `<scratch>`. "Ended" there is SIGTERM to git's process group, and SIGKILL two seconds later where git still ran, as the daemon's bounded runner does it.
 

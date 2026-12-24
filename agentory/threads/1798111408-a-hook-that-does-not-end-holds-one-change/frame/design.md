@@ -1,4 +1,4 @@
-# Design: a hook that does not end holds one change, and no other repository's
+# Design: a hook that does not end holds a change within a limit
 
 The tree as read at `84223f721`.
 

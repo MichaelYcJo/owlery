@@ -1,4 +1,4 @@
-# Questions for the planner: a hook that does not end holds one change, and no other repository's
+# Questions for the planner: a hook that does not end holds a change within a limit
 
 What the issues left open and the tree or a probe answered:
 

@@ -1,4 +1,4 @@
-# Implementation Plan: a hook that does not end holds one change, and no other repository's
+# Implementation Plan: a hook that does not end holds a change within a limit
 
 ## Alternatives considered
 
@@ -38,7 +38,7 @@ Each phase is one crafter's spawn. Phase 1 changes about ten modules by a few li
 
 **The work is cut in two pull requests** (the orchestrator's decision of 2026-12-24). Phases 1 to 3 are the first. They meet every *Done when* of both issues, #269 and #1935, so both are done once that request merges. Phase 4 is in the same request where it is built before the first review round, and is cut off to a request of its own where it is not. It was not built before that round, so a second pull request carries it.
 
-Phase 4 stands on its own either way. It reads nothing of phases 1 to 3 but H3, from the branch or from the base after their merge, and it alone carries *Scope* item 7, S1 to S6, R2, and what `frame/design.md` `## What phase 4 carries` holds. Phases 1 to 3 build with the one queue and make no statement of R2 false, so nothing in them waits for phase 4. Those parts of the design are of the second request. Q1 of `frame/questions.md` stays open to the owner until phase 4 starts, with its default as written, and no other phase stands on it.
+Phase 4 stands on its own either way. It reads nothing of phases 1 to 3 but H3, from the branch or from the base after their merge, and it alone carries *Scope* item 7, S1 to S6, R2, and what `frame/design.md` `## What phase 4 carries` holds. Phases 1 to 3 build with the one queue and make no statement of R2 false, so nothing in them waits for phase 4. Those parts of the design are of the second request. Q1 of `frame/questions.md` stands on its default, which the orchestrator took, and no other phase stands on it.
 
 ## Overlap with the release
 
@@ -70,3 +70,4 @@ No migration, no new dependency and no new environment variable. A repository wh
 | 2026-12-25 | All six findings of round 1 are fixed in one pass. For finding 1 the lists carry a second optional field of the work item, apart from `branchOwed`: what git had not finished where the branch was made, null once the worktree's `HEAD` left the commit it was made at, and an absent field reads as null. | Findings 1 and 2 are each a `must` and owe a verifying round. #269's *Done when* asks that the window says what did not finish, and D4 left it to the log. `branchOwed` says that the branch was not made and that Owlery tries again, and neither is true here. | `trail/rounds/round-1.md`; #269's *Done when*; D4 and H1 of `frame/design.md` |
 | 2026-12-25 | The limit of ten minutes stands with no setting that lengthens it, and the owner is told of it in the orchestrator's report. | Nobody has met a checkout and a hook that need more, the changelog says what happens there, and a creation without a limit is what both issues are about. A setting is added where a person meets the limit. | *Not judged* of `trail/rounds/round-1.md`; `frame/grounding.md` F20 to F22 |
 | 2026-12-24 | Which prefix the pull request's title takes: `fix:` | A hook that does not end held every change and the quit, and now ends within a limit; no feature is added. | `docs/roadmap.md` *Releases and the tracker*; the AgenticSeal plugin's `skills/commit-pr-convention/SKILL.md` |
+| 2026-12-25 | Round 2's one finding is fixed in the work, in both undos, and the inspector confirms its close. | It is the class finding 3 of round 1 closed in part, its fix is a few lines in each place with a case each, and leaving it would keep a commit lost with no word. | `trail/rounds/round-2.md`; `CLAUDE.md` *Review*, and D5 of `frame/design.md` |
