@@ -152,7 +152,7 @@ export interface WorkItemsUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
-  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. */
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, the texts of its failed checks, and the commit of a stage's record it keeps until that stands (`stage-commit-kept.ts`). */
   dropKept: (workItemId: number) => void;
   /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
   comments: Pick<LineCommentStore, "count" | "drop">;
@@ -170,7 +170,7 @@ export interface WorkItemsUses {
   storedWorkOf: (workItemId: number) => StoredWork | null;
   /** Removes the store of an archive that removed the work item's folder, its manifest first, and frees the folder's path for a creation (`daemon-archive.ts#ArchiveSubject.removeStoreOf`). */
   removeStoreOf: (workItemId: number) => Promise<void>;
-  /** Removes the copies of what was written in the work item's merges that were taken back (`taken-back-copies.ts#dropCopies`). */
+  /** Removes the copies of what was written in the work item's merges that were taken back and at a record a stage wrote again (`taken-back-copies.ts#dropCopies`). */
   dropCopies: (workItemId: number) => void;
   /** Each text those copies hold, by its path from the run folder, and each folder of them that cannot be read, as a loss names them (`taken-back-copies.ts#keptTexts`). */
   keptTexts: (workItemId: number) => string[];
@@ -512,7 +512,8 @@ export class WorkItemsSubject {
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
    *   frees the folder's path for a creation, and the copies of what was
-   *   written in its merges that were taken back, whose texts the loss named.
+   *   written in its merges that were taken back and at a record a stage
+   *   wrote again, whose texts the loss named.
    *   The daemon's close ends the removal of the branch, and not the
    *   worktree's: where the branch stands then, the work item stays listed.
    *   Where a folder of the copies cannot be read, the loss named that

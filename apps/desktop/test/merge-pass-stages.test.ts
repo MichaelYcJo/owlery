@@ -159,7 +159,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     if (judged.case !== "made") throw new Error(`the pass is judged ${judged.case}, where the case reads a merge made`);
     expect([judged.merged, git(repo, "rev-list", "--parents", "-n", "1", merged).trim()]).toEqual([merged, `${merged} ${onto} ${noted}`]);
     expect(git(repo, "log", "-1", "--format=%(trailers:key=AICD-Routing,valueonly)", merged).trim()).toBe(NAME);
-    const { path } = await recordMerge(place, merge, { merged, account: judged.account, answer, builtBy: "fake-1" });
+    const { path } = await recordMerge(place, merge, { merged, account: judged.account, answer, builtBy: "fake-1", round: 1 });
     expect(path).toBe(`${DIRECTORY}/trail/merges/merge-1.md`);
     expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: mergePassSubject(1), body: `${TRAILER}\nAICD-Built-By: fake-1`, paths: [path] });
     expect(readMergeRecord(git(repo, "show", `HEAD:${path}`))).toEqual({ merge: { number: 1, base: "main", commit: noted, onto, merged, paths: merge.paths }, account: judged.account, refusals: [], notices: [] });
@@ -277,7 +277,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const answer = answered(...ACCOUNT_LINES);
     const judged = await afterMergePass(place, merge, answer, kept);
     if (judged.case !== "made") throw new Error(`the pass is judged ${judged.case}, where the case reads a merge made`);
-    const given = { merged, account: judged.account, answer, builtBy: "the session" };
+    const given = { merged, account: judged.account, answer, builtBy: "the session", round: 1 };
     const path = `${DIRECTORY}/trail/merges/merge-1.md`;
     refuseOnce(repo, mergePassSubject(1));
     await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`${path} was written and not committed: the hook refuses; Owlery took the merge record back, and the merge commit ${merged.slice(0, 7)} stays on the branch with no record`));

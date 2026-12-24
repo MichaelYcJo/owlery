@@ -13,7 +13,9 @@
 // decisions and questions, the branch's own commits after the last round's
 // target and the route its routing names at the head, and `stepOwed` says
 // from those values alone which stage is next. So a chain that failed, was
-// stopped or was cut by the daemon's end starts again from the records
+// stopped or was cut by the daemon's end starts again from the records,
+// after it finished the commit of a stage's record that the end cut, where
+// the daemon kept one (`cut-commit.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 //
 // Once the rounds settle the chain owes the checks of the work item's
