@@ -78,7 +78,12 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
   file: docs/aicd.ko.md
   section: Owlery가 읽는 세 상태
   from: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다.
-  to: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다. 검수 뒤에 베이스가, 합격한 커밋이 이미 가지고 있던 커밋을 얻을 때도 있습니다. 다른 작업의 브랜치 위에 쌓은 브랜치에서 그 작업이 먼저 머지된 때가 그렇습니다. 브랜치가 그 커밋의 일을 되돌려 둔 경로가 있으면, 검수 때는 PR이 바꾸는 것이 없던 그 경로에서 이제 PR이 베이스의 일을 지웁니다. 그래서 검수의 `target:` 줄이 베이스의 커밋을 밝혔으면, 두 독자는 합격한 커밋이 그 커밋과 함께 가진 상태에서 지금의 베이스와 head가 함께 가진 상태로 바뀐 것을 경로마다 읽고, head가 그 변경을 담지 않은 경로에서 검수가 효력을 잃은 것으로 읽습니다. 브랜치가 그 변경 위나 바로 옆에 자기 줄을 쓴 곳은 브랜치 자신의 변경으로 읽으므로, 그곳에서 그 일의 줄을 지웠더라도 검수는 효력을 잃지 않습니다. 베이스의 커밋을 밝히지 않은 검수와, 밝힌 커밋을 베이스가 더는 담지 않은 검수에는 이 규칙이 없습니다. 브랜치가 베이스에서 갈라진 뒤로 무엇을 바꿨는지 말하는 데몬의 프롬프트와 단계, 그리고 검사도 둘이 갈라진 커밋을 이 문단이 말한 대로 읽습니다. git이 그 머지를 만들지 못하면 그 독자들은 `git merge-base`가 찍는 커밋 하나에서 읽습니다. 함께 가진 커밋들이 충돌하는 경로는 브랜치가 바꾼 경로에 들고, 회차와 검수의 프롬프트가 그 경로를 충돌한 것으로 밝힙니다. 창의 탭 "Changes"와 "Files"는 GitHub가 PR에 보이는 것처럼 커밋 하나에서 읽습니다.
+  to: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다. 검수 뒤에 베이스가, 합격한 커밋이 이미 가지고 있던 커밋을 얻을 때도 있습니다. 다른 작업의 브랜치 위에 쌓은 브랜치에서 그 작업이 먼저 머지된 때가 그렇습니다. 브랜치가 그 커밋의 일을 되돌려 둔 경로가 있으면, 검수 때는 PR이 바꾸는 것이 없던 그 경로에서 이제 PR이 베이스의 일을 지웁니다. 그래서 검수의 `target:` 줄이 베이스의 커밋을 밝혔으면, 두 독자는 합격한 커밋이 그 커밋과 함께 가진 상태에서 지금의 베이스와 head가 함께 가진 상태로 바뀐 것을 경로마다 읽고, head가 그 변경을 담지 않은 경로에서 검수가 효력을 잃은 것으로 읽습니다. 브랜치가 그 변경 전의 모습으로 되돌려 놓지 않은 곳은 브랜치 자신의 변경으로 읽으므로 검수가 효력을 잃지 않습니다. 그 변경 위나 바로 옆에 자기 줄을 쓴 곳, 그곳의 변경을 일부만 되돌린 곳, 그 일이 고친 줄이나 파일을 지운 곳이 그렇습니다. 그 일이 지운 파일을 브랜치가 전과 같은 모드로 다시 가지고 있으면, 그 파일을 고쳤더라도 검수는 효력을 잃습니다. 베이스의 커밋을 밝히지 않은 검수와, 밝힌 커밋을 베이스가 더는 담지 않은 검수에는 이 규칙이 없습니다. 브랜치가 베이스에서 갈라진 뒤로 무엇을 바꿨는지 말하는 데몬의 프롬프트와 단계, 그리고 검사도 둘이 갈라진 커밋을 이 문단이 말한 대로 읽습니다. git이 그 머지를 만들지 못하면 그 독자들은 `git merge-base`가 찍는 커밋 하나에서 읽습니다. 함께 가진 커밋들이 충돌하는 경로는 브랜치가 바꾼 경로에 들고, 회차와 검수의 프롬프트가 그 경로를 충돌한 것으로 밝힙니다. 창의 탭 "Changes"와 "Files"는 GitHub가 PR에 보이는 것처럼 커밋 하나에서 읽습니다.
+- change
+  file: docs/aicd.ko.md
+  section: Owlery가 읽는 세 상태
+  from: 다만 워크플로나 액션을 바꾸는 브랜치에 `Test runner`의 검사 이름을 가져오는 머지는 예외입니다([검수와 그 검사](#검수와-그-검사)).
+  to: 다만 워크플로나 액션을 바꾸는 브랜치에 `Test runner`의 검사 이름을 가져오는 머지([검수와 그 검사](#검수와-그-검사))와, 합격한 커밋이 되돌려 둔 일을 가져오는 머지는 예외입니다.
 - change
   file: docs/aicd.ko.md
   section: 데이터로서의 워크플로
@@ -108,7 +113,12 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
   file: docs/aicd.md
   section: The three states, as Owlery reads them
   from: unless the two share the same commits.
-  to: unless the two share the same commits. After an inspection the base can also gain a commit that the cleared commit already held, as where a branch stands on another work item's branch and that one merges first. Where the branch had taken work of that commit back, the pull request changed nothing at that path when it was inspected, and now removes the base's work there. So where the inspection's `target:` line names a commit of the base, both readers take, path by path, what changed from the state the cleared commit shared with that commit to the state the head shares with the base now, and the inspection lapses at each path where the head does not hold that change. A place where the branch wrote lines of its own over that change or right beside it is read as the branch's own change, and lapses nothing, also where the branch took lines of that work out there. The rule reads no inspection whose line names no commit of the base, or one the base no longer holds. The daemon's prompts and steps that say what the branch changed since its base, and the check, read the commit the two forked at as this paragraph gives it too. Where git cannot make the merge, those readers read from the one commit `git merge-base` prints. A path at which the shared commits conflict counts among the paths the branch changed, and the prompt of a round and of an inspection names it as one in conflict. The window's tabs "Changes" and "Files" read from one commit, as GitHub shows a pull request.
+  to: unless the two share the same commits. After an inspection the base can also gain a commit that the cleared commit already held, as where a branch stands on another work item's branch and that one merges first. Where the branch had taken work of that commit back, the pull request changed nothing at that path when it was inspected, and now removes the base's work there. So where the inspection's `target:` line names a commit of the base, both readers take, path by path, what changed from the state the cleared commit shared with that commit to the state the head shares with the base now, and the inspection lapses at each path where the head does not hold that change. A place the branch did not put back as it was before that change is read as the branch's own change, and lapses nothing: where it wrote lines of its own over the change or right beside it, took back only a part of the change there, or deleted the lines or the file that work edited. A file that work deleted and the branch holds again with its old mode lapses the inspection, also where the branch edited it. The rule reads no inspection whose line names no commit of the base, or one the base no longer holds. The daemon's prompts and steps that say what the branch changed since its base, and the check, read the commit the two forked at as this paragraph gives it too. Where git cannot make the merge, those readers read from the one commit `git merge-base` prints. A path at which the shared commits conflict counts among the paths the branch changed, and the prompt of a round and of an inspection names it as one in conflict. The window's tabs "Changes" and "Files" read from one commit, as GitHub shows a pull request.
+- change
+  file: docs/aicd.md
+  section: The three states, as Owlery reads them
+  from: to a branch that changes a workflow or an action ([The inspection and its check](#the-inspection-and-its-check)).
+  to: to a branch that changes a workflow or an action ([The inspection and its check](#the-inspection-and-its-check)), and one that brings work the cleared commit had taken back.
 - change
   file: docs/aicd.md
   section: A workflow as data
@@ -121,14 +131,74 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
   to: Such a merge lapses it too where it brings the name of a check in `Test runner` to a branch that changes a workflow or an action. It lapses as well where the base gains, after the inspection, work that the inspected commit had taken back, before the branch merges that base as after.
 - change
   file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: 데몬은 브랜치의 head가 움직일 때마다 검수와 함께 읽으며(
+  to: 데몬은 브랜치의 head가 움직일 때, 브랜치가 이미 가진 커밋을 베이스가 얻었을 때, 데몬이 시작할 때 검수와 함께 읽으며(
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 브랜치가 아직 머지하지 않은 변경은 그 실행도 검수도 무효로 만들지 않습니다.
+  to: 브랜치가 아직 머지하지 않은 변경은 그 실행도 검수도 무효로 만들지 않습니다. 다만 검수한 커밋이 그 변경을 되돌려 두었으면 검수만 효력을 잃습니다.
+- change
+  file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 브랜치의 head가 움직일 때와 데몬이 시작할 때 다시 읽으므로,
   to: 브랜치의 head가 움직일 때, 브랜치가 이미 가진 커밋을 베이스가 얻었을 때, 데몬이 시작할 때 다시 읽으므로,
 - change
   file: docs/architecture.md
+  section: State lives in three places
+  from: read with the inspection at each move of the branch's head (
+  to: read with the inspection when the branch's head moves, when its base gains a commit the branch already held and when the daemon starts (
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: lapses neither that run nor the inspection.
+  to: lapses neither that run nor the inspection, unless the inspected commit had taken that change back, which lapses the inspection alone.
+- change
+  file: docs/architecture.md
   section: Records are committed to the repository
   from: it reads them again when a branch's head moves and when it starts,
   to: it reads them again when a branch's head moves, when its base gains a commit the branch already held, and when it starts,
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 가 밝히는 한 경우 말고는 검수를 그대로 두고,
+  to: 가 밝히는 경우들 말고는 검수를 그대로 두고,
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 단계마다 프롬프트는 효력을 잃은 검수와 그 효력을 잃게 한 커밋을 밝힙니다.
+  to: 단계마다 프롬프트는 효력을 잃은 검수와, 그 효력을 잃게 한 커밋이나 베이스와 함께 효력을 잃은 경로를 밝힙니다.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 효력을 잃은 검수의 시트는 그대로 남고, 검수의 효력을 잃게 한 커밋을 말합니다.
+  to: 효력을 잃은 검수의 시트는 그대로 남고, 검수의 효력을 잃게 한 커밋이 있으면 그 커밋을 말합니다.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 하나하나 그 커밋, 그 효력을 잃게 한 커밋, 그 커밋부터 돈 단계의 비용과 함께 보이고,
+  to: 하나하나 그 커밋과 함께, 그 효력을 잃게 한 커밋이 있으면 그 커밋과 거기서부터 돈 단계의 비용도 함께 보이고,
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: which keeps it outside the one case [
+  to: which keeps it outside the cases [
+- change
+  file: docs/product.md
+  section: The inspection
+  from: each prompt naming the inspection that lapsed and the commits that lapsed it.
+  to: each prompt naming the inspection that lapsed and the commits that lapsed it, or the paths where it lapsed with the base.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: A lapsed inspection's sheet stays whole and names the commit that lapsed it.
+  to: A lapsed inspection's sheet stays whole and names the commit that lapsed it, where one did.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: with its commit, the commit that lapsed it and what the stages that ran from that commit on cost,
+  to: with its commit and, where a commit lapsed it, that commit and what the stages that ran from it on cost,
 
 ## Statements of a rewritten fact
 

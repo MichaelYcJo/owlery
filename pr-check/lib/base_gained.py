@@ -31,9 +31,11 @@ with the base now, and it is given:
 - where the two states hold different things there, each side that stands is
   a regular file and none is binary, and `git merge-file --ours`, which keeps
   HEAD's lines where both changed the same ones or ones side by side, gives
-  another content than HEAD's, or fails. So lines of the change that HEAD
-  took out beside lines of its own are not told. A side that does not stand
-  is read as an empty file.
+  another content than HEAD's, or fails. So a place HEAD did not put back
+  as the first state holds it is not told: one with lines of its own over
+  the change or right beside it, one that took back only a part of the
+  change there, and lines the change edited that HEAD deleted. A side that
+  does not stand is read as an empty file.
 
 A binary file, a link and a submodule that both sides changed are read as
 HEAD's own change. Where git makes no merge of the shared commits of either

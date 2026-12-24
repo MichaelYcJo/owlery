@@ -65,9 +65,11 @@ function bytesOf(worktree: string, side: Side): Promise<Buffer> {
 /**
  * Whether the text `head` lacks a change `fork` made to `seen`: git's merge of
  * the three, which keeps the head's lines where both changed the same ones or
- * ones side by side, gives another content than the head's. So lines of the
- * change that the head took out beside lines of its own are not told. A merge
- * git does not make counts as another content.
+ * ones side by side, gives another content than the head's. So a place
+ * the head did not put back as `seen` holds it is not told: one with lines of
+ * its own over the change or right beside it, one that took back only a part
+ * of the change there, and lines the change edited that the head deleted. A
+ * merge git does not make counts as another content.
  */
 async function lacksChange(head: Buffer, seen: Buffer, fork: Buffer): Promise<boolean> {
   const folder = await mkdtemp(join(tmpdir(), "owlery-base-gained-"));
@@ -125,10 +127,9 @@ async function unmerged(worktree: string, head: string, seen: SharedState, fork:
  * A path is read where the head differs from the state it shares with the
  * base now. It is named where the shared commits of either state conflict
  * there, and otherwise where the two states hold different things there and
- * the head took the change between them back (`tookBack`), and not where the
- * branch wrote lines of its own over the change or right beside it. Where git makes no merge of the shared
- * commits of either state, the paths are `unmerged`'s. It throws git's words
- * where git cannot read a commit or a file.
+ * the head took the change between them back (`tookBack`). Where git makes no
+ * merge of the shared commits of either state, the paths are `unmerged`'s. It
+ * throws git's words where git cannot read a commit or a file.
  */
 export async function takenFromGained(worktree: string, given: { cleared: string; recorded: string; head: string; base: string; folder: string }): Promise<string[]> {
   const { cleared, recorded, head, base, folder } = given;

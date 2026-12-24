@@ -73,10 +73,11 @@ const INTEGRATION_BRANCH = "release/next";
  * `pr-check/` with `--post`. The job checks out the pull request's head
  * commit, the one the script posts on, and never the merge of it into the base
  * that GitHub prepares, so a change the base gained and the branch has not
- * merged lapses neither the gate's run nor the inspection. The job's id,
- * `records`, is one check's name on GitHub, and the script posts its verdict
- * as the commit status `inspection`, with the run's token, which the job's
- * permissions let write a commit status. A status stands under no workflow
+ * merged lapses neither the gate's run nor, unless the inspected commit had
+ * taken that change back, the inspection. The job's id, `records`, is one
+ * check's name on GitHub, and the script posts its verdict as the commit
+ * status `inspection`, with the run's token, which the job's permissions let
+ * write a commit status. A status stands under no workflow
  * run, so a run that a later event of the pull request cancels hides no
  * verdict. The permissions also let the job write a check, which the check of
  * an earlier release posts its verdict as.
