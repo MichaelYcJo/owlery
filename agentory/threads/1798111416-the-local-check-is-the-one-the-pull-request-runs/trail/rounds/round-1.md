@@ -27,6 +27,12 @@ Where a step on a ready pull request leaves records the command refuses, as a fi
 
 The sentence goes into the bullet at `CLAUDE.md:23`, after its first sentence.
 
+```aicd
+verdict: fixed 038fda504
+answer: The bullet is written as *Scope* item 4 of `frame/design.md` now has it, and not as the paste-ready text, as the first row of round 1 in `frame/plan.md` *Judgments of the run* decides. The command stands before the opening of the pull request and before the push after which the orchestrator waits on the checks to merge, and the push of a step that still owes a round or an inspection does not wait for it. The *Process changes* row, the rule of the command in both editions of *The runs of a work item* and its items of `## Rule changes` say the same. The finding's command still prints `CLAUDE.md:18`, the rule on pushing after every step, which stands, and `CLAUDE.md:23`, which now names that rule and no longer speaks of an open and ready pull request.
+location: `CLAUDE.md:23`, `docs/testing.md`, `docs/testing.ko.md`, `agentory/threads/1798111416-the-local-check-is-the-one-the-pull-request-runs/changelog.md`, `agentory/threads/1798111416-the-local-check-is-the-one-the-pull-request-runs/frame/design.md`
+```
+
 ### 2. The gate of a branch cut at a release's last commit runs the released version's check, and can stop with "the job would refuse the pull request" where the job would pass
 
 ```aicd
@@ -50,6 +56,12 @@ Taking the release branch at a tie needs one comparison in nearestBase (`<=` for
 The course and the notice read the same base. At a tie of this kind both bases have one merge base with HEAD, so the change they read is the same, and only the name in their lines moves.
 ```
 
+```aicd
+verdict: fixed 038fda504
+answer: `nearestBase` takes the later of two equal counts, and git lists `origin/main` before each `origin/release/*`, so a release branch wins the tie. What the replaced comparison handled: a base that leaves fewer commits wins and one that leaves more does not, kept and held by "runs the documents' leg and no typecheck or test file, against the release branch that leaves the fewest commits"; a tie of `origin/main` and a release branch, dropped as the defect; a tie of two release branches, where the last listed now wins in place of the first, which H3 leaves open. The new case "runs against the release branch where it and origin/main leave HEAD as many commits" ties the two and has only the newer check pass. `agentic mutate scripts/gate-course.mjs --replace 'count <= nearest.count' 'count < nearest.count'` over its file printed "red: the cases failed against the mutation (exit 1)", at that case. The paragraph of `trail/phases/phase-2.md` that says the build keeps `origin/main` at a tie states its own commit, and HEAD takes the release branch.
+location: `scripts/gate-course.mjs:201`, `apps/desktop/test/repository-gate.test.ts`, `docs/testing.md`, `docs/testing.ko.md`
+```
+
 ### 3. On an open pull request the command exits 0 without the body, which the job reads at every push
 
 ```aicd
@@ -66,6 +78,12 @@ with `--body <file>`, the file being the body it opens the pull request with or,
 ```
 
 This replaces "with `--body <file>` where it also writes the body," in the bullet.
+
+```aicd
+verdict: fixed 038fda504
+answer: The bullet always asks for `--body <file>`, the file being the body the pull request holds once it is open or pushed, in the words of *Scope* item 4 and not in the paste-ready text. The *Process changes* row names the body too.
+location: `CLAUDE.md:23`, `agentory/threads/1798111416-the-local-check-is-the-one-the-pull-request-runs/changelog.md`
+```
 
 ### 4. No case holds that an `origin` that never answers cannot hold the command or the gate up
 
@@ -85,6 +103,12 @@ git(made.repo, "remote", "set-url", "origin", `${at}x`);
 const unasked = check(made, undefined, environment(made, { RECORDS_CHECK_BOUND_MS: "2000" }));
 expect(unasked.stdout).toContain("The run may differ from the job's: origin did not answer whether origin/main is behind it.\n");
 expect(unasked.status).toBe(0);
+```
+
+```aicd
+verdict: fixed 038fda504
+answer: The case of the silent address now also gives `origin` that address and expects the line that `origin` did not answer, the check's own output and exit 0. The same commit adds `SIGQUIT`, which the round named under *Confirmations*, to the signals the command handles, names the signals in the header, and has the case of the signal send a quit as well as a request to end. `agentic mutate scripts/records-check.mjs` with the bound taken out of the call to `origin`, and with `SIGQUIT` taken out, over `test/records-check.test.ts` printed "agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (161.1s)", the first at the case of the silent address and the second at the case of the signal.
+location: `apps/desktop/test/records-check.test.ts`, `scripts/records-check.mjs:167`
 ```
 
 ## Confirmations
