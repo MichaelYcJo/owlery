@@ -72,7 +72,8 @@ function lateHead(w: World, branch: string): { release: () => void; waiting: () 
 describe("the turn of a worktree taken only where it is free", () => {
   it("runs nothing and does not wait where another act took the turn after the last one ended and before the act, and runs once that one has ended (H1)", async () => {
     // The turns alone, with no daemon around them: no daemon's act can be timed into this moment.
-    const word = Object.assign(Object.create(WordSubject.prototype) as WordSubject, { wordCommits: new Map(), recordCommits: new Map() });
+    const word = Object.create(WordSubject.prototype) as WordSubject;
+    Object.assign(word, { wordCommits: new Map(), recordCommits: new Map() });
     await word.inWorktree("/worktree", () => Promise.resolve());
     const free = word.inFreeWorktree("/worktree", () => Promise.resolve("ran"));
     let end = (): void => undefined;
