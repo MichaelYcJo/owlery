@@ -305,8 +305,8 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
  * A folder that names no repository, as `worktree-repository.ts#repositoryOf` reads it, a `base`
  * that is none of the repository's, and a `branch` that `pickedBranch`
  * refuses, are refused before anything is created. The branch made to track a
- * remote's is made as `trackingBranch` states, under `configLimitMs`, and is
- * removed where git makes no worktree on it.
+ * remote's is made as `trackingBranch` states, under `configLimitMs`, and git
+ * is asked to remove it where it makes no worktree on it.
  */
 export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; configLimitMs?: number; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
   const repo = await repositoryOf(options.folder);

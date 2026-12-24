@@ -1,10 +1,11 @@
 // The rename of a local branch, answered by what stands once git has ended,
 // since git's exit code does not say which part of a rename it did not
-// finish. Git takes the old name away, makes the new one, points the `HEAD`
-// of each worktree that stood on the old name at the new one, and moves the
-// branch's section of the repository's `config` last, each a step a held lock
-// or a hook can stop it at. Where the branch bears neither name whole, the
-// old name is put back here. Whether a work item's branch can be renamed is
+// finish. Over loose and packed refs git takes the old name away, makes the
+// new one, points the `HEAD` of each worktree that stood on the old name at
+// the new one, and moves the branch's section of the repository's `config`
+// last, and a held lock or a hook can stop it between two of these. Where the
+// old name is gone and the rename is not whole, the old name is put back
+// here. Whether a work item's branch can be renamed is
 // `worktrees.ts#planBranchRename`'s.
 import { existsSync, readFileSync } from "node:fs";
 import { holdsCommit } from "./commit-reads";
@@ -37,7 +38,7 @@ async function headLogOf(worktree: string): Promise<string | null> {
   return (await gitIn(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD"])).printed[0] ?? null;
 }
 
-/** The commit the newest line of a log of `HEAD` moved it to, or null where the log cannot be read or holds no line. The file is read, since git reads no log of a `HEAD` whose branch is gone. */
+/** The commit the newest line of a log of `HEAD` moved it to, or null where the log cannot be read or holds no line. The file is read, since git 2.54 names no entry of the log of a `HEAD` whose branch is gone. */
 function newestIn(log: string | null): string | null {
   if (log === null) return null;
   try {
@@ -94,20 +95,21 @@ async function putBack(repo: string, from: string, to: string, at: string, made:
  * worktree that had the branch checked out then stands on the new name, and
  * its folder is untouched.
  *
- * It returns null where git exited 0. Where git did not, and the branch bears
- * the new name with no worktree left on the old one, it returns a sentence
- * that says what git did not finish. The sentence comes in both cases where a
- * branch of the old name stands again, as after a commit made in the
- * worktree while neither name stood.
+ * Where git exited 0, it returns null, or, where a branch of the old name
+ * stands again, as after a commit made in the worktree while neither name
+ * stood, a sentence that says so. Where git did not exit 0, and the branch
+ * bears the new name with no worktree left on the old one, it returns a
+ * sentence that says what git did not finish, and that other branch too.
  *
  * In every other state it throws git's words, or that git was ended, and the
  * branch keeps its old name. Where git took the old name away, `putBack` puts
  * it back at the commit of the new name git made, and otherwise at the one
- * read before the rename. Where a commit was made on the branch meanwhile and
- * git's own way back left it off, the branch is moved on to it. A branch that
- * bore the new name before is not touched. Where the old name cannot be put
- * back, or stands at a commit that does not hold the branch's, the error
- * names the branch's commit.
+ * read before the rename, or at a later one a worktree on the branch logged
+ * for its `HEAD` meanwhile that holds it. Where git put the old name back
+ * itself at a commit such a later one holds, the branch is moved on to the
+ * later one. A branch that bore the new name before is not touched. Where
+ * the old name cannot be put back, or stands at a commit that does not hold
+ * the branch's, the error names the branch's commit.
  */
 export async function renameBranch(repo: string, from: string, to: string, limitMs = CONFIG_LIMIT_MS): Promise<string | null> {
   return inConfigTurn(
