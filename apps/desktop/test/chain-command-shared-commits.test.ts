@@ -193,6 +193,17 @@ describe("a branch that shares two newest commits with its base", () => {
     }
   }, 60_000);
 
+  it("reads a branch that holds the other work item's commit and a merge of the base, and no commit of its own, as one that holds no build (S2)", async () => {
+    for (const newer of ORDERS) {
+      const on = await commandOn(cleanups, { world: worlds[newer], env: { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29"}' } });
+      git(on.repo, "checkout", "--quiet", "-B", BRANCH, "other~1");
+      merge(on.repo, "main~1");
+      expect(shared(on.repo), newer).toHaveLength(2);
+      await on.said(["start"]);
+      expect(read((await on.said(["owed"])).prompt), newer).toContain("Nothing is built yet: the branch changed no path outside the work item's directory against `main`.");
+    }
+  }, 60_000);
+
   it("starts a fix pass's heavy runs and a first phase, its commits among them, where the branch and its base went apart, with none of either shared commit's (S4)", async () => {
     for (const newer of ORDERS) {
       const on = await commandOn(cleanups, { world: worlds[newer] });
