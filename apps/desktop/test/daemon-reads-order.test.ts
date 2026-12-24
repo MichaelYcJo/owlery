@@ -68,7 +68,7 @@ async function crossing() {
   };
   await readNow();
   expect(told).toEqual([first]);
-  return { repo, first, renaming, told, readNow, holdAt, waitingAt, keeps: () => [branches.get(1)?.head, commitCounts.get(1), aheadCounts.get(1)?.ahead] };
+  return { repo, directory, branches, first, renaming, told, readNow, holdAt, waitingAt, keeps: () => [branches.get(1)?.head, commitCounts.get(1), aheadCounts.get(1)?.ahead] };
 }
 
 describe("two reads of a work item's branch that cross", () => {
@@ -144,5 +144,31 @@ describe("two reads of a work item's branch that cross", () => {
     const fifth = commitFile(repo, "fifth.txt");
     await readNow();
     expect(keeps()).toEqual([fifth, 5, 5]);
+  });
+
+  it("reads a head again that was read without the work item's directory, also after an earlier read that found the directory ended behind a later one that did not", async () => {
+    const { repo, directory, branches, readNow, holdAt, waitingAt, keeps } = await crossing();
+    const away = join(repo, "away");
+    /** Whether the reading held gives the route the routing names, and whether it says that it was read without the directory. */
+    const routed = () => [branches.get(1)?.route != null, branches.get(1)?.withoutDirectory];
+    expect(routed()).toEqual([true, false]);
+    const second = commitFile(repo, "second.txt");
+    renameSync(directory, away);
+    await readNow();
+    expect(keeps()).toEqual([second, 2, 2]);
+    expect(routed()).toEqual([false, true]);
+
+    renameSync(away, directory);
+    const go = holdAt(second);
+    const slow = readNow();
+    await waitingAt(second);
+    renameSync(directory, away);
+    await readNow();
+    renameSync(away, directory);
+    go();
+    await slow;
+    expect(routed()).toEqual([false, true]);
+    await readNow();
+    expect(routed()).toEqual([true, false]);
   });
 });
