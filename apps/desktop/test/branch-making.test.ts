@@ -172,6 +172,15 @@ describe("a branch git did not finish making", () => {
     expect(await kept.stands()).toEqual([kept.commit, "HEAD", kept.commit, ""]);
   });
 
+  it("stays where another worktree was put on it before it was taken away again, and is named with that worktree's folder (D2)", async () => {
+    const from = await making();
+    const other = await detached(from, "Other");
+    // The hook puts the other worktree on the branch, with no hook of its own, and then refuses the move of this one's HEAD.
+    standIn(join(from.repo, ".git", "hooks", "reference-transaction"), `case "$(cat)" in *"${HEAD_ON_IT}") unset GIT_DIR; git -C '${other}' -c core.hooksPath=/dev/null symbolic-ref HEAD refs/heads/${MADE}; echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+    expect(await from.make()).toContain(` The branch ${MADE} stands at the commit ${from.commit}, checked out in ${other}.`);
+    expect([await from.stands(), git(other, "symbolic-ref", "HEAD").trim()]).toEqual([[from.commit, "HEAD", from.commit, ""], `refs/heads/${MADE}`]);
+  });
+
   it("is ended by the caller's signal and answered the same way, and is not begun where the signal fired before (E1, E5)", async () => {
     const from = await making();
     const hung = hangingProgram(cleanups, join(from.repo, ".git", "hooks", "post-checkout"), join(from.base, "hung.txt"));

@@ -70,7 +70,7 @@ describe("the branch of a first commit that git did not finish making", () => {
     expect(await ended()).toBe(1);
   });
 
-  it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, and a commit after it has the branch made (D4)", async () => {
+  it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, nothing is owed once the worktree stands at another, and a commit after it has the branch made (D4)", async () => {
     const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { gitLimitMs: SHORT_LIMIT_MS, commitPollMs: 20 });
     const before = branches();
     const hook = hangingHook(cleanups, made.repo, AT_HEAD);
@@ -81,6 +81,9 @@ describe("the branch of a first commit that git did not finish making", () => {
     c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Behind it", cols: 80, rows: 24 });
     await c.message("workItemCreated", (m) => m.requestId === 2);
     expect([branches(), hook.hung().length]).toEqual([before, 1]);
+    // Back at the base there is nothing to make a branch of, so nothing is owed either.
+    git(worktree, "checkout", "--quiet", "--detach", "HEAD~1");
+    await c.until(() => c.messages.findLast((m) => m.type === "inbox")?.workItems.find((w) => w.id === 1 && w.branchOwed === null));
     rmSync(join(made.repo, ".git", "hooks", "reference-transaction"));
     const next = commitFile(worktree, "next.txt");
     expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null });

@@ -2,9 +2,10 @@
 // worktree, in the store of an archive that removed its folder and among the
 // copies kept of its merges that were taken back (`readLoss`), and the
 // removal of its worktree and of its branch, each through the one git command
-// that removes it. The worktrees git lists (`listedWorktrees`) are read here
-// and by the making of a worktree, and the linked worktree at a folder
-// (`linkedAt`) here and by an archive's store (`worktree-archive.ts`).
+// that removes it. The worktrees git lists (`listedWorktrees`) are read here,
+// by the making of a worktree and by the making and the rename of a branch,
+// and the linked worktree at a folder (`linkedAt`) here, by the making of a
+// worktree and by an archive's store (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
