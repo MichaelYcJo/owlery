@@ -483,9 +483,11 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
  * so where it ended between the two and another commit took `routing.md` to
  * the head, no left judgment stands for `commitLeftRoute`, and the record
  * lacks the judgment's part. That part is the questions of the batch
- * (`routeBatch`), where the worktree's record holds no batch, and the step to
+ * (`routeBatch`), where the work item stands in a request, as `requested`
+ * says, and the worktree's record holds no batch, and the step to
  * look at the change (`route-left.ts#lookOwed`), where the head's record
- * holds none. A step that stands in the worktree alone is committed as it
+ * holds none. A question of the batch is answered through the request alone,
+ * so one written for a work item in none would park its chain for good. A step that stands in the worktree alone is committed as it
  * stands, and none is added.
  *
  * Its caller asks it at each turn of the daemon's chain, before the turn
@@ -495,13 +497,13 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
  * would name. It throws what `commitRecords` throws, a record that cannot be
  * read among the causes, with nothing committed.
  */
-export async function commitRouteOwes(place: Place, standing: Standing, skeleton: SkeletonName, inTurn: InTurn = AT_ONCE): Promise<boolean> {
+export async function commitRouteOwes(place: Place, standing: Standing, skeleton: SkeletonName, requested: boolean, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const judgment = judgmentOf(standing);
   if (judgment === null || ["parked", "route"].includes(stepUnder(skeleton, standing).is)) return false;
   const { worktree, directory } = place;
   const file = join(directory, RECORD_FILE);
   const atHead = async (name: string): Promise<string> => (await fileAt(worktree, standing.head, join(standing.directory, name))) ?? "";
-  const asks = holdsBatch(readDecisionRecord(repositoryFileText(file) ?? "")) ? [] : await routeBatch(worktree, standing, skeleton, await atHead(ROUTING_FILE));
+  const asks = !requested || holdsBatch(readDecisionRecord(repositoryFileText(file) ?? "")) ? [] : await routeBatch(worktree, standing, skeleton, await atHead(ROUTING_FILE));
   const looks = judgment.route === "direct" && lookOwed(judgment, await atHead(RECORD_FILE)) !== null;
   if (asks.length === 0 && !looks) return false;
   const write = (): void => {

@@ -395,7 +395,7 @@ export class ChainRunSubject {
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
         // What a judgment at the head still owes the record comes before the act of any step, the batch's write that says no judgment was owed among them.
-        if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item))) continue;
+        if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, held.item.request !== null, this.turnOf(held.item))) continue;
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
         const act = await stepAct(read, { alone, released, request: held.item.request, takes }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
         // The base the start named is the first step's to take, and no later step's.

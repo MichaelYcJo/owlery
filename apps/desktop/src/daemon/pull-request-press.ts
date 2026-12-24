@@ -117,7 +117,9 @@ export type PressPlan = PressSends | { refused: string; nameWaits?: true };
  * names another branch (`word-commit.ts#nameOwed`), a branch's new name waits
  * for its commit. The pull request's check finds the routing by the branch's
  * name and would find none at that head, so the press is refused, and refused
- * with git's reason where git cannot read that file.
+ * with git's reason where git cannot read that file. The refusal says what
+ * opens the pull request once the name is committed: the next press on a
+ * hotfix branch, whatever the head holds, and a new inspection elsewhere.
  * It sends from the base branch where git names a commit for it, otherwise
  * from the base commit, otherwise from the head.
  */
@@ -126,7 +128,8 @@ export async function pressPlan(item: PressedItem, branch: string, reads: PlanRe
   if (head === null) return { refused: pressSays(`the branch ${branch} is gone`) };
   const [inspection, prefix] = await Promise.all([reads.inspection(head), reads.prefix()]);
   const reading = reads.reading();
-  const offer = pullRequestOffer({ ...reads.listed(), inspection, hotfix: hotfixBranch(prefix, branch), commitMarks: reading?.head === head ? reading.marks : [] });
+  const hotfix = hotfixBranch(prefix, branch);
+  const offer = pullRequestOffer({ ...reads.listed(), inspection, hotfix, commitMarks: reading?.head === head ? reading.marks : [] });
   // The press read the inspection, and the work item stands, not archived, with its branch, so the offer gives nothing here for a stored pull request that is open or merged, and where the work item offers its stopped pull request stage again, with no pull request stored or a closed one.
   if (offer === null) return { refused: pressSays(item.pullRequest === null || item.pullRequest.state === "closed" ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`) };
   if (offer.offers === "refused") return { refused: offer.says };
@@ -141,7 +144,8 @@ export async function pressPlan(item: PressedItem, branch: string, reads: PlanRe
       return { refused: sendFailedSays(error) };
     }
     if (nameOwed(routing, branch)) {
-      const lets = offer.offers === "hotfix" ? "press again once a commit holds it" : "that commit lapses the cleared inspection, so the pull request opens after a new inspection";
+      // The name's commit lapses a cleared inspection, and a hotfix branch then opens with none.
+      const lets = hotfix !== null ? "press again once a commit holds it" : "that commit lapses the cleared inspection, so the pull request opens after a new inspection";
       return { refused: pressSays(`${relative(item.worktree, join(directory, ROUTING_FILE))} at the branch's head still names the old branch ${declaredBranch(routing ?? "") ?? ""}. Owlery now tries to commit the new name: ${lets}`), nameWaits: true };
     }
   }

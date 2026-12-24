@@ -388,8 +388,8 @@ describe("the orchestrator's judgment of a route left to it", () => {
     /** Commits the worktree's `routing.md` alone, as a person or a branch's new name does. */
     const taken = ({ repo }: Made): void => void git(repo, "commit", "--quiet", "-m", "chore: another commit", "--", ROUTING);
     const OWES = "chore: record what the judgment of the work item's route asks the person";
-    /** What the judgment at the head still owes the record, committed or found owed nothing. */
-    const owes = async (made: Made): Promise<boolean> => commitRouteOwes(made.place, await made.read(), OWL_CHAIN_SKELETON);
+    /** What the judgment at the head still owes the record of a work item in a request, or in none, committed or found owed nothing. */
+    const owes = async (made: Made, requested = true): Promise<boolean> => commitRouteOwes(made.place, await made.read(), OWL_CHAIN_SKELETON, requested);
 
     it("is committed as it stands, once and with no second question or step, and none is found after it or where none was left (#1941 S1)", async () => {
       const issue = fromIssue();
@@ -518,6 +518,17 @@ describe("the orchestrator's judgment of a route left to it", () => {
       await leaves(unbuilt, LOOKED);
       taken(unbuilt);
       expect(await owes(unbuilt)).toBe(false);
+    });
+
+    it("has no question written for a work item in no request, whose questions no screen shows, and still has its step to look at the change (#1959, round 1 finding 1)", async () => {
+      const made = fromIssue();
+      built(made.repo);
+      await leaves(made, LOOKED);
+      cutsRecord(made);
+      taken(made);
+      expect(await owes(made, false)).toBe(true);
+      expect([recordAt(made.repo).questions, recordAt(made.repo).steps.length, status(made.repo)]).toEqual([[], 1, []]);
+      expect(await owes(made, false)).toBe(false);
     });
 
     it("has both committed together for a judgment of direct of a work item made from an issue, the questions alone where the record holds the step, and nothing at the step `route`, whose judgment comes first (#1959, J3)", async () => {

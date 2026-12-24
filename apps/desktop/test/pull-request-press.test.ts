@@ -181,6 +181,10 @@ describe("whether the press sends, and what, once it was taken", () => {
     expect(await pressPlan(ITEM, BRANCH, planReads([], { inspection: null, prefix: { is: "set", prefix: "owlery/" }, routing: naming("owlery/old") }))).toEqual({ refused: `The pull request does not open: ${PATH} at the branch's head still names the old branch owlery/old. Owlery now tries to commit the new name: press again once a commit holds it.`, nameWaits: true });
   });
 
+  it("says to press again on a hotfix branch whose head is cleared too, since the name's commit lapses that inspection and the branch then opens with none (#1959, round 1 finding 2)", async () => {
+    expect(await pressPlan(ITEM, BRANCH, planReads([], { prefix: { is: "set", prefix: "owlery/" }, routing: naming("owlery/old") }))).toEqual({ refused: `The pull request does not open: ${PATH} at the branch's head still names the old branch owlery/old. Owlery now tries to commit the new name: press again once a commit holds it.`, nameWaits: true });
+  });
+
   it("refuses with git's reason, and asks for no commit, where git cannot read the routing at the head, and sends a head that holds no routing or one that names the branch (#1959, P4)", async () => {
     expect(await pressPlan(ITEM, BRANCH, planReads([], { routing: () => Promise.reject(new Error("fatal: bad object cccc")) }))).toEqual({ refused: "The pull request does not open: fatal: bad object cccc." });
     for (const routing of [naming(BRANCH), () => Promise.resolve(null)]) expect(await pressPlan(ITEM, BRANCH, planReads([], { routing }))).toMatchObject({ under: "cleared" });
