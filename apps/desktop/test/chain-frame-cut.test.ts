@@ -8,14 +8,14 @@
 // `chain-inspection-cut.test.ts` and `chain-merge-cut.test.ts`, and the runs
 // these cases take in `cut-stages.ts#cutStages`. Every session runs on the
 // fake adapter, and no case starts an agent.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { withAnswer } from "../src/daemon/decision-record-text";
 import { asksFold, builds, crafterRouting, foldBlock, framedFiles, judges, noted, planOf, roles } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
-import { type Cut, DECISIONS, LEAVES, STEP, committedOnce, cutStages, ended, readsHead, readsKept, recorded, rewrites, standsOf, steps, under } from "./cut-stages";
+import { type Cut, DECISIONS, LEAVES, STEP, committedOnce, cutStages, ended, keptAt, nothingWritten, readsHead, readsKept, recorded, rewrites, standsOf, steps, under } from "./cut-stages";
 import { branchOf, git } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -103,6 +103,35 @@ describe("a frame whose commit was cut or refused", () => {
     expect((await ended(c)).state).toBe("rested");
     expect(started.slice(before).map(({ role }) => role?.role)).toEqual(cut.then);
     expect([under(worktree, cut.subject).length, steps(worktree), readsHead(worktree, files[0] ?? "").includes("Framed "), status(worktree)]).toEqual([1, STEP(), true, []]);
+  });
+
+  it.each(FRAMES)("runs again where the person put its files back meanwhile, so one commit holds the framer's files and the step once, for %s", async (_what, cut, files) => {
+    const { worktree, next } = await cutAt(cut, { then: nothingWritten });
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    expect((await ended(c)).state).toBe("rested");
+    expect([started(), under(worktree, cut.subject).length, steps(worktree), status(worktree)]).toEqual([["framer", ...cut.then], 1, STEP(), []]);
+    expect(recorded(worktree).decisions.filter(({ grounds }) => grounds.includes(`${files[0] ?? ""} no longer holds what the stage left`))).toHaveLength(1);
+  });
+
+  it("hands over what the framer that runs again asks beside the answers the person gave the first one, none twice, and waits for it", async () => {
+    const row = (at: number, asks: string): string => `| Q${String(at)} | ${asks} | a person | (a) Yes. (b) No. | (a) | open |\n`;
+    const HEAD = "\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n";
+    let runs = 0;
+    const cut: Cut = { ...FRAME, given: { framer: (cwd) => frames((runs += 1) === 1 ? HEAD + row(1, ASKS) + row(2, "Does it start?") : HEAD + row(1, "Is it blue?") + row(2, ASKS))(cwd) } };
+    const { worktree, runDir, next } = await cutAt(cut, {
+      then: (at, dir) => {
+        rewrites((text) => withAnswer(withAnswer(text, 1, "It ends with none."), 2, "It does."))(at);
+        writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" }));
+      },
+    });
+    refuseOnce(worktree, cut.subject);
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    const chain = await ended(c);
+    expect([chain.state, started(), under(worktree, cut.subject).length]).toEqual(["parked", ["framer"], 1]);
+    expect(recorded(worktree).questions.map(({ asks, state }) => [asks, state.is])).toEqual([[ASKS, "answered"], ["Does it start?", "answered"], ["Is it blue?", "open"]]);
+    expect(existsSync(keptAt(runDir))).toBe(false);
   });
 
   it("holds the question the framer left for the person once, with the answer they gave before the chain ran, in the batch and in the row of `frame/questions.md`, and parks on none (S2, S5)", async () => {

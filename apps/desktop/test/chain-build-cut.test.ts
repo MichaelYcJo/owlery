@@ -14,8 +14,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { askBlock, builds, clean, framedForBuild, noted, phaseOf, phaseRecord, planOf, roles } from "./chain-roles";
-import { type Cleanups, DIRECTORY, head, refuseOnce, status, write } from "./chain-work-item";
-import { type Cut, DECISIONS, LEAVES, STEP, committedOnce, cutStages, ended, keptAt, readsHead, readsKept, recorded, standsOf, steps, under } from "./cut-stages";
+import { type Cleanups, DIRECTORY, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
+import { type Cut, DECISIONS, LEAVES, STEP, committedOnce, cutStages, ended, keptAt, nothingWritten, readsHead, readsKept, recorded, standsOf, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -83,6 +83,16 @@ describe("a build's phase whose commit was cut or refused", () => {
       expect(readsHead(worktree, PLAN)).toBe(closedBy(moved, closing(worktree, 2)));
       expect([under(worktree, BUILD.subject).length, steps(worktree), existsSync(keptAt(runDir)), status(worktree)]).toEqual([1, STEP(), false, []]);
     }
+  });
+
+  it("is built again where the person cleaned the worktree meanwhile, so its phase is closed by a commit that holds its record", async () => {
+    const { worktree, next } = await cutAt(BUILD, { then: nothingWritten });
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    expect((await ended(c)).state).toBe("rested");
+    expect([started(), under(worktree, BUILD.subject).length, steps(worktree), status(worktree)]).toEqual([["crafter", ...BUILD.then], 1, STEP(), []]);
+    expect(commitsAfterMain(worktree).find(({ subject }) => subject === BUILD.subject)?.paths).toContain(phaseRecord(1));
+    expect(recorded(worktree).decisions[0]?.grounds).toContain(`${phaseRecord(1)} no longer holds what the stage left`);
   });
 
   it("gets one ruling on the question it asked, before the next phase (S4)", async () => {

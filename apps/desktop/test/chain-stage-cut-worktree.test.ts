@@ -13,10 +13,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { withDecision, withReversal, withStepTaken } from "../src/daemon/decision-record-text";
-import { fixes } from "./chain-roles";
-import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, head, status, write } from "./chain-work-item";
+import { clean, fixes, leavesBlock } from "./chain-roles";
+import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
-import { CUTS, type Cut, DECISIONS, ROUND, STEP, cutStages, ended, keptAt, leaving, nothingWritten, readsHead, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, LEAVES, ROUND, STEP, cutStages, ended, keptAt, leaving, nothingWritten, readsHead, readsKept, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -80,6 +80,33 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     expect(await second.c.startChain(1)).toBe("done");
     await ended(second.c);
     expect([steps(carried.worktree), second.started(), under(carried.worktree, cut.subject).length, existsSync(keptAt(carried.runDir)), status(carried.worktree)]).toEqual([STEP("taken"), cut.then, 1, false, []]);
+  });
+
+  it.each([CUTS.round, CUTS["fix-pass"]])("keeps a copy of the text a person wrote at its record, which the stage that runs again writes over, and names the copy in the decision that says why, for the stage $is (S8)", async (cut) => {
+    let wrote = "";
+    const { worktree, runDir, next } = await cutAt(cut, { then: (at) => writeFileSync(join(at, ROUND), (wrote = `${readFileSync(join(at, ROUND), "utf8")}A person's line.\n`)) });
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    expect((await ended(c)).state).toBe("rested");
+    expect(started()).toEqual([cut.role ?? "crafter", ...cut.then]);
+    expect(readsHead(worktree, ROUND)).not.toContain("A person's line.");
+    const copy = `taken-back/1/1/files/${ROUND}`;
+    expect(readFileSync(join(runDir, copy), "utf8")).toBe(wrote);
+    const said = recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ grounds }) => grounds);
+    expect(said).toEqual([expect.stringContaining(`What stood at \`${ROUND}\` is kept in \`${copy}\` of Owlery's run folder.`)]);
+    expect([under(worktree, cut.subject).length, steps(worktree), status(worktree)]).toEqual([1, STEP(), []]);
+  });
+
+  it("leaves each of its steps once where a word of the person's on one of them was committed between two refusals, the one marked taken beside the one the stage leaves again (S9, H4)", async () => {
+    const cut: Cut = { ...CUTS.round, given: { proofer: (given) => `${LEAVES}\n${leavesBlock("Tell the readers.", "By mail.", "It leaves the machine.")}\n${clean(given)}` } };
+    const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" })) });
+    const { c } = await next();
+    expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: 1 })).toMatchObject({ type: "done" });
+    await until(() => (git(worktree, "log", "-1", "--format=%s").trim() === "chore: record that the person took step 1" ? true : undefined), "the commit of the person's word");
+    refuseOnce(worktree, cut.subject);
+    expect(await c.startChain(1)).toBe("done");
+    await ended(c);
+    expect(steps(worktree)).toEqual([["Publish the page.", "taken"], ["Publish the page.", "left"], ["Tell the readers.", "left"]]);
   });
 
   it("is committed on the head as it stands where the branch gained a commit, with its step once under the next id where another block took its own, though a daemon closed as it finished it (S6)", async () => {

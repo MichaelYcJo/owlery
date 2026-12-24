@@ -117,7 +117,7 @@ export interface CreationUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch, and says whether anything the lists carry changed. */
   readBranch: (held: Held) => Promise<boolean>;
-  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, the texts of its failed checks, and the commit of a stage's record it keeps until that stands (`stage-commit-kept.ts`). The copies of what was written in the merges of an earlier work item of the id are a person's, so they are set aside (`taken-back-copies.ts#setCopiesAside`). */
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, the texts of its failed checks, and the commit of a stage's record it keeps until that stands (`stage-commit-kept.ts`). The copies kept of texts of an earlier work item of the id are a person's, so they are set aside (`taken-back-copies.ts#setCopiesAside`). */
   dropKept: (workItemId: number) => void;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;

@@ -166,7 +166,7 @@ export interface WorkItemsUses {
   storedWorkOf: (workItemId: number) => StoredWork | null;
   /** Removes the store of an archive that removed the work item's folder, its manifest first, and frees the folder's path for a creation (`daemon-archive.ts#ArchiveSubject.removeStoreOf`). */
   removeStoreOf: (workItemId: number) => Promise<void>;
-  /** Removes the copies of what was written in the work item's merges that were taken back (`taken-back-copies.ts#dropCopies`). */
+  /** Removes the copies of what was written in the work item's merges that were taken back and at a record a stage wrote again (`taken-back-copies.ts#dropCopies`). */
   dropCopies: (workItemId: number) => void;
   /** Each text those copies hold, by its path from the run folder, and each folder of them that cannot be read, as a loss names them (`taken-back-copies.ts#keptTexts`). */
   keptTexts: (workItemId: number) => string[];
@@ -464,7 +464,8 @@ export class WorkItemsSubject {
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
    *   frees the folder's path for a creation, and the copies of what was
-   *   written in its merges that were taken back, whose texts the loss named.
+   *   written in its merges that were taken back and at a record a stage
+   *   wrote again, whose texts the loss named.
    *   Where a folder of the copies cannot be read, the loss named that
    *   folder and every copy stays. Where git reads nothing in the
    *   repository's folder, nothing on disk is removed, neither the store nor

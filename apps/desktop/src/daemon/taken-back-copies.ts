@@ -1,5 +1,7 @@
 // The copies the daemon keeps of what a crafter, a hook or a person wrote in
-// a merge of the base before it takes that merge back (#1875, H1): where they
+// a merge of the base before it takes that merge back (#1875, H1), and of the
+// text another hand wrote at a record of Owlery's before the stage that
+// writes that record runs again (`cut-commit.ts#takesBack`): where they
 // stand in the daemon's run folder (`takenBackFolder`), the making of one
 // (`keepCopy`), its removal where the take-back failed and lost nothing
 // (`removeCopy`), and with a work item that is deleted (`dropCopies`), the
@@ -7,7 +9,7 @@
 // clause a sentence names them with (`copySays`, H2), which `withoutCopies`
 // takes out of a sentence an agent is handed. `keptTexts` lists what a delete
 // of the work item loses of them. What a copy holds is decided in
-// `merge-take-back.ts`. The module runs no git, and it makes and
+// `merge-take-back.ts` and in `cut-commit.ts`. The module runs no git, and it makes and
 // removes nothing through a link in the place of one of its own folders, so
 // it writes nothing outside the run folder.
 import { type Dirent, constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";
@@ -120,7 +122,7 @@ export function dropCopies(runDir: string | undefined, workItemId: number): void
     if (unread.length > 0) throw new Error(`the daemon cannot read ${listedWords(unread.map(pathSaid))}`);
     rmSync(kept, { recursive: true, force: true });
   } catch (error) {
-    console.error(`the copies of what was written in the merges of work item ${String(workItemId)} were not removed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`the copies kept of texts of work item ${String(workItemId)} were not removed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -139,7 +141,7 @@ export function setCopiesAside(runDir: string | undefined, workItemId: number): 
     let number = 1;
     while (lstatSync(`${kept}-earlier-${String(number)}`, { throwIfNoEntry: false }) !== undefined) number += 1;
     renameSync(kept, `${kept}-earlier-${String(number)}`);
-    console.error(`copies of what was written in the merges of an earlier work item ${String(workItemId)} were set aside in ${kept}-earlier-${String(number)}`);
+    console.error(`copies kept of texts of an earlier work item ${String(workItemId)} were set aside in ${kept}-earlier-${String(number)}`);
   } catch (error) {
     console.error(`the copies kept for an earlier work item ${String(workItemId)} were not set aside: ${error instanceof Error ? error.message : String(error)}`);
   }
