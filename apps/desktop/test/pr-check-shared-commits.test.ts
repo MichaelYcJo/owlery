@@ -113,6 +113,17 @@ const built = (newer: Newer, held: boolean, shares: Shares, resolves?: (repo: st
   return { ...made, cleared };
 };
 
+/** Has `main` merge a branch of one file, in a merge commit whose resolution a party wrote, so `main`'s own newest commit is that merge, dated to stay on its side of the common commit. */
+function baseResolves(repo: string, newer: Newer): void {
+  dated(newer === "common" ? "2026-01-02T12:00:00Z" : "2026-01-04T00:00:00Z", () => {
+    git(repo, "branch", "side", "main~1");
+    on(repo, "side", () => write(repo, "side.txt", "A side\n"));
+    git(repo, "checkout", "--quiet", "main");
+    merge(repo, "side", [], () => write(repo, "side.txt", "A side, edited in the base's merge\n"));
+    git(repo, "checkout", "--quiet", "feature");
+  });
+}
+
 /** Has `main` take the branch `other`, by a merge commit or by a fast-forward of it once `other` has merged `main`. */
 function baseTakesOther(repo: string, how: "a merge commit" | "a fast-forward" = "a merge commit", writes?: () => void): void {
   if (how === "a fast-forward") {
@@ -196,6 +207,8 @@ describe("a cleared inspection over more than one shared commit", () => {
     for (const newer of ORDERS) {
       for (const how of ["a merge commit", "a fast-forward"] as const) {
         const first = await worlds[newer].before.copy(cleanups);
+        // A resolution among the commits a round did not read owes the round whatever their count, so the base's own commit is a merge that holds one.
+        baseResolves(first.repo, newer);
         merge(first.repo, "main");
         baseTakesOther(first.repo, how);
         answers.push([newer, how, "S1", shared(first.repo, "HEAD"), ...(await answersAt(first))]);
@@ -268,11 +281,7 @@ describe("a cleared inspection over more than one shared commit", () => {
     for (const newer of ORDERS) {
       const made = await worlds[newer].before.copy(cleanups);
       const { repo } = made;
-      git(repo, "branch", "side", "main~1");
-      on(repo, "side", () => write(repo, "side.txt", "A side\n"));
-      git(repo, "checkout", "--quiet", "main");
-      dated(newer === "common" ? "2026-01-02T12:00:00Z" : "2026-01-04T00:00:00Z", () => merge(repo, "side", [], () => write(repo, "side.txt", "A side, edited in the base's merge\n")));
-      git(repo, "checkout", "--quiet", "feature");
+      baseResolves(repo, newer);
       merge(repo, "main");
       baseTakesOther(repo);
       expect(shared(repo, "HEAD"), newer).toBe(2);

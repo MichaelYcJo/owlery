@@ -61,8 +61,18 @@ describe("two delegated work items whose branches hold one commit", () => {
     type Made = (typeof stood.workItems)[number] & { branch: string };
     const [first, second] = stood.workItems as [Made, Made];
     const gh = turnGh(stood.made.base);
-    // The base gains a commit of its own, and the second work item takes it after its inspection.
-    const own = dated(date, () => baseMoved(stood.made, stood.remote, { "base.txt": "The base's own commit\n" }));
+    // The base gains a merge of its own whose resolution a party wrote, which owes a review round where it reads as the branch's, and the second work item takes it after its inspection.
+    const own = dated(date, () => {
+      baseMoved(stood.made, stood.remote, { "base.txt": "The base's own commit\n" });
+      const mover = join(stood.made.base, "mover-1");
+      git(mover, "checkout", "--quiet", "-b", "side", "HEAD~1");
+      commitFile(mover, "side.txt", "A side\n");
+      git(mover, "checkout", "--quiet", BASE);
+      git(mover, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+      commitFile(mover, "side.txt", "A side, edited in the merge\n");
+      git(mover, "push", "--quiet", "origin", BASE);
+      return head(mover);
+    });
     git(second.worktree, "fetch", "--quiet", "origin");
     git(second.worktree, "merge", "--quiet", "--no-edit", STORED_BASE);
     const at = head(second.worktree);
