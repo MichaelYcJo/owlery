@@ -29,7 +29,7 @@ const OTHER = { title: "Another work item" };
 /** The lines of `two.txt`, with the two the worktree changes, far enough apart to stand in a hunk each. */
 const TWO = (second: string, late: string): string => Array.from({ length: 40 }, (_, at) => (at === 1 ? second : at === 37 ? late : `line ${String(at + 1)}`)).join("\n") + "\n";
 
-/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the sessions and the work items of the last lists it took and each error its code threw. */
+/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the last lists the daemon sent, the sessions and the work items of the last ones the page took and each error its code threw. */
 const LATE = `(() => {
   window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null, errors: [] };
   // An answer drawn into a state it no longer fits throws in the page, where no part of the window says it. A notice of the engine's own watch of sizes is no error of the page's code.
@@ -46,7 +46,11 @@ const LATE = `(() => {
     const text = read.get.call(this);
     if (typeof text !== "string" || !(this.target instanceof WebSocket)) return text;
     const message = JSON.parse(text);
-    if (this.isTrusted && window.__late.keep.includes(message.type)) { window.__late.kept.push(text); return '{"type":"kept"}'; }
+    if (this.isTrusted && window.__late.keep.includes(message.type)) {
+      window.__late.kept.push(text);
+      if (message.type === "inbox") window.__late.lists = text;
+      return '{"type":"kept"}';
+    }
     if (message.type === "inbox") {
       window.__late.sessions = message.sessions.map((each) => each.id);
       window.__late.items = message.workItems.map((each) => each.id);
@@ -93,7 +97,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
 
   /**
    * Presses the element `selector` finds, runs `meanwhile`, and lets go,
-   * with no answer kept back any more. It gives whether the pressed element
+   * with no answer but the lists kept back any more. It gives whether the pressed element
    * stood in the page at the release, and how often the Changes tab was drawn
    * in between.
    */
@@ -107,8 +111,8 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     })()`);
     await meanwhile();
     await value(FRAMES_PAST);
-    // What the click asks for is answered at the daemon's own pace.
-    await value(`window.__late.keep = []`);
+    // What the click asks for is answered at the daemon's own pace. Lists kept back stay so, since the daemon's next ones would take the place of those a case handed over.
+    await value(`window.__late.keep = window.__late.keep.filter((kind) => kind === "inbox")`);
     const during = await value<{ stood: boolean; drawn: number }>(`(() => { window.__watch.disconnect(); return { stood: window.__pressed.isConnected && window.__pressed.checkVisibility(), drawn: window.__drawn }; })()`);
     await held.release();
     return during;
@@ -143,9 +147,9 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await value(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
     await app.until(`document.querySelectorAll('${HUNK}').length === 2`, "the two hunks not staged");
   };
-  /** Hands the page its last lists without the work item `id`, as an `inbox` after its delete gives them, and leaves the daemon as it is. */
+  /** Hands the page its last lists without the work item `id`, as an `inbox` after its delete gives them, and leaves the daemon as it is, whose own lists are kept back from now on. */
   const withoutItem = (id: number): Promise<unknown> =>
-    value(`(() => { const lists = JSON.parse(window.__late.lists); lists.workItems = lists.workItems.filter((each) => each.id !== ${String(id)}); window.__late.hand(JSON.stringify(lists)); })()`);
+    value(`(() => { window.__late.keep.push("inbox"); const lists = JSON.parse(window.__late.lists); lists.workItems = lists.workItems.filter((each) => each.id !== ${String(id)}); window.__late.hand(JSON.stringify(lists)); })()`);
   const HUNK = '#changes [data-path="two.txt"] .file-body button[data-index-act]';
   const staged = (): string => git(found.worktree, "diff", "--cached", "--name-only");
 
@@ -502,7 +506,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app.click("#records-cancel");
   });
 
-  it("keeps the view of a work item the lists dropped until the release, where another answer has the view drawn, and stays on the view the click opened (#1971, S8)", async () => {
+  it("keeps the view of a work item the lists dropped until the release, where another answer has the view drawn, and stays on the view the click opened, or on that view where the lists hold its work item again (#1971, S8)", async () => {
     const toFiles = async (): Promise<void> => {
       await keep();
       await openView(found);
@@ -521,6 +525,15 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     expect((await pressWhile("#files .files-says", drops)).stood).toBe(true);
     await app.until(`!document.getElementById("inbox-screen").hidden && document.getElementById("work-item-view").hidden`, "the inbox after the release");
     await value(`window.__late.hand(window.__late.lists)`);
+
+    // The lists hold the work item again by the release.
+    await toFiles();
+    expect((await pressWhile("#files .files-says", async () => {
+      await drops();
+      await value(`window.__late.hand(window.__late.lists)`);
+    })).stood).toBe(true);
+    await value(FRAMES_PAST);
+    expect(await value(viewOf(found.title))).toBe(true);
 
     await toFiles();
     expect((await pressWhile(`#repositories button[data-work-item="${String(other.id)}"]`, drops)).stood).toBe(true);
