@@ -28,11 +28,11 @@ reads the same answer for the same two names
 
 The merge runs under the configuration the check's git reads, as
 `lib/merge_resolution.py` does; the pull request's runner holds no person's
-configuration, and the daemon runs it with no global and no system one. It
-writes objects into the repository, and no ref, no index and no file of a
-worktree. Its commits hold one author and one date, so the same shared
-commits give the same id at every reading. Each git command is built by
-`lib/gitcmd.py#argv`.
+configuration, and the daemon runs it with no global and no system one,
+and with no attributes file but the repository's own. It writes objects
+into the repository, and no ref, no index and no file of a worktree. Its
+commits hold one author and one date, so the same shared commits give the
+same id at every reading. Each git command is built by `lib/gitcmd.py#argv`.
 
 Standard library only, and Python 3.9 syntax; it imports `gitcmd` beside
 it.

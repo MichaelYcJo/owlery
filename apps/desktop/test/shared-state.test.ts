@@ -1,12 +1,13 @@
 // layer: process
 // The shared state of two names (`src/daemon/shared-state.ts`): the commits
 // they share, git's merge of them and the paths it conflicts at, how many git
-// processes it starts, that its merge holds no person's git configuration, what it gives in a repository only that
+// processes it starts, that its merge holds no person's git configuration and
+// no attributes file of theirs, what it gives in a repository only that
 // configuration trusts, that it writes no ref, and that the pull request check's reading
 // (`pr-check/lib/shared_state.py`) gives the same answer, the commit's id
 // among it. What a lapsed inspection reads of it stands in
 // `pr-check-shared-commits.test.ts`.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -133,6 +134,25 @@ describe("the shared state of two names", () => {
     writeFileSync(join(repo, ".git", "info", "attributes"), "both.txt merge=whole\n");
     const { state } = await withEnvironment({ GIT_CONFIG_GLOBAL: config }, () => sharedState(repo, "leftPair", "rightPair"));
     expect(git(repo, "show", `${state ?? ""}:both.txt`)).toBe(nine("one, on one", "nine, on two"));
+  });
+
+  it("holds no attributes file of the person's, in the home folder or where `XDG_CONFIG_HOME` names it, and none of the machine's, so a merge driver of git's own that such a file names leaves the conflict it would end", async () => {
+    const { repo } = criss();
+    const home = join(repo, "..", "home");
+    write(home, ".config/git/attributes", "clash.txt merge=union\n");
+    const plain = await sharedState(repo, "leftPair", "rightPair");
+    expect(plain.conflicts).toEqual(["clash.txt", "kept.txt"]);
+    // A git that reads the file as the machine's own, unless it is told to read none: where a machine's stands is built into git.
+    const bin = join(repo, "..", "machine-git");
+    mkdirSync(bin);
+    const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    standIn(join(bin, "git"), [`[ "$GIT_ATTR_NOSYSTEM" = 1 ] && exec '${real}' "$@"`, `exec '${real}' -c core.attributesFile='${join(home, ".config/git/attributes")}' "$@"`].join("\n"));
+    for (const given of [{ HOME: home, XDG_CONFIG_HOME: undefined }, { XDG_CONFIG_HOME: join(home, ".config") }, { PATH: `${bin}:${process.env.PATH ?? ""}` }]) {
+      // Git takes the driver the file names where nothing holds it back.
+      const taken = withEnvironment(given, () => spawnSync("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", "one", "two"], { cwd: repo, encoding: "utf8" }).stdout);
+      expect(taken.trim().split("\n").slice(1), JSON.stringify(given)).toEqual(["kept.txt"]);
+      expect(await withEnvironment(given, () => sharedState(repo, "leftPair", "rightPair")), JSON.stringify(given)).toEqual(plain);
+    }
   });
 
   it("gives the commits two names share in a repository of another owner that only the person's own configuration trusts, and no state where there is more than one, since the merge of them holds no such configuration", async () => {

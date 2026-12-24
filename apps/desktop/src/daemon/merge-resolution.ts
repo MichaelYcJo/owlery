@@ -9,10 +9,10 @@
 // git's own merge is the one the git that reads it makes, under the
 // configuration that git reads. The pull request's runner holds no person's
 // configuration, so each command here runs with no global and no system
-// configuration of git (`RESOLUTION_ENV`): a merge driver or a `merge.*`
-// setting of the person's own then changes neither reading, and a setting the
-// repository's own configuration holds changes both where both read the same
-// clone.
+// configuration of git and with no attributes file but the repository's own
+// (`RESOLUTION_ENV`): a merge driver or a `merge.*` setting of the person's
+// own then changes neither reading, and a setting the repository's own
+// configuration holds changes both where both read the same clone.
 import { execFile } from "node:child_process";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
@@ -22,8 +22,8 @@ export interface Resolution {
   why: string | null;
 }
 
-/** The environment git reads a resolution under, on top of the daemon's own: no global and no system configuration file. */
-export const RESOLUTION_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } as const;
+/** The environment git reads a resolution under, on top of the daemon's own: no global and no system configuration file, and no attributes file of the person's or the machine's. Git reads the person's from `git/attributes` under `XDG_CONFIG_HOME`, or under `~/.config` where that is not set, though no configuration names it, and such a file can give a path a merge driver git holds itself. Git reads `safe.directory` from the configuration taken away here, so in a repository only the person's own configuration trusts, each command under this environment fails. */
+export const RESOLUTION_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1", XDG_CONFIG_HOME: "/dev/null" } as const;
 
 /** The command that prints each path where a merge commit differs from git's own merge of its parents, with the merge after it. The submodule flag keeps a moved submodule pointer in the listing. */
 const COMMAND = ["show", "--remerge-diff", "--ignore-submodules=none", "--format=", "--name-only"];

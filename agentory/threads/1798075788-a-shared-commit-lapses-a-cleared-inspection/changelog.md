@@ -7,10 +7,11 @@ Issue #1907: another work item's branch can hold a commit of this branch, and re
 - **The inspection stands in such a history.** Owlery and the pull request check now compare with git's own merge of the commits the two share, so what the base held already reads neither as a change of the branch nor as one of the base.
 - **Owlery owes no review round for a commit the base holds.** Its walks of the branch's commits leave out every commit the base holds, as the check's walks did before. A commit of the branch's own still counts as it did, and so does a merge on the branch whose conflict was resolved by hand.
 - **A line the base took back now lapses the inspection where the merge keeps it.** In such a history, the answer turned on which of the two shared commits was the newer one, and one of the two orders let the inspection stand.
+- **A merge reads the same whatever attributes file you keep.** A git attributes file of your own, such as `~/.config/git/attributes`, can have git end a conflict by itself. Owlery read a merge under that file, and the pull request check does not have it, so the two could differ on whether an inspection lapsed. Owlery now reads merges without it. This holds with one shared commit too.
 
 ## What stays
 
-- Where a branch and its base share one newest commit, both readers answer as before.
+- Where a branch and its base share one newest commit, both readers answer as before, but for a merge that such an attributes file touched.
 
 ## What this does not cover
 
