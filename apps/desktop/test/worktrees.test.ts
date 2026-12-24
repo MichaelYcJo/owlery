@@ -379,6 +379,13 @@ describe("createWorktree", () => {
       expect(message).toContain(`\nThe branch remote-only was not removed again: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`);
     });
 
+    it("says that no branch is left where a hook removed the one it made before git refused its upstream", async () => {
+      const { repo, create, lock } = fromRemote();
+      standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "committed "*" refs/heads/remote-only") [ -e '${lock}' ] || { : > '${lock}'; git -c core.hooksPath=/dev/null update-ref -d refs/heads/remote-only; } ;; esac\nexit 0`);
+      await expect(create()).rejects.toThrow("The branch remote-only is gone");
+      expect(localBranches(repo)).toEqual(["main"]);
+    });
+
     it("removes no branch it made where git cannot say at which commit it stands: the refusal says so where the upstream was not written, and the log where git made no worktree", async () => {
       const { base, repo, create, lock, logged } = await refusedAfterTheBranch();
       gitThat(cleanups, base, '[ "$1" = for-each-ref ] && [ "$3" = refs/heads/remote-only ]', "refuse");

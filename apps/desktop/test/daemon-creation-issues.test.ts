@@ -353,6 +353,15 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
   });
 
+  it("logs nothing of the branch of an undone creation that a hook removed before", async () => {
+    const { repo, root, c } = await picking();
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'git -c core.hooksPath=/dev/null update-ref -d refs/heads/owlery/start-from-an-issue\necho "lint refused the commit" >&2\nexit 1');
+    const said = logged();
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
+    expect([said, existsSync(join(root, "project", "start-from-an-issue"))]).toEqual([[], false]);
+  });
+
   it("removes no branch of an undone creation where git cannot say what commits it holds, and logs that", async () => {
     const { base, repo, c } = await picking();
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
