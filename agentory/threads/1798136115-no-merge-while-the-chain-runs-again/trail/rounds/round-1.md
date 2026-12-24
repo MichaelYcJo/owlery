@@ -29,6 +29,11 @@ The case of M3 and M6 already holds the state that shows it. In `apps/desktop/te
     expect(await behind).toEqual({ type: "error", requestId: 4, message: changedSays(w.first) }); // new
 ```
 
+```aicd
+verdict: fixed d306377cd
+answer: The case of M3 and M6 in `apps/desktop/test/merge-ask.test.ts` gains the round's two statements: a second press waits behind the first, the person changes the route, and both presses are refused with the sentence that names the change. With the read of the stored route moved into the queued act, the case fails, since the second press is answered `pullRequestMerged`. The source is unchanged.
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks, but for the ten hosted jobs, which are open in `gaps.md` as the orchestrator's. Both merges of a work item's pull request go through `apps/desktop/src/daemon/merge-ask.ts:49`. That act runs in the worktree's turn, which every commit of a route change (`apps/desktop/src/daemon/daemon-route.ts:321`) and every chain's start takes. Each change of the route that is committed moves the head, since the direct route, the one that writes nothing, is refused where the work item has records (`apps/desktop/src/daemon/route-change.ts`, `changeTaken`), and a delegated merge needs those records.
