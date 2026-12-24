@@ -251,6 +251,7 @@ describe("a request whose folders all stand and whose batch is answered", () => 
   ])("starts at the daemon's start the chain that %s, with no window connected, since the daemon before can have ended between the last answer and the start", async (_was, chain) => {
     const s = await request(BATCH, [chain, null]);
     await s.daemon();
-    await until(() => (s.stored(s.a.id)?.stages.some(({ kind, round }) => kind === "round" && round === 1) === true ? true : undefined), "the round of the chain");
+    const first = await until(() => s.stored(s.a.id)?.stages.at(0), "the chain's first stage");
+    expect([first.kind, first.round]).toEqual(["round", 1]);
   });
 });
