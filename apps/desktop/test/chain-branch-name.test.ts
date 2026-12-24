@@ -225,7 +225,8 @@ describe("a judgment of the route the daemon's end cut before its part of the re
     expect(await stood.c.startChain(id)).toBe("done");
     await stood.c.chain(id, "stopped");
     await stood.d.close();
-    rmSync(join(worktree, RECORD));
+    // The first run wrote a record only for `direct`: its work item stood in no request.
+    rmSync(join(worktree, RECORD), { force: true });
     const file = join(stood.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { request?: number | null }[] }[] };
     store.repositories[0]!.workItems[0]!.request = request;

@@ -199,9 +199,9 @@ const DEFER_SHOWN = [
  * and holds no diff, and where it is true and `paths` is empty the prompt
  * says the branch holds a build whose paths Owlery did not read, so it
  * never calls a branch unbuilt that the judgment records as built. Where
- * `models` is given, which its caller gives where the work item was handed
- * over from an issue and its record holds no batch yet
- * (`stages-before-build.ts#modelsAsked`), it also lists each stage open to
+ * `models` is given, which its caller gives where
+ * `stages-before-build.ts#modelsAsked` says the judgment's choices are still
+ * to be applied or asked, it also lists each stage open to
  * the orchestrator's choice of a model (`RouteModels.open`), with the model
  * in force, where it came from, and whether its choice is applied inside
  * the person's range or asked in the batch, the lines of the record of the
