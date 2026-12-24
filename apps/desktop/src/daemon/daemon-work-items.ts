@@ -159,6 +159,8 @@ export interface WorkItemsUses {
   commitBounds: () => CommitBounds;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;
+  /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
+  startRequest: (request: number) => void;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemovedOf: (workItemId: number) => number | null;
   /** What the store of an archive that removed the work item's folder keeps, as a loss names it, or null where none did (`daemon-archive.ts#ArchiveSubject.storedWorkOf`). */
@@ -209,6 +211,7 @@ export class WorkItemsSubject {
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
   private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
+  private readonly startRequest: WorkItemsUses["startRequest"];
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
@@ -249,6 +252,7 @@ export class WorkItemsSubject {
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
     this.dropPaneRecords = uses.dropPaneRecords;
+    this.startRequest = uses.startRequest;
     this.folderRemovedOf = uses.folderRemovedOf;
     this.storedWorkOf = uses.storedWorkOf;
     this.removeStoreOf = uses.removeStoreOf;
@@ -462,7 +466,8 @@ export class WorkItemsSubject {
    *   repository's folder, nothing on disk is removed, neither the store nor
    *   the copies.
    * - It takes the work item, its panes and its headless sessions off the
-   *   lists and out of the store.
+   *   lists and out of the store, and takes the turn of its request, whose
+   *   others it no longer holds back.
    */
   async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<void> {
     const held = this.store.workItem(id);
@@ -489,6 +494,7 @@ export class WorkItemsSubject {
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);
+    if (held.item.request !== null) this.startRequest(held.item.request);
   }
 
   /**

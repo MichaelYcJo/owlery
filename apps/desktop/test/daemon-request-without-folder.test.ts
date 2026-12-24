@@ -1,21 +1,28 @@
 // layer: daemon
 // How a request goes on where a person removed the folder of one of its work
-// items by hand (#1922, `frame/design.md` Q1, Q2 and Q5): that work item holds
+// items by hand (#1922, `frame/design.md` Q1, Q2, Q4 and Q5): that work item holds
 // back the others only while the record the daemon holds of it needs a word of
 // the person's or holds no batch, in the running daemon, after a start and once
-// the branch says so, and no chain starts in the folder that is gone. Every
+// the branch says so, its archive, its delete and its folder's return end the
+// wait, and no chain starts in the folder that is gone: one that waited there
+// goes on once the folder is back. The turn a request takes at the daemon's
+// start with its folders standing stands here too. Every
 // daemon runs on the fake adapter, on a temporary repository with git real, and
 // no case starts an agent. The answers of such a request's batch are
 // `daemon-branch-record.test.ts`'s, what the hold decides from what is read is
 // `request-hold.test.ts`'s, and a request whose folders stand is
 // `chain-start-stopped.test.ts`'s.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { withDecision, withNoBatch } from "../src/daemon/decision-record-text";
+import type { Chain } from "../src/shared/protocol-chain";
 import { roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { NONE_RUNNING } from "./daemon-run";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
 import { type Cleanups, NOW, TODAY, commitAll, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
@@ -32,8 +39,10 @@ const BATCH = withNoBatch("", "The framer left no question.");
 const NO_BATCH = withDecision("", { kind: "scope", decided: "The issue's words stand.", grounds: "The issue names them." });
 /** A chain as the store holds one that rests on its request's hold, and one that stopped. */
 const RESTS = { state: "rested", says: "The work item waits for its request's other work items to be framed: Gone.", stages: [], since: NOW, waits: "request" };
+const PARKED = { state: "parked", says: "The work item waits for the answers of its batch, on the question screen.", stages: [], since: NOW };
 const STOPPED = { state: "stopped", says: "The chain stopped: a round failed.", stages: [], since: NOW };
 
+type Client = Awaited<ReturnType<typeof client>>;
 /** Two work items of request 1 whose branches hold their records, the second's with the record given, each with the chain given in the store, and what starts a daemon on them. */
 async function request(gone: string, chains: readonly [object | null, object | null] = [null, null]) {
   const stood = await standing(cleanups, ["Goes on", "Gone"], { world: pair, roleAdapter: roles() });
@@ -49,14 +58,25 @@ async function request(gone: string, chains: readonly [object | null, object | n
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
   for (const item of store.repositories[0]!.workItems) item.chain = chains[item.id === a.id ? 0 : 1];
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  const start = async () => {
-    const c = await client(await stood.start({ roleAdapter: roles() }), cleanups);
+  /** Starts a daemon with no window connected. */
+  const daemon = (options: { commitPollMs?: number } = {}) => stood.start({ roleAdapter: roles(), ...options });
+  const start = async (options: { commitPollMs?: number } = {}) => {
+    const c = await client(await daemon(options), cleanups);
     return { c, ready: await c.message("ready") };
   };
-  /** The first work item's chain once it ran its round. */
-  const ranRound = (c: Awaited<ReturnType<typeof client>>) => c.until(() => (c.workItem(a.id)?.chain?.stages.some(({ kind, round }) => kind === "round" && round === 1) === true ? true : undefined));
-  return { a, b, repo: stood.made.repo, base: stood.made.base, start, ranRound, remove: () => rmSync(b.worktree, { recursive: true }) };
+  /** The work item's chain once it ran its round, the first one's where none is given. */
+  const ranRound = (c: Awaited<ReturnType<typeof client>>, id = a.id) => c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, round }) => kind === "round" && round === 1) === true ? true : undefined));
+  /** The work item's chain as the store's file holds it, which a case reads where no window is connected. */
+  const stored = (id: number) => (JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories[0]!.workItems.find((item) => item.id === id)?.chain;
+  const away = join(stood.made.base, "folder-away");
+  return { a, b, repo: stood.made.repo, base: stood.made.base, start, daemon, stored, ranRound, remove: () => rmSync(b.worktree, { recursive: true }), takeAway: () => renameSync(b.worktree, away), putBack: () => renameSync(away, b.worktree) };
 }
+
+/** The sentence of a chain that waits for its work item's folder. */
+const waitsFor = ({ id, worktree }: { id: number; worktree: string }): string => `The work item waits: the folder of work item ${String(id)} is gone: ${worktree}.`;
+/** A time between two passes that none of a case's waits reaches, so nothing but the act the case makes can start a chain after the pass at the window's connection. */
+const NO_PASS = { commitPollMs: 600_000 };
+const HELD = "The work item waits for its request's other work items to be framed: Gone.";
 
 describe("a request with a work item whose folder a person removed by hand", () => {
   it("is held by it no longer where its batch asks nothing: the other's chain starts at a press, in the daemon that ran as the folder went and in one started after (Q1)", async () => {
@@ -74,21 +94,20 @@ describe("a request with a work item whose folder a person removed by hand", () 
     expect([existsSync(s.b.worktree), existsSync(later.b.worktree)]).toEqual([false, false]);
   });
 
-  it("goes on at the daemon's start with no press where the other's chain rested on the hold, and starts no chain in the folder that is gone: one that rested there too stops with a sentence that names the folder, and keeps its request (Q1, Q2)", async () => {
+  it("goes on at the daemon's start with no press where the other's chain rested on the hold, and starts no chain in the folder that is gone: one that rested there too goes on resting with a sentence that names the folder, and keeps its request (Q1, Q2, Q4)", async () => {
     const s = await request(BATCH, [RESTS, { ...RESTS, says: "The work item waits for its request's answers: Goes on." }]);
     s.remove();
     const { c } = await s.start();
     await s.ranRound(c);
-    const stopped = await c.chain(s.b.id, "stopped");
-    expect(stopped.says).toBe(`The chain did not go on after the answers. The folder of work item ${String(s.b.id)} is gone: ${s.b.worktree}.`);
-    expect([stopped.stages, c.workItem(s.b.id)?.request, existsSync(s.b.worktree)]).toEqual([[], 1, false]);
+    expect(c.workItem(s.b.id)?.chain).toEqual({ ...RESTS, says: waitsFor(s.b) });
+    expect([c.workItem(s.b.id)?.request, existsSync(s.b.worktree)]).toEqual([1, false]);
   });
 
   it("waits while the branch holds no batch of it, and goes on with no press once a pass read a commit of the branch that holds one (Q2)", async () => {
     const s = await request(NO_BATCH, [RESTS, null]);
     s.remove();
     const { c } = await s.start();
-    expect(await c.startChain(s.a.id)).toBe("The work item waits for its request's other work items to be framed: Gone.");
+    expect(await c.startChain(s.a.id)).toBe(HELD);
     expect(c.workItem(s.a.id)?.chain?.state).toBe("rested");
     const other = join(s.base, "other-worktree");
     git(s.repo, "worktree", "prune");
@@ -111,5 +130,103 @@ describe("a request with a work item whose folder a person removed by hand", () 
     const own = left.ready.workItems.find(({ id }) => id === leaves.b.id)?.request ?? null;
     expect([left.ready.workItems.find(({ id }) => id === leaves.a.id)?.request, own === null || own === 1]).toEqual([1, false]);
     await leaves.ranRound(left.c);
+  });
+
+  it.each([
+    ["archived", async (c: Client, id: number) => c.asked({ type: "archiveWorkItem", requestId: 70, id, running: NONE_RUNNING })],
+    [
+      "deleted",
+      async (c: Client, id: number) => {
+        const loss = await c.asked({ type: "readLoss", requestId: 71, id });
+        return c.asked({ type: "deleteWorkItem", requestId: 72, id, stamp: loss.type === "workItemLoss" ? loss.loss.stamp : "", force: true, running: NONE_RUNNING });
+      },
+    ],
+  ])("goes on with no press once that work item, which holds no batch, is %s, with no pass after it (Q4)", async (_act, act) => {
+    const s = await request(NO_BATCH, [RESTS, null]);
+    s.remove();
+    const { c } = await s.start(NO_PASS);
+    expect(await c.startChain(s.a.id)).toBe(HELD);
+    expect(await act(c, s.b.id)).toMatchObject({ type: "done" });
+    await s.ranRound(c);
+  });
+
+  it("waits on where git refuses to remove the folder of a work item with no batch, and goes on with no press where git removed it in part, which archives the work item though the archive is answered with an error (Q4)", async () => {
+    const s = await request(NO_BATCH, [RESTS, null]);
+    const { c } = await s.start(NO_PASS);
+    const path = process.env.PATH ?? "";
+    const bin = join(s.base, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    /** Asks for the archive that removes the folder, with a git that runs `first` at the removal and refuses. */
+    const refused = async (requestId: number, first: string) => {
+      standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then ${first} echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+      process.env.PATH = `${bin}:${path}`;
+      const plan = await c.asked({ type: "planArchive", requestId: requestId + 10, id: s.b.id });
+      const stamp = "stamp" in plan ? plan.stamp : "";
+      const answer = await c.asked({ type: "archiveWorkItem", requestId, id: s.b.id, running: NONE_RUNNING, removeFolder: { stamp, keep: [] } });
+      process.env.PATH = path;
+      return answer;
+    };
+    expect(await refused(73, "")).toMatchObject({ type: "error", message: "fatal: refused by the stand-in" });
+    expect(await c.startChain(s.a.id)).toBe(HELD);
+    expect(await refused(74, `rm -f '${join(s.b.worktree, "agentory", "threads", NAMES[1], "decisions.md")}';`)).toMatchObject({ type: "error", message: expect.stringContaining("Git removed the folder in part") });
+    await s.ranRound(c);
+  });
+
+  it("goes on with no press once the folder is back with a batch no commit holds, and starts the other's chain once (Q4)", async () => {
+    const s = await request(NO_BATCH, [RESTS, null]);
+    write(s.b.worktree, `agentory/threads/${NAMES[1]}/decisions.md`, BATCH);
+    s.takeAway();
+    const { c } = await s.start({ commitPollMs: 50 });
+    expect(await c.startChain(s.a.id)).toBe(HELD);
+    s.putBack();
+    await s.ranRound(c);
+    const ended = await c.until(() => (c.workItem(s.a.id)?.chain?.state === "running" ? undefined : c.workItem(s.a.id)?.chain));
+    expect(ended?.stages.filter(({ kind, round }) => kind === "round" && round === 1)).toHaveLength(1);
+  });
+
+  it.each([
+    ["rested on the hold", RESTS],
+    ["was parked, with no question open now", PARKED],
+  ])("has the chain that %s in the folder that is gone wait for the folder, and start with no press at the first pass, which never found the folder gone (Q4)", async (_was, chain) => {
+    const s = await request(BATCH, [null, chain]);
+    s.takeAway();
+    const stood = await s.daemon();
+    const waits = await until(() => {
+      const now = s.stored(s.b.id);
+      return now?.says === waitsFor(s.b) ? now : undefined;
+    }, "the chain to wait for its folder");
+    expect(waits).toMatchObject({ state: "rested", waits: "request" });
+    s.putBack();
+    const c = await client(stood, cleanups);
+    await c.message("ready");
+    await s.ranRound(c, s.b.id);
+  });
+
+  it("has the chain wait on while the folder that came back holds no `.git`, as one that is copied back does, and start once it does (Q4)", async () => {
+    const s = await request(BATCH, [null, RESTS]);
+    const [git_, aside] = [join(s.b.worktree, ".git"), join(s.base, "git-aside")];
+    renameSync(git_, aside);
+    s.takeAway();
+    const { c } = await s.start({ commitPollMs: 50 });
+    await c.until(() => (c.workItem(s.b.id)?.chain?.says === waitsFor(s.b) ? true : undefined));
+    s.putBack();
+    const waits = await c.until(() => (c.workItem(s.b.id)?.chain?.says === waitsFor(s.b) ? undefined : c.workItem(s.b.id)?.chain));
+    expect(waits).toMatchObject({ state: "rested", waits: "request" });
+    renameSync(aside, git_);
+    await s.ranRound(c, s.b.id);
+  });
+});
+
+describe("a request whose folders all stand and whose batch is answered", () => {
+  it.each([
+    ["rested on the hold", RESTS],
+    ["was parked, with no question open now", PARKED],
+  ])("starts at the daemon's start the chain that %s, with no window connected, since the daemon before can have ended between the last answer and the start", async (_was, chain) => {
+    const s = await request(BATCH, [chain, null]);
+    await s.daemon();
+    await until(() => (s.stored(s.a.id)?.stages.some(({ kind, round }) => kind === "round" && round === 1) === true ? true : undefined), "the round of the chain");
   });
 });

@@ -37,6 +37,7 @@ import type { ModelOutcomes } from "./model-outcomes";
 import { basePrefix } from "./hotfix-prefix";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { type RecordPlace, placePath, placeStood } from "./record-source";
+import { restingOnHold } from "./request-hold";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
@@ -215,7 +216,9 @@ export class ReadsSubject {
    * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
    * records on disk are read first and without a wait, so a `ready` that goes
    * out before git has answered still carries them. For a work item whose
-   * records are read from its branch it carries what was last held.
+   * records are read from its branch it carries what was last held. Once the
+   * records and the branches are read, it takes the turn of each request with
+   * a chain that rests on the request's hold (`daemon-chain-start.ts#ChainStartSubject.startRequest`).
    */
   private async readCommits(): Promise<void> {
     const open = this.store.workItems().filter(({ item }) => item.archivedAt === null);
@@ -240,12 +243,11 @@ export class ReadsSubject {
     const each = async (held: Held): Promise<boolean> => {
       // The record of a work item whose folder is gone by hand goes first: it finds the directory the facts of the head are read by.
       const fromBranch = await this.readFromBranch(held, reads.get(held));
-      // The person's answers were the word a chain of the request waited for, and nothing else starts it once the branch says that they stand.
-      const request = fromBranch ? (this.store.workItem(held.item.id)?.item.request ?? null) : null;
-      if (request !== null) this.startRequest(request);
       return (await this.readBranch(held, reads.get(held))) || fromBranch;
     };
     const moved = [...recorded, ...(await Promise.all(open.map(each)))];
+    // The records, the folders and the branches a request's hold stands on are read now, and no act of the daemon tells that one of them ended the hold, as where a folder came back, so the pass takes the turn of each request that still has a chain resting there.
+    for (const request of new Set(this.store.workItems().flatMap(({ item }) => (item.archivedAt === null && restingOnHold(item.chain) !== undefined ? (item.request ?? []) : [])))) this.startRequest(request);
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
