@@ -22,16 +22,18 @@ import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app"
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 const FOUND = { title: "Find the greeting", records: "1795400733-find-the-greeting" };
 const OTHER = { title: "Another work item" };
 /** The lines of `two.txt`, with the two the worktree changes, far enough apart to stand in a hunk each. */
 const TWO = (second: string, late: string): string => Array.from({ length: 40 }, (_, at) => (at === 1 ? second : at === 37 ? late : `line ${String(at + 1)}`)).join("\n") + "\n";
 
-/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends and the sessions and the work items of the last lists it took. */
+/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the sessions and the work items of the last lists it took and each error its code threw. */
 const LATE = `(() => {
-  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null };
+  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null, errors: [] };
+  // An answer drawn into a state it no longer fits throws in the page, where no part of the window says it. A notice of the engine's own watch of sizes is no error of the page's code.
+  window.addEventListener("error", (event) => { if (!event.message.startsWith("ResizeObserver")) window.__late.errors.push(event.message); });
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
     window.__late.socket = this;
@@ -60,6 +62,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let bare: ReturnType<typeof temporaryRepository>;
+  let filled: ReturnType<typeof temporaryRepository>;
   let found: WorkItem;
   let other: WorkItem;
   let socket: WebSocket | undefined;
@@ -90,9 +93,9 @@ describe("a press in the window while the daemon's answers arrive, in the built 
 
   /**
    * Presses the element `selector` finds, runs `meanwhile`, and lets go,
-   * with no answer kept back any more. It
-   * gives whether the pressed element stood in the page at the release, and
-   * how often the Changes tab was drawn in between.
+   * with no answer kept back any more. It gives whether the pressed element
+   * stood in the page at the release, and how often the Changes tab was drawn
+   * in between.
    */
   const pressWhile = async (selector: string, meanwhile: () => Promise<unknown>): Promise<{ stood: boolean; drawn: number }> => {
     const held = await app.press(selector);
@@ -149,6 +152,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   beforeAll(async () => {
     made = temporaryRepository();
     bare = temporaryRepository("bare");
+    filled = temporaryRepository("filled");
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
     writeFileSync(join(made.repo, "two.txt"), TWO("line 2", "line 38"));
@@ -190,7 +194,9 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   }, 180_000);
 
   afterEach(async () => {
+    const errors = await value(`window.__late.errors.splice(0)`);
     await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
+    expect(errors, "the errors the page's code threw").toEqual([]);
   });
   afterEach(atRestAfterFailure(() => app));
 
@@ -199,6 +205,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app?.stop();
     made?.remove();
     bare?.remove();
+    filled?.remove();
   }, STOP_MS);
 
   it("opens the finding's file at the finding's lines at the release, whichever of the finding's answers, all of them or a refusal of one arrive during the press, and draws and says nothing of them after (#1971, S1 and S2)", async () => {
@@ -300,6 +307,25 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     expect(await pressWhile("#changes .line-comments-count", () => hand("lineComments", "lineComments"))).toEqual(UNTOUCHED);
     await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 2`, "the open list with both comments");
     expect(await value<string>(`document.querySelector("#changes .line-comments-count").textContent`)).not.toBe(before);
+    // The open list stands over the files of the next case.
+    await app.click("#changes .line-comments-count");
+  });
+
+  it("draws and says nothing of the answers for a source the click left, where the lines of a file, the list and the line comments arrive during the press of the file's Open file (#1971, S3)", async () => {
+    await toHunks();
+    await keep("diffFiles", "diffFile", "lineComments");
+    // One Refresh asks for the list, and each hand of a file's lines is made of the request the list then sends for them.
+    socket?.send(JSON.stringify({ type: "addLineComment", requestId: 71, workItemId: found.id, source: { kind: "branch" }, path: "feature.txt", start: { side: "new", line: 1 }, end: { side: "new", line: 1 }, text: "A comment more" }));
+    await app.click("#changes .changes-bar > button.quiet");
+    await keptBack(2);
+    await hand("diffFiles");
+    await app.until(`window.__late.kept.some((text) => JSON.parse(text).type === "diffFile")`, "the file's lines kept back");
+    await app.click("#changes .changes-bar > button.quiet");
+    await app.until(`window.__late.kept.some((text) => JSON.parse(text).type === "diffFiles")`, "the list kept back again");
+    expect(await pressWhile('#changes [data-path="two.txt"] .file-head > button.quiet:not([data-index-act])', () => hand("diffFile", "diffFiles", "lineComments"))).toEqual(UNTOUCHED);
+    await app.until(`${inFront("files")} && document.querySelector("#files .file-head .path")?.textContent === "two.txt"`, "the file in the Files tab");
+    await value(FRAMES_PAST);
+    expect(await value(`document.getElementById("changes").childElementCount`)).toBe(0);
   });
 
   it("keeps the open menu of the tab's source open where an answer arrives, and draws the answer once the menu closed (#1971, S5)", async () => {
@@ -310,15 +336,15 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app.cdp("Runtime.evaluate", { expression: `document.querySelector("${CHOOSER}").showPicker()`, userGesture: true });
     await app.until(`document.querySelector("${CHOOSER}:open")`, "the chooser's menu open");
     await hand(...READS);
-    // The answers wait for the menu, which is asked of again every 100 ms.
-    await new Promise((resolve) => setTimeout(resolve, 3 * MENU_ASK_MS));
+    // A wait that measures time on purpose: an answer that did not wait for the menu is drawn within it.
+    await pause(3 * MENU_ASK_MS, "the span in which the hold asks more than once whether the menu stands open");
     expect(await value(`[document.querySelector("${CHOOSER}[data-open-here]:open") !== null, document.querySelector("#changes .finding-reading") !== null]`)).toEqual([true, true]);
     // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the chooser's box away.
     await value(`document.querySelector("${CHOOSER}").style.display = "none"`);
     await app.until(DRAWN, "both halves of the finding once the menu closed");
   });
 
-  it("brings a pane that starts during the press in front after the click, and leaves the clicked file in front where the lists dropped the pane meanwhile (#1971, S6)", async () => {
+  it("brings a pane that starts during the press in front after the click, the later of two in front of the earlier, and leaves the clicked file in front where the lists dropped the pane meanwhile (#1971, S6)", async () => {
     const start = async (): Promise<number> => {
       await openView(found);
       await keep("started");
@@ -335,6 +361,26 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     const pane = await start();
     expect(await pressWhile(FINDING, () => hand("started"))).toEqual(UNTOUCHED);
     await app.until(`${clicked} && !document.getElementById("stage").hidden && document.querySelector("#tabs .tab.active")`, "the started pane in front, after the click");
+    // The pane is not let go before it came in front, so it is taken once.
+    expect((await sent<{ id: number }>("detach")).map(({ id }) => id)).not.toContain(pane);
+
+    // Of two panes the second's answer comes right after the click, before the page ran what the press kept.
+    await openView(found);
+    await keep("started");
+    await app.click('#pane-buttons button[data-kind="shell"]');
+    await keptBack(1);
+    await app.click('#pane-buttons button[data-kind="shell"]');
+    await keptBack(2);
+    const later = await value<number>(`JSON.parse(window.__late.kept[1]).session.id`);
+    await toFindingAsKept();
+    await app.until(DRAWN, "both halves of the finding");
+    expect(await pressWhile(FINDING, async () => {
+      await hand("started");
+      await value(`window.addEventListener("click", () => window.__late.hand(window.__late.take("started")), { once: true })`);
+    })).toEqual(UNTOUCHED);
+    await app.until(`document.querySelector("#tabs .tab.active")`, "a started pane in front");
+    await value(FRAMES_PAST);
+    expect(await value(`document.querySelector("#tabs .tab.active .label").dataset.keyboard`)).toBe(`pane ${String(later)}`);
 
     const dropped = await start();
     expect(await pressWhile(FINDING, async () => {
@@ -381,6 +427,19 @@ describe("a press in the window while the daemon's answers arrive, in the built 
       await app.until(DRAWN, "both halves of the finding");
     };
     const DIALOG = `document.getElementById("sessions-dialog").open`;
+    // An archive asked for another work item meanwhile takes the place of the first, whose plan opens nothing.
+    await ask();
+    expect(await pressWhile(FINDING, async () => {
+      await hand("archivePlan");
+      await value(`(() => {
+        document.querySelector('#repositories button[data-work-item="${String(found.id)}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive").click();
+      })()`);
+    })).toEqual(UNTOUCHED);
+    await app.until(DIALOG, "the archive dialog of the work item asked for last");
+    expect(await value(`document.getElementById("sessions-head").textContent`)).toBe(`Archive ${found.title}`);
+    await app.click("#sessions-cancel");
+
     await ask();
     expect(await pressWhile(FINDING, async () => {
       await hand("archivePlan");
@@ -399,29 +458,47 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await value(`window.__late.hand(window.__late.lists)`);
   });
 
-  it("opens the dialog of the records place after the click where the lists that hold a registered repository arrive during the press (#1971, S7)", async () => {
-    await toFinding();
-    await app.until(DRAWN, "both halves of the finding");
-    await keep("inbox");
-    // The lists that follow a registration's answer are read as its own for one second, which the page's clock stands still for here.
-    await value(`(() => { const now = Date.now(); window.__clock = Date.now; Date.now = () => now; })()`);
-    try {
+  it("opens the dialog of the records place after the click where the lists that hold a registered repository arrive during the press, and none where later lists say it holds the place (#1971, S7)", async () => {
+    const register = async (folder: string): Promise<void> => {
       await app.click("#new-work-item");
       await app.until(`document.getElementById("work-item-dialog").open`, "the form");
       await app.click("#work-item-register-only");
-      await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(bare.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(folder)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
       await app.click("#work-item-create");
       await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed at the registration's answer");
-      await app.until(`window.__late.kept.some((text) => JSON.parse(text).repositories.some((each) => each.folder === ${JSON.stringify(bare.repo)}))`, "the lists that hold the repository");
-      const DIALOG = `document.getElementById("records-dialog").open`;
-      expect(await pressWhile(FINDING, async () => {
-        await value(`window.__late.hand(window.__late.kept.at(-1))`);
-        expect(await value(DIALOG)).toBe(false);
-      })).toEqual(UNTOUCHED);
-      await app.until(`${DIALOG} && ${OPENED}`, "the dialog of the records place over the clicked file");
-    } finally {
-      await value(`Date.now = window.__clock`);
-    }
+    };
+    const DIALOG = `document.getElementById("records-dialog").open`;
+    /** Registers a repository with the lists kept back, and presses the finding's button while the lists that hold it arrive, then `then` runs. */
+    const pressAsListed = async (folder: string, then: () => Promise<unknown>): Promise<void> => {
+      await toFinding();
+      await app.until(DRAWN, "both halves of the finding");
+      await keep("inbox");
+      // The lists that follow a registration's answer are read as its own for one second, which the page's clock stands still for here.
+      await value(`(() => { const now = Date.now(); window.__clock = Date.now; Date.now = () => now; })()`);
+      try {
+        await register(folder);
+        await app.until(`window.__late.kept.some((text) => JSON.parse(text).repositories.some((each) => each.folder === ${JSON.stringify(folder)}))`, "the lists that hold the repository");
+        expect(await pressWhile(FINDING, async () => {
+          await value(`window.__late.hand(window.__late.kept.at(-1))`);
+          await then();
+        })).toEqual(UNTOUCHED);
+        await app.until(OPENED, "the finding's file in the Files tab");
+      } finally {
+        await value(`Date.now = window.__clock`);
+      }
+    };
+    // Later lists say that the repository holds the place by then.
+    await pressAsListed(filled.repo, () => value(`(() => {
+      const lists = JSON.parse(window.__late.kept.at(-1));
+      const records = lists.repositories.find((each) => each.folder === ${JSON.stringify(filled.repo)}).records;
+      Object.assign(records, { root: "agentory", check: ".github/workflows/owlery-inspection.yml" });
+      window.__late.hand(JSON.stringify(lists));
+    })()`));
+    await value(FRAMES_PAST);
+    expect(await value(DIALOG)).toBe(false);
+
+    await pressAsListed(bare.repo, async () => expect(await value(DIALOG)).toBe(false));
+    await app.until(DIALOG, "the dialog of the records place over the clicked file");
     await app.click("#records-cancel");
   });
 
