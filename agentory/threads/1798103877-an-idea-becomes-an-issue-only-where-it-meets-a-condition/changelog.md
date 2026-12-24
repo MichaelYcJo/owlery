@@ -4,6 +4,7 @@ Issue #1965: a session that ran a work item filed every idea its frame named and
 
 - **An idea or a minor defect is filed only where one of three conditions holds**: it was met and cost something, the code at a named place shows what it would cost, or the owner asks.
 - **The rest is one line of the orchestrator's report**, and is filed once the owner says so.
+- **A review's `should` that is put off meets the same conditions.** One that meets none is closed to the orchestrator's report and becomes no issue.
 
 ### Process changes
 
