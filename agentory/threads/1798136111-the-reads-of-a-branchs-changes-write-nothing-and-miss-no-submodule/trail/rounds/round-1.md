@@ -23,6 +23,11 @@ Why it matters: `agentic pr-body` copies `## Removes` into the pull request body
 | the option passed by single callers | `apps/desktop/src/daemon/base-gained.ts#DIFFER`, `apps/desktop/src/daemon/merge-drops.ts`, `pr-check/lib/base_gained.py#DIFFER` | H1 gives the option at the start of the command. The case of `merge-drops.test.ts` that holds a hidden pointer stands unchanged. `pr-check-base-gained.test.ts` held none, and gains a case whose branch hides the submodule in `.gitmodules`, read by the check and by the daemon |
 ```
 
+```aicd
+verdict: fixed 604471666
+answer: the row of `## Removes` says that `pr-check-base-gained.test.ts` held no hidden pointer and gains the case.
+```
+
 ### 2. The design says that the read of hunks under `diff.submodule` is not taken here, and the work takes it
 
 ```aicd
@@ -44,6 +49,11 @@ In the first row of *Judgments of the run*, in place of "Phase 2 also takes the 
 
 ```markdown
 The work also takes the read of hunks under the person's `diff.submodule`, as *Scope* item 1 gives it: a pointer's hunk reads the same under each value.
+```
+
+```aicd
+verdict: fixed 604471666
+answer: the item left the list of what the work leaves out, *Scope* item 1 names the option, and the first judgment points there. The empty row of the table is gone too.
 ```
 
 ## Confirmations
