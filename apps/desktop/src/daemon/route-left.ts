@@ -14,7 +14,7 @@
 import { type OrchestratorRoute, lookStep } from "./chain/judgments";
 import { JUDGED_ROWS, judgedRoutingText, modelQuestions } from "./chain/routing";
 import { oneLine, readDecisionRecord } from "./decision-record-text";
-import { routeApplies, routeRecommends, routeRows, withModels } from "./routing-declaration";
+import { type RouteRows, routeApplies, routeRecommends, routeRows, withModels } from "./routing-declaration";
 import type { LeftStep } from "../shared/protocol-decisions";
 import { type ModelChoice, type StageName, isChainStageName, isModelChoice } from "../shared/stage-models";
 
@@ -49,11 +49,16 @@ export function routingLeft(head: string, worktree: string | null): RoutingLeft 
   if (worktree === head) return { is: "same" };
   if (worktree === null) return { is: "edit" };
   const rows = routeRows(worktree);
-  const judged = rows?.left?.judged ?? null;
-  const route = (["whole", "inspection", "review", "direct"] as const).find((each) => rows?.review === JUDGED_ROWS[each].review && rows.inspection === JUDGED_ROWS[each].inspection);
-  if (judged === null || route === undefined) return { is: "edit" };
-  const judgment = { route, grounds: judged.grounds, read: judged.read };
-  return written(head, worktree, judgment, judged.day) === worktree ? { is: "judgment", judgment } : { is: "edit" };
+  const judgment = rows === null ? null : judgmentOf(rows);
+  if (judgment === null) return { is: "edit" };
+  return written(head, worktree, judgment, rows?.left?.judged?.day ?? "") === worktree ? { is: "judgment", judgment } : { is: "edit" };
+}
+
+/** The judgment of the route a routing holds, or null where its `route` block holds none or its `Review` and `Inspection` rows name no route the orchestrator judges. The route is read from the two rows, since the block does not name it. */
+export function judgmentOf({ review, inspection, left }: Pick<RouteRows, "review" | "inspection" | "left">): LeftRoute | null {
+  const judged = left?.judged ?? null;
+  const route = (["whole", "inspection", "review", "direct"] as const).find((each) => review === JUDGED_ROWS[each].review && inspection === JUDGED_ROWS[each].inspection);
+  return judged === null || route === undefined ? null : { route, grounds: judged.grounds, read: judged.read };
 }
 
 /** The text the writer of a judgment gives from the head's routing and what the worktree's block says, or null where it gives none: where the head's holds no block to judge, or a line of the block names a stage or a model the writer does not write there. */
@@ -91,8 +96,8 @@ function choiceOf(text: string): ReadonlyMap<StageName, ModelChoice> {
 const LOOK_AT_THE_DIFF = "Read what the branch changes against its base, as the work item's Changes tab shows it. The orchestrator's own words for how to look were lost before Owlery wrote them here.";
 
 /**
- * The step that asks the person to look at the change, where a judgment left
- * in the worktree owes one and the text of the record of decisions holds
+ * The step that asks the person to look at the change, where a judgment an
+ * earlier run left owes one, in the worktree or at the head, and the text of the record of decisions holds
  * none, and otherwise null. A judgment of direct made on a built branch owes
  * it (`stages-before-build.ts#recordRouteJudgment`). The record holds it where
  * a step by the orchestrator says what that step does on the judgment's own

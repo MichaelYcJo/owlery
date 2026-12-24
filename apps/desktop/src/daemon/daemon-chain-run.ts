@@ -59,7 +59,7 @@ import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { takenBackFolder } from "./taken-back-copies";
-import { commitLeftRoute, declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
+import { commitLeftRoute, commitRouteOwes, declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
 
@@ -92,7 +92,7 @@ export interface ChainRunUses {
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
   route: Pick<RouteSubject, "commitRouteChange" | "routeModelsOf">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep" | "withdrawn">;
-  word: Pick<WordSubject, "inWorktree">;
+  word: Pick<WordSubject, "inWorktree" | "commitName">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
   pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
@@ -222,6 +222,7 @@ export class ChainRunSubject {
    * stage does before it starts where an earlier one of its turn ran
    * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
+   * and the branch's new name that none holds yet (`daemon-word.ts#WordSubject.commitName`), whose refusal stops the chain,
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
    * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`), or the pass on a failure of a check it owes in its place (`runFailurePass`), and the inspection
@@ -236,7 +237,8 @@ export class ChainRunSubject {
    * judgment of the route (`runRoute`), or commits the one an earlier run left
    * in the worktree and starts no session for it
    * (`stages-before-build.ts#commitLeftRoute`), and goes on with the step the judged
-   * rows owe. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
+   * rows owe. Where another commit took such a judgment to the head, the turn commits what it still owes the record of decisions
+   * (`stages-before-build.ts#commitRouteOwes`) before it acts on the step, and reads the records again. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
    * the judgment's commit wrote the route question of the batch, whether or not
    * the branch holds a build, and `rested` with it where the judgment was
    * made with nothing built and the routing names no framer: where it names
@@ -371,6 +373,10 @@ export class ChainRunSubject {
         }
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
         await this.route.commitRouteChange(opened.held, true);
+        // Then the branch's new name no commit holds, so no stage and no pull request starts at a head whose routing names the old branch.
+        const named = await this.word.commitName(workItemId);
+        if (named.is === "stops") throw new ChainStop(named.says);
+        if (named.is === "turns") continue;
         const stood = await turnStands(workItemId, { closed: () => this.closed, workItem: (id) => this.store.workItem(id), stands: standsAt, whyNoCommit: whyNoCommitFrom });
         if (stood.is === "ends") return;
         if (stood.is === "stops") throw new ChainStop(stood.says);
@@ -388,6 +394,8 @@ export class ChainRunSubject {
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
+        // What a judgment at the head still owes the record comes before the act of any step, the batch's write that says no judgment was owed among them.
+        if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item))) continue;
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
         const act = await stepAct(read, { alone, released, request: held.item.request, takes }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
         // The base the start named is the first step's to take, and no later step's.

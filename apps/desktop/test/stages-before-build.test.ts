@@ -3,11 +3,12 @@
 // the directory a chain's first start declares (`declaredDirectory`),
 // the orchestrator's judgment of a route left to it as it is written into
 // the records (`recordRouteJudgment`, `routeStage`) and as an earlier run
-// left it there (`commitLeftRoute`), and the frame's
+// left it there (`commitLeftRoute`) or took it to the head without what it
+// owes the record of decisions (`commitRouteOwes`), and the frame's
 // commit, prompt and reframe (`recordFrame`, `frameStage`, `reframeStage`).
 // Each case calls the unit on a repository of its own or on a copy of the
 // file's world, and starts no daemon. The chain the daemon runs on these
-// stages stands in `chain-judgments-route.test.ts`, `chain-route-left.test.ts` and `chain-frame.test.ts`,
+// stages stands in `chain-judgments-route.test.ts`, `chain-route-left.test.ts`, `chain-branch-name.test.ts` and `chain-frame.test.ts`,
 // and the units that read text alone in `frame-batch.test.ts`.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -19,9 +20,9 @@ import { isRecordSubject, reframeSubject } from "../src/daemon/chain/record-name
 import { ChainStop } from "../src/daemon/chain/says";
 import { standingOf } from "../src/daemon/chain/standing";
 import { type Standing, stepOwed } from "../src/daemon/chain/step";
-import { readDecisionRecord, withAnswer, withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withDecision, withReversal, withStepTaken } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { commitLeftRoute, declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
+import { commitLeftRoute, commitRouteOwes, declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
@@ -384,6 +385,11 @@ describe("the orchestrator's judgment of a route left to it", () => {
     /** Takes the record of decisions back out of the worktree, as an end between the writes of the two files leaves it. */
     const cutsRecord = ({ repo }: Made): void => rmSync(join(repo, RECORD));
     const recordAt = (repo: string) => readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
+    /** Commits the worktree's `routing.md` alone, as a person or a branch's new name does. */
+    const taken = ({ repo }: Made): void => void git(repo, "commit", "--quiet", "-m", "chore: another commit", "--", ROUTING);
+    const OWES = "chore: record what the judgment of the work item's route asks the person";
+    /** What the judgment at the head still owes the record, committed or found owed nothing. */
+    const owes = async (made: Made): Promise<boolean> => commitRouteOwes(made.place, await made.read(), OWL_CHAIN_SKELETON);
 
     it("is committed as it stands, once and with no second question or step, and none is found after it or where none was left (#1941 S1)", async () => {
       const issue = fromIssue();
@@ -458,6 +464,77 @@ describe("the orchestrator's judgment of a route left to it", () => {
       };
       await expect(commitLeftRoute(late.place, await late.read(), OWL_CHAIN_SKELETON, turn)).rejects.toThrow(new ChainStop(says));
       expect([head(late.repo), readFileSync(join(late.repo, ROUTING), "utf8"), existsSync(join(late.repo, RECORD))]).toEqual([before, byHand, false]);
+    });
+
+    it("has its questions of the batch written and committed once another commit took it to the head without them, after which the order parks, and none where the record holds a batch, a framer writes it or no issue made the work item (#1959, J2)", async () => {
+      const made = fromIssue();
+      const { record } = await leaves(made, RECOMMENDED);
+      cutsRecord(made);
+      // Nothing is owed of the head while no commit holds the judgment.
+      expect(await owes(made)).toBe(false);
+      taken(made);
+      expect(await owes(made)).toBe(true);
+      expect(commitsAfterMain(made.repo).at(-1)).toEqual({ subject: OWES, body: TRAILER, paths: [RECORD] });
+      expect(isRecordSubject(OWES)).toBe(true);
+      expect(git(made.repo, "show", `HEAD:${RECORD}`)).toBe(record);
+      expect(stepOwed(await made.read())).toEqual({ is: "parked" });
+      const answered = commitsAfterMain(made.repo).length;
+      write(made.repo, RECORD, withAnswer(withAnswer(record ?? "", 1, "Inspection only"), 2, "Sonnet"));
+      expect([(await made.read()).openQuestion, await owes(made), commitsAfterMain(made.repo).length]).toEqual([false, false, answered]);
+
+      const framed = fromIssue("framer");
+      const alone = routed();
+      const batched = fromIssue();
+      for (const each of [framed, alone, batched]) {
+        await leaves(each, SMALL);
+        if (each === batched) write(each.repo, RECORD, "```iadd\nbatch: none\ngrounds: Written before.\n```\n");
+        taken(each);
+        expect(await owes(each)).toBe(false);
+      }
+    });
+
+    it("has its step to look at the change committed once another commit took it to the head without the step, written where the worktree's record lacks it and as it stands where only a commit does, and none where the head holds one, taken or not, or nothing was built (#1959, J3)", async () => {
+      const made = routed();
+      built(made.repo);
+      await leaves(made, LOOKED);
+      cutsRecord(made);
+      taken(made);
+      expect(await owes(made)).toBe(true);
+      expect(commitsAfterMain(made.repo).at(-1)).toEqual({ subject: OWES, body: TRAILER, paths: [RECORD] });
+      expect(recordAt(made.repo).steps).toEqual([{ id: 1, ...lookStep(LOOKED), how: expect.stringContaining("Read what the branch changes against its base") as string, state: "left" }]);
+      expect([await owes(made), stepOwed(await made.read())]).toEqual([false, { is: "reviewed", round: 0 }]);
+      write(made.repo, RECORD, withStepTaken(readFileSync(join(made.repo, RECORD), "utf8"), 1));
+      commitAll(made.repo, "chore: record that the person took step 1");
+      expect(await owes(made)).toBe(false);
+
+      const written = routed();
+      built(written.repo);
+      const { record } = await leaves(written, LOOKED);
+      taken(written);
+      expect(await owes(written)).toBe(true);
+      expect([git(written.repo, "show", `HEAD:${RECORD}`), status(written.repo)]).toEqual([record, []]);
+
+      const unbuilt = routed();
+      await leaves(unbuilt, LOOKED);
+      taken(unbuilt);
+      expect(await owes(unbuilt)).toBe(false);
+    });
+
+    it("has both committed together for a judgment of direct of a work item made from an issue, the questions alone where the record holds the step, and nothing at the step `route`, whose judgment comes first (#1959, J3)", async () => {
+      const both = fromIssue();
+      built(both.repo);
+      await leaves(both, LOOKED);
+      cutsRecord(both);
+      taken(both);
+      expect(await owes(both)).toBe(true);
+      expect([recordAt(both.repo).questions.length, recordAt(both.repo).steps.length, status(both.repo)]).toEqual([1, 1, []]);
+
+      const again = fromIssue();
+      await leaves(again, SMALL);
+      cutsRecord(again);
+      built(again.repo);
+      taken(again);
+      expect([stepOwed(await again.read()), await owes(again)]).toEqual([{ is: "route", built: true }, false]);
     });
   });
 });
