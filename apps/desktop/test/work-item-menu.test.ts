@@ -18,7 +18,7 @@
 // One start of the app serves every case (./menus-app.ts, `startApp`), on
 // a temporary clone with two work items, so the cases run in the order
 // they stand in.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -444,6 +444,28 @@ describe("the menus in the built app", () => {
     await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === "Third name"`, "the new title in the sidebar");
     expect(git(clone.repo, "branch", "--list", "owlery/*").split("\n").map((name) => name.trim()).filter(Boolean)).toEqual(["+ owlery/first-item", "+ owlery/third-name"]);
     expect(git(join(clone.root, "project", "second-item"), "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/third-name");
+  });
+
+  it("closes the rename dialog and says in the status line what git left where another process holds the lock of the repository's config, and clears the line at the next rename", async () => {
+    const lock = join(clone.repo, ".git", "config.lock");
+    const said = `document.getElementById("status").textContent`;
+    const renamed = async (name: string): Promise<void> => {
+      await renameTo(2, name);
+      await says("rename-plan", `The branch becomes owlery/${name.toLowerCase()}.`);
+      await app.click("#rename-branch");
+      await app.click("#rename-submit");
+      await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
+      await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === ${JSON.stringify(name)}`, "the new title in the sidebar");
+    };
+    writeFileSync(lock, "");
+    try {
+      await renamed("Fourth");
+      expect(await value<string>(said)).toContain("The branch is now owlery/fourth, but git did not say that it moved the branch's settings in the repository's config: ");
+    } finally {
+      rmSync(lock);
+    }
+    await renamed("Fifth");
+    expect(await value<string>(said)).not.toContain("The branch is now");
   });
 
   it("holds no button that adds a repository, and says on hover what the button at the sidebar's top and a repository's two buttons do, each named apart from what it says", async () => {

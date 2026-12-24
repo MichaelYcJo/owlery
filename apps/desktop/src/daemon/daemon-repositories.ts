@@ -182,6 +182,8 @@ export class RepositoriesSubject {
   removeRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "removeRepository" }>): void {
     // How many of the repository's work items this removal deleted from disk before it ended, as it was asked or at a refusal.
     let deleted = 0;
+    // The answer, with what git left of each branch's removal where it did not end well.
+    const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
     const remove = async (): Promise<void> => {
       try {
         const { workItems, running, delete: chosen } = message as { workItems: unknown; running: unknown; delete?: unknown };
@@ -205,17 +207,20 @@ export class RepositoriesSubject {
           // Every running session is one the person was told of, before the first delete ends any.
           this.runningTold(ids, running);
           for (const id of ids) this.deleting.add(id);
+          const said: string[] = [];
           try {
             // One after another, each as a delete of its own. The first that is refused or fails ends the removal, and the ones before it are gone.
             for (const item of items) {
-              await this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running).catch((error: unknown) => {
-                throw new Error(`${item.title}: ${error instanceof Error ? error.message : String(error)}`);
+              const left = await this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running).catch((error: unknown) => {
+                throw new Error([...said, `${item.title}: ${error instanceof Error ? error.message : String(error)}`].join(" "));
               });
+              if (left !== null) said.push(`${item.title}: ${left}`);
               deleted++;
             }
           } finally {
             for (const id of ids) this.deleting.delete(id);
           }
+          if (said.length > 0) done.said = said.join(" ");
         }
         // The repository's own folder is not touched here, whatever was chosen.
         this.store.removeRepository(repository.id);
@@ -230,7 +235,7 @@ export class RepositoriesSubject {
         // A repository the daemon no longer keeps keeps no worktree ready.
         this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.
-        this.send(socket, { type: "done", requestId: message.requestId });
+        this.send(socket, done);
         this.broadcastInbox();
         this.checkIdle();
       } catch (error) {

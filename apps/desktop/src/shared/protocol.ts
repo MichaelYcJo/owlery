@@ -416,8 +416,8 @@ export type ServerMessage =
   | { type: "addEnded"; id: number; accountId: number | null; says: string | null }
   // Answers a `startInspection` whose chain started, with what the work item offered at the press (`new-inspection.ts#InspectionOffer`), before the `inbox` that carries the chain as `running`.
   | { type: "inspectionStarted"; requestId: number; workItemId: number; offered: InspectionOffer }
-  // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it.
-  | { type: "done"; requestId: number }
+  // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it. `said` is set where a `renameWorkItem`, a `deleteWorkItem` or a `removeRepository` that deletes was carried out and git did not end well: one sentence or more for a person, which the window shows in its status line.
+  | { type: "done"; requestId: number; said?: string }
   // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type. `mayStand` is set where a carry of a decision (`carryDecision`) ended with GitHub holding its issue for all the daemon knows, or was refused since the carry it waited behind opened one, as `message` then says.
   | { type: "error"; requestId: number; message: string; unknown?: true; mayStand?: true }
   | { type: "output"; id: number; data: string }

@@ -83,6 +83,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   branchReadMs?: number;
   /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
   commitLimitMs?: number;
+  /** How long the git of a rename of a branch, of its removal and of the making of one that tracks a remote's may run before it is ended; `CONFIG_LIMIT_MS` of `config-turns.ts` when absent. */
+  configLimitMs?: number;
   /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
   /** How often the pass over the person's words that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */

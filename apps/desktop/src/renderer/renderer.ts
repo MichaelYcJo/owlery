@@ -616,8 +616,8 @@ const HANDLERS: Handlers = {
     takeMerged(message.requestId);
   },
   done(message) {
-    // What the request changed arrives in the `inbox` that follows.
-    tell("");
+    // What the request changed arrives in the `inbox` that follows. What git left of it is said here, by a daemon that sends it.
+    tell(message.said ?? "");
     // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
     if (refreshing.answered(message.requestId)) return;
     // A hand-over, of one issue or several, is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.

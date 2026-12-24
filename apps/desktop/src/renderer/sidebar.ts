@@ -58,7 +58,7 @@ const repositories = byId("repositories");
 const status = byId("status");
 // The repositories a person folded, by their ids. None is folded at load, and the fold is kept nowhere.
 const folded = new Set<number>();
-// What the status line has to tell in place of the daemon's state: that the window is reconnecting, or a request the daemon refused.
+// What the status line has to tell in place of the daemon's state: that the window is reconnecting, a request the daemon refused, or what git left of one it carried out.
 let notice = "";
 let front: Front = null;
 let actions: SidebarActions;

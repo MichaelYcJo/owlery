@@ -21,6 +21,7 @@ import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
 import type { CameBack, Changes, CommitInfo, CommitMark, PaneStage, WorkItem, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
+import { renameBranch } from "./branch-rename";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -48,7 +49,7 @@ import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
-import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
+import { type RenamePlan, makeBranch, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, routingCommitTurn, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
 
@@ -95,6 +96,7 @@ export interface BranchReading {
 export interface WorkItemsOptions {
   now?: () => number;
   endWaitMs?: number;
+  configLimitMs?: number;
 }
 
 /** The state of the daemon the work items read and write that other subjects share, and the acts of other subjects they call, each by name. */
@@ -304,8 +306,10 @@ export class WorkItemsSubject {
         let { branch, ownsBranch } = held.item;
         // The work item's directory, where the rename wrote the new branch into its routing.
         let routed: string | null = null;
+        // What git left of the branch's rename, where it did not end well and the branch bears its new name.
+        let said: string | null = null;
         if (asked !== null) {
-          // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses.
+          // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses. Where git does not end well, `branch-rename.ts#renameBranch` says whether the branch bears its new name, and the rename is answered by that.
           const planned = branchPlanned(await planOf(asked));
           if ("refused" in planned) throw new Error(planned.refused);
           if (asked.making) {
@@ -316,7 +320,7 @@ export class WorkItemsSubject {
           } else {
             this.renaming.add(message.id);
             holds = true;
-            await renameBranch(held.repository.folder, asked.branch, planned.branch);
+            said = await renameBranch(held.repository.folder, asked.branch, planned.branch, this.options.configLimitMs);
             // The work item's directory is found by the branch its routing names, so the row follows the branch while the reads are still held off.
             routed = this.routeRenamed(held.item.worktree, asked.branch, planned.branch);
             branch = planned.branch;
@@ -325,7 +329,7 @@ export class WorkItemsSubject {
         // What was read of the branch is kept by the work item's id, and its head did not move, so the counts and the commits stand.
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
         if (routed !== null) this.commitWord(held, routed);
-        this.send(socket, { type: "done", requestId: message.requestId });
+        this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
         if (changed) this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
@@ -362,13 +366,14 @@ export class WorkItemsSubject {
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
         this.deleting.add(id);
+        let said: string | null;
         try {
-          await this.deleteOne(id, stamp, force, running);
+          said = await this.deleteOne(id, stamp, force, running);
         } finally {
           this.deleting.delete(id);
         }
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the delete.
-        this.send(socket, { type: "done", requestId: message.requestId });
+        this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
         this.broadcastInbox();
         this.checkIdle();
       } catch (error) {
@@ -463,8 +468,12 @@ export class WorkItemsSubject {
    *   the copies.
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
+   *
+   * It returns what git left of the branch's removal where the branch is gone
+   * and git did not end well (`worktree-loss.ts#removeBranch`), and null
+   * otherwise.
    */
-  async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<void> {
+  async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<string | null> {
     const held = this.store.workItem(id);
     if (!held) throw new Error(`no work item ${String(id)}`);
     if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
@@ -477,11 +486,12 @@ export class WorkItemsSubject {
       if ("refused" in checked) throw new Error(checked.refused);
       return checked.unreachable;
     };
+    let said: string | null = null;
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
     if (!(await read())) {
       await removeWorktree(folder, worktree, force);
-      if (branch !== null) await removeBranch(folder, branch);
+      if (branch !== null) said = await removeBranch(folder, branch, this.options.configLimitMs);
       if (stored !== null) await this.removeStoreOf(id);
       this.dropCopies(id);
       // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
@@ -489,6 +499,7 @@ export class WorkItemsSubject {
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);
+    return said;
   }
 
   /**

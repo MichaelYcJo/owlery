@@ -181,13 +181,13 @@ function remove(): void {
 }
 
 /** Takes the daemon's `done` of a request: where it answers the removal whose folder goes to the Trash, the folder goes there now. */
-export function takeTrashed(message: { requestId: number }): void {
+export function takeTrashed(message: { requestId: number; said?: string }): void {
   if (trashing?.requestId === message.requestId) {
-    // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
+    // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line, after what the daemon said git left.
     const { folder } = trashing;
     trashing = undefined;
     void window.owlery.trashFolder(folder).then((failure) => {
-      if (failure !== null) tell(failure);
+      if (failure !== null) tell(message.said === undefined ? failure : `${message.said} ${failure}`);
     });
   }
 }
