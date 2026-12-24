@@ -6,7 +6,9 @@
 // head's other lines, and the mark on the line of the key the loaders refuse. It asks
 // where the file is drawn, after each pause in the typing (./file-edit tells
 // it of each change) and after each read of the file, which follows a save, a
-// move of the branch's head and "Refresh", with one ask on its way at a time.
+// move of the branch's head and "Refresh", and where an ask was refused and what
+// holds the work item has changed since that ask, as where the worktree's
+// folder came back, with one ask on its way at a time.
 // An answer for a text the drawing no longer holds changes nothing. The text
 // is the one thing the tab keeps: the reading goes with the page and is asked
 // again from the text. A file drawn again as it stood, as when its tab comes
@@ -24,11 +26,11 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
 import { fileDraws } from "./draws";
-import { codeNodes, held, part, request, send, withCode } from "./shared";
+import { codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
 
-/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the place of what a save changes with what it last drew and whether a save of the file commits, whether its next answer brings the marked line in sight, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way, whether another is to follow it, and the timer of the pause in the typing. */
+/** The reading of one file: its work item, path and kind, its sentence's element with the words it holds, the place of its menus with what they last drew and whether they were drawn disabled, the place of what a save changes with what it last drew and whether a save of the file commits, whether its next answer brings the marked line in sight, the drawing whose text it is of, null while the file is drawn nowhere, the last answer with its text, the ask on its way with what held the work item then and whether that has changed since, the same two of the last ask where it was refused, whether another is to follow it, and the timer of the pause in the typing. */
 interface Reading {
   workItemId: number;
   path: string;
@@ -44,7 +46,8 @@ interface Reading {
   reveal: boolean;
   drawing: TextDrawing | null;
   read: DraftRead | null;
-  asked: { requestId: number; text: string } | null;
+  asked: { requestId: number; text: string; handHeld: string | null | undefined; moved: boolean } | null;
+  refused: { handHeld: string | null | undefined; moved: boolean } | null;
   again: boolean;
   pause: ReturnType<typeof setTimeout> | null;
 }
@@ -207,9 +210,18 @@ function ask(current: Reading): void {
   current.again = current.asked !== null;
   if (current.again) return;
   const text = current.drawing.text();
-  current.asked = { requestId: request(), text };
+  current.asked = { requestId: request(), text, handHeld: handHeldNow(current.workItemId), moved: false };
+  current.refused = null;
   asks.set(current.asked.requestId, current);
   send({ type: "readWorkflowDraft", requestId: current.asked.requestId, workItemId: current.workItemId, path: current.path, text });
+}
+
+/** Asks again where the last ask was refused and what holds the work item has changed since it, a change seen while the ask was on its way among them. */
+function askRefusedAgain(current: Reading): void {
+  const last = current.asked ?? current.refused;
+  if (last === null) return;
+  if (last.handHeld !== handHeldNow(current.workItemId)) last.moved = true;
+  if (current.asked === null && last.moved) ask(current);
 }
 
 /** Hosts the reading of the file `drawing` draws at the end of its head, with its menus and what a save changes under it, and asks for it: the reading of the same file goes on, and another file's is let go. `commits` is whether a save of the file commits, as its read says, and `reveal` whether the first answer brings the marked line in sight, left as it stands where it is not given. */
@@ -222,7 +234,7 @@ export function hostReading(head: HTMLElement, workItemId: number, path: string,
     choices.className = "draft-choices";
     const saves = document.createElement("div");
     saves.className = "draft-saves";
-    reading = { workItemId, path, named, element, words: null, choices, chosen: null, disabled: false, saves, saved: null, commits, reveal: false, drawing, read: null, asked: null, again: false, pause: null };
+    reading = { workItemId, path, named, element, words: null, choices, chosen: null, disabled: false, saves, saved: null, commits, reveal: false, drawing, read: null, asked: null, refused: null, again: false, pause: null };
   }
   reading.drawing = drawing;
   reading.commits = commits;
@@ -235,11 +247,12 @@ export function hostReading(head: HTMLElement, workItemId: number, path: string,
   ask(reading);
 }
 
-/** Draws again, with the daemon's lists as they stand, what of the head follows them: the menus where the drawing turned read-only or back since they were drawn, a text being typed left to the pause in the typing, and which work items a save changes. `commits` is whether a save of the file commits, as its last read says. */
+/** Draws again, with the daemon's lists as they stand, what of the head follows them: the menus where the drawing turned read-only or back since they were drawn, a text being typed left to the pause in the typing, and which work items a save changes; and asks for a refused reading again where what holds the work item changed since. `commits` is whether a save of the file commits, as its last read says. */
 export function holdDraft(commits: boolean): void {
   const current = reading;
   if (current === null) return;
   current.commits = commits;
+  askRefusedAgain(current);
   fileDraws.draw(() => {
     if (current.drawing === null) return;
     if (current.drawing.takesTyping() === current.disabled) drawChoices(current);
@@ -274,8 +287,8 @@ export function draftChanged(): void {
   }, DRAFT_PAUSE_MS);
 }
 
-/** Takes what the daemon said of an ask, and answers whether the request was one. An answer for a text the drawing no longer holds is let go (S11), and the ask that waited goes out. */
-function takeAnswer(requestId: number, answer: DraftAnswer): boolean {
+/** Takes what the daemon said of an ask, and answers whether the request was one. An answer for a text the drawing no longer holds is let go (S11), and the ask that waited goes out. `refused` is whether the daemon refused the ask. */
+function takeAnswer(requestId: number, answer: DraftAnswer, refused: boolean): boolean {
   const current = asks.get(requestId);
   if (current === undefined) return false;
   asks.delete(requestId);
@@ -290,16 +303,18 @@ function takeAnswer(requestId: number, answer: DraftAnswer): boolean {
     });
   }
   current.asked = null;
+  if (refused && asked !== null) current.refused = { handHeld: asked.handHeld, moved: asked.moved };
   if (current.again) ask(current);
+  else askRefusedAgain(current);
   return true;
 }
 
 /** Takes the daemon's `workflowDraft`, and answers whether it answered an ask of this window. */
 export function takeWorkflowDraft(message: Extract<ServerMessage, { type: "workflowDraft" }>): boolean {
-  return takeAnswer(message.requestId, message);
+  return takeAnswer(message.requestId, message, false);
 }
 
 /** Takes the daemon's refusal of a request, which the head says as the reason no reading was made, and answers whether it was an ask. A daemon that does not know the ask leaves the head with nothing to say. */
 export function takeReadingRefusal(requestId: number, refusal: { message: string; unknown?: true }): boolean {
-  return takeAnswer(requestId, refusedAsk(refusal));
+  return takeAnswer(requestId, refusedAsk(refusal), true);
 }

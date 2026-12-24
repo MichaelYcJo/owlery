@@ -33,6 +33,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { RECEIVER } from "./korean-pane";
+import { KeptReads } from "./late-refusals";
 import { git, temporaryRepository } from "./repositories";
 import { pause, until } from "./waits";
 
@@ -409,7 +410,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await caretInModel();
     await app.type(CONTENT, "x");
     await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
-    // The folder goes once the text is typed and its ask is held, since the daemon's next list holds the file read-only while the folder is gone, and a drawing held so takes no keyboard.
+    // The folder goes once the text is typed and its ask is held, since the daemon's next list holds the file read-only while the folder is gone, and a drawing held so takes no letter.
     await holdAsks();
     await app.type(CONTENT, "y");
     await app.until("window.heldAsks.length > 0", "the reading asked");
@@ -422,13 +423,49 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     } finally {
       renameSync(`${item.worktree}.away`, item.worktree);
     }
-    // The daemon tells no one of the folder's return before its next read, and the drawing gets the keyboard back by a press.
+    // The refused reading is made again once the lists no longer say that the folder is gone, though the text stands as it was asked (#1910).
+    await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetxy"')), true);
+    // The daemon tells no one of the folder's return before its next read. The drawing held the keyboard meanwhile, so the keys go on in it with no press (#1910).
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
-    await app.click(CONTENT);
     await undoAll();
-    // A list that moved the branch's head while the folder was gone left the tree refused, and nothing reads it again but "Refresh".
-    await app.click("#files .files-bar button");
+    // The tab reads its folders again once the lists no longer say that the folder is gone, so a tree refused meanwhile is listed again.
     await app.until(`document.querySelector('#files .tree-row[data-path="${TEAM}"]')`, "the tree listed again");
+    await says(READS, false);
+  });
+
+  it("asks again for a reading whose refusal comes once the worktree's folder is back, where the ask went out before the lists told that it was gone, and asks once after each refusal, and only where what holds the work item changed since the ask, while the refusals keep coming (#1910, T2)", async () => {
+    await open(TEAM);
+    await caretInModel();
+    const gone = `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`;
+    const reads = new KeptReads(app);
+    await reads.keep();
+    await app.type(CONTENT, "x");
+    await reads.wait(1);
+    const asks = [`readWorkflowDraft ${TEAM}`];
+    // The ask is on its way since before the folder went, and the lists tell of its going and of its return.
+    renameSync(item.worktree, `${item.worktree}.away`);
+    try {
+      await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file held read-only, its folder gone");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing again");
+    expect(await reads.asks()).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    // The reason goes on changing while the ask is on its way: one ask follows each refusal, however often it changed, and none a refusal it did not change under.
+    expect(await reads.told("one reason")).toEqual(asks);
+    expect(await reads.told(null)).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual(asks);
+    expect(await reads.refuse(gone)).toEqual([]);
+    expect(await reads.told(null)).toEqual([]);
+    expect(await reads.told("one reason")).toEqual(asks);
+    // The reason changes under the last ask too, whose answer is a reading, so none follows it.
+    expect(await reads.told(null)).toEqual(asks);
+    const drafts = await reads.drafts();
+    await reads.letGo();
+    await says(await refusal(workflow("team").replace('"sonnet"', '"sonnetx"')), true);
+    expect(await reads.drafts()).toBe(drafts);
+    await undoAll();
     await says(READS, false);
   });
 

@@ -6,22 +6,21 @@
 // two gutters and the added and removed lines marked. A file's text is drawn
 // whole with its line numbers, its marked lines set apart, read-only, or in a
 // drawing that takes typing, undo and redo where the Files tab edits the file
-// and that turns read-only and back in place, and keeps its text and its
-// history while its place is away. Either drawing of a text marks one more
-// line after it was drawn, as the line of a key the loaders refuse
-// (./workflow-edit), and that mark moves with its line, and a drawing that
-// takes typing writes over a span of its text as one step of its history, as
-// a choice of that head's menus asks. CodeMirror draws
-// only the lines near the screen, so a drawing holds no element for most of a
-// long file. In the page, a hunk's head carries `data-hunk`, its four numbers
-// joined by commas, and a drawn line carries `data-old` and `data-new` where
-// it has that side's number, the places where later controls of a hunk and a
-// line stand. A drawing given a hunk's control draws it at the end of each
-// hunk's head, as the stage controls give it (./stage-controls). A drawing
-// given a line's hook draws a third gutter of a control for each line, which
-// Tab reaches once and the arrows move within, and puts elements under its
-// lines and sets a span of them apart, where the line comments
-// (./line-comments) ask.
+// and that turns read-only and back in place, neither taking the keyboard from
+// it, and keeps its text and its history while its place is away. Either drawing
+// of a text marks one more line after it was drawn, as the line of a key the
+// loaders refuse (./workflow-edit), and that mark moves with its line, and a
+// drawing that takes typing writes over a span of its text as one step of its
+// history, as a choice of that head's menus asks. CodeMirror draws only the
+// lines near the screen, so a drawing holds no element for most of a long file.
+// In the page, a hunk's head carries `data-hunk`, its four numbers joined by
+// commas, and a drawn line carries `data-old` and `data-new` where it has that
+// side's number, the places where later controls of a hunk and a line stand. A
+// drawing given a hunk's control draws it at the end of each hunk's head, as the
+// stage controls give it (./stage-controls). A drawing given a line's hook draws
+// a third gutter of a control for each line, which Tab reaches once and the
+// arrows move within, and puts elements under its lines and sets a span of them
+// apart, where the line comments (./line-comments) ask.
 import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
@@ -377,7 +376,7 @@ export interface TextDrawing extends Drawing {
   markLine(line: number | null): void;
   /** The number, from 1, of the line the cursor is on where the keyboard is in the text, and null where it is not. */
   cursorLine(): number | null;
-  /** Gives the text the keyboard, with the cursor at the start of line `line`, from 1, or of the last line of a shorter text, and scrolls nothing. It does nothing in a drawing that takes no typing, which holds no keyboard. */
+  /** Gives the text the keyboard, with the cursor at the start of line `line`, from 1, or of the last line of a shorter text, and scrolls nothing. It does nothing in a drawing `drawText` made, whose text holds no keyboard. */
   focusLine(line: number): void;
   /** The file's whole text now, as a save would send it. */
   text(): string;
@@ -450,7 +449,7 @@ function textDrawingOf(view: EditorView): Omit<TextDrawing, "text" | "takesTypin
     // The page's own keyboard and not the editor's `hasFocus`, which is false while another app is in front, as while a person commits there.
     cursorLine: () => (document.activeElement === view.contentDOM ? view.state.doc.lineAt(view.state.selection.main.head).number : null),
     focusLine(line) {
-      if (!view.state.facet(EditorView.editable)) return;
+      if (view.contentDOM.tabIndex < 0) return;
       view.dispatch({ selection: { anchor: lineAt(line).from } });
       view.focus();
     },
@@ -481,7 +480,7 @@ export interface TextEdit {
 
 /** A drawing of a file's text that can take typing, read-only until its first `editable(true)`. */
 export interface EditableDrawing extends TextDrawing {
-  /** Takes typing where `on`, and draws the text read-only otherwise, in place, at the lines in sight. */
+  /** Takes typing where `on`, and draws the text read-only otherwise, in place, at the lines in sight. Neither takes the keyboard from the text, nor moves its cursor. A composition open as the text turns read-only ends there, its syllable in the text. */
   editable(on: boolean): void;
   /** Whether the text differs from the text it was drawn with, or last settled at; always, until a text is settled, where it was drawn from no text the edit started from. */
   edited(): boolean;
@@ -531,7 +530,8 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
     provide: (field) => EditorView.decorations.from(field, (value) => value.set),
   });
   const editability = new Compartment();
-  const takes = (on: boolean) => [EditorState.readOnly.of(!on), EditorView.editable.of(on)];
+  // An element that is not editable and has no `tabindex` cannot hold the keyboard, and Chromium takes the keyboard from one that turns so at the page's next frame. With it, the text holds the keyboard while it takes no typing.
+  const takes = (on: boolean) => [EditorState.readOnly.of(!on), EditorView.editable.of(on), EditorView.contentAttributes.of({ tabindex: "0" })];
   // It takes no typing until `editable` says it does.
   let editable = false;
   let base: typeof start.doc | null = startedFrom ? start.doc : null;
@@ -603,7 +603,12 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
     editable(on) {
       if (on === editable) return;
       editable = on;
+      const composing = view.compositionStarted;
       view.dispatch({ effects: editability.reconfigure(takes(on)) });
+      if (on || !composing || document.activeElement !== view.contentDOM) return;
+      // The text keeps the keyboard, so its turn to read-only ends no composition open in it: the keyboard leaves the text, which ends it, and comes back at once.
+      view.contentDOM.blur();
+      view.focus();
     },
     edited: () => base === null || !view.state.doc.eq(base),
     retype(text) {

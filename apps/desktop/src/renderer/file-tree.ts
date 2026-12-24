@@ -6,12 +6,14 @@
 // and where a key or a press takes them is ./view/files; the tab around it
 // is ./files-view.
 import type { ServerMessage } from "../shared/protocol";
-import { request, send } from "./shared";
+import { handHeldNow, request, send } from "./shared";
 import { changeMark, type FolderShown, type TreeAct, type TreeKey, treeKey, treePress, type TreeRow, treeRows } from "./view/files";
 
-/** A folder the tree holds, with the request of its read that waits, or null. */
+/** A folder the tree holds, with the request of its read that waits, or null, what held the work item as its last read was asked, and whether that has changed since. */
 interface FolderHeld extends FolderShown {
   request: number | null;
+  handHeld: string | null | undefined;
+  moved: boolean;
 }
 
 /** The tree of one work item: its folders by path, "" for the worktree's top, the commit the top's answer marks against, undefined until the top answers, the path of the row that holds the keyboard's one stop, and a count that moves with each change the rows show. */
@@ -34,19 +36,31 @@ function askFolder(path: string): void {
   if (held === undefined) return;
   if (held.request !== null) letGoAsks.add(held.request);
   held.request = request();
+  held.handHeld = handHeldNow(tree.workItemId);
+  held.moved = false;
   send({ type: "readFolder", requestId: held.request, workItemId: tree.workItemId, path });
 }
 
 /** Starts the tree of a work item: it holds the top alone, and asks for it. */
 export function askTree(workItemId: number): void {
   dropTree();
-  tree = { workItemId, folders: new Map([["", { open: true, entries: null, refusal: null, request: null }]]), from: undefined, keyboard: null, version: 0 };
+  tree = { workItemId, folders: new Map([["", { open: true, entries: null, refusal: null, request: null, handHeld: null, moved: false }]]), from: undefined, keyboard: null, version: 0 };
   askFolder("");
 }
 
 /** Reads each folder the tree holds again, keeping each open, as the tab does where the work item's key moves and at its "Refresh" (S7). */
 export function readTreeAgain(): void {
   for (const path of tree?.folders.keys() ?? []) askFolder(path);
+}
+
+/** Reads again each folder whose last read was refused, where what holds the work item has changed since that read was asked, as where the worktree's folder came back. A change seen while the read is on its way is noted, so a refusal that arrives once the reason is back where it was is asked for again too. An ask clears the note, so at most one ask follows each refusal here, and a folder that stays refused is asked for again here only at a later change. A folder that was read is left as it stands. */
+export function readRefusedFoldersAgain(): void {
+  if (tree === undefined) return;
+  const now = handHeldNow(tree.workItemId);
+  for (const [path, held] of tree.folders) {
+    if (held.handHeld !== now) held.moved = true;
+    if (held.refusal !== null && held.request === null && held.moved) askFolder(path);
+  }
 }
 
 /** Lets the tree's folders and their waiting requests go. */
@@ -103,7 +117,7 @@ export function takeFolderRefusal(requestId: number, said: string): boolean {
 function setOpen(path: string, open: boolean): void {
   if (tree === undefined) return;
   if (open) {
-    tree.folders.set(path, { open: true, entries: null, refusal: null, request: null });
+    tree.folders.set(path, { open: true, entries: null, refusal: null, request: null, handHeld: null, moved: false });
     askFolder(path);
   } else {
     for (const [each, held] of tree.folders) {
