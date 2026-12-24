@@ -82,9 +82,9 @@ describe("a worktree git did not finish making", () => {
     expect([await refusal(made.add()), existsSync(took)]).toEqual([notEnded("worktree add"), true]);
   });
 
-  it("is taken back where the folder lost its `.git` file, which git's removal needs", async () => {
+  it("is taken back where git, cut short, left it locked and its folder without the `.git` file git's removal needs", async () => {
     const made = making();
-    gitThat(cleanups, made.base, does("add"), `rm '${join(made.folder, ".git")}'; echo "cut short" >&2; exit 1`);
+    gitThat(cleanups, made.base, does("add"), `git -C '${made.repo}' worktree lock '${made.folder}'; rm '${join(made.folder, ".git")}'; echo "cut short" >&2; exit 1`);
     expect(await refusal(made.add())).toBe("cut short");
     expect([linked(made.repo), existsSync(made.folder)]).toEqual([[], false]);
   });
