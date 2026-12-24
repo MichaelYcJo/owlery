@@ -3,12 +3,11 @@
 // its own there (`record-blocks.ts#STAGE_QUESTION_BLOCK`) and holds no state:
 // the ruling is the mark, a decision or a step by the orchestrator whose
 // `grounds:` line opens with the question's id, so a ruling never stands
-// without its mark. This
-// module gives the questions of a stage's answer as the record takes them,
-// adds them to it, writes that opening and reads which questions lack a
-// ruling. It
-// starts no process and reads no file. The question of an inspector stands in
-// `inspection.md` and is tied to its ruling by `inspector-ruling.ts`.
+// without its mark. This module gives the questions of a stage's answer as the
+// record takes them, adds them to it, writes that opening and reads which
+// questions lack a ruling. It starts no process and reads no file. The
+// question of an inspector stands in `inspection.md` and is tied to its
+// ruling by `inspector-ruling.ts`.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import { type AskingStage, type DecisionRecord, type NewStageQuestion, type StageQuestion, oneLine, readDecisionRecord, withStageQuestion } from "../decision-record-text";
 import { type Ask, asksOf } from "./answers";

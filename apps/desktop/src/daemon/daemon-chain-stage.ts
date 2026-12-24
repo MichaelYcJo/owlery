@@ -1,8 +1,7 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, held before it lists the
-// stage where its account is near its usage limit, but for a
-// stage of a run a person's "Start now" has read no hold, and told apart where the
-// limit ended it (`usage-hold.ts`), with what it changed on
+// stage where its account is near its usage limit, but for a stage of a run
+// a person's "Start now" has read no hold, and told apart where the limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
 // the gate's step and the inspection's under an inspector module that
@@ -219,8 +218,9 @@ export class ChainStageSubject {
    * hold on the usage limit of the account the session would run under
    * (`usageHoldOf`): where a value holds, it lists no stage,
    * starts no session and throws a `UsageHeld` with the chain's sentence
-   * and the time every such value has reset, so the chain rests on it. No stage of a run a person's "Start now"
-   * lets past it reads the hold (`pastHold`). Last, the session's launch reads the budgets:
+   * and the time every such value has reset, so the chain rests on it. No
+   * stage of a run a person's "Start now" lets past it reads the hold
+   * (`pastHold`). Last, the session's launch reads the budgets:
    * where the work item has nothing left of its budget, it starts no session
    * and lists no stage, and throws a `StageStopped` whose sentence names the
    * stage, the work item's budget and what the work item spent

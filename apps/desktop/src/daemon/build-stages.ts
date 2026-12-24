@@ -319,12 +319,11 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * not hold it throws a `ChainStop` whose sentence says which, nothing is
  * committed, and what the stage left stays. The check of the records runs
  * first. Where it holds, the answer asks a question and the stage left no
- * phase record, nothing else is checked. The daemon's chain, which gives the
- * questions as the place's `left`, then has them committed alone, with each
- * step the answer left, under
- * `chain/record-names.ts#STAGE_QUESTIONS_SUBJECT`. It gives the questions, and
- * the same phase is owed again; a stage that wrote its record
- * and asks is committed and gives them too.
+ * phase record, nothing else is checked, and the same phase is owed again.
+ * The daemon's chain, which gives the questions as the place's `left`, has
+ * them committed alone, with each step the answer left, under
+ * `chain/record-names.ts#STAGE_QUESTIONS_SUBJECT`. It gives the questions
+ * either way, and those of a stage that wrote its record and asks.
  */
 export async function recordBuild(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, given: { answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
   const { worktree, directory } = place;

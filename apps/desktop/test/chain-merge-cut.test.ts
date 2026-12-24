@@ -104,7 +104,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(w.proofed.at(-1)).toContain(merged.slice(0, 7));
   });
 
-  it("is taken back with its step and with no ruling on its question where the branch was put back to before the merge, which the pass owes again (S7, H4)", async () => {
+  it("is taken back with its step and its question where the branch was put back to before the merge, which the pass owes again (S7, H4)", async () => {
     const w = await conflicting();
     refuseOnce(w.a.worktree, SUBJECT);
     const c = await w.start();
@@ -115,7 +115,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(await c.startChain(w.a.id)).toBe("done");
     await c.until(() => (under(w.a.worktree, CUT_STAGE_SUBJECT).length === 1 && c.workItem(w.a.id)?.chain?.state !== "running" ? true : undefined));
     const [said = ""] = under(w.a.worktree, CUT_STAGE_SUBJECT);
-    const { decisions, steps } = w.at(said);
-    expect([decisions.map(({ decided }) => decided), steps]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], []]);
+    const { decisions, steps, stageQuestions } = w.at(said);
+    expect([decisions.map(({ decided }) => decided), steps, stageQuestions]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [], []]);
   });
 });

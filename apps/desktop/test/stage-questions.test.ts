@@ -1,15 +1,17 @@
 // layer: logic
 // The questions a work item's stages asked, in its record of decisions: how the
-// record writes and reads one (`src/daemon/decision-record-text.ts`), which of
-// them have their ruling (`src/daemon/chain/stage-questions.ts`), and what the
+// record writes and reads one (`src/daemon/decision-record-text.ts`), how
+// those of a stage's answer are added, which of them have their ruling
+// (`src/daemon/chain/stage-questions.ts`), and what the
 // readers of the person's own questions make of a stage's. Each case hands a
 // function a record's text built with the record's writers; none starts a
 // process or reads a file.
 import { describe, expect, it } from "vitest";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
-import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-questions";
+import { questionsOfStage, stageRulingGrounds, unruledQuestions, withStageQuestions } from "../src/daemon/chain/stage-questions";
 import { type NewStageQuestion, holdsWords, owedWords, readDecisionRecord, withApplied, withDecision, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { recordSent } from "../src/daemon/records-sent";
+import { askBlock } from "./chain-roles";
 import { HEAD, RECORD, ROUTE, block, openerOf } from "./record-texts";
 
 const ask = (asks: string, more: Partial<NewStageQuestion> = {}): NewStageQuestion => ({ asks, grounds: "The frame does not say.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null, ...more });
@@ -51,6 +53,26 @@ describe("the questions a work item's stages asked, in its record", () => {
     }
     const twice = readDecisionRecord(`${ASK}${ASK}`);
     expect([twice.stageQuestions.length, twice.refusals.map(({ why }) => why)]).toEqual([1, ["a block above holds the id 2: an id is given once over the record, so this block is not read"]]);
+  });
+});
+
+describe("the questions of a stage's answer", () => {
+  const ANSWER = `${askBlock({ asks: "Rename the file?", grounds: "The frame names it.", options: [["yes", "The import moves."]], default: "yes" })}\nThe rest is done.\n\n${askBlock({ asks: "Keep the flag?", grounds: "A comment names it." })}`;
+
+  it("are read in the answer's order with the role and the stage that asked, and are none of a stage of another kind", () => {
+    expect(questionsOfStage("fix-pass", 0, ANSWER)).toEqual([
+      { asks: "Rename the file?", grounds: "The frame names it.", by: "crafter", at: { stage: "fix-pass", number: 0 }, options: [{ label: "yes", implies: "The import moves." }], default: "yes" },
+      { asks: "Keep the flag?", grounds: "A comment names it.", by: "crafter", at: { stage: "fix-pass", number: 0 }, options: [], default: null },
+    ]);
+    expect([questionsOfStage("build", 2, ANSWER)[0], questionsOfStage("round", 2, ANSWER)[0]].map((asked) => [asked?.by, asked?.at])).toEqual([["crafter", { stage: "build", number: 2 }], ["proofer", { stage: "round", number: 2 }]]);
+    expect((["frame", "inspection", "judgment"] as const).flatMap((kind) => questionsOfStage(kind, 1, ANSWER))).toEqual([]);
+  });
+
+  it("are added but for one the record holds in the same words at the same stage, whatever its grounds, its options and its ruling (Q9)", () => {
+    const ruled = decision(ASKED, stageRulingGrounds(1, "The frame."));
+    expect(withStageQuestions(ruled, [ask(" Rename\nthe file? ", { grounds: "Asked again.", default: null, options: [{ label: "yes", implies: "" }] })])).toBe(ruled);
+    const asked = withStageQuestions(ruled, [ask("Rename the file?", { at: { stage: "build", number: 2 } }), ask("Rename the file?", { at: { stage: "round", number: 1 } }), ask("Rename a file?"), ask("Rename a file?")]);
+    expect(readDecisionRecord(asked).stageQuestions.map(({ id, asks, at }) => [id, asks, at.stage, at.number])).toEqual([[1, "Rename the file?", "build", 1], [3, "Rename the file?", "build", 2], [4, "Rename the file?", "round", 1], [5, "Rename a file?", "build", 1]]);
   });
 });
 

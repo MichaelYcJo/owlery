@@ -1,8 +1,8 @@
 // The orchestrator's ruling on questions, a stage of a work item's chain:
-// the session that rules on questions (`runRuling`), which is asked for on
-// the question of an inspector's verdict, and the step `ruling` of the order, the ruling
-// on a stage's questions that stand in the work item's record of decisions
-// with none (`runOwedRuling`). The chain's run
+// the session that rules on questions (`runRuling`), which the chain's run
+// asks for on the question of an inspector's verdict, and the step `ruling`
+// of the order, the ruling on a stage's questions that stand in the work
+// item's record of decisions with none (`runOwedRuling`). The chain's run
 // (`daemon-chain-run.ts#ChainRunSubject`) calls each with the acts it takes
 // (`RulingActs`). What a ruling writes stands in
 // `judgment-records.ts#rulingRecord`, the act that records it in

@@ -162,7 +162,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
 /** The subject of the commit of the decision that says why a stage runs again whose first answer was not committed (`cut-commit.ts#finishCut`). */
 export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
 
-/** The subject of the commit of a stage's questions alone, which holds the record of decisions and no other file: those of a stage that commits no record (`build-stages.ts#recordBuild`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
+/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
 export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage asked";
 
 /**
