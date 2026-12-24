@@ -64,9 +64,11 @@ describe("a rename git ends by itself", () => {
 
   it("refuses a rename onto a branch that exists, with git's own sentence alone, and leaves both branches as they were (A2)", async () => {
     const { repo, commit, refused, stands } = await renaming();
-    git(repo, "branch", "--quiet", NEW, "main");
+    // The other branch holds this one's commit, as the new name of a rename would.
+    const ahead = git(repo, "commit-tree", "-p", commit, "-m", "ahead", `${commit}^{tree}`).trim();
+    git(repo, "branch", "--quiet", NEW, ahead);
     expect(await refused()).toBe(`fatal: a branch named '${NEW}' already exists`);
-    expect(stands()).toEqual({ ...whole(OLD, commit), branches: { [OLD]: commit, [NEW]: commitOf(repo, "refs/heads/main") } });
+    expect(stands()).toEqual({ ...whole(OLD, commit), branches: { [OLD]: commit, [NEW]: ahead } });
   });
 
   it("says that the branch bears its new name, and what git did not say that it moved, where another process holds the lock of the config (A1)", async () => {
@@ -109,14 +111,19 @@ describe("a rename git ends by itself", () => {
     expect([Object.keys(branches), on]).toEqual([[OLD], `refs/heads/${OLD}`]);
   });
 
-  it("names the branch of the old name that a commit made while neither name stood, beside the new one", async () => {
-    const { repo, worktree, commit, rename, stands } = await renaming();
+  it.each([
+    ["git ends well", false],
+    ["another process holds the lock of the config too", true],
+  ])("names the branch of the old name that a commit made while neither name stood, beside the new one, where %s", async (_, locked) => {
+    const { repo, worktree, commit, rename, stands, locks } = await renaming();
+    if (locked) locks(repo, "config");
     const once = join(repo, ".git", "once");
     standIn(join(repo, ".git", "hooks", "reference-transaction"), `refs=$(cat)\nif ${at("committed", `refs/heads/${OLD}`)} && mkdir '${once}' 2>/dev/null; then cd '${worktree}' && unset GIT_DIR && git commit --quiet -m anew; fi\nexit 0`);
     const said = await rename();
     const { branches, on } = stands();
     expect([Object.keys(branches), branches[NEW], on]).toEqual([[OLD, NEW], commit, `refs/heads/${NEW}`]);
-    expect(said).toBe(`The branch is now ${NEW}. A branch ${OLD} stands again beside it, at the commit ${branches[OLD]!}.`);
+    expect(said).toContain(`The branch is now ${NEW}${locked ? ", but git did not say" : ". A branch"}`);
+    expect(said).toContain(`. A branch ${OLD} stands again beside it, at the commit ${branches[OLD]!}.`);
   });
 });
 
@@ -137,6 +144,16 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     const from = await renaming();
     expect(await held(from, at(phase, `refs/heads/${OLD}`))).toEqual({ said: NOT_ENDED, refused: true });
     expect(from.stands()).toEqual(whole(OLD, from.commit));
+  });
+
+  it("leaves the branch where it stands where its worktree was switched to another branch meanwhile, whose commit holds the branch's", async () => {
+    const from = await renaming();
+    const ahead = git(from.repo, "commit-tree", "-p", from.commit, "-m", "ahead", `${from.commit}^{tree}`).trim();
+    git(from.repo, "branch", "--quiet", "other", ahead);
+    // The hook that hangs is git's first call, and the switch's own calls run none.
+    const first = at("preparing", `refs/heads/${OLD}`);
+    expect(await held(from, first, `if ${first}; then (cd '${from.worktree}' && unset GIT_DIR && git -c core.hooksPath=/dev/null switch --quiet other); fi`)).toEqual({ said: NOT_ENDED, refused: true });
+    expect(from.stands()).toEqual({ ...whole(OLD, from.commit), on: "refs/heads/other" });
   });
 
   it("puts the old name back at its commit where the hook hung once git had taken it away, with neither the hook nor one the configuration names run (A5)", async () => {
