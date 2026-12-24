@@ -152,7 +152,7 @@ describe("a judgment of the route left in the worktree, while another act holds 
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
     // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of the issue's record, the last before the commit asks for the turn.
-    const reading = heldGit(cleanups, made.base, '[ "$1" = show ] && case "$2" in *issue.md) true ;; *) false ;; esac');
+    const reading = heldGit(cleanups, made.base, '[ "$1" = show ] && case "$3" in *issue.md) true ;; *) false ;; esac');
     const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
     standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
     cleanups.push(() => writeFileSync(released, ""));

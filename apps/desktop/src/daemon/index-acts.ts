@@ -21,6 +21,7 @@ import { ACT_SOURCE, type IndexAct } from "../shared/protocol-hand-git";
 import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
 import { DIFF_FILE_BYTES, DIFF_OPTIONS, sourceFile } from "./diff-reads";
 import { readDiff } from "./diff-text";
+import { onIndexCopy } from "./index-copy";
 
 /** The mark git prints before a line of each kind. */
 const MARKS: Readonly<Record<DiffLine["kind"], string>> = { context: " ", added: "+", removed: "-" };
@@ -68,10 +69,10 @@ function printedFiles(printed: string): PrintedFile[] {
   });
 }
 
-/** Runs a git that reads, with paths read as they are, and gives what it printed, or null past `bound` bytes. It throws git's words where git failed. */
-function gitRead(worktree: string, args: string[], bound = 1024 * 1024): Promise<string | null> {
+/** Runs a git that reads, with paths read as they are, and gives what it printed, or null past `bound` bytes. `env` is git's environment, the daemon's own where none is given. It throws git's words where git failed. */
+function gitRead(worktree: string, args: string[], bound = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: bound, env }, (error, stdout, stderr) => {
       if ((error as { code?: unknown } | null)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") resolve(null);
       else if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -97,11 +98,12 @@ async function unmerged(worktree: string, path: string): Promise<boolean> {
   return printed.split("\0").some((entry) => entry.slice(entry.indexOf("\t") + 1) === path);
 }
 
-/** The diff of one path in the act's source, as the Changes tab read it (`diff-reads.ts#sourceFile`), or null past `DIFF_FILE_BYTES`. */
+/** The diff of one path in the act's source, as the Changes tab read it (`diff-reads.ts#sourceFile`), that of the changes not staged on a copy of the index as the tab's read is, or null past `DIFF_FILE_BYTES`. */
 function sourceDiff(worktree: string, act: IndexAct, path: string): Promise<string | null> {
   // The revisions `diff-reads.ts` reads each source with: the worktree against the index, and the index against the worktree's head.
   const revisions = act === "stage" ? ["-2"] : ["--cached", "HEAD"];
-  return gitRead(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...revisions, "--", path], DIFF_FILE_BYTES);
+  const read = (env?: NodeJS.ProcessEnv): Promise<string | null> => gitRead(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...revisions, "--", path], DIFF_FILE_BYTES, env);
+  return act === "stage" ? onIndexCopy(worktree, read) : read();
 }
 
 /**

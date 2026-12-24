@@ -17,9 +17,10 @@ import { execGit } from "./bounded-git";
  */
 export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
 
-export function git(cwd: string, args: string[], maxBuffer = 1024 * 1024): Promise<string> {
+/** Runs git in a folder, and gives what it printed. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+export function git(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
-    execGit(args, { cwd, encoding: "utf8", maxBuffer }, (error, stdout, stderr) => {
+    execGit(args, { cwd, encoding: "utf8", maxBuffer, env }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });

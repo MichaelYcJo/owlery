@@ -157,7 +157,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     await renamed(c, id);
     gone();
     // The chain is held where it reads the head's routing for the name, after the turn's check of the sessions.
-    const held = heldGit(cleanups, made.base, `[ "$1" = show ] && [ "$2" = "HEAD:${ROUTING}" ]`);
+    const held = heldGit(cleanups, made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${ROUTING}" ]`);
     expect(await c.startChain(id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     await d.startRoleSession(id, WORKS, { role: "proofer", stage: "round" });
