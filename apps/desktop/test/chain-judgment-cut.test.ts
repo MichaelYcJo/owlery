@@ -4,7 +4,8 @@
 // ended (#1807, #660): the chain's next run commits it once, with one filing
 // step where it owes one and with what the person wrote on either, and asks
 // nothing again, unless a person rewrote a settlement or a weighing by hand to
-// one the judgment could not have made, or an earlier build of Owlery wrote
+// one the judgment could not have made that still leaves a finding to another
+// value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
 // process of its own (`cut-judgment-daemon.ts`) with `SIGKILL` while a git
 // hook holds the commit. The others copy the work item's directory in the
