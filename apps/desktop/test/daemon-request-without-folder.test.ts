@@ -185,8 +185,6 @@ describe("a request with a work item whose folder a person removed by hand", () 
     expect(await c.startChain(s.a.id)).toBe(HELD);
     s.putBack();
     await s.ranRound(c);
-    // Every window is told of the start before the first step the run takes.
-    expect(c.messages.some((m) => m.type === "inbox" && m.workItems.some(({ id, chain }) => id === s.a.id && chain?.says === READING_SAYS))).toBe(true);
     const ended = await c.until(() => (c.workItem(s.a.id)?.chain?.state === "running" ? undefined : c.workItem(s.a.id)?.chain));
     expect(ended?.stages.filter(({ kind, round }) => kind === "round" && round === 1)).toHaveLength(1);
   });
@@ -225,7 +223,7 @@ describe("a request with a work item whose folder a person removed by hand", () 
 });
 
 describe("a request whose folders all stand and whose batch is answered", () => {
-  it("starts no chain in a work item an archive is under way for: the chain goes on resting with why, a turn that finds it so again sends no lists, and it starts at a turn once no archive is under way", async () => {
+  it("starts no chain in a work item an archive is under way for: the chain goes on resting with why, a turn that finds it so again sends no lists, and it starts at a turn once no archive is under way, which the window is told of", async () => {
     const s = await request(BATCH);
     const { d, c } = await s.start(NO_PASS);
     await d["readingCommits"];
@@ -243,6 +241,8 @@ describe("a request whose folders all stand and whose batch is answered", () => 
     d["archiving"].delete(s.b.id);
     d["startRequest"](1);
     await s.ranRound(c, s.b.id);
+    // The window is told of the start itself, before the run's first stage.
+    expect(c.messages.some((m) => m.type === "inbox" && m.workItems.some(({ id, chain }) => id === s.b.id && chain?.says === READING_SAYS))).toBe(true);
   });
 
   it.each([
