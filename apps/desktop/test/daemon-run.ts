@@ -452,7 +452,7 @@ export async function handedOver(given: Pick<Awaited<ReturnType<typeof withWorkI
   return { d, c, url };
 }
 
-/** The `requestId` of the next `readLists` that `listsRead` sends, above the ids the cases give their own requests. */
+/** The `requestId` of the next `readLists` that `listsRead` sends, above the ids given by the cases of the files that use it. */
 let listsAsked = 100_000;
 
 /**

@@ -40,7 +40,7 @@ Read on 2026-12-24: the frames of the items below as they stood in their worktre
 
 ## Operational impact
 
-None: no migration, dependency, setting or message between the daemon and the window changes. Where the daemon reads a pull request again as a chain's run ends, it calls `gh` once more than before.
+None: no migration, dependency, setting or message between the daemon and the window changes. Where the daemon reads a pull request again as a chain's run ends, it makes one more read through `gh` than before.
 
 ## Judgments of the run
 

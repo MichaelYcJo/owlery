@@ -10,4 +10,5 @@
 
 ## Not done
 
+- `apps/desktop/test/daemon-creation-panes.test.ts`, "carries only the fields the protocol names, none of them a vendor's", reads the verdict before a later poll brings it: it failed at the base and at this work alike where every read of git was made 700 ms slower (the inspection's probe). It has failed in no run on record, and it is not mended here.
 The offer during a delete of the work item, or a removal of its repository, stays as it was, as `frame/design.md` *Scope*, Out, item 1 says. #1952 holds it.

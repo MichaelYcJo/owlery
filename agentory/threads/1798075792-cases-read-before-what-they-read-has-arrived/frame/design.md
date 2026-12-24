@@ -16,7 +16,7 @@ In:
 
 Out:
 
-1. **A resume offered while a delete of the work item, or a removal of its repository, is under way.** The daemon refuses that resume too, and the pane leaves the lists once the act ends. No case failed on it. The report to the orchestrator holds the text of an issue.
+1. **A resume offered while a delete of the work item, or a removal of its repository, is under way.** The daemon refuses that resume at a delete. At a removal of a repository that keeps the work items it can start it, and the removal is then refused (the inspection's probe). The pane leaves the lists once the act ends. No case failed on it. The report to the orchestrator holds the text of an issue.
 2. **When `ready` goes out.** The daemon waits a bounded time for its read of git, sends `ready`, and sends what the read finds after it. The window takes the later lists, so no person is left with the early ones.
 3. **A read of the pull request that is dropped for another reason than a chain's run**, such as a press of "Merge" that stored the pull request meanwhile. Whoever stored it sets the next read.
 4. **#1755.** Its cause is a folder's cleanup, and not a read that came early.
