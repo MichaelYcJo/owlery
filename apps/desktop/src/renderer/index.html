@@ -986,6 +986,8 @@
       #records-dialog { height: 680px; scrollbar-gutter: stable; }
       #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
       #settings-form > .row.end, #records-form > .row.end { margin-top: auto; }
+      /* These two scroll in a window of the app's own size, so what scrolls behind the foot would show in the one point the foot leaves open for the card's edge under it. A strip of the dialog's own ground closes it, with the card's edge drawn over it again. */
+      #settings-form > .row.end::after, #records-form > .row.end::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 1px; background: var(--ground-raised); box-shadow: var(--card-edge); }
       /* The words of the records dialog's two buttons change with the plan. Each keeps the width of the words its `data-room` holds, laid out unseen under its own, and the main one keeps its room where a plan has nothing to commit and it is not drawn. */
       #records-form > .row.end > button { flex-direction: column; justify-content: center; gap: 0; }
       #records-form > .row.end > button::after { content: attr(data-room); height: 0; visibility: hidden; }

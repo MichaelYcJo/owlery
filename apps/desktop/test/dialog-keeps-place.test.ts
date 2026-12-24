@@ -245,6 +245,8 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     try {
       expect(await shown()).toEqual(["Not now", "Set up and commit"]);
       expect(await value<boolean>(`(() => { const dialog = document.getElementById("records-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.clientWidth < dialog.offsetWidth; })()`)).toBe(true);
+      // Nothing of what scrolls shows under the foot: the last point of the dialog, where the card's edge is drawn, is the foot's too, over a line of a file's text.
+      expect(await value<boolean>(`(() => { const dialog = document.getElementById("records-dialog"); const box = dialog.getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.bottom - 0.5)?.matches("#records-form > .row.end") ?? false; })()`)).toBe(true);
     } finally {
       await value("void (document.adoptedStyleSheets = [])");
     }
