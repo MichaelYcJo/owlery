@@ -50,8 +50,8 @@ describe("a stranger's fork pull request of the work item's branch name", () => 
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
     const calls = gh.calls();
-    expect(callsOf(calls)).toEqual(["pr list", "pr create", "pr view"]);
-    expect(calls[1]?.slice(0, 4)).toEqual(["pr", "create", "--head", branchOf(a)]);
+    expect(callsOf(calls)).toEqual(["pr list", "pr list", "pr create", "pr view"]);
+    expect(calls[2]?.slice(0, 4)).toEqual(["pr", "create", "--head", branchOf(a)]);
     // No call names the stranger's pull request, so its body stays as its author wrote it.
     expect(calls.filter((call) => call.includes(FORK_URL))).toEqual([]);
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open" });
@@ -63,7 +63,7 @@ describe("a stranger's fork pull request of the work item's branch name", () => 
     const cleared = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     cleared.gh.answer("list", { out: forkListed(branchOf(cleared.workItems[0]!)) });
     expect(await press(cleared)).toEqual({ type: "pullRequestOpened", requestId: 90, workItemId: 1, number: 1, url: PULL_REQUEST_URL, opened: true, under: "cleared" });
-    expect(callsOf(cleared.gh.calls())).toEqual(["pr list", "pr create", "pr view"]);
+    expect(callsOf(cleared.gh.calls())).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     expect(cleared.gh.calls().filter((call) => call.includes(FORK_URL))).toEqual([]);
     expect(await cleared.c.until(() => cleared.c.workItem(1)?.pullRequest ?? undefined)).toMatchObject({ number: 1, url: PULL_REQUEST_URL });
 
@@ -74,7 +74,7 @@ describe("a stranger's fork pull request of the work item's branch name", () => 
     commitAll(hot.made.repo, "chore: name the hotfix prefix");
     hot.gh.answer("list", { out: forkListed(branchOf(hot.workItems[0]!)) });
     expect(await press(hot)).toEqual({ type: "pullRequestOpened", requestId: 90, workItemId: 1, number: 1, url: PULL_REQUEST_URL, opened: true, under: "hotfix" });
-    expect(callsOf(hot.gh.calls())).toEqual(["pr list", "pr create", "pr view"]);
+    expect(callsOf(hot.gh.calls())).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     // The lists count the pull request kept with the repository once the press stored it.
     await hot.c.until(() => ((hot.c.messages.filter((m) => m.type === "inbox").at(-1) as Extract<ServerMessage, { type: "inbox" }> | undefined)?.repositories[0]?.hotfixPullRequests === 1 ? true : undefined));
     const store = JSON.parse(readFileSync(join(hot.runDir, "repositories.json"), "utf8")) as { repositories: { hotfixPullRequests?: { url: string }[] }[] };
