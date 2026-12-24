@@ -26,7 +26,7 @@ import { ANSWER_NOT_USED_SAYS, LEFT_ROUTE_SAYS } from "../src/daemon/chain-comma
 import { DIRECTORY as PANE_DIRECTORY } from "./chain-command-cases";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { judgesRoute, noted, roles } from "./chain-roles";
-import { client, handedOver, heldGit, stageWorld, standing } from "./chain-run";
+import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
@@ -49,10 +49,9 @@ const RECORD = `${DIRECTORY}/decisions.md`;
 type Route = Parameters<typeof judgesRoute>[0];
 
 /** The work item with its routing left to the orchestrator and committed, and an orchestrator that judges it `route`; `before` runs on its worktree before the routing's commit, and the work item stands in the request given, or in none. */
-async function left(route: Route, before: (worktree: string) => void = () => undefined, request: number | null = null) {
+async function left(route: Route, before: (worktree: string) => void = () => undefined, request?: number) {
   const { adapter, started } = noted(roles({ orchestrator: judgesRoute(route) }));
-  const alone = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-  const stood = request === null ? alone : { ...alone, ...(await handedOver(cleanups, alone, request)) };
+  const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, request });
   const made = stood.workItems[0]!;
   const { worktree, id } = made;
   before(worktree);

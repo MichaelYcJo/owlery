@@ -423,11 +423,16 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * lists the world's command, `GATE_GIVEN`, as the one `config.json` holds. A
  * case that builds its own world gives its command as `gate`.
  *
+ * `request` is the request each work item of the world stands in, as one
+ * hand-over of issues makes, and none where it is absent. The daemon's chain
+ * then writes the questions of the batch for a work item whose head holds an
+ * `issue.md`.
+ *
  * `readyMs` bounds the wait for the daemon's `ready`, `state-bound.mjs#STATE_MS`
  * where none is given.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number } = {}) {
-  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, ...daemonOptions } = options;
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number; request?: number } = {}) {
+  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, request, ...daemonOptions } = options;
   const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
   let built: StandingWorld;
   if (from === undefined) {
@@ -446,6 +451,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     }
   }
   const { runDir, workItems, remote } = built;
+  if (request !== undefined) writeStore(runDir, built.made.repo, workItems.map((item) => ({ ...item, request })));
   const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
@@ -474,19 +480,6 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   const c = await client({ url, d }, cleanups);
   await c.message("ready", () => true, readyMs);
   return { made, runDir, d, url, c, workItems, start, remote, gh };
-}
-
-/** Puts the first work item of `stood` in the request given, as the hand-over of an issue does, and gives a client of the daemon that starts over it. The daemon `standing` started is closed. */
-export async function handedOver(cleanups: Cleanups, stood: Pick<Awaited<ReturnType<typeof standing>>, "d" | "start" | "runDir">, request: number) {
-  await stood.d.close();
-  const file = join(stood.runDir, "repositories.json");
-  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { request?: number | null }[] }[] };
-  store.repositories[0]!.workItems[0]!.request = request;
-  writeFileSync(file, JSON.stringify({ ...store, nextRequestId: request + 1 }));
-  const { d, url } = await stood.start();
-  const c = await client({ url, d }, cleanups);
-  await c.message("ready");
-  return { d, c };
 }
 
 /** The environment variable that holds the broad gate's command a case gives the daemon it starts on a copy of a world (`standing`'s `gateCommand`). */

@@ -44,6 +44,8 @@ export interface Cut {
   role?: string;
   /** The stage of the world its chain starts from, `built` where absent. */
   world?: Stage;
+  /** The request the work item stands in, none where absent. */
+  request?: number;
   /** Changes the world's work item before its chain starts. */
   from?: (item: { worktree: string; branch?: string | null; baseCommit?: string | null }) => void;
 }
@@ -126,7 +128,7 @@ export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settl
     let sessions = 0;
     // Each session of the case has an id of its own over its daemons, as an agent's have.
     const adapter = () => noted(roles(cut.given, { session: () => ({ id: `fake-${String((sessions += 1))}`, model: "fake" }), ...(more.refusing ? { asks: (_prompt, role) => (role?.role === (cut.role ?? "crafter") ? [OUTSIDE] : []) } : {}) }));
-    const stood = await standing(cleanups, ["Cleared work"], { world: worlds.get(cut.world ?? "built") ?? builtWork, ...(cut.is === "failure" ? { gateCommand: GATE } : {}), roleAdapter: adapter().adapter, ...more.options });
+    const stood = await standing(cleanups, ["Cleared work"], { world: worlds.get(cut.world ?? "built") ?? builtWork, ...(cut.is === "failure" ? { gateCommand: GATE } : {}), roleAdapter: adapter().adapter, request: cut.request, ...more.options });
     const a = stood.workItems[0]!;
     if (cut.is === "comments") {
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
