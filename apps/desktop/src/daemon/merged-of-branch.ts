@@ -202,9 +202,8 @@ export interface LookedBranch extends Pick<MergedAsk, "names" | "pruned" | "star
  * that of the remote-tracking branch of its name on the remote pushed to.
  * Another person can have pushed a branch of that name since, so each pull
  * request then counts only by the work item's `routing.md` in its commits, as
- * one of a pruned upstream's name does. Nothing is read where that
- * remote-tracking branch is gone too, or the work item's directory is not
- * known. The list throws, with the second half of a sentence, where it fails
+ * one of a pruned upstream's name does. Nothing is read where the clone holds
+ * no such remote-tracking branch, or the work item's directory is not known. The list throws, with the second half of a sentence, where it fails
  * or does not read; what it gives throws so where a read does, and git's
  * words where git fails.
  */
