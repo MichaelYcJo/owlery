@@ -18,7 +18,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
 import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
-import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
+import { PullRequestFind, branchRefs, pushedAs } from "../src/daemon/pull-request-find";
+import type { Held } from "../src/daemon/repositories";
 import type { SentBranch } from "../src/daemon/merged-meanwhile";
 import { clearedBody, followCleared, sendHead } from "../src/daemon/pull-request-send";
 import { commitInspection } from "./chain-roles";
@@ -172,6 +173,24 @@ describe("the sending of a cleared head", () => {
     tied.cli.gh = [gh];
     expect(await tied.send()).toBe("sent");
     expect([tied.asked, tied.upstream(), tied.gh.calls().map((call) => call[1])]).toEqual([[], `refs/heads/${BRANCH}`, ["list", "edit", "view"]]);
+  });
+
+  it("reads the branch under the upstream's name alone where another person's branch of the local name stands on the remote, so the look adopts no pull request of theirs, and under both once that branch holds the work item's records (#1899, round 2 finding 1)", async () => {
+    const on = await cleared();
+    on.pushedUnder("person-named");
+    const refs = () => branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", worktree: on.repo }]);
+    const adopted = async (): Promise<string[]> => {
+      const urls: string[] = [];
+      const item = { id: 1, archivedAt: null, branch: BRANCH, baseBranch: "main", worktree: on.repo, pullRequest: null };
+      const listed = JSON.stringify([{ number: 3, url: "https://github.com/owner/project/pull/3", headRefName: BRANCH, isCrossRepository: false }]);
+      await new PullRequestFind({ workItems: () => [{ item, repository: { folder: on.repo } } as unknown as Held], chainRuns: () => false, waitedFor: () => new Set(), restMs: () => 0, refs, list: () => Promise.resolve(listed), adopt: (_held, url) => (urls.push(url), Promise.resolve(true)) }).look();
+      return urls;
+    };
+    const theirs = git(on.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: another person's").trim();
+    git(on.repo, "push", "--quiet", "origin", `${theirs}:refs/heads/${BRANCH}`);
+    expect([pushedAs(BRANCH, await refs(), "main"), await adopted()]).toEqual([["person-named"], []]);
+    git(on.repo, "push", "--quiet", "--force", "origin", `${BRANCH}:refs/heads/${BRANCH}`);
+    expect([pushedAs(BRANCH, await refs(), "main"), await adopted()]).toEqual([["person-named", BRANCH], ["https://github.com/owner/project/pull/3"]]);
   });
 
   it("pushes to the local name and opens the pull request from it where no open pull request of this repository, or more than one, stands on the branch the upstream names, and leaves that branch where it stood, as where the upstream is another remote's (#1473)", async () => {
