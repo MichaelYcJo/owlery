@@ -9,7 +9,8 @@ In:
 1. **The last look before a merge and the merge itself run in the turn of the work item's worktree** (M1 to M6, H1). This holds for both merges Owlery asks of GitHub for a work item: the watch's, in `apps/desktop/src/daemon/daemon-pull-request.ts`, and the person's press of "Merge", in `apps/desktop/src/daemon/daemon-merge-pull-request.ts`. The act is a new subject and stands in a module of its own, `apps/desktop/src/daemon/merge-ask.ts`, which both callers use. `daemon-pull-request.ts` stands at 995 lines under a limit of 1000, so the last look leaves that file.
 2. **The merge never waits for that turn** (M4, M5). Where an act is under way or waits in the worktree, the watch merges nothing at that read, and the press is refused.
 3. **The rule in the documents**, in both editions (`## Rule changes`).
-4. **Two cases of `apps/desktop/test/chain-pull-request.test.ts` that race their own setup** (T1, T2): the one that opens "stops the stage, pushes nothing and calls no gh where the worktree's head moved", and the one of #393 scenario 32. The file stands at 991 lines, so the new cases of items 1 and 2 go into `apps/desktop/test/merge-ask.test.ts`.
+4. **Two cases of `apps/desktop/test/chain-pull-request.test.ts` that race their own setup** (T1, T2): the one that opens "stops the stage, pushes nothing and calls no gh where the worktree's head moved", and the one of #393 scenario 32. The file stands at 991 lines, so the new cases of items 1 and 2 go into `apps/desktop/test/merge-ask.test.ts`. #1984 corrected the first of the two before this work did, so this work's diff holds the second alone.
+5. **One case of `apps/desktop/test/screenshots-folder.test.ts` that races its own setup** (T4): the one that opens "answers a run that waits while the holding run's own thread is blocked". It failed the hosted `unit` job of release 0.19.6's pull request.
 5. **The ten hosted `unit` jobs** the issue asks for (T3), run on GitHub before this work merges.
 
 Out:
@@ -33,6 +34,7 @@ Out:
 | T1 the moved head | Given the pull request stage of a cleared chain, and any other read of `routing.md` beside it / When the case's commit lands / Then it lands after the stage has read the records and before the stage reads the head, on any machine, and the case never lets the stage go on first | the case itself, with the setup of `frame/grounding.md` F5 seen red before and green after |
 | T2 the two changes of the route | Given a first change whose commit a hook refuses / When the person makes the second change, which the hook lets through / Then the case reads the second change's commit and never the first's, on any machine | the case itself, with the delay of `frame/grounding.md` F6 seen red before and green after |
 | T3 the hosted runner | Ten hosted `unit` jobs in a row pass `chain-pull-request.test.ts` | the orchestrator's run of phase 2 |
+| T4 the answer before the wait | Given a waiting run that reads the holder's line before the case's thread starts its wait / When that wait returns at once / Then the case passes, since the thread gave its event loop no turn between the start of the waiting run and the line, and it fails where the bound passes with no line | the case itself, with a pause put before the wait seen red before and green after |
 
 ## User flow
 
