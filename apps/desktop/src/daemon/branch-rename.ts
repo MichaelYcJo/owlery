@@ -67,25 +67,51 @@ const closed = (words: string): string => (/[.!?]$/u.test(words) ? words : `${wo
 const holds = async (repo: string, holder: string, held: string): Promise<boolean> => holder === held || (await holdsCommit(repo, holder, held));
 
 /**
- * Puts the old name back at the commit `at`, where no branch bears it, and
- * takes the new one away where `made` gives the commit git made it at. It
- * runs no hook of the repository, under a limit of its own. A worktree
- * git had moved on to the new name stands on the old one again before the
- * new one goes. It throws git's words where a step fails, and the steps
- * after it are not taken.
+ * Puts the old name back, where no branch bears it. Where `made`, git made
+ * the new name in this rename, and `git branch -m` takes it back: it moves
+ * the branch's log, which git had moved to the new name, and it takes the
+ * commit the new name stands at by then, one made meanwhile among them.
+ * Otherwise, and where that move was ended with neither name standing, the
+ * old name is made at the commit `at`. Each of `ours`, the worktrees that
+ * stood on the branch before the rename, that still names the new one is
+ * then pointed at the old one, but where the new name is not this rename's,
+ * a worktree stays on it. It gives the sentence that says what it did, which
+ * names such a worktree in place of saying that the branch was put back.
+ *
+ * No hook of the repository runs, and each command has the limit to itself.
+ * What stands after the move says how it ended, since a held lock of
+ * `config` fails it after it moved the branch. It throws git's words where
+ * the old name does not stand with the branch's commit, and where a worktree
+ * of `ours` cannot be pointed at it. The new name is then made again where
+ * none bears it, so that worktree stands on a branch.
  */
-async function putBack(repo: string, from: string, to: string, at: string, made: string | null, onNew: readonly string[], limitMs: number): Promise<void> {
-  const back = commitRunner({ limitMs, env: await withoutHooks(repo) });
-  const changed = async (folder: string, args: string[], input?: string): Promise<void> => {
-    const put = await back(folder, args, input);
-    if (put.code !== 0) throw new Error(put.ended ?? (put.said || `git ${args[0] ?? ""} failed`));
+async function putBack(repo: string, from: string, to: string, at: string, made: boolean, ours: readonly string[], limitMs: number): Promise<string> {
+  const env = await withoutHooks(repo);
+  /** Runs one git, and gives null, or why it did not exit 0. */
+  const back = async (folder: string, args: string[], input?: string): Promise<string | null> => {
+    const put = await commitRunner({ limitMs, env })(folder, args, input);
+    return put.code === 0 ? null : (put.ended ?? (put.said || `git ${args[0] ?? ""} failed`));
   };
-  const create = `create refs/heads/${from} ${at}\n`;
-  const taken = made === null ? "" : `delete refs/heads/${to} ${made}\n`;
-  if (taken === "" || onNew.length === 0) return changed(repo, ["update-ref", "-m", REFLOG, "--stdin"], `start\n${create}${taken}prepare\ncommit\n`);
-  await changed(repo, ["update-ref", "-m", REFLOG, "--stdin"], create);
-  for (const folder of onNew) await changed(folder, ["symbolic-ref", "-m", REFLOG, "HEAD", `refs/heads/${from}`]);
-  await changed(repo, ["update-ref", "--stdin"], taken);
+  const make = (name: string): Promise<string | null> => back(repo, ["update-ref", "-m", REFLOG, "--stdin"], `create refs/heads/${name} ${at}\n`);
+  // The move takes the settings the config holds under the new name with it. The rename had moved none there yet, so what stands there is another branch's, and it is kept out of the move.
+  const kept = made && (await git(repo, ["config", "--local", "--null", "--name-only", "--list"]).catch(() => "")).split("\0").some((key) => key.slice(0, key.lastIndexOf(".")) === `branch.${to}`);
+  if (kept) await back(repo, ["config", "--local", "--rename-section", `branch.${to}`, `owlery-kept.${to}`]);
+  let said = made ? await back(repo, ["branch", "-m", to, from]) : await make(from);
+  if (kept) await back(repo, ["config", "--local", "--rename-section", `owlery-kept.${to}`, `branch.${to}`]);
+  let now = await standing(repo, from, to);
+  if (made && now.old === null && now.new === null) {
+    said = await make(from);
+    now = await standing(repo, from, to);
+  }
+  if (now.old === null || (said !== null && (now.new !== null || !(await holds(repo, now.old, at))))) throw new Error(said ?? `no branch ${from} stands`);
+  for (const folder of now.onNew.filter((each) => ours.includes(each))) {
+    if (!made && now.new !== null) return `Owlery made the branch ${from} again at the commit ${now.old}, but the worktree ${folder} stands on the branch ${to}, at the commit ${now.new}.`;
+    const stays = await back(folder, ["symbolic-ref", "-m", REFLOG, "HEAD", `refs/heads/${from}`]);
+    if (stays === null) continue;
+    if (now.new === null) await make(to);
+    throw new Error(stays);
+  }
+  return `Owlery put the branch back under its name ${from}.`;
 }
 
 /**
@@ -99,15 +125,21 @@ async function putBack(repo: string, from: string, to: string, at: string, made:
  * stands again, as after a commit made in the worktree while neither name
  * stood, a sentence that says so. Where git did not exit 0, and the branch
  * bears the new name with no worktree left on the old one, it returns a
- * sentence that says what git did not finish, and that other branch too.
+ * sentence that says what git did not finish, and that other branch too. That
+ * sentence also names the commit read before the rename where the branch
+ * does not hold it, as after an amend made meanwhile.
  *
  * In every other state it throws git's words, or that git was ended, and the
  * branch keeps its old name. Where git took the old name away, `putBack` puts
- * it back at the commit of the new name git made, and otherwise at the one
- * read before the rename, or at a later one a worktree on the branch logged
- * for its `HEAD` meanwhile that holds it. Where git put the old name back
+ * it back: with its log at the commit of the new name where git had made
+ * that one, and otherwise at the commit read before the rename, or at a
+ * later one a worktree on the branch logged for its `HEAD` meanwhile that
+ * holds it. The new name is this rename's where none bore it before, and it
+ * or its log holds the branch's commit. Where git put the old name back
  * itself at a commit such a later one holds, the branch is moved on to the
- * later one. A branch that bore the new name before is not touched. Where
+ * later one, and where a worktree on it logged one that the branch does not
+ * hold and that does not descend from it, as an amended one, the error names
+ * that commit. A branch that bore the new name before is not touched. Where
  * the old name cannot be put back, or stands at a commit that does not hold
  * the branch's, the error names the branch's commit.
  */
@@ -125,18 +157,24 @@ export async function renameBranch(repo: string, from: string, to: string, limit
       const ended = await run(repo, ["branch", "-m", from, to]);
       const words = ended.code === 0 ? null : (ended.ended ?? (ended.said || "git branch -m failed"));
       let after: Standing;
-      let made: string | null;
+      let made: string | null = null;
+      // What the branch's name does not hold, where git took a commit that a worktree put in the place of the one read.
+      let off = "";
       try {
         after = await standing(repo, from, to);
-        // The new name is this rename's where none bore it before and it holds the branch's commit.
-        made = before.new === null && after.new !== null && before.old !== null && (await holds(repo, after.new, before.old)) ? after.new : null;
+        if (before.new === null && after.new !== null && before.old !== null) {
+          const held = await holds(repo, after.new, before.old);
+          // Git moved the branch's log to the new name with it, so the log tells such a branch from another one a worktree was switched to meanwhile.
+          if (held || (await gitIn(repo, ["log", "--walk-reflogs", "--format=%H", `refs/heads/${to}`])).printed.includes(before.old)) made = after.new;
+          if (!held && made !== null) off = ` It stands at the commit ${made}, which does not hold ${before.old}, the commit read before the rename.`;
+        }
       } catch (error) {
         if (words === null) return null;
         throw new Error(`${closed(words)} Owlery could not read what stands after it: ${closed(error instanceof Error ? error.message : String(error))}${before.old === null ? "" : ` The branch ${from} stood at the commit ${before.old}.`}`);
       }
       const again = after.old === null ? "" : ` A branch ${from} stands again beside it, at the commit ${after.old}.`;
       if (words === null) return again === "" ? null : `The branch is now ${to}.${again}`;
-      if (made !== null && after.onOld.length === 0 && (after.old === null || after.onNew.length > 0)) return `The branch is now ${to}, but git did not say that it moved the branch's settings in the repository's config: ${closed(words)}${again}`;
+      if (made !== null && after.onOld.length === 0 && (after.old === null || after.onNew.length > 0)) return `The branch is now ${to}, but git did not say that it moved the branch's settings in the repository's config: ${closed(words)}${off}${again}`;
       if (before.old === null) throw new Error(words);
       const base = made ?? before.old;
       // A later commit a worktree that stands on the branch still logged for its HEAD since the rename began, or the branch's own: git's way back writes the commit git read first, over one made meanwhile.
@@ -146,16 +184,24 @@ export async function renameBranch(repo: string, from: string, to: string, limit
         if (now !== null && now !== was && [...after.onOld, ...after.onNew].includes(folder) && (await holds(repo, now, base).catch(() => false))) at = now;
       }
       if (after.old !== null) {
-        if (await holds(repo, after.old, at)) throw new Error(words);
-        const moved = at !== base && (await holds(repo, at, after.old)) && (await gitIn(repo, ["update-ref", "-m", REFLOG, `refs/heads/${from}`, at, after.old], await withoutHooks(repo))).failed === false;
-        throw new Error(moved ? words : `${closed(words)} The branch ${from} stands at the commit ${after.old}, which does not hold the branch's commit ${at}.`);
+        if (await holds(repo, after.old, at)) {
+          for (const { folder, log, was } of logs) {
+            const now = newestIn(log);
+            if (now === null || now === was || !after.onOld.includes(folder) || (await holds(repo, after.old, now).catch(() => true))) continue;
+            throw new Error(`${closed(words)} The branch ${from} stands at the commit ${after.old}, and the commit ${now}, made in ${folder} meanwhile, is not on it.`);
+          }
+          throw new Error(words);
+        }
+        const onward = at !== base && (await holds(repo, at, after.old)) && (await gitIn(repo, ["update-ref", "-m", REFLOG, `refs/heads/${from}`, at, after.old], await withoutHooks(repo))).failed === false;
+        throw new Error(onward ? words : `${closed(words)} The branch ${from} stands at the commit ${after.old}, which does not hold the branch's commit ${at}.`);
       }
+      let back: string;
       try {
-        await putBack(repo, from, to, at, made, after.onNew, limitMs);
+        back = await putBack(repo, from, to, at, made !== null, before.onOld, limitMs);
       } catch (error) {
         throw new Error(`${closed(words)} Owlery could not put the branch back under its name ${from}: ${closed(error instanceof Error ? error.message : String(error))} The branch's commit is ${at}.`);
       }
-      throw new Error(`${closed(words)} Owlery put the branch back under its name ${from}.`);
+      throw new Error(`${closed(words)} ${back}${off}`);
     },
     limitMs,
   );
