@@ -85,8 +85,10 @@ describe("the kept commit of a stage", () => {
       writeFileSync(fileIn(runDir), text);
       expect(readKept(runDir, 7), text).toEqual({ is: "unread" });
     }
-    writeFileSync(fileIn(runDir), JSON.stringify({ ...whole, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses" }));
-    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses" } });
+    // One of each shape a field takes, a block of each kind among them, reads.
+    const read: KeptCommit = { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses", blocks: [...KEPT.blocks, { is: "decision", id: 2, text: "z\n" }, { is: "question", id: 3, text: "q\n" }, { is: "ask", id: 4, text: "a\n" }] };
+    writeFileSync(fileIn(runDir), JSON.stringify({ form: 2, ...read }));
+    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: read });
   });
 
   it("is let go by its keeper once the commit stands, and marked with a refusal, but neither by one of a daemon that closed, and throws for a daemon given no run folder", () => {
