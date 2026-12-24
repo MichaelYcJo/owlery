@@ -727,7 +727,7 @@ export class WordSubject {
       await commitPaths(worktree, turn.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
     });
     if (this.ending.signal.aborted) return;
-    // A step taken is a commit of records alone, which owes the inspection again (`chain/step.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
+    // A step taken is a commit the pull request does not hold yet: where the person chose the merge, a chain that rests at the end of its route runs again for the pull request stage, whose push the merge then reads, and for the inspection first where the commit holds more than marks (`left-steps.ts`) (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
     if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
     await this.readOwed(held, true);
     told();

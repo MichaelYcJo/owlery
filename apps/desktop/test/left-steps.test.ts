@@ -4,15 +4,24 @@
 // verdict's commit that adds the steps its inspector left, and a commit that
 // marks steps taken. Each history is a branch with the records Owlery's own
 // code writes, read at its head by the pull request check, as GitHub runs it,
-// whose rule is `pr-check/lib/left_steps.py`. A mark made by hand is the same
-// bytes as one Owlery writes, so the marks here stand for both.
+// whose rule is `pr-check/lib/left_steps.py`, and by the daemon, whose rule is
+// `src/daemon/left-steps.ts`, and the two give one answer (`arms`). A mark
+// made by hand is the same bytes as one Owlery writes, so the marks here stand
+// for both. The chain the daemon runs over a step and a mark stands in
+// `chain-inspection.test.ts` and `chain-pull-request.test.ts`.
 import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { lapseOf } from "../src/daemon/build-stages";
+import { standingOf } from "../src/daemon/chain/standing";
+import { closingRecord, gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { RECORD_FILE, changedRecord, writeRecord } from "../src/daemon/decision-record";
 import { withAnswer, withDecision, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
+import { inspectionAt } from "../src/daemon/inspection-state";
+import { stepsChange } from "../src/daemon/left-steps";
 import { commitInspection, commitVerdict } from "./chain-roles";
 import { bytecode, check, cleanups, commitAll, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, merge, on, under } from "./pr-check-lapses";
@@ -98,8 +107,12 @@ const gatedBuild = (holds: ((text: string) => string)[]) => (): Made => {
   return { ...made, gate };
 };
 
-/** A record that holds decision 1, a step 2 the crafter left, a question 3 and a step 4 with no name. */
-const held = world(gatedBuild([decided, step("crafter"), (text) => withQuestion(text, { asks: "May the run push?", grounds: "No document says." }), step(null, "Turn the flag on.")]));
+/** The blocks of a record: decision 1, a step 2 the crafter left, a question 3 and a step 4 with no name. */
+const BLOCKS = [decided, step("crafter"), (text: string) => withQuestion(text, { asks: "May the run push?", grounds: "No document says." }), step(null, "Turn the flag on.")];
+/** A record whose question the person has answered, so the daemon's order owes nothing at a cleared head. */
+const held = world(gatedBuild([...BLOCKS, answered]));
+/** The same record with its question open, for a history that answers it. */
+const asked = world(gatedBuild(BLOCKS));
 /** No record of decisions. */
 const none = world(gatedBuild([]));
 
@@ -110,8 +123,32 @@ function read(made: Made): { exit: number | null; lines: string[] } {
   return { exit, lines: output.split("\n").filter((line) => /^agentory\/threads\/[^/]+\/(?:trail\/gate|inspection)\.md:/u.test(line)) };
 }
 
+/** The standing the daemon's chain reads at the head of the branch, with what the branch's head holds of the record of decisions. */
+const standing = ({ repo }: Pick<Made, "repo">) => standingOf(repo, join(repo, DIRECTORY), git(repo, "rev-parse", "HEAD").trim(), "main", "head");
+/** The inspection the daemon reads at the head. */
+const inspected = ({ repo }: Pick<Made, "repo">) => inspectionAt(repo, join(repo, DIRECTORY), git(repo, "rev-parse", "HEAD").trim(), "main", ["main"]);
+
+/** What the daemon says of the head's gate run and of its cleared inspection: whether each stands, or the first path that owes it again. */
+async function daemonArms(made: Made): Promise<{ gate: string; inspection: string | null }> {
+  const [read, at] = await Promise.all([standing(made), inspected(made)]);
+  const open = (paths: (string | null)[]): string => paths.find((path) => path === null || !closingRecord(path, DIRECTORY)) ?? "stands";
+  const both = { gate: gateHolds(read) ? "stands" : open(read.sinceGate), inspection: read.sinceCleared === null ? null : open(read.sinceCleared.map(({ path }) => path)) };
+  if (both.inspection === null) expect(at).toBeNull();
+  else expect([at?.state, at?.why?.includes(`\`${both.inspection}\``) ?? false]).toEqual(both.gate === "stands" && both.inspection === "stands" ? ["cleared", false] : ["lapsed", both.inspection !== "stands"]);
+  return both;
+}
+
+/** What the check and the daemon both say of the head: whether the gate's run and the inspection stand, or the path each names as changed after its commit. An inspection with no verdict is none to the daemon, and the check's own sentence. */
+async function arms(made: Made): Promise<{ gate: string; inspection: string }> {
+  const check = checkArms(made);
+  const daemon = await daemonArms(made);
+  expect({ ...daemon, inspection: daemon.inspection ?? check.inspection }).toEqual(check);
+  expect(daemon.inspection === null).toBe(check.inspection.includes("no verdict block"));
+  return check;
+}
+
 /** What each arm of the check says of the head: whether it stands, or the path it names as changed after its commit. */
-function arms(made: Made): { gate: string; inspection: string } {
+function checkArms(made: Made): { gate: string; inspection: string } {
   const { exit, lines } = read(made);
   const said = (file: string): string => {
     const line = lines.find((each) => each.includes(`/${file}:`));
@@ -128,7 +165,7 @@ function arms(made: Made): { gate: string; inspection: string } {
 const STANDS = { gate: "stands", inspection: "stands" };
 const LAPSED = { gate: RECORD, inspection: RECORD };
 
-/** `held` or `none`, copied, with the history `make` commits on it, read by the check. */
+/** `held` or `none`, copied, with the history `make` commits on it, read by both readers. */
 async function after(from: typeof held, make: (made: Made) => void): Promise<{ gate: string; inspection: string }> {
   const made = await from.copy(cleanups);
   make(made);
@@ -151,6 +188,13 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
       later(made, taken(2));
       expect(git(made.repo, "show", `HEAD:${RECORD}`)).toContain("state: taken\r\n");
     }],
+    ["a mark on a side branch whose merge keeps the first parent's text", held, (made) => {
+      const { repo } = made;
+      verdict(made);
+      git(repo, "branch", "side");
+      on(repo, "side", () => record(repo, taken(2)));
+      merge(repo, "side", ["-s", "ours"]);
+    }],
     ["a merge of the base after the step and the mark, whose resolution git made (S8)", held, (made) => {
       verdict(made, [step("inspector")]);
       later(made, taken(5));
@@ -170,6 +214,37 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
     const { exit, lines } = read(made);
     expect(exit).toBe(1);
     expect(lines).toEqual([expect.stringContaining("the inspector's verdict reads `Verdict: withheld reason: the greeting has no end`")]);
+  });
+
+  it.each(["withheld reason: the greeting has no end", "undecided question: does the greeting need an end?"])("the daemon owes after a verdict that reads `%s` and adds a step what it owes after one that adds none, on the same commit (S3)", async (word) => {
+    const [bare, left] = [await held.copy(cleanups), await held.copy(cleanups)];
+    verdict(bare, [], word);
+    verdict(left, [step("inspector")], word);
+    const owed = [await standing(bare), await standing(left)];
+    expect(owed.map((read) => [stepOwed(read), read.inspected])).toEqual(owed.map(() => [expect.objectContaining({ is: "inspection", commit: left.gate, run: 2 }), left.gate]));
+  });
+
+  it("a commit of source after the verdict and its step lapses the inspection, and the daemon names that commit, and never the verdict's, as the one that lapsed it and the one the next inspection is owed on (S9)", async () => {
+    const made = await held.copy(cleanups);
+    const { repo, gate } = made;
+    verdict(made, [step("inspector")]);
+    write(repo, "y", "y\n");
+    commitAll(repo, "feat: y");
+    const lapse = { commit: git(repo, "rev-parse", "HEAD").trim(), subject: "feat: y" };
+    later(made, taken(5));
+    const read = await standing(made);
+    const at = await inspected(made);
+    expect(at).toMatchObject({ state: "lapsed", why: expect.stringContaining("`y`") as string });
+    expect([read.inspected, await lapseOf(repo, read)]).toEqual([lapse.commit, { run: 1, commit: gate, commits: [lapse] }]);
+    const directory = join(repo, DIRECTORY);
+    expect((await backRecords(repo, directory, read.head, at)).lapsedBy).toEqual(lapse);
+    expect((await commitMarks(repo, directory, read.head, at)).filter(({ by }) => by === "lapse")).toEqual([{ commit: lapse.commit, by: "lapse" }]);
+    // The inspection that follows clears that commit, with a step of its own, and the sheet's earlier inspection keeps the commit that lapsed it.
+    byHand(repo, `run: ${gate}`, `run: ${lapse.commit}`, `${DIRECTORY}/trail/gate.md`);
+    commitAll(repo, "chore: record the broad gate's run");
+    verdict({ ...made, gate: lapse.commit }, [step("inspector", "Tell the team.")]);
+    expect(await arms(made)).toEqual(STANDS);
+    expect((await backRecords(repo, directory, git(repo, "rev-parse", "HEAD").trim(), await inspected(made))).earlier).toMatchObject([{ run: 1, commit: gate, lapsedBy: lapse }]);
   });
 });
 
@@ -282,7 +357,7 @@ describe("any other change of decisions.md after the inspected commit lapses the
       commit(made.repo);
     }],
   ])("%s", async (_name, make) => {
-    expect(await after(held, make)).toEqual(LAPSED);
+    expect(await after(asked, make)).toEqual(LAPSED);
   });
 
   it.each<[string, (made: Made) => void]>([
@@ -328,15 +403,15 @@ describe("any other change of decisions.md after the inspected commit lapses the
     git(repo, "branch", "--force", "feature");
     git(repo, "checkout", "--quiet", "feature");
     expect(git(repo, "rev-parse", "HEAD^2").trim()).toBe(kept);
-    expect(arms(next)).toEqual(LAPSED);
+    expect(await arms(next)).toEqual(LAPSED);
   });
 
   it("a git that refuses the question H1 asks has the change judged as any other change (S10)", async () => {
     const made = await held.copy(cleanups);
     verdict(made, [step("inspector")]);
-    expect(arms(made)).toEqual(STANDS);
-    // Over this history the check asks `cat-file blob` of the two records this rule reads and of no other file.
-    await under(made, '[ "$a" = blob ] && exit 128', () => Promise.resolve(void expect(arms(made)).toEqual(LAPSED)));
+    expect(await arms(made)).toEqual(STANDS);
+    // Over this history both readers ask `cat-file blob` of the two records this rule reads and of no other file.
+    await under(made, '[ "$a" = blob ] && exit 128', async () => expect(await arms(made)).toEqual(LAPSED));
   });
 });
 
@@ -384,11 +459,13 @@ const CHANGES: Change[] = [
 ];
 
 describe("what a change of a record's text does to its steps", () => {
-  it("is the same rule over each text, whichever commit carries it", () => {
+  it("is the same rule over each text to both readers, whichever commit carries it", () => {
     const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import left_steps", "given = json.loads(sys.stdin.buffer.read().decode('utf-8'))", "json.dump([left_steps.change(before, after, '1-x') for before, after in given], sys.stdout)"].join("\n");
     const run = spawnSync("python3", ["-c", script, PR_CHECK_LIB], { input: JSON.stringify(CHANGES.map(([, before, text]) => [before, text])), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PYTHONPYCACHEPREFIX: bytecode } });
     expect(run.stderr).toBe("");
     const answers = (JSON.parse(run.stdout) as (boolean | null)[]).map((answer) => (answer === null ? null : answer ? "adds" : "marks"));
-    expect(CHANGES.map(([name], at) => [name, answers[at]])).toEqual(CHANGES.map(([name, , , takes]) => [name, takes]));
+    const takes = CHANGES.map(([name, , , given]) => [name, given]);
+    expect(CHANGES.map(([name], at) => [name, answers[at]])).toEqual(takes);
+    expect(CHANGES.map(([name, before, text]) => [name, stepsChange(before, text, "1-x")])).toEqual(takes);
   });
 });

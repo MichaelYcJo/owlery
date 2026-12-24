@@ -18,7 +18,8 @@ import { runnerBrought, runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { closingIn, lapsesSince } from "../left-steps";
 import { mergesAfter, owingRound } from "../round-commits";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
@@ -345,19 +346,18 @@ export async function standingOf(worktree: string, directory: string, head: stri
   let sinceGate: string[] = [];
   let droppedSinceGate: string[] = [];
   let inspected: string | null = null;
-  const closing = (path: string): boolean => closingRecord(path, from(directory));
   if (gateCommit !== null) {
     // The config holds the gate's command and the declaration, so it is input whatever the declaration selects, and a declaration git refuses costs a run and never skips one.
     const read = await inputSince(worktree, { from: gateCommit, head, against, outside: baseHead, directory: from(directory), config, input, entry: GATE_INPUT_KEY });
     ({ since: sinceGate, dropped: droppedSinceGate, input } = read);
     // Where the closing records alone differ, every path is left out, so the newest merge is read: an inspection of a commit before it may not hold at the head.
-    const alone = read.between.every(closing);
-    inspected = (await newestCommitOutside(worktree, gateCommit, head, alone ? () => true : closing)) ?? (alone ? gateCommit : head);
+    const alone = read.between.every((path) => closingRecord(path, from(directory)));
+    inspected = (await newestCommitOutside(worktree, gateCommit, head, alone ? () => true : closingIn(worktree, from(directory)))) ?? (alone ? gateCommit : head);
   }
   if (testRunner !== null) {
     // No run marks where the closing records begin, so the commit is read from where the branch left its base.
     const shared = await sharedCommit(worktree, head, against);
-    inspected = (shared === null ? null : await newestCommitOutside(worktree, shared, head, closing)) ?? head;
+    inspected = (shared === null ? null : await newestCommitOutside(worktree, shared, head, closingIn(worktree, from(directory)))) ?? head;
   }
   // Each check of the module but the broad gate holds by its own newest run and its own input, read as the broad gate's.
   const checks = await checksAt(worktree, directory, head);
@@ -382,7 +382,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
     unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
   }
-  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit, baseHead) : null;
+  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await lapsesSince(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit, baseHead) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
     const check = await runnerBrought(worktree, config, clearedCommit, head, against);
     if (check !== null) sinceCleared.push(...(await runnerChanges(worktree, config, head, against)).workflows.map((path) => ({ path, on: "runner" as const, check })));
