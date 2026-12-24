@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import type { Look } from "../src/shared/protocol";
@@ -228,5 +228,17 @@ describe("the person's change of the route that no commit holds", () => {
     // A word of the person's that waits says nothing of the route, and the change of the route says nothing of a word.
     expect(routeOwedSays({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
     expect(wordOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
+  });
+});
+
+describe("a branch git did not finish making", () => {
+  it("says why the branch was not made at the first commit and when Owlery tries again, and nothing where none is owed or a daemon of an earlier build sends no such field (G1)", () => {
+    expect(branchOwedSays({ ...LOGIN, branch: null, branchOwed: "git switch did not end in 600 seconds and was ended" })).toBe("The work item's branch was not made: git switch did not end in 600 seconds and was ended. Owlery tries again at the next commit and when you rename the work item with its branch.");
+    expect([branchOwedSays({ ...LOGIN, branchOwed: null }), branchOwedSays(LOGIN)]).toEqual([null, null]);
+  });
+
+  it("says that the branch was made and what git had not finished, and nothing where git finished (H1)", () => {
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: "git switch did not end in 600 seconds and was ended." })).toBe("The branch owlery/login was made, but git did not say that it finished: git switch did not end in 600 seconds and was ended.");
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: null })).toBeNull();
   });
 });

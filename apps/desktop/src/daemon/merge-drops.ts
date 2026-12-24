@@ -18,9 +18,9 @@
 // between hunks, a text conversion and an external diff. It writes no ref, no
 // index and no file of the worktree; `git merge-tree --write-tree` writes the
 // objects of git's own merge alone.
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { execGit } from "./bounded-git";
 import { mergeResolution, RESOLUTION_ENV } from "./merge-resolution";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
@@ -74,7 +74,7 @@ const refused = (why: string): Drops => ({ merged: null, runs: [], notRead: [], 
  */
 function run(top: string, args: readonly string[], codes: readonly number[] = [0]): Promise<Ran> {
   return new Promise((done) => {
-    execFile("git", ["-c", "log.showSignature=false", "--literal-pathspecs", ...args], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
+    execGit(["-c", "log.showSignature=false", "--literal-pathspecs", ...args], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
       if (code !== null && codes.includes(code)) return done({ printed: stdout });
       const first = (stderr.trim().split("\n")[0] ?? "").trim();

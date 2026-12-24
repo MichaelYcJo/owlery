@@ -15,7 +15,8 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { CameBack, Changes, CommitMark, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
+import { type CameBack, type Changes, type CommitMark, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
+import { type BranchOwed, BranchNotMade, makeBranch } from "./branch-making";
 import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
@@ -41,7 +42,8 @@ import { restingOnHold } from "./request-hold";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
-import { branchName, headStands, makeBranch } from "./worktrees";
+import { closed } from "./worktree-git";
+import { branchName, headStands } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
 interface BranchReadOf {
@@ -84,6 +86,10 @@ export interface ReadsUses {
   aheadCounts: Map<number, { ahead: number; behind: number } | null>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: Map<number, BranchReading>;
+  /** What git did not finish of the making of each work item's branch at its first commit, by the work item's id. */
+  branchOwed: Map<number, BranchOwed>;
+  /** Fired once the daemon's close has waited: it ends the making of a branch as it ends a commit (`daemon.ts#Daemon.close`). */
+  ending: { readonly signal: AbortSignal };
   /** The reads of one work item's branch under way that a chain's end asked for, which the daemon's close waits for. */
   branchReads: Set<Promise<void>>;
   /** The cost ledger, whose entries of a work item that cleared the record of the work items that cleared takes its rounds from. */
@@ -126,6 +132,8 @@ export class ReadsSubject {
   private readonly commitCounts: ReadsUses["commitCounts"];
   private readonly aheadCounts: ReadsUses["aheadCounts"];
   private readonly branches: ReadsUses["branches"];
+  private readonly branchOwed: ReadsUses["branchOwed"];
+  private readonly ending: ReadsUses["ending"];
   private readonly branchReads: ReadsUses["branchReads"];
   private readonly ledger: ReadsUses["ledger"];
   private readonly outcomes: ReadsUses["outcomes"];
@@ -150,6 +158,8 @@ export class ReadsSubject {
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
     this.branches = uses.branches;
+    this.branchOwed = uses.branchOwed;
+    this.ending = uses.ending;
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
@@ -324,7 +334,7 @@ export class ReadsSubject {
     // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
-    if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
+    if (branch === null && head !== null && this.takesBranch(item.id, await headStands(item.worktree, baseCommit))) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const held = this.branches.get(item.id);
     // Where the records are is asked once for all that is read by it, so no two facts of one reading are read by two directories.
@@ -385,21 +395,33 @@ export class ReadsSubject {
     }
   }
 
+  /** Whether what the worktree of a work item with no branch holds for one (`worktrees.ts#headStands`) is to be made its branch now: a branch its `HEAD` names, and a commit other than the one git was last ended at while it made the branch there. */
+  private takesBranch(workItemId: number, stands: Awaited<ReturnType<typeof headStands>>): stands is NonNullable<typeof stands> {
+    return stands !== null && ("branch" in stands || this.branchOwed.get(workItemId)?.commit !== stands.commit);
+  }
+
   /**
    * Gives a work item with no branch yet the branch its worktree holds for
    * one (`worktrees.ts#headStands`), on `daemon.ts#Daemon.changing`, behind the
    * creations, the renames of a branch and the deletes, so a rename and a
    * read never both make one: the branch the worktree's `HEAD` names, taken
    * up as one Owlery did not make, and otherwise a branch Owlery makes at the
-   * commit made there (`worktrees.ts#makeBranch`), named from the work item's
+   * commit made there (`branch-making.ts#makeBranch`), named from the work item's
    * title as `worktrees.ts#branchName` names it, with the worktree then on
    * it. What the worktree holds is read again in that turn, and nothing is
    * done where the daemon has closed, or the work item is gone, is archived,
    * since the branch of no archived work item is read, or has a branch by then, as
    * a rename that waited ahead of the turn gives it.
-   * Where git refuses, for a rebase under way or any other reason, nothing
-   * is stored, the log says why, and the next read tries again. Every client
-   * is told of the branch.
+   * Where git did not end well and the worktree is on the branch it made, the
+   * work item has the branch, and the log and the lists say what git did not
+   * finish (`WorkItem.branchUnfinished`). Where
+   * git refuses, for a rebase under way or any other reason, nothing
+   * is stored, the log says why, and the next read tries again. Where git was
+   * ended, no read tries again while the worktree's `HEAD` stands at that
+   * commit, since each try can hold the queue for the whole limit, and the
+   * lists say why the branch was not made (`WorkItem.branchOwed`). The
+   * daemon's close ends the making. Every client is told of the branch, and
+   * of a making that was ended.
    */
   private branchUp(workItemId: number): void {
     const up = async (): Promise<void> => {
@@ -408,10 +430,23 @@ export class ReadsSubject {
         if (this.closed || !held || held.item.archivedAt !== null || held.item.branch !== null) return;
         const { worktree, title } = held.item;
         const stands = await headStands(worktree, held.item.baseCommit);
-        if (stands === null) return;
+        if (!this.takesBranch(workItemId, stands)) return;
         const taken = "branch" in stands;
         const branch = taken ? stands.branch : await branchName(held.repository.folder, title, worktree);
-        if (!taken) await makeBranch(worktree, branch);
+        if ("commit" in stands) {
+          const words = await makeBranch(worktree, branch, this.ending.signal).catch((error: unknown) => {
+            if (error instanceof BranchNotMade && error.ended) {
+              this.branchOwed.set(workItemId, { made: false, commit: stands.commit, said: error.message.replace(/\.$/u, "") });
+              this.broadcastInbox();
+            }
+            throw error;
+          });
+          if (words !== null) {
+            // A commit made in the worktree while git switched is on the branch too, so `HEAD` is read again.
+            this.branchOwed.set(workItemId, { made: true, commit: await worktreeHead(worktree).catch(() => stands.commit), said: closed(words) });
+            console.error(`the branch of work item ${String(workItemId)}: ${madeButSays(branch, closed(words))}`);
+          }
+        }
         if (this.store.setWorkItem(workItemId, { branch, ownsBranch: !taken })) this.broadcastInbox();
       } catch (error) {
         console.error(`the branch of work item ${String(workItemId)} was not made: ${error instanceof Error ? error.message : String(error)}`);

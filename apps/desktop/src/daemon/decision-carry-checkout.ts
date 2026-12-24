@@ -15,6 +15,7 @@ import { chmodSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Carry, CarryDraft } from "../shared/protocol-carry";
 import { ROOT } from "../shared/protocol-repository";
+import type { CommitBounds } from "./bounded-git";
 import { type MergedWithout, NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS, WORD_OWED_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { type DecisionBlock, decisionLines, owedWords, readDecisionRecord, withCarried } from "./decision-record-text";
@@ -22,7 +23,7 @@ import { writeRecordFile } from "./record-writer";
 import { git } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { SETTLE_TRAILER } from "./settle-removal";
-import { type CommitBounds, commitPaths, standsAt } from "./worktree-stands";
+import { commitPaths, standsAt } from "./worktree-stands";
 
 /** What a carry in a work item's worktree has that one in a main checkout does not: the branch its commit lands on, its commit's trailer, why a person's hand act is held in the work item now or null, and what the merged commit says of the reversal. */
 export interface InWorktree {

@@ -13,6 +13,7 @@
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
+import type { CommitBounds } from "./bounded-git";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
 import { type Ask, passFails, undecidedAsk } from "./chain/answers";
@@ -60,7 +61,7 @@ import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { takenBackFolder } from "./taken-back-copies";
 import { commitLeftRoute, commitRouteOwes, declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
-import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */

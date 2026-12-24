@@ -10,12 +10,12 @@
 // back is each caller's to say: `take-base.ts`, `merge-pass-stages.ts`
 // and `daemon-merge-pass.ts`.
 import { isUtf8 } from "node:buffer";
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { type Stats, createReadStream } from "node:fs";
 import { lstat, readFile, readdir, readlink, stat } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
 import { listedWords } from "./chain/says";
+import { execGit } from "./bounded-git";
 import { type KeptCopy, type StagedText, type StandingText, type WrittenText, copiedFile, copiedStaged, copySays, keepCopy, pathSaid, removeCopy } from "./taken-back-copies";
 import { gitIn } from "./worktree-git";
 
@@ -60,10 +60,7 @@ const EMPTY = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a2
 /** Runs git in the worktree and gives the bytes it printed, with `input` as its input. It throws git's words where git fails. */
 function gitBytes(worktree: string, args: string[], input = ""): Promise<Buffer> {
   return new Promise((done, reject) => {
-    const child = execFile("git", args, { cwd: worktree, encoding: "buffer", maxBuffer: Infinity }, (error, stdout, stderr) => (error ? reject(new Error(stderr.toString().trim() || error.message)) : done(stdout)));
-    // A git that ends before it read its input closes the pipe, and its exit says why.
-    child.stdin?.on("error", () => undefined);
-    child.stdin?.end(input);
+    execGit(args, { cwd: worktree, encoding: "buffer", maxBuffer: Infinity, input }, (error, stdout, stderr) => (error ? reject(new Error(stderr.toString().trim() || error.message)) : done(stdout)));
   });
 }
 

@@ -2,13 +2,16 @@
 // worktree, in the store of an archive that removed its folder and among the
 // copies kept of its merges that were taken back (`readLoss`), and the
 // removal of its worktree and of its branch, each through the one git command
-// that removes it. The worktrees git lists (`listedWorktrees`) are read here
-// and by the making of a worktree, and the linked worktree at a folder
-// (`linkedAt`) here and by an archive's store (`worktree-archive.ts`).
+// that removes it. The worktrees git lists (`listedWorktrees`) are read here,
+// by the making of a worktree and by the making and the rename of a branch,
+// and the linked worktree at a folder (`linkedAt`) here, by the making of a
+// worktree and by an archive's store (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type WorkItemLoss } from "../shared/protocol-work-item";
+import { type CommitBounds, commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
@@ -158,6 +161,17 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   };
 }
 
+/** Whether an entry of the folder, at any depth, was made, moved or removed at the moment `since` or after it, as the times of its folders say. No link is followed. A folder that cannot be read says nothing. */
+async function changedSince(folder: string, since: number): Promise<boolean> {
+  try {
+    if ((await stat(folder)).mtimeMs >= since) return true;
+    for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isDirectory() && (await changedSince(join(folder, entry.name), since))) return true;
+  } catch {
+    // A file system that refuses the read leaves the question open, and git's words stand alone.
+  }
+  return false;
+}
+
 /**
  * Removes the linked worktree git lists at a folder, with `git worktree
  * remove`, and with `--force` only where `force` is true: without it git
@@ -166,11 +180,32 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
  * way. Where git lists no linked worktree at the folder, the main checkout's
  * folder among them, nothing is removed: no file is ever removed but through
  * that one command.
+ *
+ * Git runs under `bounded-git.ts#gitLimitMs`. Where it was ended there, what
+ * stands answers. A worktree that is gone, folder and entry, was removed.
+ * Otherwise it throws the sentence that names the command and the limit, and
+ * adds that the folder is gone, or that a part of it may be gone, where git
+ * had begun to delete it: git deletes the files first and its entry last, so
+ * it still lists the worktree. A folder that lost its `.git` file gets it
+ * again from `git worktree repair`, since git reads and removes no worktree
+ * without it, so a later removal goes on from what is left. Where that
+ * fails, the error says so in git's words.
  */
 export async function removeWorktree(repo: string, worktree: string, force: boolean): Promise<void> {
   const own = linkedAt(await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES), worktree);
   if (own === undefined) return;
-  await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  const began = Date.now();
+  const removed = await commitRunner({ limitMs: gitLimitMs() })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  if (removed.code === 0) return;
+  if (removed.ended === null) throw new Error(removed.said || "git worktree remove failed");
+  if (!existsSync(own.folder)) {
+    const left = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES).catch(() => null);
+    if (left !== null && linkedAt(left, worktree) === undefined) return;
+    throw new Error(`${removed.ended}. The folder ${own.folder} is gone, and git still lists it as a worktree.`);
+  }
+  if (!(await changedSince(own.folder, began))) throw new Error(removed.ended);
+  const repaired = existsSync(join(own.folder, ".git")) ? "" : await git(repo, ["worktree", "repair"]).then(() => "", (error: unknown) => ` Git could not repair the worktree that is left: ${error instanceof Error ? error.message : String(error)}`);
+  throw new Error(`${removed.ended}. A part of the folder ${own.folder} may be gone, and git still lists it as a worktree.${repaired}`);
 }
 
 /**
@@ -180,12 +215,18 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * (`config-turns.ts#inConfigTurn`). No ref of a remote is named to git, and
  * nothing is pushed.
  *
+ * `bounds` gives that git its environment, the daemon's own where none is
+ * given: a branch Owlery takes back goes with the hooks off
+ * (`worktree-git.ts#withoutHooks`). It also gives the signal of the daemon's
+ * close, for a removal a person's delete asks for: `ended` ends that git as
+ * the limit does, and a removal whose turn comes after it starts nothing.
+ *
  * It returns null where git exited 0, and where the branch did not exist.
  * Where git did not exit 0 and the branch is gone, it returns a sentence that
  * says so with git's words, or that git was ended. Where the branch stands,
  * or git cannot say, it throws them.
  */
-export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS): Promise<string | null> {
+export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, bounds: Pick<CommitBounds, "env" | "ended"> = {}): Promise<string | null> {
   if (!(await branchExists(repo, branch))) return null;
   return inConfigTurn(
     repo,
@@ -198,5 +239,6 @@ export async function removeBranch(repo: string, branch: string, limitMs = CONFI
       return `The branch ${branch} is gone, but git did not say that it finished: ${/[.!?]$/u.test(words) ? words : `${words}.`}`;
     },
     limitMs,
+    { ...bounds, aborted: endedAtClose },
   );
 }

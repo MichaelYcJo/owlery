@@ -13,7 +13,7 @@
 // and one its configuration names (`RESOLUTION_ENV`): a merge driver or a `merge.*` setting of the person's
 // own then changes neither reading, and a setting the repository's own
 // configuration holds changes both where both read the same clone.
-import { execFile } from "node:child_process";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The paths a merge's resolution changed, in git's order, and why it cannot be read, else null; a merge that cannot be read has no path. */
@@ -39,7 +39,7 @@ export function parentCountSays(count: number): string {
 /** Runs `command` with `rest` after it in the worktree under `RESOLUTION_ENV`, with a signature's check held off as the pull request check holds it (`pr-check/lib/gitcmd.py`), and gives what git printed, or why it failed: the first line it wrote to its error output, or that the command exited with its code, as the pull request check says it. */
 function run(worktree: string, command: readonly string[], rest: readonly string[]): Promise<{ printed: string } | { why: string }> {
   return new Promise((done) => {
-    execFile("git", ["-c", "log.showSignature=false", ...command, ...rest], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
+    execGit(["-c", "log.showSignature=false", ...command, ...rest], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
       if (error === null) return done({ printed: stdout });
       const first = (stderr.trim().split("\n")[0] ?? "").trim();
       done({ why: first !== "" ? first : `\`git ${command.join(" ")}\` exited ${String(error.code ?? 1)}` });
