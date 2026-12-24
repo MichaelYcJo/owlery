@@ -115,7 +115,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     expect(await factsNow(c, s.id)).toEqual(s.stood);
   });
 
-  it("stay as read, with no more git than a pass that finds nothing new, where the worktree stands again with the directory they were read by, and its record is then the folder's own; and they are the new head's where a commit landed on the branch meanwhile (R5)", async () => {
+  it("stay as read, with no git asked for them, where the worktree stands again with the directory they were read by, and its record is then the folder's own; and they are the new head's where a commit landed on the branch meanwhile (R5)", async () => {
     const s = await cleared();
     s.remove();
     await s.d.close();
@@ -125,7 +125,8 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), withDecision("", decided("Not committed.")));
     const watched = watchedGit(s.base);
     expect(await factsNow(c, s.id)).toEqual(s.stood);
-    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([]);
+    // The facts cost no read. The one there is asks whether HEAD's routing names the branch (`daemon-word.ts#WordSubject.readOwed`), which this daemon, started with the folder gone, had not asked yet.
+    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([`show HEAD:${DIRECTORY}/routing.md`]);
     watched.stop();
     expect(itemOf(newest(c), s.id)?.decisions).toMatchObject([{ says: "Not committed." }]);
 
