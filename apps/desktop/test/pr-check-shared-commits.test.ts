@@ -25,6 +25,7 @@ import { check, cleanups, commitAll, nine, rootedBuild, runsTheCheck, write } fr
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { withEnvironment } from "./with-environment";
 import { world } from "./worlds";
 
 runsTheCheck(__filename);
@@ -189,14 +190,7 @@ async function under(made: { base: string }, refuses: string, work: () => Promis
   mkdirSync(bin);
   const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   standIn(join(bin, "git"), [`for a in "$@"; do ${refuses}; done`, `exec '${real}' "$@"`].join("\n"));
-  const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path ?? ""}`;
-  try {
-    await work();
-  } finally {
-    if (path === undefined) delete process.env.PATH;
-    else process.env.PATH = path;
-  }
+  await withEnvironment({ PATH: `${bin}:${process.env.PATH ?? ""}` }, work);
 }
 
 describe("a cleared inspection over more than one shared commit", () => {
@@ -475,6 +469,25 @@ describe("a cleared inspection over more than one shared commit", () => {
     on(repo, "main", () => write(repo, "third.txt", nine("third", "nine, moved")));
     merge(repo, "main", ["-s", "ours"]);
     expect(await lapsedAt(made)).toEqual(["other.txt: base", "third.txt: base"]);
+  }, 60_000);
+
+  it("lapses at the path of the base that a merge dropped, in a repository of another owner that only the person's own configuration trusts, over one shared commit and over two (N2, N3)", async () => {
+    const one = await worlds.common.before.copy(cleanups);
+    on(one.repo, "main", () => write(one.repo, "base.txt", nine("base", "nine, moved")));
+    merge(one.repo, "main", ["-s", "ours"]);
+    const two = await worlds.common.held.copy(cleanups);
+    baseTakesOther(two.repo);
+    on(two.repo, "main", () => write(two.repo, "base.txt", nine("base", "nine, moved")));
+    merge(two.repo, "main", ["-s", "ours"]);
+    expect([shared(one.repo, one.cleared), shared(two.repo, two.cleared)]).toEqual([1, 2]);
+    const daemon = (made: { base: string; repo: string; cleared: string }) => {
+      write(made.base, "trusting-config", "[safe]\n\tdirectory = *\n");
+      return withEnvironment({ GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_GLOBAL: join(made.base, "trusting-config") }, () => daemonSays(made.repo, made.cleared));
+    };
+    expect(await daemon(one)).toEqual([{ path: null, on: "unread" }, { path: "base.txt", on: "base" }, { path: "minutes.txt", on: "base" }]);
+    // No merge of the two shared commits is made there, so each path the head may lack is named, as under a git that cannot make it.
+    expect(await daemon(two)).toEqual(["base.txt", "common.txt", "other.txt"].map((path) => ({ path, on: "base" })));
+    for (const made of [one, two]) expect(checkSays(printed(made))).toEqual({ path: "base.txt", on: "base" });
   }, 60_000);
 
   it("lapses at each path that differs, and at each one the merge may have left without the base's content, where git cannot merge the shared commits, as one older than 2.38 cannot, or refuses to, and holds again once that head is inspected (N2)", async () => {

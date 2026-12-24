@@ -1,8 +1,8 @@
 // layer: process
 // The shared state of two names (`src/daemon/shared-state.ts`): the commits
 // they share, git's merge of them and the paths it conflicts at, how many git
-// processes it starts, that it holds no person's git configuration and writes
-// no ref, and that the pull request check's reading
+// processes it starts, that its merge holds no person's git configuration, what it gives in a repository only that
+// configuration trusts, that it writes no ref, and that the pull request check's reading
 // (`pr-check/lib/shared_state.py`) gives the same answer, the commit's id
 // among it. What a lapsed inspection reads of it stands in
 // `pr-check-shared-commits.test.ts`.
@@ -15,6 +15,7 @@ import { ownPath } from "./own-repository";
 import { commitAll, nine, write } from "./pr-check-cases";
 import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
+import { withEnvironment } from "./with-environment";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
 const LIB = join(ownPath("pr-check", __filename), "lib");
@@ -130,14 +131,18 @@ describe("the shared state of two names", () => {
     // A driver that keeps one side whole, which the attributes name and only this file defines.
     writeFileSync(config, ['[merge "whole"]', "\tname = keep one side", "\tdriver = true", ""].join("\n"));
     writeFileSync(join(repo, ".git", "info", "attributes"), "both.txt merge=whole\n");
-    const held = process.env.GIT_CONFIG_GLOBAL;
-    process.env.GIT_CONFIG_GLOBAL = config;
-    try {
-      const { state } = await sharedState(repo, "leftPair", "rightPair");
-      expect(git(repo, "show", `${state ?? ""}:both.txt`)).toBe(nine("one, on one", "nine, on two"));
-    } finally {
-      if (held === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-      else process.env.GIT_CONFIG_GLOBAL = held;
-    }
+    const { state } = await withEnvironment({ GIT_CONFIG_GLOBAL: config }, () => sharedState(repo, "leftPair", "rightPair"));
+    expect(git(repo, "show", `${state ?? ""}:both.txt`)).toBe(nine("one, on one", "nine, on two"));
+  });
+
+  it("gives the commits two names share in a repository of another owner that only the person's own configuration trusts, and no state where there is more than one, since the merge of them holds no such configuration", async () => {
+    const { repo, start, one, two } = criss();
+    const config = join(repo, "..", "trusting-config");
+    writeFileSync(config, "[safe]\n\tdirectory = *\n");
+    const read = (a: string, b: string, trusts: string) => withEnvironment({ GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_GLOBAL: trusts }, () => sharedState(repo, a, b));
+    expect(await read("one", "two", config)).toEqual({ commits: [start], state: start, conflicts: [] });
+    expect(await read("leftPair", "rightPair", config)).toEqual({ commits: [one, two].sort(), state: null, conflicts: [] });
+    // Git refuses the question itself where no configuration trusts the repository.
+    expect(await read("one", "two", "/dev/null")).toEqual({ commits: [], state: null, conflicts: [] });
   });
 });

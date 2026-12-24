@@ -18,7 +18,7 @@
 import { execFile } from "node:child_process";
 import { RESOLUTION_ENV } from "./merge-resolution";
 import { TREE_ID } from "./merge-tree";
-import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, gitIn } from "./worktree-git";
 
 /**
  * What two names last shared. `commits` are the shared commits in the order
@@ -26,7 +26,8 @@ import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
  * of them. `state` is the commit that holds what they shared: the shared
  * commit where there is one, git's merge of them where there are more, and
  * null where there is none or git made no merge of them, as a git older than
- * 2.38 makes none. `conflicts` are the paths at which that merge conflicted,
+ * 2.38 makes none, and as git makes none under `MERGE_ENV` in a repository
+ * that only the person's own configuration trusts (`safe.directory`). `conflicts` are the paths at which that merge conflicted,
  * where `state` holds what git wrote there: a file with its marks, or one
  * side whole, as for a binary file or a file one side deleted. So the content
  * of `state` at such a path says nothing of what the two shared.
@@ -76,8 +77,9 @@ async function mergeOf(worktree: string, one: string, other: string): Promise<{ 
  * the first. It throws nothing.
  */
 export async function sharedState(worktree: string, one: string, other: string): Promise<SharedState> {
-  const asked = await run(worktree, ["merge-base", "--all", one, other]);
-  const commits = asked.code === 0 ? asked.printed.split("\n").filter((line) => line !== "").sort() : [];
+  // Asked under the daemon's own environment, which holds the person's `safe.directory`: a refusal here would read as two names that share nothing, and no setting changes which commits git prints.
+  const asked = await gitIn(worktree, ["merge-base", "--all", one, other]);
+  const commits = asked.failed ? [] : asked.printed.sort();
   const [first, ...rest] = commits;
   if (first === undefined) return { commits, state: null, conflicts: [] };
   let state = first;
