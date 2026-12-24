@@ -6,9 +6,12 @@
 // ./commit-bar draws with the bar, and in the pull request section's place of
 // the way back, which ./open-pull-request draws with its control. A press of
 // any of them sends the daemon a `startInspection`, which starts the work item's
-// chain, and the window's one press is drawn in every place. What it says is
+// chain, and the window's one press is drawn in every place. The daemon's
+// answer is taken as every answer the Changes tab waits for is (./draws), since
+// a refusal under the button moves what stands below the commit bar. What it says is
 // a function of ./view/new-inspection.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { tabDraws } from "./draws";
 import { part, request, send } from "./shared";
 import { type InspectionPress, newInspectionShown } from "./view/new-inspection";
 
@@ -98,16 +101,21 @@ export function newInspectionIn(): { element: HTMLElement; draw: (workItem: Work
 
 /** Takes the daemon's answer that the chain of a press started, and answers whether the request was the control's. The `inbox` that follows carries the chain as running, which takes the button away. */
 export function takeInspectionStarted(requestId: number): boolean {
+  return takeHeld(requestId, () => null);
+}
+
+/** Has the press waiting on the request become what `next` gives once no press of the mouse is held and no menu of the tab stands open, where it still waits then, and draws every control again. It answers at once whether the request was the control's. */
+function takeHeld(requestId: number, next: (waiting: InspectionPress) => InspectionPress | null): boolean {
   if (press === null || requestId !== press.requestId) return false;
-  press = null;
-  drawAll();
+  tabDraws.draw(() => {
+    if (press === null || requestId !== press.requestId) return;
+    press = next(press);
+    drawAll();
+  });
   return true;
 }
 
 /** Takes the daemon's refusal of a request, and answers whether it was the control's: the sentence stands under the button, which is on again. */
 export function takeInspectionRefusal(requestId: number, said: string): boolean {
-  if (press === null || requestId !== press.requestId) return false;
-  press = { ...press, requestId: null, refusal: said };
-  drawAll();
-  return true;
+  return takeHeld(requestId, (waiting) => ({ ...waiting, requestId: null, refusal: said }));
 }

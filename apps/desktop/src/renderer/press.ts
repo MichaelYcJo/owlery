@@ -7,8 +7,8 @@
 // a microtask queued at the release runs before the click is sent. The module
 // touches no page when it is imported, so a test file of the layer `logic`
 // imports it. The same loss threatens a menu that stands open, which a draw
-// closes, so `holdMenus` keeps a draw for one too. The window's one hold and
-// the Files tab's stand in ./draws.
+// closes, so `holdMenus` keeps a draw for one too. The window's holds stand in
+// ./draws.
 
 /** Runs a function in a later task of the page. */
 export type Schedule = (run: () => void) => void;
