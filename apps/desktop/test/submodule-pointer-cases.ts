@@ -11,10 +11,10 @@ import { rootedBuild } from "./pr-check-cases";
 import { git } from "./repositories";
 
 /** What a command is told of submodules: the value of `--ignore-submodules`, or null for no option. */
-export type Told = "none" | "untracked" | null;
+type Told = "none" | "untracked" | null;
 
 /** One example: git's own options before the command, the command with its arguments, and what it is told. */
-export interface PointerExample {
+interface PointerExample {
   before: readonly string[];
   command: readonly [string, ...string[]];
   told: Told;
