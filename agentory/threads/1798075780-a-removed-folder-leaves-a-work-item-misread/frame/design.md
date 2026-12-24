@@ -54,7 +54,7 @@ No flow of steps changes, so no `user-flow.md` is owed. A person sees facts that
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The place of a work item's records**: a folder git is run in, and the work item's directory in it as an absolute path under that folder. It is the first of these that applies. The folder of the worktree stands: the worktree and the directory found there, or no place where none is found. An archive's store gives the records: the repository's folder and the directory's path the store names. Gone by hand: the repository's folder and the directory the last answered read of the branch found, or no place where no read answered. The directory need not stand on disk in the repository's folder, so a reader that takes a place reads a commit and never the disk. | the readers of *Scope* item 1; phase 2 for a member's folder |
+| H1 | **The place of a work item's records**: a folder git is run in, and the work item's directory in it as an absolute path under that folder. It is the first of these that applies. The folder of the worktree stands and holds a `.git`: the worktree and the directory found there. Where none is found there, the next applies only where the store of an archive that removed the folder stands, and otherwise there is no place. An archive's store gives the records: the repository's folder and the directory's path the store names. Where there is no place and the head did not move, the facts stay as last read. Gone by hand: the repository's folder and the directory the last answered read of the branch found, or no place where no read answered. The directory need not stand on disk in the repository's folder, so a reader that takes a place reads a commit and never the disk. | the readers of *Scope* item 1; phase 2 for a member's folder |
 | H2 | **The record held of a work item without a folder says whether it holds a batch and which questions of it are open**, as the lists carry it (`questions`, `noBatch`). No field of the protocol is added. | phase 2, for the hold and the batch |
 
 ## Rule changes
@@ -96,11 +96,14 @@ No flow of steps changes, so no `user-flow.md` is owed. A person sees facts that
 |---|---|---|
 | the flag that a reading of a branch was made without the directory | `apps/desktop/src/daemon/daemon-work-items.ts#BranchReading.withoutDirectory` | the reading holds the directory it was made with, which says the same and also tells another directory |
 | the expectation that the sheet of a work item without a folder is refused | `apps/desktop/test/daemon-branch-record.test.ts`, the case "are named by neither request of the inspection sheet" | R3 in its place; the sentence stays for a branch that does not say |
+| the expectation that a daemon started without the folder sends no facts of the head | `apps/desktop/test/daemon-reads-records.test.ts`, which now holds that they are sent | R1 in its place |
 | the expectation that a batch is refused where the member without a folder has no open question | `apps/desktop/test/daemon-branch-record.test.ts`, that row of the case of W2 of #1902 | Q3 in its place; Q4 keeps the refusal where a word is needed there |
 
 ## What the daemon could do beyond the issue
 
 - **Put the worktree of a folder gone by hand back at its path, from its branch, at one press.** It would end every refusal this work leaves. No open issue holds it: #898 is about the restore's listing in git. It is a new act, so it is not taken here.
 - **Say on the work item's line that its folder is gone.** Today the lists carry it only as the reason a hand act is held. The act above would need it, so the two belong in one issue.
+
+Amended 2026-12-24 by the orchestrator, by phase 1 (`trail/phases/phase-1.md`): H1, and a row of `## Removes`.
 
 Framed 2026-12-24 by framer, before the build.
