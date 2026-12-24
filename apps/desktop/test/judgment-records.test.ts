@@ -1,6 +1,6 @@
 // layer: logic
 // What each judgment of a work item's chain writes into its record of
-// decisions, the commit that carries it and what a failed commit takes back
+// decisions, and the commit that carries it
 // (`src/daemon/judgment-records.ts`): the orchestrator's judgment of
 // convergence, Owlery's decision that the rounds are not converging, a
 // round's settlement, the weighing of its open `should` findings, the
@@ -26,12 +26,11 @@ const AFTER_ROUND_3 = "chore: record the orchestrator's judgment after round 3";
 const BLOB = "0123456789ab";
 
 describe("the record of the orchestrator's judgment of convergence", () => {
-  it("writes the yes as a decision of the kind `route` by orchestrator with its grounds, commits the record of decisions under the judgments' subject, and takes nothing back where the commit fails", () => {
+  it("writes the yes as a decision of the kind `route` by orchestrator with its grounds and commits the record of decisions under the judgments' subject", () => {
     expect(convergenceRecord(DIRECTORY, 3, { converging: true, grounds: "Each round left fewer findings." })).toEqual({
       writes: [{ is: "decision", decision: { kind: "route", says: "The review rounds are converging after round 3, so the fix pass on its record runs.", grounds: "Each round left fewer findings.", by: "orchestrator" }, unwritten: "its judgment was not written into the work item's record of decisions", withdraws: false }],
       files: [RECORD],
       subject: AFTER_ROUND_3,
-      takesBack: false,
     });
   });
 
@@ -41,7 +40,7 @@ describe("the record of the orchestrator's judgment of convergence", () => {
 });
 
 describe("the record of Owlery's decision that the rounds are not converging", () => {
-  it("writes the no's sentence by owlery with each chain at its third finding as its grounds, under the judgments' subject, and takes it back where the commit fails", () => {
+  it("writes the no's sentence by owlery with each chain at its third finding as its grounds, under the judgments' subject", () => {
     const chains = [{ finding: 1, findings: ["round-1#1", "round-2#1", "round-3#1"], counts: 3 }];
     expect(unconvergedRecord(DIRECTORY, 3, chains)).toEqual({
       writes: [
@@ -54,7 +53,6 @@ describe("the record of Owlery's decision that the rounds are not converging", (
       ],
       files: [RECORD],
       subject: AFTER_ROUND_3,
-      takesBack: true,
     });
   });
 });
@@ -66,7 +64,7 @@ describe("the record of a round's settlement", () => {
     { number: 2, heading: "### 2. The farewell misses its comma" },
   ];
 
-  it("writes one decision by the settler with each finding's value and grounds and the heavy line of the deferred one, commits the round's record and the record of decisions, and takes the decision back where the commit fails", () => {
+  it("writes one decision by the settler with each finding's value and grounds and the heavy line of the deferred one, and commits the round's record and the record of decisions", () => {
     const settled = [
       { finding: 1, settles: "fix" as const, grounds: "A one-line fix." },
       { finding: 2, settles: "defer" as const, grounds: "Neither the code nor a policy settles it." },
@@ -88,7 +86,6 @@ describe("the record of a round's settlement", () => {
       ],
       files: [ROUND_RECORD, RECORD],
       subject: AFTER_ROUND_3,
-      takesBack: true,
     });
   });
 
@@ -141,7 +138,7 @@ describe("a settlement whose blocks the record holds from an earlier run (#1807)
 
 describe("the record of a weighing of a round's open `should` findings (#1790)", () => {
   const ROUND_RECORD = join(DIRECTORY, "trail", "rounds", "round-3.md");
-  it("writes one decision with the weighing's own sentence and no heavy line, then the step of the findings sent to a follow-up issue, commits the round's record with the record of decisions, and takes both back where the commit fails; and no step where every finding is fixed (H3, H4, S7)", () => {
+  it("writes one decision with the weighing's own sentence and no heavy line, then the step of the findings sent to a follow-up issue, and commits the round's record with the record of decisions; and no step where every finding is fixed (H3, H4, S7)", () => {
     const findings = [
       { number: 1, heading: "### 1. The greeting misses its full stop" },
       { number: 2, heading: "### 2. The farewell misses its comma" },
@@ -160,18 +157,17 @@ describe("the record of a weighing of a round's open `should` findings (#1790)",
     });
     expect(record.writes[1]).toMatchObject({ is: "step", step: { does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", by: "owlery" }, withdraws: true });
     expect(record.writes).toHaveLength(2);
-    expect(record).toMatchObject({ files: [ROUND_RECORD, RECORD], subject: AFTER_ROUND_3, takesBack: true });
+    expect(record).toMatchObject({ files: [ROUND_RECORD, RECORD], subject: AFTER_ROUND_3 });
     expect(weighingRecord({ ...given, settled: settled.slice(0, 1) }).writes).toHaveLength(1);
   });
 });
 
 describe("the record of the orchestrator's fold", () => {
-  it("writes a decision of the kind `fold` by orchestrator in the sentence the gate reads back, under the judgments' subject, and takes nothing back where the commit fails", () => {
+  it("writes a decision of the kind `fold` by orchestrator in the sentence the gate reads back, under the judgments' subject", () => {
     expect(foldRecord(DIRECTORY, 3, { findings: [1, 2], grounds: "Both findings ask for a second store." })).toEqual({
       writes: [{ is: "decision", decision: { kind: "fold", says: "Findings 1 and 2 of round 3 change the design, so the framer reframes it.", grounds: "Both findings ask for a second store.", by: "orchestrator" }, unwritten: "its fold was not written into the work item's record of decisions", withdraws: false }],
       files: [RECORD],
       subject: AFTER_ROUND_3,
-      takesBack: false,
     });
     expect(foldRecord(DIRECTORY, 1, { findings: [], grounds: "No design changes." }).writes[0]).toMatchObject({ decision: { says: "Round 1's open findings change no design." } });
   });
@@ -227,18 +223,18 @@ describe("the record of a ruling on a stage's questions", () => {
     expect(grounds).toEqual(["On the inspector's question of run 3, inspection.md at blob 0123456789ab: It leaves the machine.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Easiest to undo.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Neither settles it."]);
   });
 
-  it("commits the record of decisions under the ruling's subject for an inspector's question, and takes the writes back where that commit fails, since the question stays owed and is asked again", () => {
-    const { files, subject, takesBack } = rulingRecord(DIRECTORY, "inspection", 2, [], asks);
-    expect({ files, subject, takesBack }).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's ruling on the inspector's question", takesBack: true });
+  it("commits the record of decisions under the ruling's subject for an inspector's question", () => {
+    const { files, subject } = rulingRecord(DIRECTORY, "inspection", 2, [], asks);
+    expect({ files, subject }).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's ruling on the inspector's question" });
   });
 
-  it("commits a build's ruling under the judgment during the build of the phase, and a round's and a fix pass's under the judgment after the round, and takes nothing back where their commit fails, since the order asks them no more", () => {
-    const committed = (asked: Parameters<typeof rulingRecord>[1]): Pick<ReturnType<typeof rulingRecord>, "files" | "subject" | "takesBack"> => {
-      const { files, subject, takesBack } = rulingRecord(DIRECTORY, asked, 3, [], asks);
-      return { files, subject, takesBack };
+  it("commits a build's ruling under the judgment during the build of the phase, and a round's and a fix pass's under the judgment after the round", () => {
+    const committed = (asked: Parameters<typeof rulingRecord>[1]): Pick<ReturnType<typeof rulingRecord>, "files" | "subject"> => {
+      const { files, subject } = rulingRecord(DIRECTORY, asked, 3, [], asks);
+      return { files, subject };
     };
-    expect(committed("build")).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's judgment during the build of phase 3", takesBack: false });
-    expect(committed("round")).toEqual({ files: [RECORD], subject: AFTER_ROUND_3, takesBack: false });
-    expect(committed("fix-pass")).toEqual({ files: [RECORD], subject: AFTER_ROUND_3, takesBack: false });
+    expect(committed("build")).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's judgment during the build of phase 3" });
+    expect(committed("round")).toEqual({ files: [RECORD], subject: AFTER_ROUND_3 });
+    expect(committed("fix-pass")).toEqual({ files: [RECORD], subject: AFTER_ROUND_3 });
   });
 });

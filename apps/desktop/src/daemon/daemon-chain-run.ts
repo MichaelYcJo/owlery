@@ -4,8 +4,7 @@
 // judgments, weighings, settlements and rulings, and the inspection. One stage's session and its
 // commit stand in `daemon-chain-stage.ts`, the broad gate in
 // `daemon-gate.ts`, and what each judgment writes into the record of
-// decisions, its commit and what a failed commit takes back in
-// `judgment-records.ts`, the act that records one in `record-judgment.ts`, and
+// decisions and its commit in `judgment-records.ts`, the act that records one in `record-judgment.ts`, and
 // the search for one an earlier run left uncommitted in `judgment-left.ts`,
 // and for a ruling in `chain/inspector-ruling.ts`. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it reads that other subjects share and the acts of
@@ -713,9 +712,9 @@ export class ChainRunSubject {
    * `judgment-records.ts#unconvergedRecord` gives them (`record-judgment.ts#recordJudgment`):
    * the sentence the orchestrator's `no` writes, so the gate reads it back
    * as that `no` and owes the settlement, made by `owlery`, with each such
-   * chain as its grounds. It starts no session and lists no stage. A commit
-   * that fails takes the decision out of the record again, so the next start
-   * counts the chains again and writes it once.
+   * chain as its grounds. It starts no session and lists no stage. Where
+   * the commit fails the decision stays in the record, so the next start
+   * reads it there, writes no second one and owes the settlement.
    */
   private async recordUnconverged({ item }: Held, directory: string, standing: Standing, round: number): Promise<void> {
     await recordJudgment(this.acts, item, directory, unconvergedRecord(directory, round, standing.atThird));
@@ -841,9 +840,9 @@ export class ChainRunSubject {
    * subject of a judgment during the build of the phase, after the round, or
    * on the inspector's question. No ruling stops the chain: it goes on to
    * the step its records owe. The question of an inspector's `undecided`
-   * verdict is ruled on here as a round's and a fix pass's are, and its
-   * writes alone are taken back where the commit fails, since that question
-   * stays owed its ruling and is asked again. An answer
+   * verdict is ruled on here as a round's and a fix pass's are, and it
+   * alone stays owed its ruling where the commit fails: the next run then
+   * commits the ruling the record holds (`runInspection`). An answer
    * that does not rule on each question once fails the stage, and nothing is
    * recorded. The stage is stored as a `ruling`, apart from the stages stored
    * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
@@ -922,7 +921,7 @@ export class ChainRunSubject {
    * (`chain/step.ts#inspectionBefore`), which runs before another inspection,
    * so a chain cut between the verdict and its ruling comes to the ruling at
    * its next start. Where the worktree's record of decisions holds the ruling,
-   * which a daemon that ended before its commit leaves
+   * which a daemon that ended before its commit, or a commit that failed, leaves
    * (`record-judgment.ts#rulingFound`), it is committed as it stands and no
    * session starts; otherwise the orchestrator is asked (`runRuling`). Once the inspection holds more `undecided`
    * verdicts than the ceiling of rulings, the ruling may also carry the
