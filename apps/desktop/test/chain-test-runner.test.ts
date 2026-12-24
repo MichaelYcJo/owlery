@@ -9,7 +9,8 @@
 // commits the key on `main` of a copy of the file's world, and starts no
 // daemon and no agent. The daemon's own chain under a name stands in
 // `chain-gate.test.ts`, and the key's reader in `test-runner.test.ts`.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
@@ -25,6 +26,7 @@ import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain
 import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
 import { DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 afterEach(async () => {
@@ -195,6 +197,90 @@ describe("the order where the base names the check that runs the suite (#1795)",
       mergeMain(repo);
       expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: merged });
       expect(await inspectionOf(repo), String(value)).toEqual({ state: "cleared", commit: merged, why: null });
+    }
+  });
+
+  /** Commits on `branch` what `change` does, dated so the one of two commits that is `newer` is the later one, and gives `BRANCH` back. */
+  function datedOn(repo: string, branch: string, newer: boolean, change: () => void): void {
+    const [author, committer] = [process.env.GIT_AUTHOR_DATE, process.env.GIT_COMMITTER_DATE];
+    const date = newer ? "2040-01-02T00:00:00Z" : "2040-01-01T00:00:00Z";
+    process.env.GIT_AUTHOR_DATE = date;
+    process.env.GIT_COMMITTER_DATE = date;
+    try {
+      git(repo, "checkout", "--quiet", branch);
+      change();
+      git(repo, "checkout", "--quiet", BRANCH);
+    } finally {
+      if (author === undefined) delete process.env.GIT_AUTHOR_DATE;
+      else process.env.GIT_AUTHOR_DATE = author;
+      if (committer === undefined) delete process.env.GIT_COMMITTER_DATE;
+      else process.env.GIT_COMMITTER_DATE = committer;
+    }
+  }
+
+  /**
+   * A copy of the world whose branch holds a commit that the branch `other` holds
+   * too, and changes a workflow, while `main` holds a commit of its own that
+   * names the check `suite`; the branch merged `main` before its inspection where
+   * `held`, and after it otherwise. Then `main` takes `other`, so the branch and
+   * `main` share two commits. `common` writes the common commit. Gives the cleared commit.
+   */
+  async function sharing(given: { held: boolean; newer: "common" | "base"; common?: (repo: string) => void }) {
+    const { repo, main } = await builtWork.copy(cleanups);
+    datedOn(repo, BRANCH, given.newer === "common", () => {
+      (given.common ?? ((at) => write(at, "common.txt", "A commit two branches hold\n")))(repo);
+      commitAll(repo, "feat: the common commit");
+    });
+    git(repo, "branch", "other");
+    datedOn(repo, "main", given.newer === "base", () => setRunner(repo, "suite"));
+    write(repo, WORKFLOW, "name: check\n");
+    commitAll(repo, "ci: change the check");
+    const taken = (): void => void git(repo, "merge", "--quiet", "--no-edit", "-X", "theirs", "main");
+    if (given.held) taken();
+    const at = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    if (!given.held) taken();
+    onMain(repo, () => git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "-X", "ours", "other"));
+    expect(git(repo, "merge-base", "--all", "HEAD", "main").trim().split("\n")).toHaveLength(2);
+    return { repo, at };
+  }
+
+  /** The name of the check that lapsed the inspection at the head, or null where none did. */
+  const broughtTo = async (repo: string): Promise<string | null> => ((await read(repo)).sinceCleared ?? []).flatMap((lapse) => (lapse.on === "runner" ? [`${lapse.check} at ${lapse.path}`] : []))[0] ?? null;
+
+  it("lapses the inspection by the name a merge brought after it where the branch and its base share two commits, and by none the inspected commit already held, whichever of the two is the newer (S3, L7)", async () => {
+    for (const newer of ["common", "base"] as const) {
+      const after = await sharing({ held: false, newer });
+      expect(await broughtTo(after.repo), newer).toBe(`suite at ${WORKFLOW}`);
+      const before = await sharing({ held: true, newer });
+      expect(await broughtTo(before.repo), newer).toBeNull();
+      mergeMain(before.repo);
+      expect(await broughtTo(before.repo), newer).toBeNull();
+      // What the branch changed of the check is its own workflow alone, and the name is the base's.
+      expect(await runnerChanges(before.repo, CONFIG, before.at, "main"), newer).toEqual({ key: null, workflows: [WORKFLOW] });
+    }
+  });
+
+  it("lapses it by that name too where the two shared commits conflict at the config, and where git cannot merge them, and holds again once that head is inspected (L7, N2)", async () => {
+    // The common commit writes a key at the line the base's commit writes the name at.
+    const clash = (repo: string): void => writeFileSync(join(repo, CONFIG), `${JSON.stringify({ ...(JSON.parse(readFileSync(join(repo, CONFIG), "utf8")) as object), Other: "suite" }, null, 2)}\n`);
+    const conflicting = await sharing({ held: false, newer: "common", common: clash });
+    expect(await broughtTo(conflicting.repo)).toBe(`suite at ${WORKFLOW}`);
+    commitVerdict(conflicting.repo, { workItem: NAME });
+    expect(await broughtTo(conflicting.repo)).toBeNull();
+    const { repo } = await sharing({ held: false, newer: "common" });
+    const bin = join(repo, "..", "older-git");
+    mkdirSync(bin);
+    const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    standIn(join(bin, "git"), [`for a in "$@"; do [ "$a" = "--write-tree" ] && exit 129; done`, `exec '${real}' "$@"`].join("\n"));
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path ?? ""}`;
+    try {
+      expect(await broughtTo(repo)).toBe(`suite at ${WORKFLOW}`);
+      commitVerdict(repo, { workItem: NAME });
+      expect(await broughtTo(repo)).toBeNull();
+    } finally {
+      if (path === undefined) delete process.env.PATH;
+      else process.env.PATH = path;
     }
   });
 
