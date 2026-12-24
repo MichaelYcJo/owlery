@@ -26,10 +26,12 @@ import { ANSWER_NOT_USED_SAYS, LEFT_ROUTE_SAYS } from "../src/daemon/chain-comma
 import { DIRECTORY as PANE_DIRECTORY } from "./chain-command-cases";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { judgesRoute, noted, roles } from "./chain-roles";
-import { client, stageWorld, standing } from "./chain-run";
+import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedInCommit } from "./killed-commit";
 import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until, within } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -145,6 +147,34 @@ describe("a judgment of the route whose commit a hook refused", () => {
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "rested")).says).toBe(reviewedSays(0));
     expect([orchestrators(), judgments(worktree), atHead(worktree, ROUTING), status(worktree)]).toEqual([1, 1, routing, []]);
+  });
+});
+
+describe("a judgment of the route left in the worktree, while another act holds the worktree's turn", () => {
+  it("is not committed by the chain until that act ends, and an edit the person saves meanwhile is neither committed nor written over and stops the chain (S5)", async () => {
+    const { c, worktree, id, routed, orchestrators, made } = await left("direct");
+    refuseOnce(worktree, ROUTE_SUBJECT);
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
+    // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of the issue's record, the last before the commit asks for the turn.
+    const reading = heldGit(cleanups, made.base, '[ "$1" = show ] && case "$2" in *issue.md) true ;; *) false ;; esac');
+    const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
+    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    cleanups.push(() => writeFileSync(released, ""));
+    c.messages.length = 0;
+    expect(await c.startChain(id)).toBe("done");
+    await until(() => reading.waiting() || undefined, "the chain's read of the issue's record");
+    c.send({ type: "pushWorkItem", requestId: 90, workItemId: id });
+    await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
+    reading.release();
+    expect(await within(() => (head(worktree) !== routed ? "a commit beside the push" : undefined), { ms: 1_000, poll: 100 })).toBeUndefined();
+    const byHand = routingOf(worktree).replace("| Merge | the person |", "| Merge | Owlery |");
+    write(worktree, ROUTING, byHand);
+    writeFileSync(released, "");
+    expect(await c.message("pushed")).toMatchObject({ requestId: 90 });
+    expect((await c.chain(id, "stopped")).says).toContain(`${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+    expect([orchestrators(), head(worktree), routingOf(worktree)]).toEqual([1, routed, byHand]);
+    expect(byHand).toContain("\nby: orchestrator\n");
   });
 });
 
