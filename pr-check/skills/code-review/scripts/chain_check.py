@@ -115,9 +115,11 @@ not judged (`carried_by`). The arms are ten:
                 own directory, at no path outside the closing records that
                 the base never moved did HEAD take the pull request's
                 change back, or took one it made at the cleared commit back
-                to the base's content, and no merge after it is one whose
-                resolution cannot be read (`lib/merge_resolution.py`), so a merge of
-                the base whose resolution git made keeps it
+                to the base's content, no merge after it is one whose
+                resolution cannot be read (`lib/merge_resolution.py`), and at
+                no path did HEAD take back work the base gained after it
+                (`lib/base_gained.py`), so a merge of the base whose
+                resolution git made keeps it where it brings no such work
                 (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
@@ -399,6 +401,8 @@ try:
     MERGE_RESOLUTION = sibling.load("lib/merge_resolution.py")
     # `lib/shared_state.py`, the reading of what two names last shared.
     SHARED_STATE = sibling.load("lib/shared_state.py")
+    # `lib/base_gained.py`, the reading of a lapse at work the base gained.
+    BASE_GAINED = sibling.load("lib/base_gained.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -1289,9 +1293,30 @@ def dropped_unmerged(root, before, after):
     return [path for path in still if path in based]
 
 
-def since_cleared(root, sha, item, base):
+def since_cleared(root, sha, item, base, against):
     """None where the inspection of `sha` holds at HEAD for `item/`; else why
-    not.
+    not: what `moved_since` answers, and where that is None, `("dropped",
+    sha, path)` for the first path `lib/base_gained.py` gives, at which HEAD
+    took back work BASE gained after the inspection. AGAINST is the word the
+    verdict's `target:` line holds after `against`; where it names no commit
+    BASE still holds, `moved_since` alone answers. Owlery's daemon reads the
+    same paths and merges (`commit-reads.ts#pathsSinceCleared`)."""
+    found = moved_since(root, sha, item, base)
+    if found is not None:
+        return found
+    commit = BASE_GAINED.recorded(root, against, base)
+    if commit is None:
+        return None
+    full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}").strip()
+    for path in BASE_GAINED.read(root, full, commit, base, item):
+        return ("dropped", full, path)
+    return None
+
+
+def moved_since(root, sha, item, base):
+    """None where neither the content at HEAD that moved since `sha` nor the
+    base's content HEAD does not hold lapses the inspection of `sha` for
+    `item/`; else which does.
 
     The inspection lapses at a merge after `sha` whose resolution cannot be
     read (`lib/merge_resolution.py`), which counts as one that changed a
@@ -1322,8 +1347,7 @@ def since_cleared(root, sha, item, base):
     (`follows`). A path at which git's own merge of the shared commits
     conflicts is read as one whose content on the base moved, where HEAD and
     `sha` share different commits with the base, since the state's content
-    there is none the two shared. Owlery's daemon reads the same paths and merges
-    (`commit-reads.ts#pathsSinceCleared`). `base` is the
+    there is none the two shared. `base` is the
     check's baseline, a ref the checkout resolves; where git names no commit
     HEAD or `sha` shares with it, or cannot merge the ones either shares,
     every path but a closing record at which the trees of `sha` and HEAD
@@ -2400,8 +2424,9 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     merge's resolution changed it, or on the base outside the work item's
     records, or one the base never moved that HEAD took back, or one whose
     inspected change a later commit or resolution took back to the base's
-    content, outside the closing records, or a merge whose resolution cannot be read followed it
-    (`since_cleared`), a verdict other than `cleared`, or
+    content, outside the closing records, or one after which the base gained
+    work that HEAD took back, or one that a merge whose resolution cannot be
+    read followed (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""
@@ -2423,9 +2448,10 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     if not verdicts:
         return [(rel, 0, NO_VERDICT_BLOCK)]
     newest = verdicts[-1]
-    sha = newest.fields[FIELDS.TARGET].match["commit"]
+    target = newest.fields[FIELDS.TARGET].match
+    sha = target["commit"]
     cleared = FIELDS.verdict_word(newest) == FIELDS.CLEARED
-    found = since_cleared(root, sha, item, base)
+    found = since_cleared(root, sha, item, base, target["base"])
     if found is not None:
         problems.append((rel, 0, since_cleared_reason(found, cleared)))
         if behind is not None:

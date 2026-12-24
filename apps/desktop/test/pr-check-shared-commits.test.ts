@@ -11,23 +11,22 @@
 // Which work items the check takes for the pull request's own over such a
 // history is read there too, and what the daemon's prompts and steps say the
 // branch changed in `chain-command-shared-commits.test.ts`.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { type Standing, closingRecord, stepOwed } from "../src/daemon/chain/step";
+import { type Standing, stepOwed } from "../src/daemon/chain/step";
 import { roundStage } from "../src/daemon/build-stages";
 import { inspectionStage } from "../src/daemon/stage-records";
 import { inputSince } from "../src/daemon/gate-checks";
 import { gateText } from "../src/daemon/inspection-records";
-import { commitNamed, pathsDroppedSince, pathsSinceCleared } from "../src/daemon/commit-reads";
+import { commitNamed, pathsDroppedSince } from "../src/daemon/commit-reads";
 import { commitInspection, commitVerdict } from "./chain-roles";
 import { check, cleanups, commitAll, nine, rootedBuild, routing, run, runsTheCheck, write } from "./pr-check-cases";
+import { DIRECTORY, baseTakesOther, checkSays, daemonSays, lapsedAt, merge, on, printed, shared, under } from "./pr-check-lapses";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
 import { withEnvironment } from "./with-environment";
 import { world } from "./worlds";
 
@@ -37,31 +36,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const DIRECTORY = "agentory/threads/1-x";
-
 /** Which of the two shared commits is the newer one, which `git merge-base` prints alone. */
 type Newer = "common" | "base";
 const ORDERS: readonly Newer[] = ["common", "base"];
-
-/** Merges `branch` into the checked-out branch, `writes` writing what the merge commit itself holds, over a conflict too. */
-function merge(repo: string, branch: string, options: readonly string[] = [], writes?: () => void): void {
-  try {
-    execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", ...options, branch], { cwd: repo, encoding: "utf8", stdio: "pipe" });
-  } catch (error) {
-    if (writes === undefined) throw error;
-  }
-  writes?.();
-  git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "--no-edit");
-}
-
-/** Commits on `branch` what `change` writes, and checks `feature` out again. */
-function on(repo: string, branch: string, change: () => void): void {
-  git(repo, "checkout", "--quiet", branch);
-  change();
-  commitAll(repo, `feat: ${branch} moves`);
-  git(repo, "checkout", "--quiet", "feature");
-}
 
 /** What the common commit writes and what the base's own commit writes, beside the files every world holds. */
 type Shares = { common: (repo: string) => void; base: (repo: string) => void };
@@ -128,49 +105,6 @@ function baseResolves(repo: string, newer: Newer): void {
   });
 }
 
-/** Has `main` take the branch `other`, by a merge commit or by a fast-forward of it once `other` has merged `main`. */
-function baseTakesOther(repo: string, how: "a merge commit" | "a fast-forward" = "a merge commit", writes?: () => void): void {
-  if (how === "a fast-forward") {
-    git(repo, "checkout", "--quiet", "other");
-    merge(repo, "main");
-    git(repo, "checkout", "--quiet", "main");
-    git(repo, "merge", "--quiet", "--ff-only", "other");
-  } else {
-    git(repo, "checkout", "--quiet", "main");
-    merge(repo, "other", [], writes);
-  }
-  git(repo, "checkout", "--quiet", "feature");
-}
-
-/** How many commits a name shares with `main`, neither of which holds another. */
-const shared = (repo: string, name: string): number => git(repo, "merge-base", "--all", name, "main").trim().split("\n").length;
-
-/** What the check prints at the head. */
-const printed = (made: { base: string; repo: string }): string => check(made, "ready", false, false).output;
-
-/** Where the inspection lapsed as the check's inspection arm says it in `output`, the first path it names, or null where it holds. */
-function checkSays(output: string): { path: string; on: string } | null {
-  const line = output.split("\n").find((said) => said.startsWith(`${DIRECTORY}/inspection.md`));
-  if (line === undefined) return null;
-  for (const [form, named] of [[/lapsed: the base's `([^`]+)` changed/u, "base"], [/lapsed: the resolution of merge `[^`]+` changed `([^`]+)`/u, "resolution"], [/lapsed: `([^`]+)` changed after/u, "head"]] as const) {
-    const path = form.exec(line)?.[1];
-    if (path !== undefined) return { path, on: named };
-  }
-  throw new Error(`the check says something else of the inspection: ${line}`);
-}
-
-/** Where the inspection of `cleared` lapsed at the head as the daemon reads it (`commit-reads.ts#pathsSinceCleared`), each path but the closing records. */
-async function daemonSays(repo: string, cleared: string): Promise<{ path: string | null; on: string }[]> {
-  return (await pathsSinceCleared(repo, cleared, "HEAD", "main", DIRECTORY)).filter(({ path }) => path === null || !closingRecord(path, DIRECTORY)).map(({ path, on: where }) => ({ path, on: where }));
-}
-
-/** Both readers' answers for the head, where the check printed `output`, which agree on the first path: the daemon's list. */
-async function lapsedAt(made: { base: string; repo: string; cleared: string }, output = printed(made)): Promise<string[]> {
-  const daemon = await daemonSays(made.repo, made.cleared);
-  expect(checkSays(output)).toEqual(daemon[0] ?? null);
-  return daemon.map(({ path, on: where }) => `${path ?? ""}: ${where}`);
-}
-
 /** What the records and the branch's commits owe at the head of `repo`, read against `main` as round 1's record names it. */
 const standingAt = (repo: string): Promise<Standing> => standingOf(repo, join(repo, DIRECTORY), git(repo, "rev-parse", "HEAD").trim(), "main", "head");
 
@@ -185,15 +119,6 @@ async function answersAt(made: { base: string; repo: string; cleared: string }):
   commitAll(repo, "chore: record the broad gate's run");
   const output = printed(made);
   return [await lapsedAt(made, output), stepOwed(await standingAt(repo)).is, roundLines(output)];
-}
-
-/** Runs `work` with a git ahead of the real one on `PATH` that fails as `refuses`, a line of `/bin/sh` over the arguments, says. */
-async function under(made: { base: string }, refuses: string, work: () => Promise<void>): Promise<void> {
-  const bin = join(made.base, "older-git");
-  mkdirSync(bin);
-  const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-  standIn(join(bin, "git"), [`for a in "$@"; do ${refuses}; done`, `exec '${real}' "$@"`].join("\n"));
-  await withEnvironment({ PATH: `${bin}:${process.env.PATH ?? ""}` }, work);
 }
 
 describe("a cleared inspection over more than one shared commit", () => {

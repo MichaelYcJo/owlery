@@ -464,55 +464,55 @@ describe("what a chain reads of a worktree", () => {
     };
     // A clean merge: the head holds the base's other paths as the base holds them, and `shared.txt` holds both hunks, which git's own merge gave.
     const clean = merged("clean", []);
-    expect(await pathsSinceCleared(repo, cleared, clean, "main", "records")).toEqual([]);
+    expect(await pathsSinceCleared(repo, cleared, clean, "main", "records", null)).toEqual([]);
     // A commit of the branch's own after the clean merge that changes `shared.txt` again, and one before a later clean merge of the base: each lapses it at `shared.txt`.
     git(repo, "checkout", "--quiet", "clean");
     writeFileSync(join(repo, "shared.txt"), nine("one, on the branch again", "nine, on the base"));
     git(repo, "commit", "--quiet", "-am", "the branch's line again");
-    expect(await pathsSinceCleared(repo, cleared, commitOf(repo, "HEAD"), "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    expect(await pathsSinceCleared(repo, cleared, commitOf(repo, "HEAD"), "main", "records", null)).toEqual([{ path: "shared.txt", on: "head" }]);
     const before = merged("before", [], undefined, () => {
       writeFileSync(join(repo, "shared.txt"), nine("one, on the branch again", "nine"));
       git(repo, "commit", "--quiet", "-am", "the branch's line again");
     });
     expect(git(repo, "show", `${before}:shared.txt`)).toBe(nine("one, on the branch again", "nine, on the base"));
-    expect(await pathsSinceCleared(repo, cleared, before, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    expect(await pathsSinceCleared(repo, cleared, before, "main", "records", null)).toEqual([{ path: "shared.txt", on: "head" }]);
     // A merge that keeps the branch's tree: each path the base changed outside the folder, which the head does not hold, and no path of the branch's own.
     const ours = merged("ours", ["-s", "ours"]);
-    expect(await pathsSinceCleared(repo, cleared, ours, "main", "records")).toEqual([{ path: "kept.txt", on: "base" }, { path: "other.txt", on: "base" }, { path: "shared.txt", on: "base" }]);
-    expect(await pathsSinceCleared(repo, cleared, ours, "main", "")).toContainEqual({ path: "records/notes.txt", on: "base" });
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "records", null)).toEqual([{ path: "kept.txt", on: "base" }, { path: "other.txt", on: "base" }, { path: "shared.txt", on: "base" }]);
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "", null)).toContainEqual({ path: "records/notes.txt", on: "base" });
     expect(await pathsDroppedSince(repo, cleared, ours, "main", "records")).toEqual(["kept.txt", "other.txt", "shared.txt"]);
     expect(await pathsDroppedSince(repo, cleared, ours, "main", "records", ["shared.txt"])).toEqual(["shared.txt"]);
     expect(await pathsDroppedSince(repo, cleared, clean, "main", "records")).toEqual([]);
     // A merge commit that changes a file of the branch's own: its resolution, which names the merge.
     const edited = merged("edited", [], () => writeFileSync(join(repo, "own.txt"), "own, edited in the merge\n"));
-    expect(await pathsSinceCleared(repo, cleared, edited, "main", "records")).toEqual([{ path: "own.txt", on: "resolution", merge: edited }]);
+    expect(await pathsSinceCleared(repo, cleared, edited, "main", "records", null)).toEqual([{ path: "own.txt", on: "resolution", merge: edited }]);
     // A merge commit that removes a file the branch added: the head holds the path as the base does, which the base never changed.
     const removed = merged("removed", [], () => git(repo, "rm", "--quiet", "own.txt"));
-    expect(await pathsSinceCleared(repo, cleared, removed, "main", "records")).toEqual([{ path: "own.txt", on: "head" }]);
+    expect(await pathsSinceCleared(repo, cleared, removed, "main", "records", null)).toEqual([{ path: "own.txt", on: "head" }]);
     // A merge whose resolution writes the base's content over the change the cleared commit made, and a commit of the branch's own that writes it before a merge git made: the head holds the base's content either way, and the inspected change is gone.
     const theirs = merged("theirs", ["-X", "ours"], () => writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base")));
     expect(git(repo, "show", `${theirs}:shared.txt`)).toBe(git(repo, "show", "main:shared.txt"));
-    expect(await pathsSinceCleared(repo, cleared, theirs, "main", "records")).toEqual([{ path: "shared.txt", on: "resolution", merge: theirs }]);
+    expect(await pathsSinceCleared(repo, cleared, theirs, "main", "records", null)).toEqual([{ path: "shared.txt", on: "resolution", merge: theirs }]);
     const takenBack = merged("taken-back", [], undefined, () => {
       writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base"));
       git(repo, "commit", "--quiet", "-am", "the base's content ahead of the base");
     });
-    expect(await pathsSinceCleared(repo, cleared, takenBack, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    expect(await pathsSinceCleared(repo, cleared, takenBack, "main", "records", null)).toEqual([{ path: "shared.txt", on: "head" }]);
     // The same commit at a path the cleared commit did not change, a cherry-pick of the base's own: nothing the inspector read is gone.
     const cherry = merged("cherry", [], undefined, () => {
       writeFileSync(join(repo, "other.txt"), "other\n");
       git(repo, "add", "other.txt");
       git(repo, "commit", "--quiet", "-m", "the base's file ahead of the base");
     });
-    expect(await pathsSinceCleared(repo, cleared, cherry, "main", "records")).toEqual([]);
+    expect(await pathsSinceCleared(repo, cleared, cherry, "main", "records", null)).toEqual([]);
     // A merge of three parents, whose resolution cannot be read: it comes first, with no path.
     const octopus = commitOf(repo, git(repo, "commit-tree", `${clean}^{tree}`, "-p", cleared, "-p", "main", "-p", "main~1", "-m", "merge of three parents").trim());
-    expect(await pathsSinceCleared(repo, cleared, octopus, "main", "records")).toEqual([{ path: null, on: "unread", merge: octopus, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }]);
+    expect(await pathsSinceCleared(repo, cleared, octopus, "main", "records", null)).toEqual([{ path: null, on: "unread", merge: octopus, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }]);
     // The head itself is the cleared commit.
-    expect(await pathsSinceCleared(repo, cleared, cleared, "main", "records")).toEqual([]);
+    expect(await pathsSinceCleared(repo, cleared, cleared, "main", "records", null)).toEqual([]);
     // A base that names no commit: the two trees are compared, as before a merge was read.
-    expect(await pathsSinceCleared(repo, cleared, clean, "no-such-branch", "records")).toEqual(["kept.txt", "other.txt", "records/notes.txt", "shared.txt"].map((path) => ({ path, on: "head" })));
-    await expect(pathsSinceCleared(repo, "a".repeat(40), clean, "main", "records")).rejects.toThrow();
+    expect(await pathsSinceCleared(repo, cleared, clean, "no-such-branch", "records", null)).toEqual(["kept.txt", "other.txt", "records/notes.txt", "shared.txt"].map((path) => ({ path, on: "head" })));
+    await expect(pathsSinceCleared(repo, "a".repeat(40), clean, "main", "records", null)).rejects.toThrow();
   });
 
   it("gives a file's text as a commit holds it, whatever the worktree and the commits after it hold, and the files that commit holds directly in a folder, and none of either where the commit holds none", async () => {

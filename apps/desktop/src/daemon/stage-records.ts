@@ -180,8 +180,10 @@ export async function answeredTarget(worktree: string, standing: Standing, step:
  * base that line names. The paths and
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
- * later commit lapsed, and otherwise since the branch left its base, as
- * round 1 reads it (`commit-reads.ts#diffBetween`).
+ * later commit or the base lapsed, and otherwise since the branch left its
+ * base, as round 1 reads it (`commit-reads.ts#diffBetween`). Each path at
+ * which it lapsed with the base (`Standing.sinceCleared`) is named with its
+ * diff since the branch left its base, on a resumed session too.
  * The prompt names the findings the step owes a confirmation (`Step.owed`),
  * and each file of the work item's workflow that the head changed since it
  * left the base (`workflow-choice.ts#workflowChanged`), each path of those
@@ -220,15 +222,19 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const target = inspectionTarget(standing, step);
   // The base may gain a commit while the prompt is written, so each read below takes the commit the target names. A chain that reads the branch against another name than its target's, as where the line does not take the branch's name, reads that name.
   const against = base.reads === standing.base && standing.baseHead !== null ? standing.baseHead : base.reads;
-  // An inspection a later commit lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
+  // An inspection that lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
   const cleared = standing.clearedCommit;
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff, conflicts } = earlier === null ? await diffBetween(worktree, against, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
+  // Where that inspection lapsed with the base, the diff since its commit can show nothing, so the prompt carries those paths' own diff.
+  const lapsedAt = earlier === null ? [] : (standing.sinceCleared ?? []).flatMap(({ path, on }) => (on === "base" ? [path] : []));
+  const withBase = lapsedAt.length === 0 ? null : await diffBetween(worktree, against, step.commit, true, lapsedAt);
   const changed = await workflowChanged(worktree, directory, standing.head, against);
   // A check runs the command the branch's own config.json holds, so the prompt names each value of it a check runs or reads that the branch changed.
   const changes = await checkChanges(worktree, configPathOf(standing.directory), step.commit, against, standing.checks);
   // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
   const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
+  const shares = [...(withBase?.conflicts ?? []), ...(changed?.conflicts ?? [])];
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
   const runner = await runnerChanges(worktree, configPathOf(standing.directory), step.commit, against);
   // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check. Where the base names the check that runs the broad gate, a run of it in the record is owed by no step, and its notes are read for none.
@@ -237,12 +243,12 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const lastRound = await roundsUnread(worktree, standing, step.commit);
   const memo = await memoRowsUnread(worktree, standing, step.commit);
   const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
-  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
+  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, withBase: withBase === null ? null : { paths: lapsedAt, diff: withBase.text }, carried, paths, diff, owed: step.owed, changed, conflicts: [...new Set([...conflicts, ...shares])], checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
   const prompt = inspectionPrompt(given);
   const before = earlierInspection(standing, await verdictReads(worktree, standing, step.commit));
   if (before === null || standing.verdictCommit === null) return { prompt, target, mayResume: null };
   const since = await diffBetween(worktree, standing.verdictCommit, step.commit, false);
-  return { prompt, target, mayResume: inspectionMayResume(before, inspectionPrompt({ ...given, read: { run: step.run - 1, commit: standing.verdictCommit }, paths: since.paths, diff: since.text, conflicts: changed?.conflicts ?? [] })) };
+  return { prompt, target, mayResume: inspectionMayResume(before, inspectionPrompt({ ...given, read: { run: step.run - 1, commit: standing.verdictCommit }, paths: since.paths, diff: since.text, conflicts: shares })) };
 }
 
 /**
