@@ -396,6 +396,8 @@ try:
     # `lib/merge_resolution.py`, the reading of what a merge's resolution
     # changed.
     MERGE_RESOLUTION = sibling.load("lib/merge_resolution.py")
+    # `lib/shared_state.py`, the reading of what two names last shared.
+    SHARED_STATE = sibling.load("lib/shared_state.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -1267,6 +1269,23 @@ def written_since(root, full, base):
     return own, resolved, unread
 
 
+def dropped_unmerged(root, before, after):
+    """The paths a merge of the base may have left HEAD without the base's
+    content at, where git cannot merge the commits a name shares with the
+    base: each path that differs between HEAD and a commit of AFTER, the ones
+    HEAD shares, and between a commit of BEFORE, the ones the cleared commit
+    shared, and one of AFTER. None where the two are the same commits."""
+    if before == after:
+        return []
+    differ = ("diff", "--name-only", "--no-renames", "-z")
+    still, based = {}, set()
+    for shares in after:
+        still.update(dict.fromkeys(nul_paths(git(root, *differ, shares, "HEAD"))))
+        for shared in before:
+            based.update(nul_paths(git(root, *differ, shared, shares)))
+    return [path for path in still if path in based]
+
+
 def since_cleared(root, sha, item, base):
     """None where the inspection of `sha` holds at HEAD for `item/`; else why
     not.
@@ -1274,13 +1293,14 @@ def since_cleared(root, sha, item, base):
     The inspection lapses at a merge after `sha` whose resolution cannot be
     read (`lib/merge_resolution.py`), which counts as one that changed a
     path outside `item/`. It lapses at a path the pull request still
-    changes, one `git diff <fork> HEAD` names, `<fork>` being `git
-    merge-base HEAD <base>`, that is no closing record of `item/`, whose
+    changes, one `git diff <fork> HEAD` names, `<fork>` being the state HEAD
+    and `<base>` last shared (`lib/shared_state.py`), that is no closing record of `item/`, whose
     content at HEAD moved since `sha` (`git diff <sha> HEAD` names it), and
     that a commit of the branch's own or a merge's resolution after `sha`
     changed (`written_since`), or, outside `item/`, whose content on the
     base moved since `sha` forked from it (`git diff <sha's fork> <fork>`
-    names it, `<sha's fork>` being `git merge-base <sha> <base>`). It also
+    names it, `<sha's fork>` being the state `sha` and `<base>` last
+    shared). It also
     lapses at a path the pull request no longer changes, that is no closing
     record, whose content at HEAD moved since `sha`, and whose content on
     the base did not move since `sha` forked from it: a commit after `sha`,
@@ -1296,11 +1316,16 @@ def since_cleared(root, sha, item, base):
     the broad gate arm reads the tree the merge left (`broad_gate`); the
     branch's own commits after `sha` are read by the rounds arm and the
     broad gate arm as well, and a merge's resolution by the rounds arm
-    (`follows`). Owlery's daemon reads the same paths and merges
+    (`follows`). A path at which git's own merge of the shared commits
+    conflicts is read as one whose content on the base moved, where HEAD and
+    `sha` share different commits with the base, since the state's content
+    there is none the two shared. Owlery's daemon reads the same paths and merges
     (`commit-reads.ts#pathsSinceCleared`). `base` is the
-    check's baseline, a ref the checkout resolves; where git names no fork
-    of HEAD or of `sha` with it, every path but a closing record at which
-    the trees of `sha` and HEAD differ lapses the inspection. `("unseen",
+    check's baseline, a ref the checkout resolves; where git names no commit
+    HEAD or `sha` shares with it, or cannot merge the ones either shares,
+    every path but a closing record at which the trees of `sha` and HEAD
+    differ lapses the inspection, and in the second of these so does each
+    path `dropped_unmerged` gives. `("unseen",
     sha, "")` for a commit this repository cannot resolve, `("off", sha,
     "")` for one HEAD does not descend from, `("unread", sha, merge, why)`
     for the oldest merge whose resolution cannot be read, and otherwise for
@@ -1320,14 +1345,23 @@ def since_cleared(root, sha, item, base):
     if not is_ancestor(root, full, "HEAD"):
         return ("off", sha, "")
     moved = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", full, "HEAD"))
-    fork = git(root, "merge-base", "HEAD", base)
-    left = git(root, "merge-base", full, base)
-    if fork is None or left is None:
+    head_shares = SHARED_STATE.read(root, "HEAD", base)
+    sha_shares = SHARED_STATE.read(root, full, base)
+    if head_shares.state is None or sha_shares.state is None:
         for path in moved:
             if path not in allowed:
                 return ("differs", full, path)
+        for path in dropped_unmerged(root, sha_shares.commits, head_shares.commits):
+            if path not in moved and path not in allowed and not under(path, item):
+                return ("dropped", full, path)
         return None
-    fork, left = fork.strip(), left.strip()
+    fork, left = head_shares.state, sha_shares.state
+    # The paths at which a state holds no content the two shared, read as ones
+    # the base moved: a state git wrote over a conflict holds its marks or one
+    # side there.
+    doubtful = set()
+    if head_shares.commits != sha_shares.commits:
+        doubtful.update(sha_shares.conflicts, head_shares.conflicts)
     own, resolved, unread = written_since(root, full, base)
     if unread:
         merge, why = unread[0]
@@ -1335,16 +1369,20 @@ def since_cleared(root, sha, item, base):
     held = set(moved)
     based = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, fork)))
     still = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD"))
-    for path in still:
+    kept = set(still)
+    conflicted = [p for p in head_shares.conflicts if p in doubtful and p not in kept]
+    for path in (*still, *conflicted):
         if path in allowed:
             continue
         if path in held:
+            if path not in kept:
+                continue
             if path in own:
                 return ("differs", full, path)
             if path in resolved:
                 return ("resolved", full, path, resolved[path])
             continue
-        if path in based and not under(path, item):
+        if (path in based or path in doubtful) and not under(path, item):
             return ("dropped", full, path)
     # At a path of `moved` the pull request no longer changes, HEAD holds the
     # base's fork's content. Where the base never moved it, a commit after
@@ -1354,7 +1392,7 @@ def since_cleared(root, sha, item, base):
     # branch's own or a merge's resolution wrote it since: that took the
     # inspected change back to the base's content.
     inspected = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, full)))
-    kept = set(still)
+    inspected |= doubtful
     for path in moved:
         if path in allowed or path in kept:
             continue
