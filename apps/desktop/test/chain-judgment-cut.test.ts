@@ -281,6 +281,17 @@ describe("a weighing cut between its write and its commit", () => {
     expect(judgments(worktree)).toHaveLength(1);
   });
 
+  it("keeps its one step, with the person's word on it, where the person renamed the branch from the window before the chain ran again (#1807 round 2, finding 1)", async () => {
+    const { worktree, id, next } = await cut(WEIGHS, { then: rewrites((text) => withStepTaken(text, 2)) });
+    const { c, orchestrators } = await next();
+    expect(await c.asked({ type: "renameWorkItem", requestId: 1, id, title: "Second name", branch: true })).toMatchObject({ type: "done" });
+    expect(git(worktree, "branch", "--show-current").trim()).toBe("owlery/second-name");
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    const { decisions, steps } = atHead(worktree);
+    expect([orchestrators(), decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, does, state }) => [id, does, state])]).toEqual([0, [[1, WEIGHING]], [[2, STEP(1), "taken"]]]);
+  });
+
   it("is committed once where Owlery made it itself, which asks nobody (S2)", async () => {
     const { worktree, id, next, orchestrated } = await cut(WEIGHS, { alone: true });
     expect(orchestrated).toBe(0);

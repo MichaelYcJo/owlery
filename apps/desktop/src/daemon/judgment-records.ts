@@ -121,7 +121,7 @@ function closingRecord(given: SettlementGiven, decision: Pick<DecisionWrite, "sa
   const { directory, inside, round, settled, by, findings, branch, left } = given;
   const followUp = followUpStep(round, settled, findings, join(inside, ROUNDS_FOLDER, roundFile(round)), branch);
   const foundDecision = left?.decision ?? null;
-  const foundStep = followUp === null ? null : stepLeft(left?.text ?? null, followUp);
+  const foundStep = followUp === null ? null : stepLeft(left?.text ?? null, followUp, foundDecision);
   const step: JudgmentWrite[] = followUp === null ? [] : [{ is: "step", step: { ...followUp, by: OWLERY_DECIDES }, unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions", withdraws: true, ...(foundStep === null ? {} : { found: foundStep }) }];
   return {
     writes: [{ is: "decision", decision: { kind: "route", ...decision, by }, unwritten, withdraws: false, ...(foundDecision === null ? {} : { found: foundDecision }) }, ...step],

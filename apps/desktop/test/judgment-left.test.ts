@@ -107,6 +107,16 @@ describe("the filing step an earlier run wrote", () => {
     expect(stepLeft(files(text), step(2))).toBe(3);
   });
 
+  it("is found by what it does alone below the decision found, where it was written before the branch was renamed: the first below it, and one that says how too before it (round 2, finding 1)", () => {
+    const text = files(settles(""));
+    const renamed = { ...step(2), how: step(2).how.replace("`branch`", "`renamed`") };
+    expect(renamed.how).not.toBe(step(2).how);
+    expect([stepLeft(text, renamed), stepLeft(text, renamed, 1), stepLeft(text, renamed, 3)]).toEqual([null, 2, null]);
+    // Below it stands the step of a later judgment on another text of the round's record, under another heading.
+    const later = withStep(text, { ...step(2, SETTLED, "The token is logged"), by: "owlery" });
+    expect([stepLeft(later, renamed, 1), stepLeft(later, step(2), 1), stepLeft(later, step(2, SETTLED, "The token is logged"), 1)]).toEqual([2, 2, 3]);
+  });
+
   it("is not another round's, nor one for other findings, nor one for a finding of the same number under another heading, nor one by another maker, and none where the record holds none (S9)", () => {
     const text = files(settles(""));
     expect(stepLeft(null, step(2))).toBeNull();

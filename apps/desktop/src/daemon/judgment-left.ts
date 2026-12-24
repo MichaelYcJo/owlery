@@ -81,8 +81,10 @@ function wrote({ by, heavy }: Pick<DecisionBlock, "by" | "heavy">, round: number
   return (by === ORCHESTRATOR.role || by === OWLERY_DECIDES) && settled.every(({ grounds }) => grounds !== "") && heavy === (names === null ? null : oneLine(cutText(names)));
 }
 
-/** The id of the last step by Owlery whose `does:` and `how:` lines are the ones it writes for `step`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues names the round and each finding in the first, and each finding's heading in the second (`chain/settlement.ts#followUpStep`), so neither another round's step nor one for other findings of the same numbers is taken for it. The second names the branch too, so a step written before the branch was renamed is not taken. */
-export function stepLeft(text: string | null, step: { does: string; how: string }): number | null {
+/** The id of the last step by Owlery whose `does:` and `how:` lines are the ones it writes for `step`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues names the round and each finding in the first, and each finding's heading in the second (`chain/settlement.ts#followUpStep`), so neither another round's step nor one for other findings of the same numbers is taken for it. The second names the branch too, so a step written before the branch was renamed is found only where `decision` is given, the id of the judgment's decision the record holds: where no step has both lines, the first step below that decision with the first line is its own, since the daemon writes a judgment's step after its decision. */
+export function stepLeft(text: string | null, step: { does: string; how: string }, decision: number | null = null): number | null {
   const [does, how] = [step.does, step.how].map((line) => oneLine(cutText(line.trim())));
-  return (text === null ? [] : readDecisionRecord(text).steps).filter((each) => each.by === OWLERY_DECIDES && each.does === does && each.how === how).at(-1)?.id ?? null;
+  const same = (text === null ? [] : readDecisionRecord(text).steps).filter((each) => each.by === OWLERY_DECIDES && each.does === does);
+  const found = same.findLast((each) => each.how === how) ?? (decision === null ? undefined : same.find(({ id }) => id > decision));
+  return found?.id ?? null;
 }
