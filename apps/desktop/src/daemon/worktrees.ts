@@ -108,7 +108,7 @@ function folderFor(repo: string, root: string, naming: Naming): string {
 }
 
 /** The name of the branch HEAD is on in the folder, or null where it is on none. */
-async function branchOfHead(folder: string): Promise<string | null> {
+export async function branchOfHead(folder: string): Promise<string | null> {
   try {
     const ref = (await git(folder, ["symbolic-ref", "--quiet", "HEAD"])).trim();
     return ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;

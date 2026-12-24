@@ -9,10 +9,14 @@
 // stood here, so a refused press reads nothing past its refusal. None of them
 // pushes, calls `gh`, stores or sends a message: the subject keeps each of
 // those acts, and their order.
+import { join, relative } from "node:path";
 import type { Inspection } from "../shared/protocol-chain";
 import { pullRequestOffer } from "../shared/pull-request-offer";
 import type { BranchReading } from "./daemon-work-items";
+import { ROUTING_FILE } from "./decision-record";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import { declaredBranch } from "./routing-declaration";
+import { nameOwed } from "./word-commit";
 
 /** A work item as the press reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface PressedItem {
@@ -85,12 +89,17 @@ export interface PlanReads {
   listed: () => ListedItem;
   /** The one directory of the worktree's records that names the branch, or null (`decision-record.ts#workItemDirectory`). */
   directory: () => string | null;
+  /** The text of the directory's `routing.md` as the head holds it, or null where it holds none. It throws git's words where git cannot read the head (`commit-reads.ts#fileReadAt`). */
+  routing: (directory: string, head: string) => Promise<string | null>;
   /** The commit the name gives in the worktree, or null where it gives none (`commit-reads.ts#commitNamed`). */
   commitNamed: (name: string) => Promise<string | null>;
 }
 
 /** What the press sends: the head it read, the base it reads the branch's commits from, and the cleared head with its records' directory or the hotfix branch with its prefix. */
 export type PressSends = { head: string; from: string } & ({ under: "cleared"; directory: string } | { under: "hotfix"; prefix: string });
+
+/** What `pressPlan` answers a press with: what it sends, or the refusal, with `nameWaits` where the branch's new name is in no commit, so the press's subject has that commit tried at once. */
+export type PressPlan = PressSends | { refused: string; nameWaits?: true };
 
 /**
  * Whether the press sends, and what, once `pressTurn` took it. It reads the
@@ -104,21 +113,42 @@ export type PressSends = { head: string; from: string } & ({ under: "cleared"; d
  * offers none, as where it offers its stopped pull request stage again, and
  * where the offer refuses, with the offer's sentence; and refuses a cleared
  * head whose worktree holds no one directory of its records for the branch.
+ * Where the worktree holds that directory and its `routing.md` at the head
+ * names another branch (`word-commit.ts#nameOwed`), a branch's new name waits
+ * for its commit. The pull request's check finds the routing by the branch's
+ * name and would find none at that head, so the press is refused, and refused
+ * with git's reason where git cannot read that file. The refusal says what
+ * opens the pull request once the name is committed: the next press on a
+ * hotfix branch, whatever the head holds, and a new inspection elsewhere.
  * It sends from the base branch where git names a commit for it, otherwise
  * from the base commit, otherwise from the head.
  */
-export async function pressPlan(item: PressedItem, branch: string, reads: PlanReads): Promise<{ refused: string } | PressSends> {
+export async function pressPlan(item: PressedItem, branch: string, reads: PlanReads): Promise<PressPlan> {
   const head = await reads.head();
   if (head === null) return { refused: pressSays(`the branch ${branch} is gone`) };
   const [inspection, prefix] = await Promise.all([reads.inspection(head), reads.prefix()]);
   const reading = reads.reading();
-  const offer = pullRequestOffer({ ...reads.listed(), inspection, hotfix: hotfixBranch(prefix, branch), commitMarks: reading?.head === head ? reading.marks : [] });
+  const hotfix = hotfixBranch(prefix, branch);
+  const offer = pullRequestOffer({ ...reads.listed(), inspection, hotfix, commitMarks: reading?.head === head ? reading.marks : [] });
   // The press read the inspection, and the work item stands, not archived, with its branch, so the offer gives nothing here for a stored pull request that is open or merged, and where the work item offers its stopped pull request stage again, with no pull request stored or a closed one.
   if (offer === null) return { refused: pressSays(item.pullRequest === null || item.pullRequest.state === "closed" ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`) };
   if (offer.offers === "refused") return { refused: offer.says };
   const directory = reads.directory();
   const under = offer.offers === "hotfix" ? ({ under: "hotfix", prefix: offer.prefix } as const) : directory === null ? null : ({ under: "cleared", directory } as const);
   if (under === null) return { refused: pressSays(`work item ${String(item.id)}'s worktree holds no directory of its records for the branch ${branch}`) };
+  if (directory !== null) {
+    let routing: string | null;
+    try {
+      routing = await reads.routing(directory, head);
+    } catch (error) {
+      return { refused: sendFailedSays(error) };
+    }
+    if (nameOwed(routing, branch)) {
+      // The name's commit lapses a cleared inspection, and a hotfix branch then opens with none.
+      const lets = hotfix !== null ? "press again once a commit holds it" : "that commit lapses the cleared inspection, so the pull request opens after a new inspection";
+      return { refused: pressSays(`${relative(item.worktree, join(directory, ROUTING_FILE))} at the branch's head still names the old branch ${declaredBranch(routing ?? "") ?? ""}. Owlery now tries to commit the new name: ${lets}`), nameWaits: true };
+    }
+  }
   const from = item.baseBranch !== null && (await reads.commitNamed(item.baseBranch)) !== null ? item.baseBranch : (item.baseCommit ?? head);
   return { head, from, ...under };
 }

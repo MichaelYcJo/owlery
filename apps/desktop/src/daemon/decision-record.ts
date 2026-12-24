@@ -30,6 +30,18 @@ function textOf(file: string): string | null {
   }
 }
 
+/** Every entry of a worktree's `<root>/threads/`, by its path, in the order of their names, and none where the worktree holds no records root or no such folder. */
+export function recordDirectories(worktree: string): string[] {
+  const root = rootOf(worktree);
+  if (root === null) return [];
+  const threads = join(worktree, root, "threads");
+  try {
+    return readdirSync(threads).sort().map((name) => join(threads, name));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Every directory under a worktree's `<root>/threads/` whose `routing.md`
  * names the branch in its `Branch` row, in the order of their names. None
@@ -43,21 +55,10 @@ function textOf(file: string): string | null {
  */
 export function workItemDirectories(worktree: string, branch: string | null): string[] {
   if (branch === null) return [];
-  const root = rootOf(worktree);
-  if (root === null) return [];
-  const threads = join(worktree, root, "threads");
-  let names: string[];
-  try {
-    names = readdirSync(threads).sort();
-  } catch {
-    return [];
-  }
-  return names
-    .filter((name) => {
-      const text = textOf(join(threads, name, ROUTING_FILE));
-      return text !== null && declaredBranch(text) === branch;
-    })
-    .map((name) => join(threads, name));
+  return recordDirectories(worktree).filter((directory) => {
+    const text = textOf(join(directory, ROUTING_FILE));
+    return text !== null && declaredBranch(text) === branch;
+  });
 }
 
 /**
