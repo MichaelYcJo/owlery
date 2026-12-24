@@ -65,7 +65,7 @@ describe("the branch of a first commit that git did not finish making", () => {
     const { c, made, worktree } = await daemonWithoutBranch(noBranch, { gitLimitMs: SHORT_LIMIT_MS, commitPollMs: 20 });
     const { ended } = hangingProgram(cleanups, join(made.repo, ".git", "hooks", "post-checkout"), join(made.base, "hung.txt"));
     commitFile(worktree, "first.txt");
-    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` });
+    expect(await listed(c, ({ branchUnfinished }) => typeof branchUnfinished === "string")).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` });
     expect(said).toContain(`the branch of work item 1: The branch ${MADE} was made, but git did not say that it finished: ${notEnded("switch")}.`);
     expect(await ended()).toBe(1);
     // The work item's branch is made, so the lists say what git left while the worktree stands at that commit alone.
@@ -91,7 +91,7 @@ describe("the branch of a first commit that git did not finish making", () => {
     standIn(join(made.repo, ".git", "hooks", "post-checkout"), 'echo "refused by the hook" >&2\nexit 3');
     gitThat(cleanups, made.base, `[ "$3" = 'HEAD^{commit}' ] && [ -e '${join(made.repo, ".git", "refs", "heads", MADE)}' ]`, "refuse");
     commitFile(worktree, "first.txt");
-    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchUnfinished: "refused by the hook." });
+    expect(await listed(c, ({ branchUnfinished }) => typeof branchUnfinished === "string")).toMatchObject({ branch: MADE, ownsBranch: true, branchUnfinished: "refused by the hook." });
   });
 
   it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, nothing is owed once the worktree stands at another, and a commit after it has the branch made (D4)", async () => {
