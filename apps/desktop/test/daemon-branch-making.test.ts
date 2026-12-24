@@ -13,7 +13,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { create, picking } from "./creation-issues-cases";
 import type { Client } from "./daemon-run";
 import { cleanups, client, daemon, daemonWithoutBranch, listsRead, logged, noBranchWorld } from "./daemon-run";
-import { at, hangingHook, hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
+import { at, gitThat, hangingHook, hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -83,7 +83,15 @@ describe("the branch of a first commit that git did not finish making", () => {
     const branched = await listed(c, ({ branch }) => branch !== null);
     const [tip, subject] = git(made.repo, "log", "-1", "--format=%H %s", MADE).trim().split(" ");
     expect([branched.branch, subject]).toEqual([MADE, "meanwhile"]);
-    expect(await listed(c, ({ branchHead }) => branchHead === tip)).toMatchObject({ branch: MADE, branchUnfinished: "refused by the hook." });
+    expect(await listed(c, ({ branch, branchHead }) => branch !== null && branchHead === tip)).toMatchObject({ branch: MADE, branchUnfinished: "refused by the hook." });
+  });
+
+  it("is the work item's own with what git had not finished where git does not say which commit the worktree stands at then (D4)", async () => {
+    const { c, made, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    standIn(join(made.repo, ".git", "hooks", "post-checkout"), 'echo "refused by the hook" >&2\nexit 3');
+    gitThat(cleanups, made.base, `[ "$3" = 'HEAD^{commit}' ] && [ -e '${join(made.repo, ".git", "refs", "heads", MADE)}' ]`, "refuse");
+    commitFile(worktree, "first.txt");
+    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchUnfinished: "refused by the hook." });
   });
 
   it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, nothing is owed once the worktree stands at another, and a commit after it has the branch made (D4)", async () => {

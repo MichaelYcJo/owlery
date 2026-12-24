@@ -440,7 +440,7 @@ export class ReadsSubject {
           });
           if (words !== null) {
             // A commit made in the worktree while git switched is on the branch too, so `HEAD` is read again.
-            this.branchOwed.set(workItemId, { made: true, commit: (await worktreeHead(worktree)) ?? stands.commit, said: closed(words) });
+            this.branchOwed.set(workItemId, { made: true, commit: await worktreeHead(worktree).catch(() => stands.commit), said: closed(words) });
             console.error(`the branch of work item ${String(workItemId)}: ${madeButSays(branch, closed(words))}`);
           }
         }
