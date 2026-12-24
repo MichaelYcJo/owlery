@@ -484,11 +484,11 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
  * the head, no left judgment stands for `commitLeftRoute`, and the record
  * lacks the judgment's part. That part is the questions of the batch
  * (`routeBatch`), where the work item stands in a request, as `requested`
- * says, and the worktree's record holds no batch, and the step to
- * look at the change (`route-left.ts#lookOwed`), where the head's record
- * holds none. A question of the batch is answered through the request alone,
- * so one written for a work item in none would park its chain for good. A step that stands in the worktree alone is committed as it
- * stands, and none is added.
+ * says, and the worktree's record holds no batch, and the step to look at the
+ * change (`route-left.ts#lookOwed`), where the head's record holds none. A
+ * question of the batch is answered through the request alone, so one written
+ * for a work item in none would park its chain with no way on. A step that
+ * stands in the worktree alone is committed as it stands, and none is added.
  *
  * Its caller asks it at each turn of the daemon's chain, before the turn
  * acts on the step the records owe. It does nothing where the head holds no
