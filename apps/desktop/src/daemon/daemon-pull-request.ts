@@ -56,10 +56,10 @@ import type { PublishDraftDoes } from "./daemon-publish-draft";
 import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
-import { readBaseAgain } from "./base-again";
+import { askMerge } from "./merge-ask";
 import { readBaseTip } from "./base-tip";
 import { readHeadRuns, readRunUnended } from "./head-runs";
 import { readMergeMethod } from "./merge-method";
@@ -122,7 +122,7 @@ export interface PullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
-  word: Pick<WordSubject, "recordText">;
+  word: Pick<WordSubject, "recordText" | "inFreeWorktree">;
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
   /** The hold of a release's close on the merges into `base`, as GitHub names it, in the repository of that id, from the releases as the store holds them when it is asked, or null (`release-hold.ts#mergeHold`). */
   releaseHold: (repositoryId: number, base: string) => MergeHold | null;
@@ -654,28 +654,24 @@ export class PullRequestSubject {
    * base the work item holds (`BringUpSubject.onRead`). The read cannot judge the
    * merge where the worktree's folder is gone, git gives no head of the
    * branch, the worktree holds no one directory of its records or an error
-   * ends the reads of the clone. Where the merge is owed, it reads the pull request's
-   * base on GitHub again (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
-   * branch's head and that release's hold again, so a hold stored while
-   * GitHub was read keeps the merge back (#1739, A10).
-   * Where that head is still the head it read, the merge does not wait
-   * (`mergeWaits`), the base is still the one it judged and no release holds
-   * the merge, it calls `gh pr
-   * merge` with the method and `--match-head-commit` at that head
-   * (`github.ts#mergePullRequest`), and reads the pull request again where
+   * ends the reads of the clone. Where the merge is owed, it asks it with the
+   * last look in the worktree's turn (`merge-ask.ts#askMerge`), where the
+   * chain that runs and any change of the route that waits for its commit
+   * stand in the way, and reads the pull request again where
    * the merge went through. Where the base moved or its read failed, the pull
-   * request given holds that read's sentence in `held`, and no merge is
+   * request given holds that read's sentence in `held`, and where the act
+   * asked no merge none is
    * noted as asked, so the next read of the watch judges it again. A merge asked once at a head with the checks GitHub
    * listed is not asked again until the head or the checks change, whether
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
    * or that the worktree's folder is gone, before any read of git,
-   * and holds none where nothing was asked of Owlery or the merge waits; and
+   * and holds none where nothing was asked of Owlery, something is under way
+   * in the worktree, the head moved or the merge waits; and
    * in `changesHold` whose request for changes held it, only where one did, and
    * in `releaseHold` the version of the release that held it, only where one did. A read of git that
    * fails is logged, and the pull request is not merged, as where
-   * `pushTarget` names no remote; the read of the head again that fails
-   * merges nothing either, and the next read of the watch asks again.
+   * `pushTarget` names no remote.
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, testRunner: BaseTestRunner, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
@@ -727,21 +723,16 @@ export class PullRequestSubject {
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) return { ...read, held: (await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why)).held };
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }), ...(owing.release === undefined ? {} : { releaseHold: owing.release }) } : read;
-      // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge. A base that moved or was not read is no merge asked, so the next read judges again.
-      const base = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), viewed.url, viewed.base);
-      // The reads above, that of the base among them, take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again after the base, with no call of `gh` between it and the merge.
-      const now = await branchHead(repository.folder, item.branch).catch(() => null);
-      if (now !== head || this.mergeWaits(item.id)) return read;
-      if (!base.stands) return { ...read, held: base.why };
-      const hold = releaseHold();
-      if (hold !== null) return { ...read, held: hold.says, releaseHold: hold.release };
-      try {
-        await mergePullRequest(cli, viewed.url, owing.method, head);
-      } catch (error) {
-        const why = mergeRefusedSays(error);
+      const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => (this.chains.has(item.id) || (this.store.workItem(item.id)?.item.routeChange ?? null) !== null ? "waits" : null), releaseHold });
+      if (end.is === "base") return { ...read, held: end.why };
+      if (end.is === "release") return { ...read, held: end.hold.says, releaseHold: end.hold.release };
+      if (end.is === "refused") {
+        const why = mergeRefusedSays(end.error);
         this.mergeAsks.set(item.id, { asked: asked.reads, held: why });
         return { ...read, held: why };
       }
+      // The worktree is busy, the chain runs, a change of the route waits for its commit or the head moved: no merge was asked, so the next read judges again.
+      if (end.is !== "merged") return read;
     } finally {
       mine.end();
     }
@@ -761,22 +752,6 @@ export class PullRequestSubject {
     const { base } = viewed;
     const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, viewed.number), readMergeMethod(ask, base, methods), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
     return { reviews, method, runs, tip };
-  }
-
-  /**
-   * Whether a merge the watch owes waits, as the daemon holds the work item
-   * just before the merge is asked: while the person's change of its route
-   * is stored and its commit is owed (`StoredWorkItem.routeChange`), since
-   * that commit moves the head and owes the inspection again, and while its
-   * chain runs, which the commit starts again (`daemon-route.ts#RouteSubject.commitRouteChange`).
-   * A turn of the watch leaves out, as the turn starts, a work item whose
-   * chain runs (`watched`), and this reads both again after the reads the
-   * merge took. Between the commit's clear of the change and the start of
-   * the chain it queues, neither holds, so `mergeRead` also reads the
-   * branch's head again and merges nothing where it moved.
-   */
-  private mergeWaits(workItemId: number): boolean {
-    return this.chains.has(workItemId) || (this.store.workItem(workItemId)?.item.routeChange ?? null) !== null;
   }
 
   /**
