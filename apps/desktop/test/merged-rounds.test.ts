@@ -119,6 +119,7 @@ describe("a later part of a work item merged in parts, through the chain command
       const readsFrom = `Read from \`${head(repo, "main")}\` in place of that record's target commit`;
       expect(prompt).toContain(`which no round read: \`round-2#1\`. ${readsFrom}`);
       expect(prompt.includes(`which no round read: \`${small}\`. ${readsFrom}`)).toBe("y" in files);
+      expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${head(repo, "main")}\`, which the base holds`);
       await step("cleared");
       if (!("y" in files)) continue;
       commit(repo, { y: manyLines(12) });
