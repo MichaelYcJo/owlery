@@ -521,7 +521,9 @@ inspection*), except a commit touching only the closing records,
 `pr.<lang>.md` directly in the work item's directory, and a merge of the
 base whose resolution git made, which owes no new run unless it brings the
 name of a check in `Test runner` to a branch that changes a workflow or an
-action. A merge's resolution
+action, or work the inspected commit had taken back. Such work owes the run
+as soon as the base gains it, before the branch merges it, and the prompt
+names each path of it. A merge's resolution
 is what its commit changed against git's own merge of its two parents, so a
 merge that a person resolved by hand, and one whose resolution cannot be
 read, owe the run like any other commit. Where
