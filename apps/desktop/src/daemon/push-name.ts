@@ -11,6 +11,7 @@
 // asks for the merged ones of both names before it opens one (#1899).
 import { type GitHubCli, type Listed, openPullRequests } from "./github";
 import { branchRefs, pushedTo } from "./pull-request-find";
+import { directoryFromTop } from "./record-source";
 
 /** Where a push of a work item's branch goes: the branch of the remote, the one the upstream names (`pull-request-find.ts#pushedTo`), which is the local name where it names no other, and the open pull requests `gh` listed with it as their head before the push, or null where nothing was listed of that branch. */
 export interface PushName {
@@ -57,7 +58,7 @@ export async function pushName(given: { worktree: string; branch: string; baseBr
   const { worktree, branch, baseBranch } = given;
   let upstream: string;
   try {
-    upstream = pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch, worktree }]), baseBranch);
+    upstream = pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch, directory: directoryFromTop({ worktree, branch }) }]), baseBranch);
   } catch (error) {
     const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
     throw new UpstreamUnread(line === undefined ? null : line.trim());

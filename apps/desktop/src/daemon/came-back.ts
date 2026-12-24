@@ -6,9 +6,8 @@
 // (`daemon-reads.ts#ReadsSubject.readBranch`), and the inspection sheet's
 // reader reads the way back of each earlier inspection through
 // `handedBetween`, each event with the commit that fixed it or the crafter's
-// answer (H5). The worktree gives one thing, the place of the work item's
-// directory, which `decision-record.ts#workItemDirectory` finds, as
-// `inspection-state.ts` finds it; every record is read as a commit holds it,
+// answer (H5). The caller gives the place of the work item's
+// directory (`record-source.ts`), as `inspection-state.ts` is given it; every record is read as a commit holds it,
 // so a record written and not committed says nothing. A batch of the
 // person's own line comments holds no handed section, and a commit by hand
 // holds no batch, so neither gives an event.
@@ -99,8 +98,8 @@ async function clearedBefore(worktree: string, place: string, head: string): Pro
 }
 
 /**
- * What came back on the way back of the work item's directory, a folder of
- * the worktree, at the commit `head`, given the inspection the daemon read
+ * What came back on the way back of the work item's directory, a path
+ * under `worktree`, at the commit `head`, given the inspection the daemon read
  * there (`inspection-state.ts#workItemInspection`), read by the first of
  * these that holds (#72, H4, W5):
  *

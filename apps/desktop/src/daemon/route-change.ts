@@ -16,9 +16,10 @@ import { ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER } from "./chain/record-names";
 import { NO_BRANCH_TO_WRITE } from "./daemon-word";
 import { cutText } from "./daemon-text";
 import { ROUTING_FILE } from "./decision-record";
-import type { DecisionRecord } from "./decision-record-text";
+import type { BatchRecord } from "./request-hold";
 import type { RouteChange, StoredRoute } from "./repositories";
 import { type RouteRows, routeRows } from "./routing-declaration";
+import { folderGoneSays } from "./word-taken";
 import { type WhatRuns, type WordTries, owedWaits, tryHeld } from "./word-tries";
 
 /** A work item as the change of its route reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
@@ -62,14 +63,16 @@ export interface ChangedHeld {
 export interface ChangeReads<H extends ChangedHeld> {
   /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
   workItem: (id: number) => H | undefined;
+  /** Whether the work item's folder is gone with no archive's store that gives its records (`daemon-record.ts#RecordSubject.goneByHand`). */
+  goneByHand: (held: H) => boolean;
   /** Whether the repository whose main checkout is the folder is on the Owl Chain (`records-place.ts#onOwlChain`). */
   onOwlChain: (folder: string) => boolean;
   /** Every directory of the worktree's records that names the branch (`decision-record.ts#workItemDirectories`). */
   directories: (worktree: string, branch: string) => string[];
   /** The one directory of the worktree's records that names the branch, or null (`decision-record.ts#workItemDirectory`). */
   directory: (worktree: string, branch: string) => string | null;
-  /** The questions of the work item's record as its worktree holds it, or null where it holds none (`daemon-route.ts#RouteUses.batchItemOf`). */
-  record: (held: H) => Pick<DecisionRecord, "questions"> | null;
+  /** The questions of the work item's record, or null where it holds none (`daemon-route.ts#RouteUses.batchItemOf`). */
+  record: (held: H) => BatchRecord | null;
   /** The text of a file of the worktree, or null where none stands (`repository-file.ts#repositoryFileText`). */
   fileText: (file: string) => string | null;
   /** The daemon's clock. */
@@ -87,6 +90,7 @@ export type ChangeTaken<H> = { refused: string } | { held: H; route: RouteChoice
  * shape or a choice that names no route (`isRouteChoice`); grounds that are
  * empty once their ends are trimmed; a work item the daemon does not keep;
  * an archived one; one with no branch yet (`NO_BRANCH_TO_WRITE`); one whose
+ * folder is gone by hand (`word-taken.ts#folderGoneSays`); one whose
  * repository is not on the Owl Chain; one whose stored pull request merged;
  * the direct route where a directory of the worktree's records names the
  * branch; two directories of them that name the branch, named as
@@ -114,6 +118,7 @@ export function changeTaken<H extends ChangedHeld>(message: { workItemId: unknow
   const { item, repository } = held;
   if (item.archivedAt !== null) return { refused: `Work item ${String(item.id)} is archived. Restore it to change its route.` };
   if (item.branch === null) return { refused: NO_BRANCH_TO_WRITE };
+  if (reads.goneByHand(held)) return { refused: folderGoneSays(item.worktree) };
   if (!reads.onOwlChain(repository.folder)) return { refused: "The repository is not on the Owl Chain, so the work item has no route to change." };
   if (item.pullRequest?.state === "merged") return { refused: `The work item's pull request #${String(item.pullRequest.number)} merged, so no step of its route is left to run.` };
   const named = reads.directories(item.worktree, item.branch);

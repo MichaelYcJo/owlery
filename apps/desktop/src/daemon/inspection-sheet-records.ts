@@ -6,8 +6,9 @@
 // and each stage the records say ran with the records it left and the
 // commit its record says it read; and the commits those records name, which
 // the work item's commits mark (`commitMarks`). The
-// worktree gives one thing, the place of the work item's directory, which
-// `decision-record.ts#workItemDirectory` finds, as `inspection-state.ts` finds it.
+// caller gives the place of the work item's directory (`record-source.ts`), in
+// the worktree or, where that is gone, in the repository's folder, as
+// `inspection-state.ts` is given it.
 // Every record under that directory is then read as the head commit holds
 // it, through the readers that stand: `round-record.ts#readRoundRecord`,
 // `inspection-records.ts#readInspection` and `#readGate`, and
@@ -180,7 +181,7 @@ async function buildsLeft(worktree: string, commit: string, place: string): Prom
 }
 
 /**
- * What the records of the work item's directory, a folder of the worktree,
+ * What the records of the work item's directory, a path under `worktree`,
  * say at the commit `head` for its inspection sheet, given the inspection
  * the daemon read at that head. `left` names each stage the records say
  * ran: the frame, each phase's build, each round and, where one of its

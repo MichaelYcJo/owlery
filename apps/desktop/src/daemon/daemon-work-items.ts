@@ -87,8 +87,8 @@ export interface BranchReading {
   buildCommits: number | null;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
   prefix: HotfixPrefix;
-  /** Whether the worktree lacked the work item's directory or its `.git` when the read of `head` began or ended, as where its folder was gone, so what is read through that directory may not have been found. */
-  withoutDirectory?: boolean;
+  /** The work item's directory of records that what is read through it was read by at `head`, from the repository's top (`record-source.ts#placePath`), or null where the read had no place of the records, and where it had the worktree and that was gone or held no `.git` when the read ended, so some of it may not have been found. */
+  directory: string | null;
 }
 
 /** The options of the daemon the work items read, each as `daemon.ts#DaemonOptions` states it. */
@@ -156,6 +156,8 @@ export interface WorkItemsUses {
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;
+  /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
+  startRequest: (request: number) => void;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemovedOf: (workItemId: number) => number | null;
   /** What the store of an archive that removed the work item's folder keeps, as a loss names it, or null where none did (`daemon-archive.ts#ArchiveSubject.storedWorkOf`). */
@@ -204,6 +206,7 @@ export class WorkItemsSubject {
   private readonly unsavedEdits: WorkItemsUses["unsavedEdits"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
+  private readonly startRequest: WorkItemsUses["startRequest"];
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
@@ -242,6 +245,7 @@ export class WorkItemsSubject {
     this.unsavedEdits = uses.unsavedEdits;
     this.stopGate = uses.stopGate;
     this.dropPaneRecords = uses.dropPaneRecords;
+    this.startRequest = uses.startRequest;
     this.folderRemovedOf = uses.folderRemovedOf;
     this.storedWorkOf = uses.storedWorkOf;
     this.removeStoreOf = uses.removeStoreOf;
@@ -459,7 +463,8 @@ export class WorkItemsSubject {
    *   repository's folder, nothing on disk is removed, neither the store nor
    *   the copies.
    * - It takes the work item, its panes and its headless sessions off the
-   *   lists and out of the store.
+   *   lists and out of the store, and takes the turn of its request, whose
+   *   others it no longer holds back.
    *
    * It returns what git left of the branch's removal where the branch is gone
    * and git did not end well (`worktree-loss.ts#removeBranch`), and null
@@ -491,6 +496,7 @@ export class WorkItemsSubject {
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);
+    if (held.item.request !== null) this.startRequest(held.item.request);
     return said;
   }
 

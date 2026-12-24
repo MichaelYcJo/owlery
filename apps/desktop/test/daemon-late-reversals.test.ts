@@ -8,13 +8,14 @@
 // holds no record of the work item, while the branch stands in its worktree.
 // Git is real and `gh` is a stand-in, so no case reaches GitHub. The carry in
 // a main checkout is `daemon-carry.test.ts`'s.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { CARRY_MOVED_SAYS, WORD_OWED_SAYS } from "../src/daemon/decision-carry";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { LateReversalsSubject } from "../src/daemon/late-reversals";
+import { worktreePlace } from "../src/daemon/record-source";
 import type { Held } from "../src/daemon/repositories";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { CarryDraft } from "../src/shared/protocol-carry";
@@ -218,6 +219,18 @@ describe("a decision reversed after the merge", () => {
     expect(s.gh.calls()).toEqual([]);
   });
 
+  it("is named by a daemon started after a person removed the folder by hand, from the branch's head and the merged commit, and its carry is refused, since the folder is gone (#1922, R4)", async () => {
+    const s = await kept();
+    const commit = await reversedLate(s);
+    await s.d.close();
+    rmSync(s.worktree, { recursive: true });
+    const { c } = await s.start();
+    await until(() => (late(c) === undefined ? undefined : true), "the lists to name the reversal late");
+    expect(late(c)).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    expect(await refusedBoth(c, 10, commit)).toBe(`The folder of work item 1 is gone: ${s.worktree}.`);
+    expect(s.gh.calls()).toEqual([]);
+  });
+
   it("is refused, with no call of gh, where the message names a work item the repository does not hold, one with no branch or no merged pull request, or another directory, and where the decision was never reversed (H2)", async () => {
     const { base, d, c, gh, merged } = await kept();
     const store = d["parts"].store;
@@ -367,7 +380,7 @@ describe("the read of the merged commit", () => {
     const branch = git(place.worktree, "symbolic-ref", "--short", "HEAD").trim();
     const held = (more: Record<string, unknown>): Held => ({ repository: { id: 1, folder: repo }, item: { ...place, branch, archivedAt: null, ...more } }) as unknown as Held;
     const decided = [{ id: 1, state: "reversed" }, { id: 2, state: "decided" }, { id: 3, state: "reversed" }];
-    const subject = (decisions = decided) => new LateReversalsSubject({ recordsRead: new Map([[1, { decisions: decisions as never }]]), storedRecord: () => undefined });
+    const subject = (decisions = decided) => new LateReversalsSubject({ recordsRead: new Map([[1, { decisions: decisions as never }]]), placeOf: ({ item }) => worktreePlace(item) });
     const watched = watchedGit(base);
     const asked = async (reads: LateReversalsSubject, one: Held): Promise<[boolean, number]> => {
       const before = watched.noted().length;

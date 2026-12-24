@@ -29,7 +29,7 @@ import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
-  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId) });
+  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, placeOf: (held) => parts.record.placeOf(held) });
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -62,6 +62,7 @@ export function wireWorkItems(root: Wiring): void {
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
+    startRequest: (request) => parts.chainStart.startRequest(request),
     folderRemovedOf: (workItemId) => parts.archive.folderRemovedOf(workItemId),
     storedWorkOf: (workItemId) => parts.archive.storedWorkOf(workItemId),
     removeStoreOf: (workItemId) => parts.archive.removeStoreOf(workItemId),
@@ -77,6 +78,8 @@ export function wireWorkItems(root: Wiring): void {
     workItems: parts.workItems,
     panes: parts.panes,
     record: parts.record,
+    branchesReadAtStart: () => parts.chainStart.branchesReadAtStart(),
+    startRequest: (request) => parts.chainStart.startRequest(request),
     turns: parts.turns,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
@@ -164,6 +167,7 @@ export function wireWorkItems(root: Wiring): void {
     word: parts.word,
     workItems: { heldMoved: (held) => parts.workItems.heldMoved(held) },
     lateReversals: parts.lateReversals,
+    startRequest: (request) => parts.chainStart.startRequest(request),
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,

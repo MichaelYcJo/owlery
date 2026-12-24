@@ -62,6 +62,10 @@ export interface ArchiveUses {
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
   record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord" | "goneByHand" | "readFromBranch">;
+  /** Judges the work items that had no folder at the daemon's start, once their records were read, and takes the turn of each request whose hold may have ended (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). */
+  branchesReadAtStart: () => void;
+  /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
+  startRequest: (request: number) => void;
   turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -90,6 +94,8 @@ export class ArchiveSubject {
   private readonly workItems: ArchiveUses["workItems"];
   private readonly panes: ArchiveUses["panes"];
   private readonly record: ArchiveUses["record"];
+  private readonly branchesReadAtStart: ArchiveUses["branchesReadAtStart"];
+  private readonly startRequest: ArchiveUses["startRequest"];
   private readonly turns: ArchiveUses["turns"];
   private readonly send: ArchiveUses["send"];
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
@@ -109,6 +115,8 @@ export class ArchiveSubject {
     this.workItems = uses.workItems;
     this.panes = uses.panes;
     this.record = uses.record;
+    this.branchesReadAtStart = uses.branchesReadAtStart;
+    this.startRequest = uses.startRequest;
     this.turns = uses.turns;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
@@ -184,11 +192,14 @@ export class ArchiveSubject {
    * read from its branch (`branch-record.ts`), all within one limit
    * (`start-reads.ts#readAtStart`), and the records of the archived work items
    * whose folder stands or whose store stands are read once the stores are
-   * known (`daemon-record.ts#RecordSubject.readArchived`),
-   * so the first lists a client is sent carry them. The removals the read leaves to
-   * the daemon, which have no bound, are queued behind it, so the daemon
-   * listens once the stores are owned and before those removals end, and a
-   * creation, an archive, a restore or a delete queued after waits for them.
+   * known (`daemon-record.ts#RecordSubject.readArchived`), so the first lists
+   * a client is sent carry them. Then the work items that had no folder
+   * are judged, and the turns of the requests that may go on are taken
+   * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The
+   * removals the read leaves to the daemon, which have no bound, are queued
+   * behind it, so the daemon listens once the stores are owned and before
+   * those removals end, and a creation, an archive, a restore or a delete
+   * queued after waits for them.
    */
   private async recover(): Promise<void> {
     const { archives } = this;
@@ -232,6 +243,7 @@ export class ArchiveSubject {
     }
     for (const [at, files] of committed.entries()) if (files !== null) this.record.readFromBranch(gone[at]!.held, files);
     this.record.readArchived();
+    this.branchesReadAtStart();
     // Each work item a store belongs to is listed with its folder removed and its store's records from now on.
     if (owned.length > 0) this.broadcastInbox();
   }
@@ -290,6 +302,8 @@ export class ArchiveSubject {
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the archive.
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
+        // An archived work item holds back no other of its request.
+        if (held.item.request !== null) this.startRequest(held.item.request);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
         if (begun) this.broadcastInbox();
@@ -340,6 +354,8 @@ export class ArchiveSubject {
         this.record.readRecord(held);
         this.record.flushTimes();
         this.broadcastInbox();
+        // It holds back no other of its request, as after a whole archive.
+        if (held.item.request !== null) this.startRequest(held.item.request);
       }
       throw error;
     }

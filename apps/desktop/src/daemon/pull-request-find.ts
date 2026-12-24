@@ -11,10 +11,10 @@
 // found for an archived work item that a resting chain waits for is read and
 // stored by `archived-pull-request.ts#ArchivedPullRequest.adopt`, which merges
 // nothing.
-import { join, relative } from "node:path";
 import type { PullRequest } from "../shared/protocol-github";
-import { ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { ROUTING_FILE } from "./decision-record";
 import { type GitHubCli, ghCall, pushTarget } from "./github";
+import { type RecordPlace, placePath } from "./record-source";
 import type { Held } from "./repositories";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
@@ -68,8 +68,7 @@ export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>,
  * split by a tab; the branches whose upstream names another branch than
  * their own on the remote the daemon pushes to (`github.ts#pushTarget`) and
  * whose upstream's remote-tracking branch holds the work item's own
- * `routing.md`, at the path its worktree holds it under
- * (`decision-record.ts#workItemDirectory`). A shared branch the work item's
+ * `routing.md`, in the directory the caller of `branchRefs` gives. A shared branch the work item's
  * branch was cut from holds none of it, since the work item's records are
  * written on its own branch after the cut, whatever start point and tracking
  * setting cut it. `recordedOwn` holds those of these branches whose own name's
@@ -150,14 +149,19 @@ function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { re
   return remote !== "" && remote !== "." && upstream !== "" && !isBase && !isOthers ? { remote, name: upstream } : null;
 }
 
+/** A work item's branch as `branchRefs` reads it: with its base, as `repositories.ts#StoredWorkItem.baseBranch` holds it, and the directory of its records from the repository's top, joined with `/`, or null where the caller found none. */
+export interface RefsItem {
+  branch: string;
+  baseBranch: string | null;
+  directory: string | null;
+}
+
 /**
  * Reads from git, in the repository's folder, what `pushedAs` and `pushedTo`
- * read of the work items' branches given, each with its base, as
- * `repositories.ts#StoredWorkItem.baseBranch` holds it, and its worktree:
+ * read of the work items' branches given:
  * with two calls of git whatever their count. For each branch whose upstream
- * on a remote names another branch than its own and whose worktree holds one
- * directory of the work item's records that names it
- * (`decision-record.ts#workItemDirectory`), it adds one `git cat-file -e` of
+ * on a remote names another branch than its own and that is given a directory
+ * of records, it adds one `git cat-file -e` of
  * that directory's `routing.md` on the upstream's remote-tracking branch,
  * which reaches no network, and, where the record stands there, the reads of
  * git `github.ts#pushTarget` makes for the remote the daemon pushes to. Where
@@ -169,21 +173,20 @@ function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { re
  * 128 both where the record does not stand and where it fails, and a base
  * from which `pushTarget` cannot tell the remote reads as one with no remote.
  */
-export async function branchRefs(folder: string, items: readonly { branch: string; baseBranch: string | null; worktree: string }[]): Promise<BranchRefs> {
+export async function branchRefs(folder: string, items: readonly RefsItem[]): Promise<BranchRefs> {
   const branches = items.map(({ branch }) => branch);
   const remotes = (await git(folder, ["remote"])).split("\n").filter((name) => name !== "");
   // A pattern also matches the refs under it, so `pushedAs` compares each line's ref whole.
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
-  const held = await Promise.all(items.map(async ({ branch, baseBranch, worktree }): Promise<{ upstream: boolean; own: boolean }> => {
+  const held = await Promise.all(items.map(async ({ branch, baseBranch, directory }): Promise<{ upstream: boolean; own: boolean }> => {
     const none = { upstream: false, own: false };
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
     if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return none;
-    const directory = workItemDirectory(worktree, branch);
     if (directory === null) return none;
-    // The path is read from the worktree's top, where the records root stands (`records-place.ts#rootOf`), and the remote-tracking branch is the clone's own, so no call reaches the network.
-    const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${relative(worktree, join(directory, ROUTING_FILE))}`])).failed;
+    // The remote-tracking branch is the clone's own, so no call reaches the network.
+    const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${directory}/${ROUTING_FILE}`])).failed;
     if (!(await holds(`refs/remotes/${remote}/${ref.slice("refs/heads/".length)}`))) return none;
     if ((await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) !== remote) return none;
     const own = `refs/remotes/${remote}/${branch}`;
@@ -232,8 +235,10 @@ export interface FindUses {
   waitedFor: () => ReadonlySet<number>;
   /** How long a repository waits between two looks, the watch's rest wait. */
   restMs: () => number;
+  /** Where a work item's committed records are read, or null where no place gives them (`daemon-record.ts#RecordSubject.placeOf`). */
+  placeOf: (held: Held) => RecordPlace | null;
   /** Reads what git holds of the work items' branches in the repository's folder (`branchRefs`). */
-  refs: (folder: string, items: readonly { branch: string; baseBranch: string | null; worktree: string }[]) => Promise<BranchRefs>;
+  refs: (folder: string, items: readonly RefsItem[]) => Promise<BranchRefs>;
   /** What `gh pr list` printed for a look in the repository's folder (`listOpen`). */
   list: (folder: string) => Promise<string>;
   /** Reads and stores the pull request at the address for the work item, and answers whether it stored it: `daemon-pull-request.ts#PullRequestSubject.adopt`, or `archived-pull-request.ts#ArchivedPullRequest.adopt` for an archived one. */
@@ -291,7 +296,10 @@ export class PullRequestFind {
   private async lookIn(folder: string, held: readonly Held[]): Promise<boolean> {
     this.due.set(folder, Date.now() + this.uses.restMs());
     try {
-      const refs = await this.uses.refs(folder, held.map(({ item }) => ({ ...item, branch: item.branch ?? "" })));
+      const refs = await this.uses.refs(folder, held.map((each) => {
+        const place = this.uses.placeOf(each);
+        return { branch: each.item.branch ?? "", baseBranch: each.item.baseBranch, directory: place === null ? null : placePath(place) };
+      }));
       const pushed = held.flatMap((each) => {
         const names = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
         return names.length === 0 ? [] : [{ each, names }];
