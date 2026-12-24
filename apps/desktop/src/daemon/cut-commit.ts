@@ -72,7 +72,8 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { kept } = read;
   const { kind, round, refusals } = kept.stage;
   const directory = join(item.worktree, kept.directory);
-  const why = await acts.turnOf(item)(() => finishes(acts.placeOf(item, directory), kept, { closed: acts.closed, keeps: (next) => writeKept(acts.runDir, item.id, next), readsRecord: () => acts.readsRecord(held) }));
+  const why = await acts.turnOf(item)(() => finishes(acts.placeOf(item, directory), kept, { keeps: (next) => writeKept(acts.runDir, item.id, next), readsRecord: () => acts.readsRecord(held) }));
+  // A close ends git's commit, which then reads as refused, and stores nothing of one that stood.
   if (acts.closed()) throw new ChainStop("the daemon closed");
   if (why !== null) {
     dropKeptCommit(acts.runDir, item.id);
@@ -120,7 +121,7 @@ function textAt(file: string): string | null | undefined {
  * before the worktree is, so an end of the daemon meanwhile adds it no
  * second time.
  */
-async function finishes(place: Place, kept: KeptCommit, acts: { closed: () => boolean; keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<string | null> {
+async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<string | null> {
   const { worktree, branch, directory, bounds } = place;
   const now = await whyNoCommit(worktree, branch);
   if (now !== null) throw new ChainStop(now);
@@ -159,7 +160,6 @@ async function finishes(place: Place, kept: KeptCommit, acts: { closed: () => bo
     await commitPaths(worktree, branch, [first, ...others], kept.subject, [routing, ...trailers], bounds);
   } catch (error) {
     const [said = ""] = (error instanceof Error ? error.message : String(error)).split("\n");
-    if (acts.closed()) throw new ChainStop(said);
     return `git refused it: ${said}`;
   }
   return null;
