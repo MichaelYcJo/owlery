@@ -26,4 +26,4 @@ state: open
 ## Not done
 
 - The kept commit is let go before the ruling on the questions a stage asked, so a daemon that ends in between loses them. `frame/design.md` leaves this out of scope.
-- Where the kept commit of a merge record does not read, the decision says that the fix pass runs again, though its merge stays and no pass follows. A file that does not read names no path to tell the two apart.
+- Where the kept commit of a merge record does not read, the decision says that the fix pass runs again, though its merge stays and no pass follows. A file that does not read names no path to tell the two apart. For the same reason the decision says that any other stage runs again where a commit of the person's already holds its record, and no session of it starts.

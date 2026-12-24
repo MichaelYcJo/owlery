@@ -99,7 +99,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(chain.state).toBe("rested");
     expect(recordedOnce(w)).toEqual({ commits: [], steps: ["Publish the page."], decided: ["The merge of the base that a pass of round 1 made stands with no record, since the pass's answer was not committed.", "The frame answers question 1."], passes: 1, kept: false, loose: [] });
     expect(under(w.a.worktree, CUT_STAGE_SUBJECT).map((commit) => git(w.a.worktree, "rev-parse", `${commit}~1`).trim())).toEqual([merged]);
-    expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "failed", failure: "the commit of its record was taken back, and the merge it made stays on the branch with no record. It was refused again: the hook refuses" });
+    expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "failed", failure: "Owlery took back the commit of its record, and the merge it made stays on the branch with no record. It was refused again: the hook refuses" });
     expect(chain.stages.slice(1, 3)).toMatchObject([{ kind: "ruling", round: 1 }, { kind: "round", round: 2 }]);
     expect(w.proofed.at(-1)).toContain(merged.slice(0, 7));
   });
