@@ -473,9 +473,9 @@ describe("a Claude Code pane after its daemon", () => {
     const before = offers(0, refused);
     expect(before.length).toBeGreaterThan(0);
     for (const offer of before) expect(offer).toEqual({ can: false, why: "archived" });
-    // The lists of the refusal come before the answer to what the client sends next, and the daemon's own read of git, some seconds later, sends others.
+    // The daemon sends the refusal and its lists together, so they are the next message. Other lists can follow, as those of the read of the pane's branch, and the answer to what the client sends next comes after the refusal's.
     await settled(c);
-    expect(offers(refused)).toEqual([{ can: true, cut: true }]);
+    expect(offers(refused, refused + 2)).toEqual([{ can: true, cut: true }]);
   });
 
   it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {
