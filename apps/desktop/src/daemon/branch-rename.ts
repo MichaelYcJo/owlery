@@ -108,7 +108,7 @@ async function putBack(repo: string, from: string, to: string, at: string, made:
   if (kept) await back(repo, ["config", "--local", "--rename-section", `owlery-kept.${to}`, `branch.${to}`]);
   const held = kept ? await sections() : null;
   // A lock on the config that came or went between these commands leaves those settings elsewhere.
-  const settings = held === null || held.includes(`branch.${to}`) ? "" : ` The settings the repository's config held for the branch ${to} now stand under ${held.includes(`owlery-kept.${to}`) ? `owlery-kept.${to}` : `branch.${from} beside its own, and git takes the later of two values`}.`;
+  const settings = held === null || held.includes(`branch.${to}`) ? "" : ` The settings the repository's config held for the branch ${to} now stand under ${held.includes(`owlery-kept.${to}`) ? `owlery-kept.${to}` : `branch.${from} beside its own`}.`;
   let now = await standing(repo, from, to);
   if (made && now.old === null && now.new === null) {
     said = await make(from);

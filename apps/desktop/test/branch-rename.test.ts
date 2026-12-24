@@ -186,7 +186,7 @@ describe("a rename git ends by itself", () => {
   });
 
   it.each([
-    ["at the setting aside alone", movesTo(OLD), `branch.${OLD}`, `branch.${OLD} beside its own, and git takes the later of two values`],
+    ["at the setting aside alone", movesTo(OLD), `branch.${OLD}`, `branch.${OLD} beside its own`],
     ["at the way back alone", "false", `owlery-kept.${NEW}`, `owlery-kept.${NEW}`],
   ])("says where the config then holds the new name's settings where another process holds its lock %s", async (_, frees, section, named) => {
     const { repo, commit, refused, stands, worktree, locks, beforeGit } = await renaming();
