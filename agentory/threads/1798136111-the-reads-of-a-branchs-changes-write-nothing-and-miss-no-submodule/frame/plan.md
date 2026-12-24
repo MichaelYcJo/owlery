@@ -38,7 +38,7 @@ Read on 2026-12-25: no frame of the other items held a scope yet, so the rows st
 
 ## Operational impact
 
-No migration, variable or dependency. A cleared inspection of an open pull request whose branch moved a hidden pointer after it reads as lapsed once the update runs, which is what it is. A repository's workflow runs the check of the release it pins, so until the pin moves, the daemon names such a pointer and the check on GitHub does not. This pull request carries no version move.
+No migration, variable or dependency. A cleared inspection of an open pull request whose branch moved a hidden pointer after it reads as lapsed once the update runs, which is what it is. A repository's workflow runs the check of the release it pins, so until the pin moves, the daemon names a pointer that `.gitmodules` hides and the check on GitHub does not. This pull request carries no version move.
 
 ## Judgments of the run
 

@@ -117,7 +117,7 @@ git grep -n -E "commands? (these|those) keys change|which subcommands they resha
 
 | Statement | The build |
 |---|---|
-| `pr-check/lib/gitcmd.py`, the module docstring, "This module is the one place that names which keys reshape" | rewritten: the module also holds H1, which no key can set, since `ignore` of `.gitmodules` stands over `diff.ignoreSubmodules` |
+| `pr-check/lib/gitcmd.py`, the module docstring, "This module is the one place that names which keys reshape" | rewritten: the module also holds H1, which takes an option, since only a key that names the submodule undoes its `ignore` in `.gitmodules` |
 | `pr-check/lib/gitcmd.py`, the module docstring, "subcommands these keys change are `log` and `status`" | rewritten: it stays true of the keys, and the docstring names the commands H1 reaches beside it |
 
 ## Removes
