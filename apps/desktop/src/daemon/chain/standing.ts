@@ -11,7 +11,7 @@ import { routeRows } from "../routing-declaration";
 import { ROUND_BASE } from "../record-blocks";
 import { repositoryFileText } from "../repository-file";
 import { readRoundRecord } from "../round-record";
-import { GATE_FILE, INSPECTION_FILE, newestRunOf, readGate, readInspection } from "../inspection-records";
+import { GATE_FILE, INSPECTION_FILE, newestRunOf, readBaseWord, readGate, readInspection } from "../inspection-records";
 import { GATE_INPUT_KEY, gateInputOf } from "../records-place";
 import { namedCheck, testRunnerAt } from "../test-runner";
 import { runnerBrought, runnerChanges } from "../test-runner-changes";
@@ -324,7 +324,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).some((path) => !inFolder(path, from(directory))));
+  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).paths.some((path) => !inFolder(path, from(directory))));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;
   // The rounds a reframe followed, by the lines the pull request check reads under the mark.
@@ -382,7 +382,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
     unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
   }
-  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
+  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit, baseHead) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
     const check = await runnerBrought(worktree, config, clearedCommit, head, against);
     if (check !== null) sinceCleared.push(...(await runnerChanges(worktree, config, head, against)).workflows.map((path) => ({ path, on: "runner" as const, check })));

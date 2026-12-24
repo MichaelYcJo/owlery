@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bodySection, cleanups, clearedBuild, commitAll, declaredBuild, fixPassBuild, gated, manyLines, reviewedBuild, run, runsTheCheck, write } from "./pr-check-cases";
+import { DAEMONS_LINES, bodySection, cleanups, clearedBuild, commitAll, declaredBuild, fixPassBuild, gated, inspected, manyLines, reviewedBuild, run, runsTheCheck, section, write } from "./pr-check-cases";
 
 
 runsTheCheck(__filename);
@@ -56,6 +56,15 @@ describe("the pull request check", () => {
     const named = await run(made, { body: near.join("\n") });
     expect(named.exit, named.output).toBe(0);
     expect(named.output).toContain("agentory/threads/1-x:0  the pull request's body, line 16: not read: ````Iadd` opens a fence like an `aicd` block and is not one");
+  });
+
+  it("passes a ready pull request whose newest verdict names the base's commit beside its name, as the daemon writes it, and whose body copies that line (S6 of #1948)", async () => {
+    const made = await reviewed();
+    gated(made);
+    const target = `target: ${made.gate} against main@${git(made.repo, "rev-parse", "main").trim()}`;
+    inspected(made, section(1, made.gate, ...DAEMONS_LINES).replace(`target: ${made.gate} against main`, target));
+    const passed = await run(made, { body: bodySection(target, "Verdict: cleared", ...DAEMONS_LINES).join("\n") });
+    expect(passed.exit, passed.output).toBe(0);
   });
 
   it("refuses an inspection section that is not the newest verdict block of inspection.md at the head commit, on the work item's directory and naming the body's line: another target, a verdict that is not cleared, a line the reader refuses, a second block and no block", async () => {

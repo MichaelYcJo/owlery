@@ -207,8 +207,8 @@ export function titleClass(workItemId: number): string {
  * verdict the inspection names (`commitTail`), and in the preview and at the
  * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
- * where it holds at the branch's head, the inspection parted in two where a
- * later commit lapsed it, and nothing where the work item holds no
+ * where it holds at the branch's head, the inspection parted in two where it
+ * lapsed, and nothing where the work item holds no
  * inspection and its route takes none (`untaken`). The place says its words to a pointer and to a
  * screen reader.
  */

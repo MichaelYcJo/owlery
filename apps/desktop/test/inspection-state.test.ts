@@ -8,7 +8,7 @@
 // closing records the two read alike (#1189): one case asks the check's list
 // and the daemon's about each name, and one runs both readings end to end.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
@@ -48,9 +48,11 @@ const GIT_STARTS_PER_RECORD = 1;
  * A repository whose `main` holds the records root, checked out on a branch
  * that adds a source file and then the records of a chain that cleared it
  * (`chain-roles.ts#commitInspection`), with the options that helper takes.
- * `before` commits what the branch holds before the records.
+ * `before` commits what the branch holds before the records, and `against`
+ * gives, from the commit of `main` the branch left, the word the verdict's
+ * `target:` line names the base by.
  */
-function clearedBranch(options: { inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer; before?: (repo: string) => void } = {}) {
+function clearedBranch({ against, ...options }: { inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer; before?: (repo: string) => void; against?: (base: string) => string } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const repo = made.repo;
@@ -62,7 +64,7 @@ function clearedBranch(options: { inspection?: boolean; verdict?: string; target
   write(repo, "feature.txt", "A greeting\n");
   commitAll(repo, "feat: greet");
   options.before?.(repo);
-  const gate = commitInspection(repo, { workItem: NAME, branch: BRANCH, base, ...options });
+  const gate = commitInspection(repo, { workItem: NAME, branch: BRANCH, base, ...options, ...(against === undefined ? {} : { against: against(base) }) });
   const item = { worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: base };
   return { repo, base, gate, item, inspection: () => workItemInspection(item, head(repo)) };
 }
@@ -157,6 +159,28 @@ describe("the inspection a branch's head holds", () => {
     expect(git(edited.repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
     const merge = head(edited.repo);
     expect(await edited.inspection()).toEqual({ state: "lapsed", commit: edited.gate, why: `The resolution of merge \`${merge.slice(0, 7)}\` changed \`feature.txt\` after the cleared commit \`${edited.gate.slice(0, 7)}\`.` });
+  });
+
+  it("is lapsed once the base gains a file of another branch that the cleared commit had taken back, and names the file and the base, where the head holds no run of the broad gate and the base names no check that runs it (S9 of #1948)", async () => {
+    const { repo, gate, inspection } = clearedBranch({
+      against: (base) => `main@${base}`,
+      before: (at) => {
+        git(at, "checkout", "--quiet", "-b", "other", "main");
+        write(at, "other.txt", "Work of the other branch\n");
+        commitAll(at, "feat: the other branch's file");
+        git(at, "checkout", "--quiet", BRANCH);
+        git(at, "merge", "--quiet", "--no-edit", "other");
+        rmSync(join(at, "other.txt"));
+        commitAll(at, "refactor: take the other branch's file out");
+      },
+    });
+    rmSync(join(repo, DIRECTORY, "trail/gate.md"));
+    commitAll(repo, "chore: take the broad gate's record out");
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The broad gate is owed after the cleared commit \`${gate.slice(0, 7)}\`.` });
+    git(repo, "checkout", "--quiet", "main");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "other");
+    git(repo, "checkout", "--quiet", BRANCH);
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The base's \`other.txt\` changed after the cleared commit \`${gate.slice(0, 7)}\` forked from it, and the head does not hold the base's content there.` });
   });
 
   it("is lapsed after two commits of which the second takes the first back, and says which step the order owes, since no path differs from the cleared commit: the gate, whose run the two commits follow, as the pull request check's gate arm walks them, and no verifying round, since the two are small by count", async () => {

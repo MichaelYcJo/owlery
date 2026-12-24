@@ -127,7 +127,7 @@ describe("the chain command", () => {
     await on.said(["round", on.answer("round-2.md", proofs(givenRound(read(second.prompt))))]);
     await on.said(["gate"]);
     const inspection = await on.said<Owed>(["owed"]);
-    expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x`);
+    expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x@${git(on.repo, "rev-parse", "release/x").trim()}`);
     expect(read(inspection.prompt)).toMatch(/\nThe branch changed these paths since it left its base:\n(?:- `[^`\n]+`\n)*- `feature\.txt`\n/u);
   });
 
@@ -145,7 +145,7 @@ describe("the chain command", () => {
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate" });
     await on.said(["gate"]);
     const inspection = await on.said<Owed>(["owed"]);
-    expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x`);
+    expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x@${git(on.repo, "rev-parse", "release/x").trim()}`);
     expect(read(inspection.prompt)).not.toContain("other.txt");
   });
 

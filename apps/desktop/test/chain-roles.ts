@@ -157,10 +157,11 @@ export function inspectionWith(before: string | null, workItem: string, run: num
  * run on the commit of round 1's record against `base`, and an inspection of that
  * commit. Gives the cleared commit. `inspection: false` leaves the inspection out,
  * `verdict` is the verdict's word, `target` the commit the verdict
- * names, the cleared commit where none is given, and `route` the person's
- * answer the routing is written with, none where none is given.
+ * names, the cleared commit where none is given, `against` the word its
+ * target line names the base by, "main" where none is given, and `route` the
+ * person's answer the routing is written with, none where none is given.
  */
-export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer }): string {
+export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; against?: string; route?: RouteAnswer }): string {
   const directory = `agentory/threads/${given.workItem}`;
   write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY, null, given.route ?? null));
   const routed = commitAll(folder, "chore: declare the work item's routing");
@@ -169,7 +170,7 @@ export function commitInspection(folder: string, given: { workItem: string; bran
   write(folder, `${directory}/trail/gate.md`, gateText(null, given.workItem, { head: gate, base: given.base }));
   commitAll(folder, "chore: record the broad gate's run");
   if (given.inspection !== false) {
-    write(folder, `${directory}/inspection.md`, inspectionWith(null, given.workItem, 1, `${given.target ?? gate} against main`, given.verdict));
+    write(folder, `${directory}/inspection.md`, inspectionWith(null, given.workItem, 1, `${given.target ?? gate} against ${given.against ?? "main"}`, given.verdict));
     commitAll(folder, "chore: record the inspector's verdict");
   }
   return gate;
@@ -310,16 +311,16 @@ export function commitGateRun(folder: string, given: { workItem: string; base: s
 
 /**
  * Commits in a folder on the work item's branch the inspector's next run of
- * the inspection on the commit `at` against `main`, the head where none is given, as the daemon writes it, under
+ * the inspection on the commit `at` against `main`, the head where none is given, or against the word `against`, as the daemon writes it, under
  * the verdict's subject: its verdict `cleared` where none is given, and a
  * `confirms:` line for each finding given. Gives the commit the run names.
  */
-export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string }): string {
+export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string; against?: string }): string {
   const file = `agentory/threads/${given.workItem}/inspection.md`;
   const at = given.at ?? git(folder, "rev-parse", "HEAD").trim();
   const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
   const run = (before?.match(/^## Run \d+$/gmu)?.length ?? 0) + 1;
-  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against main`, given.verdict, given.confirms));
+  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against ${given.against ?? "main"}`, given.verdict, given.confirms));
   commitAll(folder, "chore: record the inspector's verdict");
   return at;
 }
