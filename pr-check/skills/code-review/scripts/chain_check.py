@@ -3407,8 +3407,8 @@ COULD_NOT_RUN_TITLE = "The inspection check could not run"
 NOT_JUDGED_TITLE = "Not judged: no work item is declared"
 CLEARED_TITLE = "Cleared at {commits}"
 OWL_CHAIN_CLEARED_TITLE = "Cleared by the Owl Chain at {commits}"
-LAPSED_TITLE = "Inspection lapsed: a commit landed after {commits}"
-OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: a commit landed after {commits}"
+LAPSED_TITLE = "Inspection lapsed: the branch or its base changed after {commits}"
+OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: the branch or its base changed after {commits}"
 NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
 # The titles of a pull request whose base's list of accepted inspectors does
 # not read, and of one whose judged verdict block names a module that list

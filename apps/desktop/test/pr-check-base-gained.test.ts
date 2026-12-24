@@ -65,7 +65,7 @@ const moduleAt = (repo: string, commit: string): void => {
 const held = world((): Made => {
   const made = rootedBuild();
   const { repo } = made;
-  for (const path of ["whole.txt", "places.txt", "kept.txt", "refined.txt", "gone.txt", "gone-too.txt", "mode.txt"]) write(repo, path, nine("one", "nine"));
+  for (const path of ["whole.txt", "places.txt", "kept.txt", "refined.txt", "beside.txt", "gone.txt", "gone-too.txt", "mode.txt"]) write(repo, path, nine("one", "nine"));
   for (const path of ["one.bin", "two.bin"]) write(repo, path, "\0start");
   linkTo(repo, "whole.txt");
   moduleAt(repo, "1".repeat(40));
@@ -77,6 +77,7 @@ const held = world((): Made => {
     write(repo, "places.txt", nine("one, by the other work", "nine, by the other work"));
     write(repo, "kept.txt", nine("one, by the other work", "nine"));
     write(repo, "refined.txt", nine("one, by the other work", "nine"));
+    write(repo, "beside.txt", nine("one\nguard 1\nguard 2\nguard 3", "nine"));
     write(repo, "added.txt", nine("one, added", "nine"));
     write(repo, "added-too.txt", nine("one, added", "nine"));
     for (const path of ["gone.txt", "gone-too.txt"]) rmSync(join(repo, path));
@@ -139,9 +140,10 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     expect(await readAt(made)).toEqual([`${path}: base`]);
   }, 60_000);
 
-  it("stands where the branch wrote the other work's lines anew, edited a file that work added, wrote a binary file, a link and a submodule both changed, removed a file of its own records, or touched none of it, before the branch merges the base and after (S10, S14)", async () => {
+  it("stands where the branch wrote the other work's lines anew, took its lines out and wrote one of its own there, edited a file that work added, wrote a binary file, a link and a submodule both changed, removed a file of its own records, or touched none of it, before the branch merges the base and after (S10, S14)", async () => {
     const made = await cleared((repo) => {
       write(repo, "refined.txt", nine("one, by the other work, and refined", "nine, by the branch"));
+      write(repo, "beside.txt", nine("one\nthe branch's own line", "nine"));
       write(repo, "added-too.txt", nine("one, added", "nine, by the branch"));
       write(repo, "two.bin", "\0by the branch");
       linkTo(repo, "refined.txt");

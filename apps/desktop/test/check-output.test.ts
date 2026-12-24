@@ -69,7 +69,7 @@ describe("the reads of a failure's output (H3)", () => {
 
   it("asks no log of a check run a workflow posted through GitHub's API, whose address is the check run's own and names no job, and gives its title and summary as the text with the title apart (#1387 S6)", async () => {
     const posted = "https://github.com/owner/project/runs/153371347421";
-    const title = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+    const title = "Inspection of the Owl Chain lapsed: the branch or its base changed after b61c80d";
     const run = checkRun({ id: 153371347421, name: "inspection", details_url: posted, html_url: posted }, { title, summary: "What the check refuses:\n- gaps.md names no one" });
     const read = gh({ [`api repos/owner/project/commits/${HEAD}/check-runs?check_name=inspection&per_page=100`]: { check_runs: [run] } });
     expect(await readCheckOutput(read, URL, { name: "inspection", link: posted, head: HEAD })).toEqual({ text: `${title}\n\nWhat the check refuses:\n- gaps.md names no one`, title });
@@ -84,7 +84,7 @@ describe("the reads of a failure's output (H3)", () => {
 
   it("gives the description of a failed status inspection as the text and the title, before the check run of that name an earlier release's check posted at the same head (A6, H3 of #1640)", async () => {
     const run = "https://github.com/owner/project/actions/runs/50512944101";
-    const title = "Inspection lapsed: a commit landed after 4293fbd";
+    const title = "Inspection lapsed: the branch or its base changed after 4293fbd";
     const posted = checkRun({ id: 9, name: "inspection", details_url: "https://github.com/owner/project/runs/9", html_url: "https://github.com/owner/project/runs/9", app: null }, { title: "Cleared at 4293fbd", summary: "The inspection is cleared" });
     const checks = `repos/owner/project/commits/${HEAD}/check-runs?check_name=inspection&per_page=100`;
     for (const link of [run, null]) {

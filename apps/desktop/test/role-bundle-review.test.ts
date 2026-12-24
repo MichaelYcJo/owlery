@@ -387,7 +387,7 @@ describe("the role bundle", () => {
     for (const named of [
       "names a commit that only the closing records follow, a merge of the base whose resolution git made aside.**",
       "A merge git made changes nothing, so a commit after the inspected one owes a new run where it changes more than the closing records, and a merge a person resolved by hand or one whose resolution cannot be read does. A merge git made that brings the name of a check in `Test runner` to a branch that changes a workflow or an action owes a new run in Owlery's order, and the pull request check still passes the inspection before it.",
-      "Work the base gained after the inspection, which the inspected commit had taken back, owes a new run before the branch merges the base as after, and the check fails until that run clears.",
+      "Work the base gained after the inspection, which the inspected commit had taken back, owes a new run before the branch merges the base as after. The app reads the lapse once the clone has fetched the base. GitHub runs no check again when a base moves, so a status the check posted before stands until the pull request's next event, and from then on the check fails until that run clears.",
     ]) expect(form, named).toContain(named);
     expect(definition).not.toContain("A commit after it, other than one touching only the closing records");
   });

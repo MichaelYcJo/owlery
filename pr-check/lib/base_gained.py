@@ -30,8 +30,10 @@ with the base now, and it is given:
   its mode is what the first state holds and the second holds another;
 - where the two states hold different things there, each side that stands is
   a regular file and none is binary, and `git merge-file --ours`, which keeps
-  HEAD's lines where both changed the same ones, gives another content than
-  HEAD's, or fails. A side that does not stand is read as an empty file.
+  HEAD's lines where both changed the same ones or ones side by side, gives
+  another content than HEAD's, or fails. So lines of the change that HEAD
+  took out beside lines of its own are not told. A side that does not stand
+  is read as an empty file.
 
 A binary file, a link and a submodule that both sides changed are read as
 HEAD's own change. Where git makes no merge of the shared commits of either

@@ -72,8 +72,13 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
 - change
   file: docs/aicd.ko.md
   section: Owlery가 읽는 세 상태
+  from: 해결을 읽을 수 없는 머지이거나, head가 그 합격 커밋을 더는 담지 않을 때,
+  to: 해결을 읽을 수 없는 머지이거나, 아래 문단이 말하는 대로 검수 뒤에 베이스가 얻은 일을 head가 되돌려 둔 경로가 있거나, head가 그 합격 커밋을 더는 담지 않을 때,
+- change
+  file: docs/aicd.ko.md
+  section: Owlery가 읽는 세 상태
   from: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다.
-  to: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다. 검수 뒤에 베이스가, 합격한 커밋이 이미 가지고 있던 커밋을 얻을 때도 있습니다. 다른 작업의 브랜치 위에 쌓은 브랜치에서 그 작업이 먼저 머지된 때가 그렇습니다. 브랜치가 그 커밋의 일을 되돌려 둔 경로가 있으면, 검수 때는 PR이 바꾸는 것이 없던 그 경로에서 이제 PR이 베이스의 일을 지웁니다. 그래서 검수의 `target:` 줄이 베이스의 커밋을 밝혔으면, 두 독자는 합격한 커밋이 그 커밋과 함께 가진 상태에서 지금의 베이스와 head가 함께 가진 상태로 바뀐 것을 경로마다 읽고, head가 그 변경을 담지 않은 경로에서 검수가 효력을 잃은 것으로 읽습니다. 브랜치가 같은 줄을 고쳐 쓴 곳은 그런 경로로 치지 않습니다. 베이스의 커밋을 밝히지 않은 검수와, 밝힌 커밋을 베이스가 더는 담지 않은 검수에는 이 규칙이 없습니다. 브랜치가 베이스에서 갈라진 뒤로 무엇을 바꿨는지 말하는 데몬의 프롬프트와 단계, 그리고 검사도 둘이 갈라진 커밋을 이 문단이 말한 대로 읽습니다. git이 그 머지를 만들지 못하면 그 독자들은 `git merge-base`가 찍는 커밋 하나에서 읽습니다. 함께 가진 커밋들이 충돌하는 경로는 브랜치가 바꾼 경로에 들고, 회차와 검수의 프롬프트가 그 경로를 충돌한 것으로 밝힙니다. 창의 탭 "Changes"와 "Files"는 GitHub가 PR에 보이는 것처럼 커밋 하나에서 읽습니다.
+  to: 두 커밋이 베이스와 같은 커밋들을 함께 가졌으면 그렇지 않습니다. 검수 뒤에 베이스가, 합격한 커밋이 이미 가지고 있던 커밋을 얻을 때도 있습니다. 다른 작업의 브랜치 위에 쌓은 브랜치에서 그 작업이 먼저 머지된 때가 그렇습니다. 브랜치가 그 커밋의 일을 되돌려 둔 경로가 있으면, 검수 때는 PR이 바꾸는 것이 없던 그 경로에서 이제 PR이 베이스의 일을 지웁니다. 그래서 검수의 `target:` 줄이 베이스의 커밋을 밝혔으면, 두 독자는 합격한 커밋이 그 커밋과 함께 가진 상태에서 지금의 베이스와 head가 함께 가진 상태로 바뀐 것을 경로마다 읽고, head가 그 변경을 담지 않은 경로에서 검수가 효력을 잃은 것으로 읽습니다. 브랜치가 그 변경 위나 바로 옆에 자기 줄을 쓴 곳은 브랜치 자신의 변경으로 읽으므로, 그곳에서 그 일의 줄을 지웠더라도 검수는 효력을 잃지 않습니다. 베이스의 커밋을 밝히지 않은 검수와, 밝힌 커밋을 베이스가 더는 담지 않은 검수에는 이 규칙이 없습니다. 브랜치가 베이스에서 갈라진 뒤로 무엇을 바꿨는지 말하는 데몬의 프롬프트와 단계, 그리고 검사도 둘이 갈라진 커밋을 이 문단이 말한 대로 읽습니다. git이 그 머지를 만들지 못하면 그 독자들은 `git merge-base`가 찍는 커밋 하나에서 읽습니다. 함께 가진 커밋들이 충돌하는 경로는 브랜치가 바꾼 경로에 들고, 회차와 검수의 프롬프트가 그 경로를 충돌한 것으로 밝힙니다. 창의 탭 "Changes"와 "Files"는 GitHub가 PR에 보이는 것처럼 커밋 하나에서 읽습니다.
 - change
   file: docs/aicd.ko.md
   section: 데이터로서의 워크플로
@@ -97,8 +102,13 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
 - change
   file: docs/aicd.md
   section: The three states, as Owlery reads them
+  from: or is one whose resolution cannot be read, or the head no longer holds the cleared commit,
+  to: or is one whose resolution cannot be read, the base gained work after the inspection that the head took back, as the paragraph below says, or the head no longer holds the cleared commit,
+- change
+  file: docs/aicd.md
+  section: The three states, as Owlery reads them
   from: unless the two share the same commits.
-  to: unless the two share the same commits. After an inspection the base can also gain a commit that the cleared commit already held, as where a branch stands on another work item's branch and that one merges first. Where the branch had taken work of that commit back, the pull request changed nothing at that path when it was inspected, and now removes the base's work there. So where the inspection's `target:` line names a commit of the base, both readers take, path by path, what changed from the state the cleared commit shared with that commit to the state the head shares with the base now, and the inspection lapses at each path where the head does not hold that change. A place where the branch wrote the same lines anew is no such path. The rule reads no inspection whose line names no commit of the base, or one the base no longer holds. The daemon's prompts and steps that say what the branch changed since its base, and the check, read the commit the two forked at as this paragraph gives it too. Where git cannot make the merge, those readers read from the one commit `git merge-base` prints. A path at which the shared commits conflict counts among the paths the branch changed, and the prompt of a round and of an inspection names it as one in conflict. The window's tabs "Changes" and "Files" read from one commit, as GitHub shows a pull request.
+  to: unless the two share the same commits. After an inspection the base can also gain a commit that the cleared commit already held, as where a branch stands on another work item's branch and that one merges first. Where the branch had taken work of that commit back, the pull request changed nothing at that path when it was inspected, and now removes the base's work there. So where the inspection's `target:` line names a commit of the base, both readers take, path by path, what changed from the state the cleared commit shared with that commit to the state the head shares with the base now, and the inspection lapses at each path where the head does not hold that change. A place where the branch wrote lines of its own over that change or right beside it is read as the branch's own change, and lapses nothing, also where the branch took lines of that work out there. The rule reads no inspection whose line names no commit of the base, or one the base no longer holds. The daemon's prompts and steps that say what the branch changed since its base, and the check, read the commit the two forked at as this paragraph gives it too. Where git cannot make the merge, those readers read from the one commit `git merge-base` prints. A path at which the shared commits conflict counts among the paths the branch changed, and the prompt of a round and of an inspection names it as one in conflict. The window's tabs "Changes" and "Files" read from one commit, as GitHub shows a pull request.
 - change
   file: docs/aicd.md
   section: A workflow as data
@@ -109,6 +119,16 @@ The work changes no flow a user follows: a lapsed inspection owes the inspector 
   section: What holds for every workflow
   from: Such a merge lapses it too where it brings the name of a check in `Test runner` to a branch that changes a workflow or an action.
   to: Such a merge lapses it too where it brings the name of a check in `Test runner` to a branch that changes a workflow or an action. It lapses as well where the base gains, after the inspection, work that the inspected commit had taken back, before the branch merges that base as after.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 브랜치의 head가 움직일 때와 데몬이 시작할 때 다시 읽으므로,
+  to: 브랜치의 head가 움직일 때, 브랜치가 이미 가진 커밋을 베이스가 얻었을 때, 데몬이 시작할 때 다시 읽으므로,
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: it reads them again when a branch's head moves and when it starts,
+  to: it reads them again when a branch's head moves, when its base gains a commit the branch already held, and when it starts,
 
 ## Statements of a rewritten fact
 

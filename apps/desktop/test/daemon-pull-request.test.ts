@@ -645,7 +645,7 @@ describe("the watch of an open pull request", () => {
   it("reads the output of the check inspection a workflow posted with no log asked, stores it kept with its title and the newest run of the check beside the pull request, sends both in the lists, keeps both across a restart, and lets the newest run go at a read that lists none (#1387 S2, S6, S8, H1, H2)", async () => {
     const clock = { at: 7 };
     const posted = "https://github.com/owner/project/runs/153371347421";
-    const title = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+    const title = "Inspection of the Owl Chain lapsed: the branch or its base changed after b61c80d";
     const failedPost = { __typename: "CheckRun", name: "inspection", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: posted, workflowName: "check", startedAt: EARLIER };
     const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
       answer([failedPost, run("records", "COMPLETED", "SUCCESS")]);
