@@ -112,15 +112,10 @@ describe("the menus in the built app", () => {
 
   /**
    * Opens the settings of the repository `second` holds from its menu, and
-   * waits until the row that keeps a worktree ready says something. The
-   * dialog opens before the plan it asks the daemon for, and where keeping is
-   * off the row says nothing until the plan is drawn, which writes the row's
-   * sentence and so moves Save and Cancel down: a press sent before it can
-   * arrive on the button and its release land beside it, and no click reaches
-   * the button. Where keeping is on, the row says the ready worktree's state
-   * from the opening, and the plan, which names the command the row already
-   * shows, moves nothing. The repository has no remote, so the plan names no
-   * default branch and leaves the merges hint as it stood.
+   * waits until the row that keeps a worktree ready says something, which the
+   * cases read. The dialog opens before the plan it asks the daemon for, and
+   * where keeping is off the row says nothing until the plan is drawn. Where
+   * keeping is on, the row says the ready worktree's state from the opening.
    */
   async function openSettings(): Promise<void> {
     await fromMenu(2, "Settings");
@@ -156,7 +151,7 @@ describe("the menus in the built app", () => {
     // The repository holds no place for work records, so the dialog of the records place opens, and "Not now" writes nothing.
     await dialogOpen("records-dialog");
     expect(await value<string>(`document.getElementById("records-head").textContent`)).toBe("Records and check: second");
-    // The dialog opens before the daemon's plan and grows when the plan is drawn, which moves "Not now": it is pressed once the plan's files stand.
+    // The dialog opens before the daemon's plan, whose files the case reads.
     await app.until(`document.querySelectorAll("#records-files .path").length > 0`, "the plan's files in the dialog records-dialog");
     expect(await value<string[]>(`[...document.querySelectorAll("#records-files .path")].map((path) => path.textContent)`)).toEqual(["agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml"]);
     await app.click("#records-cancel");

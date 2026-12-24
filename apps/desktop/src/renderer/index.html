@@ -981,6 +981,15 @@
       /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. Each path the dialog shows reads whole, a file's path over its text and a path inside a sentence alike, and one wider than the dialog wraps onto the lines it needs, where the page's `.path` cuts it to one line. */
       #records-dialog { width: min(720px, 92vw); }
       #records-dialog .says { overflow-wrap: anywhere; }
+      /* The repository's settings and the dialog of the records place open before the daemon answers their plan, so each keeps one height whatever it holds, or the greatest the engine gives a dialog in the window where that is less, and its buttons stand still under a press (issue #1645): a longer content scrolls behind the foot, and a shorter one leaves its room above the foot, which the form's column pushes to the dialog's lower edge. Where the system draws scroll bars that take room, that room is kept from the first frame. */
+      #settings-dialog { height: 920px; scrollbar-gutter: stable; }
+      #records-dialog { height: 680px; scrollbar-gutter: stable; }
+      #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
+      #settings-form > .row.end, #records-form > .row.end { margin-top: auto; }
+      /* The words of the records dialog's two buttons change with the plan. Each keeps the width of the words its `data-room` holds, laid out unseen under its own, and the main one keeps its room where a plan has nothing to commit and it is not drawn. */
+      #records-form > .row.end > button { flex-direction: column; justify-content: center; gap: 0; }
+      #records-form > .row.end > button::after { content: attr(data-room) / ""; height: 0; visibility: hidden; }
+      #records-submit[hidden] { display: inline-flex !important; visibility: hidden; }
       /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
       #conversations-dialog { width: min(720px, 92vw); }
       #conversations-list { max-height: calc(8 * (var(--detail-line) + 18px)); overflow-y: auto; margin-bottom: var(--space-4); }
@@ -1895,6 +1904,7 @@
       <form id="records-form">
         <h2 id="records-head" class="head"></h2>
         <p id="records-scope" class="says"></p>
+        <p id="records-reading" class="says" aria-live="polite" hidden></p>
         <p id="records-move" class="says" hidden></p>
         <p id="records-commit" class="says" hidden></p>
         <p id="records-blocked" class="refusal" role="alert" hidden></p>
@@ -1913,8 +1923,8 @@
         <p id="records-required" class="says" hidden></p>
         <p id="records-error" class="refusal" role="alert"></p>
         <div class="row end">
-          <button type="button" id="records-cancel" class="quiet">Not now</button>
-          <button type="submit" id="records-submit" class="primary">Set up and commit</button>
+          <button type="button" id="records-cancel" class="quiet" data-room="Not now">Not now</button>
+          <button type="submit" id="records-submit" class="primary" data-room="Set up and commit">Set up and commit</button>
         </div>
       </form>
     </dialog>
