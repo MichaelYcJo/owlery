@@ -431,6 +431,56 @@ describe("any other change of decisions.md after the inspected commit lapses the
   });
 });
 
+/** How `main` takes the earlier part: `a join` is a squash whose earlier commits the later branch merges once, with no file changed (`docs/roadmap.md`). */
+type Taken = "a squash" | "a merge commit" | "a join";
+
+/** Clears `feature` with a step of its inspector's, has `main` take it as `how` says, and cuts the later part from `main` under the same name; `joined` merges the earlier commits into it as a session's join does. */
+const laterPart = (made: Made, how: Taken): { joined: () => void } => {
+  const { repo } = made;
+  verdict(made, [step("inspector")]);
+  const earlier = git(repo, "rev-parse", "HEAD").trim();
+  git(repo, "checkout", "--quiet", "main");
+  if (how === "a merge commit") merge(repo, "feature");
+  else {
+    git(repo, "merge", "--quiet", "--squash", "feature");
+    git(repo, "commit", "--quiet", "-m", "feat: the earlier part");
+  }
+  const squash = git(repo, "rev-parse", "HEAD").trim();
+  git(repo, "checkout", "--quiet", "-B", "feature");
+  return { joined: () => merge(repo, git(repo, "commit-tree", `${squash}^{tree}`, "-p", squash, "-p", earlier, "-m", "chore: join the earlier part's commits").trim()) };
+};
+
+describe("a later part of a work item whose earlier part, with its inspector's step, the base has taken (#1824)", () => {
+  it.each<Taken>(["a squash", "a merge commit", "a join"])("keeps its own inspection past the step that inspector left and past a mark of the earlier part's step and of its own, where the base took the earlier part by %s", async (how) => {
+    expect(await after(held, (made) => {
+      const { joined } = laterPart(made, how);
+      if (how === "a join") joined();
+      verdict(gatedWith(made, decided), [step("inspector", "Tell the team.")]);
+      later(made, taken(5));
+      later(made, taken(2), taken(7));
+      expect(textOf(made.repo, INSPECTION).match(/^## Run \d+$/gmu)).toEqual(["## Run 1", "## Run 2"]);
+    })).toEqual(STANDS);
+  });
+
+  it("owes an inspection of its own after a mark, where it holds the inspected commit through the base's merge alone", async () => {
+    expect(await after(held, (made) => {
+      laterPart(made, "a merge commit");
+      later(made, taken(5));
+    })).toEqual(LAPSED);
+  });
+
+  it("owes the gate and the inspection again after a mark, where the earlier part's commits are joined after its own inspection", async () => {
+    const made = await held.copy(cleanups);
+    const { joined } = laterPart(made, "a squash");
+    const next = gatedWith(made, decided);
+    verdict(next);
+    joined();
+    later(next, taken(5));
+    // Each reader names the first path of its own order that owes the gate's run again: the check the oldest commit's, the daemon the first by name.
+    expect([checkArms(next), await daemonArms(next)]).toEqual([{ ...LAPSED, gate: "x" }, LAPSED]);
+  });
+});
+
 /** The text of a record Owlery opens for the work item `1-x` with the changes given. */
 const opened = (...changes: ((text: string) => string)[]): string => changedRecord(join(tmpdir(), "no-such-folder", "1-x"), (text) => changes.reduce((has, change) => change(has), text)).after;
 const BEFORE = opened(decided, step("crafter"), step(null, "Turn the flag on."));
