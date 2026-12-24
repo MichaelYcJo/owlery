@@ -91,6 +91,20 @@ describe("the changes of two repositories", () => {
     expect(linked(one).map((folder) => folder.split("/").at(-1)).sort()).toEqual(["from-a-worktree", "from-inside", "held", "last"]);
   });
 
+  it("make nothing for a creation in a folder whose repository git did not say as it was asked for, though git would say it at the creation's turn (S5)", async () => {
+    const { base, one, c, creates } = await twoRepositories();
+    const [inside, bin, refused] = [join(one, "src"), join(base, "bin"), join(base, "refused.txt")];
+    for (const folder of [inside, bin]) mkdirSync(folder);
+    const path = process.env.PATH ?? "";
+    cleanups.push(() => (process.env.PATH = path));
+    // The queue asks git twice for the folder's repository, and git answers from the third time on.
+    standIn(join(bin, "git"), `case "$PWD" in */one/src) echo . >> '${refused}'; if [ "$(wc -l < '${refused}')" -le 2 ]; then exit 128; fi ;; esac\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    const requestId = creates(inside, "Unread");
+    expect((await c.message("error", (m) => m.requestId === requestId)).message).toMatch(/src is not inside a git repository/u);
+    expect(linked(one)).toEqual([]);
+  });
+
   it("give two creations at once a block of ports each (P1)", async () => {
     const { one, two, creates, created } = await twoRepositories();
     const [a, b] = await Promise.all([creates(one, "In one"), creates(two, "In two")].map(created));
