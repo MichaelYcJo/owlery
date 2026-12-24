@@ -225,6 +225,7 @@ export interface Wiring {
   readonly renaming: Set<number>;
   readonly archiving: Set<number>;
   readonly deleting: Set<number>;
+  readonly removing: Set<number>;
   readonly chains: Map<number, Promise<void>>;
   readonly closes: Promise<void>;
   readonly branchReads: Set<Promise<void>>;

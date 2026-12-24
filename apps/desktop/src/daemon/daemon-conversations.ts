@@ -158,8 +158,8 @@ export class ConversationsSubject {
    * answers it. It refuses, with a sentence and nothing started, a text that
    * is no conversation's id, a daemon with no kind of pane that resumes, and
    * a conversation a bring-in waits for already; then a work item that is not
-   * listed, archived or being deleted, or whose folder is gone, a branch of
-   * the work item that is gone, a conversation no kept account's folder
+   * listed, archived or being deleted, or whose repository is being removed
+   * or folder is gone, a branch of the work item that is gone, a conversation no kept account's folder
    * keeps, one a live pane of this daemon runs, one the agent's live listing
    * names under a config folder of a kept account that keeps the same
    * conversations, a listing that cannot be read, and an account removed
@@ -195,7 +195,7 @@ export class ConversationsSubject {
       );
       checkNoLivePane("bring-in", livePane(this.uses.sessions.values(), conversation));
       await this.uses.resume.checkNoneRuns("bring-in", account, conversation);
-      // What changed while the listing ran: the daemon's close, an archive or a delete of the work item, a pane that started on the conversation, and an account removed, which names no folder, so the pane would start under the default login's.
+      // What changed while the listing ran: the daemon's close, an archive or a delete of the work item or a removal of its repository, a pane that started on the conversation, and an account removed, which names no folder, so the pane would start under the default login's.
       checkAfterListing("bring-in", account, {
         ended: () => this.uses.isClosed(),
         whyNoRun: () => this.uses.whyNoRun(workItemId),

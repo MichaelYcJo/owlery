@@ -1,6 +1,7 @@
 // The steps of a work item before its build: its directory with its routing,
 // the record of the issue it is made from, the batch of questions for the
-// person, the orchestrator's judgment of a route left to it, and the frame.
+// person, the orchestrator's judgment of a route left to it, with the commit
+// of one an earlier run left uncommitted, and the frame.
 // It gives the prompts of the route's and the frame's stages, and commits
 // what each step leaves. The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
 // command (`chain-command.ts`) share them, and the daemon's creation of a
@@ -30,13 +31,14 @@ import type { StageRefusals } from "./chain/answers";
 import { type RouteAnswer, dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "./chain/routing";
 import type { ModelChoice, StageName } from "../shared/stage-models";
 import type { CommitBounds } from "./bounded-git";
-import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
+import { type DecisionRecord, type NewBatchQuestion, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Release } from "../shared/protocol-release";
 import { releaseOrderSays, versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
+import { type LeftRoute, lookOwed, routingLeft } from "./route-left";
 import type { PickedIssue } from "./issues";
 import { framerQuestions } from "./frame-questions";
 import { writeRecordFile } from "./record-writer";
@@ -299,7 +301,10 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * read at, and where the standing owes another step than `route` under
  * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
- * worktree's routing differs from the head's: the person steps in by an
+ * worktree's routing differs from the head's, whoever changed it, since
+ * the daemon's chain, before it asks for another, and the chain command's
+ * `route`, before it reads an answer, commit a judgment left there
+ * (`commitLeftRoute`): the person steps in by an
  * edit of the routing (`docs/aicd.md` *A work item's route*), and an edit
  * not committed yet is the person's word on its way. It compares the two
  * again in the worktree's turn, before it writes, so an edit saved while
@@ -348,10 +353,9 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
   if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
-  if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+  if (repositoryFileText(file) !== stood) throw new ChainStop(overEditSays(worktree, file));
   const asksModels = await modelsAsked(place, standing);
   let text: string;
-  let modelled: ReturnType<typeof modelQuestions>;
   try {
     const routed = asksModels && judged.models.length > 0 ? chosenModels(routeRows(stood)?.models ?? { reads: true, choice: new Map() }) : new Map<StageName, ModelChoice>();
     const chosen = asksModels ? judgedModelsOf(judged.models, routed) : { applies: [], asks: [] };
@@ -359,35 +363,112 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
     const applies = [...routeApplies(stood).filter(({ stage }) => !chosen.applies.some((each) => each.stage === stage)), ...chosen.applies];
     text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), chosen.asks, applies);
     if (chosen.applies.length > 0) text = withModels(text, new Map([...routed, ...chosen.applies.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
-    modelled = modelQuestions(text);
+    // A `recommends:` line the batch could not ask refuses the judgment.
+    modelQuestions(text);
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
-  // The first judgment of a work item handed over from an issue asks its route in the batch, unless a frame writes that batch.
-  const handedOver = standing.left?.judged === null && standing.planning !== "framer" && (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
-  const asked = handedOver ? routeQuestion(text, skeleton) : null;
+  const asks = await routeAsks(worktree, standing, skeleton, text);
   // Whether the record took the question, read in the worktree's turn: a record that holds its batch by then takes none.
   let wrote = false;
   // The person's look is a step only where something stands to look at.
   const step = judged.route === "direct" && owed.built ? lookStep({ route: "direct", grounds: judged.grounds, look: judged.look }) : null;
   // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
   const write = (): void => {
-    if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
-    // The record first, in one change: the route question of the batch and the step of the person's look are applied together before anything is written, so a record that takes neither refuses the commit with the routing as it stood.
-    const changed = asked === null && step === null ? null : changedRecord(directory, (held) => {
-      let after = held;
-      // A record that holds its batch by then takes no route question.
-      if (asked !== null && !holdsBatch(readDecisionRecord(after))) {
-        wrote = true;
-        for (const question of [asked, ...modelled]) after = withBatchQuestion(after, question);
-      }
-      return step === null ? after : withStep(after, step);
-    });
+    if (repositoryFileText(file) !== stood) throw new Error(overEditSays(worktree, file));
+    // The record's text is made before anything is written, so a record that takes neither refuses the commit with the routing as it stood.
+    const owes = asks.length === 0 && step === null ? null : routeOwes(directory, asks, () => step);
+    wrote = owes?.asked === true;
     writeRecordFile(worktree, file, text);
-    if (changed !== null && changed.after !== changed.before) writeRecordFile(worktree, join(directory, RECORD_FILE), changed.after);
+    if (owes !== null && owes.text !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), owes.text);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
   return wrote;
+}
+
+/** Why nothing is written into or committed of a routing that holds a person's change no commit holds. */
+function overEditSays(worktree: string, file: string): string {
+  return `${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
+}
+
+/** The questions of the batch a judgment of the route owes, from the judged routing's text: the route question and one for each model recommended, for the first judgment of a work item handed over from an issue, unless a frame writes that batch, and none otherwise. */
+async function routeAsks(worktree: string, standing: Standing, skeleton: SkeletonName, text: string): Promise<NewBatchQuestion[]> {
+  if (standing.left?.judged !== null || standing.planning === "framer" || (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) === null) return [];
+  const route = routeQuestion(text, skeleton);
+  return route === null ? [] : [route, ...modelQuestions(text)];
+}
+
+/** The text of the directory's record of decisions with what a judgment of the route owes it, in one change: the questions given, where the record holds no batch by then, and the step `step` gives for the record's text. The text is null where that changes nothing, and `asked` says whether it holds the questions. It writes nothing. */
+function routeOwes(directory: string, asks: readonly NewBatchQuestion[], step: (record: string) => Parameters<typeof withStep>[1] | null): { text: string | null; asked: boolean } {
+  let asked = false;
+  let changes = false;
+  const { after } = changedRecord(directory, (held) => {
+    let next = held;
+    if (asks.length > 0 && !holdsBatch(readDecisionRecord(held))) {
+      asked = true;
+      for (const question of asks) next = withBatchQuestion(next, question);
+    }
+    const looks = step(held);
+    if (looks !== null) next = withStep(next, looks);
+    changes = next !== held;
+    return next;
+  });
+  return { text: changes ? after : null, asked };
+}
+
+/**
+ * The judgment of the route an earlier run wrote into the worktree's
+ * `routing.md` and did not commit (`route-left.ts#routingLeft`), with the
+ * file's text, or null where the file holds what the head's does. It throws
+ * a `ChainStop` where the file holds any other change, which is a person's.
+ * It writes nothing.
+ */
+export async function leftRoute(place: Pick<Place, "worktree" | "directory">, standing: Pick<Standing, "head">): Promise<{ judgment: LeftRoute; text: string } | null> {
+  const file = join(place.directory, ROUTING_FILE);
+  const text = repositoryFileText(file);
+  const left = routingLeft((await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "", text);
+  if (left.is === "same") return null;
+  if (left.is === "edit" || text === null) throw new ChainStop(overEditSays(place.worktree, file));
+  return { judgment: left.judgment, text };
+}
+
+/**
+ * Commits the judgment of the route an earlier run left in the worktree
+ * (`leftRoute`), as it stands and under the subject every such judgment has,
+ * and gives the route it names and whether the commit wrote the route
+ * question of the batch, as `recordRouteJudgment` does of a new one. It
+ * gives null, with nothing committed, where none is left. Its caller asks it
+ * where the records owe the step `route`, before the orchestrator is asked,
+ * or, in a pane, before its answer is read (`chain-command-stages.ts#route`).
+ *
+ * The routing is not written. The same commit carries what the end of the
+ * run before kept out of the record of decisions: the questions of the
+ * batch where the judgment owes them (`routeAsks`) and the record holds no
+ * batch, and the step to look at the change where it owes that and the
+ * record holds none (`route-left.ts#lookOwed`). The judgment is committed
+ * whatever was built since, and the order then owes one on the built diff
+ * where it is due (`chain/step.ts#stepOwed`).
+ *
+ * It throws a `ChainStop`, with nothing written and nothing committed, where
+ * the routing holds a person's change, read again in the worktree's turn, so
+ * an edit saved while the commit waited is neither written over nor
+ * committed, and what the commit throws.
+ */
+export async function commitLeftRoute(place: Place, standing: Standing, skeleton: SkeletonName, inTurn: InTurn = AT_ONCE): Promise<{ route: OrchestratorRoute["route"]; asked: boolean } | null> {
+  const left = await leftRoute(place, standing);
+  if (left === null) return null;
+  const { worktree, directory } = place;
+  const file = join(directory, ROUTING_FILE);
+  const asks = await routeAsks(worktree, standing, skeleton, left.text);
+  let asked = false;
+  const write = (): void => {
+    if (repositoryFileText(file) !== left.text) throw new Error(overEditSays(worktree, file));
+    const owes = routeOwes(directory, asks, (record) => lookOwed(left.judgment, record));
+    asked = owes.asked;
+    if (owes.text !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), owes.text);
+  };
+  await commitRecords(place, [file], ROUTE_SUBJECT, { write }, inTurn);
+  return { route: left.judgment.route, asked };
 }
 
 // ---------------------------------------------------------------------------

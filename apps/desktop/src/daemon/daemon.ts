@@ -196,6 +196,8 @@ export class Daemon {
   private readonly archiving = new Set<number>();
   // The work items a delete is under way for, by their ids, from its first read of the loss until it has removed them or was refused: one delete's, or every work item of a repository whose removal deletes them. No pane and no headless session starts in one meanwhile, in a folder git is about to remove, and no archive ends its sessions beside the delete.
   private readonly deleting = new Set<number>();
+  // The work items of a repository whose removal keeps them on disk, by their ids, from before it ends their sessions until it has taken them off the lists or was refused. No pane and no headless session starts in one meanwhile, so no session that began meanwhile makes the removal fail.
+  private readonly removing = new Set<number>();
   // The work items whose chain is running, by their ids, each with the promise of its run's end. A chain is here from its start until it rests, between two stages too, when no session of it works.
   private readonly chains = new Map<number, Promise<void>>();
   // Settled once the daemon closes, so a chain that waits for a stage's session waits no longer.
@@ -242,6 +244,7 @@ export class Daemon {
       renaming: this.renaming,
       archiving: this.archiving,
       deleting: this.deleting,
+      removing: this.removing,
       chains: this.chains,
       closes: this.closes,
       branchReads: this.branchReads,

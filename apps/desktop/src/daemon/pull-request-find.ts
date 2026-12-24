@@ -1,19 +1,25 @@
-// The look for a work item's open pull request among its repository's open
-// pull requests, which the watch's subject
+// The look for a work item's pull request among its repository's open ones and,
+// where none of those is the work item's, its newest merged ones, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
 // under which names the remote holds it (`pushedAs`), and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
-// a work item, and the look, one `gh pr list` of a repository at most once
+// a work item, for which work items the merged ones are asked, and the look, one
+// `gh pr list` of a repository's open pull requests, and one of its merged ones
+// where they are asked for, at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
-// on GitHub, and one a pane's session opened are found so. The look reads git
-// and lists; the subject reads, merges and stores what it found
-// (`PullRequestSubject.adopt`), as it does at each read of the watch. What it
-// found for an archived work item that a resting chain waits for is read and
+// on GitHub, and one a pane's session opened are found so, and so is one that a
+// person opened and merged between two looks (#1943). Which merged one is a
+// branch's own is `merged-of-branch.ts`'s to say. The look reads git
+// and lists; the subject reads, merges and stores what it found open
+// (`PullRequestSubject.adopt`), as it does at each read of the watch, and
+// `merged-meanwhile.ts#MergedMeanwhile.adopt` reads and stores what it found
+// merged. What it found, open or merged, for an archived work item that a resting chain waits for is read and
 // stored by `archived-pull-request.ts#ArchivedPullRequest.adopt`, which merges
 // nothing.
 import type { PullRequest } from "../shared/protocol-github";
 import { ROUTING_FILE } from "./decision-record";
 import { type GitHubCli, ghCall, pushTarget } from "./github";
+import type { LookedBranch, PrunedName } from "./merged-of-branch";
 import { type RecordPlace, placePath } from "./record-source";
 import type { Held } from "./repositories";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
@@ -76,12 +82,20 @@ export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>,
  * stage's push of a cleared head leaves it: a branch another person pushed
  * under that name holds none, unless they made it from a branch that holds
  * the work item's records, as the work item's own or a base that took it in.
+ * `pruned` gives, by the branch, the name of an upstream that names another
+ * branch than the branch's own, on the remote the daemon pushes to and not
+ * the work item's base, of which the clone holds no remote-tracking branch,
+ * as after a fetch that prunes a branch GitHub deleted. `pushedAs` and
+ * `pushedTo` pass over that name, since it can also be a shared branch's: it
+ * is one to ask the merged pull requests of alone, where one counts by the
+ * work item's record in its commits (`merged-of-branch.ts#ownMerged`).
  */
 export interface BranchRefs {
   remotes: readonly string[];
   lines: readonly string[];
   recorded: ReadonlySet<string>;
   recordedOwn: ReadonlySet<string>;
+  pruned: ReadonlyMap<string, string>;
 }
 
 /**
@@ -143,11 +157,13 @@ function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { re
   const fields = refs.lines.map((line) => line.split("\t"));
   const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
   const upstream = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
-  const isBase = base !== null && (upstream === base || `${remote}/${upstream}` === base);
   // A branch cut from a shared branch tracks it by git's defaults, or by `inherit`, and that branch holds none of the work item's records, which a person who pushed the work item's branch under another name pushed with it (#1473, round 3).
   const isOthers = upstream !== branch && !refs.recorded.has(branch);
-  return remote !== "" && remote !== "." && upstream !== "" && !isBase && !isOthers ? { remote, name: upstream } : null;
+  return remote !== "" && remote !== "." && upstream !== "" && !isBase(remote, upstream, base) && !isOthers ? { remote, name: upstream } : null;
 }
+
+/** Whether the remote's branch of the name is the work item's base, given as `repositories.ts#StoredWorkItem.baseBranch` holds it, a local branch's name or `<remote>/<branch>`. */
+const isBase = (remote: string, name: string, base: string | null): boolean => base !== null && (name === base || `${remote}/${name}` === base);
 
 /** A work item's branch as `branchRefs` reads it: with its base, as `repositories.ts#StoredWorkItem.baseBranch` holds it, and the directory of its records from the repository's top, joined with `/`, or null where the caller found none. */
 export interface RefsItem {
@@ -167,10 +183,14 @@ export interface RefsItem {
  * git `github.ts#pushTarget` makes for the remote the daemon pushes to. Where
  * that is the upstream's remote and the clone holds a remote-tracking branch
  * of the branch's own name on it, it adds one more `git cat-file -e`, of the
- * same path there. It
+ * same path there. Where the record does not stand on the upstream's
+ * remote-tracking branch and that upstream is not the base, it adds one `git
+ * show-ref`, which tells whether that branch stands, and, where it does not,
+ * those reads of `pushTarget`. It
  * throws where either of the first two calls fails. A `git cat-file -e` that
  * exits other than 0 reads as a record that does not stand, since git exits
- * 128 both where the record does not stand and where it fails, and a base
+ * 128 both where the record does not stand and where it fails, a `git
+ * show-ref` that fails reads as a branch that does not stand, and a base
  * from which `pushTarget` cannot tell the remote reads as one with no remote.
  */
 export async function branchRefs(folder: string, items: readonly RefsItem[]): Promise<BranchRefs> {
@@ -180,19 +200,23 @@ export async function branchRefs(folder: string, items: readonly RefsItem[]): Pr
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
-  const held = await Promise.all(items.map(async ({ branch, baseBranch, directory }): Promise<{ upstream: boolean; own: boolean }> => {
-    const none = { upstream: false, own: false };
+  const held = await Promise.all(items.map(async ({ branch, baseBranch, directory }): Promise<{ upstream: boolean; own: boolean; pruned: string | null }> => {
+    const none = { upstream: false, own: false, pruned: null };
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
     if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return none;
     if (directory === null) return none;
     // The remote-tracking branch is the clone's own, so no call reaches the network.
     const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${directory}/${ROUTING_FILE}`])).failed;
-    if (!(await holds(`refs/remotes/${remote}/${ref.slice("refs/heads/".length)}`))) return none;
+    const name = ref.slice("refs/heads/".length);
+    const tracking = `refs/remotes/${remote}/${name}`;
+    const recorded = await holds(tracking);
+    if (!recorded && (isBase(remote, name, baseBranch) || !(await gitIn(folder, ["show-ref", "--verify", "--quiet", tracking])).failed)) return none;
     if ((await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) !== remote) return none;
+    if (!recorded) return { ...none, pruned: name };
     const own = `refs/remotes/${remote}/${branch}`;
-    return { upstream: true, own: fields.some(([name]) => name === own) && (await holds(own)) };
+    return { upstream: true, own: fields.some(([line]) => line === own) && (await holds(own)), pruned: null };
   }));
-  return { remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((_, index) => held[index]?.own)) };
+  return { remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((_, index) => held[index]?.own)), pruned: new Map(branches.flatMap((branch, index) => (held[index]?.pruned ? [[branch, held[index].pruned] as const] : []))) };
 }
 
 /** An open pull request of a repository, as a look lists it: its number, its address, the name of its head branch, and whether that branch stands in another repository, as a fork's does. */
@@ -243,7 +267,26 @@ export interface FindUses {
   list: (folder: string) => Promise<string>;
   /** Reads and stores the pull request at the address for the work item, and answers whether it stored it: `daemon-pull-request.ts#PullRequestSubject.adopt`, or `archived-pull-request.ts#ArchivedPullRequest.adopt` for an archived one. */
   adopt: (held: Held, url: string) => Promise<boolean>;
+  /** Lists the merged pull requests of the repository whose folder is given, and gives what tells the address of the one that is a branch's own merged work, or null (`merged-of-branch.ts#mergedInRepository`). */
+  merged: (folder: string) => Promise<(ask: LookedBranch) => Promise<string | null>>;
+  /** Reads and stores the merged pull request at the address for the work item while `stands` holds, and answers whether it stored it: `merged-meanwhile.ts#MergedMeanwhile.adopt`, or `archived-pull-request.ts#ArchivedPullRequest.adopt` for an archived one. */
+  adoptMerged: (held: Held, url: string, stands: () => boolean) => Promise<boolean>;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
 }
+
+/** A work item as one look asks for it: the names of its branch on the remote (`pushedAs`), the name a pruned upstream gives, or null, the directory of its records from the repository's top, or null where none is known, and the address of the pull request it stored as the look began. */
+interface Asked {
+  held: Held;
+  branch: string;
+  names: readonly string[];
+  pruned: PrunedName | null;
+  directory: string | null;
+  began: string | undefined;
+}
+
+/** Whether no listed pull request of the repository itself bears a name of the work item's branch, a pruned upstream's among them. One that does comes before a merged one, and where two do, the look stores none. */
+const noneOpen = (listed: readonly ListedOpen[], { names, pruned }: Asked): boolean => !listed.some(({ fromFork, headBranch }) => !fromFork && (names.includes(headBranch) || headBranch === pruned?.name));
 
 /** Lists a repository's open pull requests for a look, with the person's `gh` in the repository's folder (`LIST_ARGS`), and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
 export function listOpen(cli: GitHubCli): Promise<string> {
@@ -256,11 +299,14 @@ export function listOpen(cli: GitHubCli): Promise<string> {
  * measured on the system's clock from the look's start, whether the look
  * found anything or failed. A look reads git in the repository's folder
  * (`FindUses.refs`), and where a branch of a work item looked for was pushed
- * (`pushedAs`), lists the repository's open pull requests with one `gh pr
+ * (`pushedAs`) or its pruned upstream gives a name (`BranchRefs.pruned`), lists the repository's open pull requests with one `gh pr
  * list` there (`FindUses.list`). Each work item that one listed pull request
  * belongs to (`belonging`), under the first of its branch's names where one
- * does, has it adopted. A look that fails is logged, and
- * stores nothing.
+ * does, has it adopted. Where such a work item is left of whose names no open
+ * pull request bears one (`noneOpen`), the look then lists the merged ones,
+ * and has the one that is a branch's own merged work stored (`lookMerged`).
+ * A look that fails is logged, and stores nothing; where the merged ones'
+ * part of it fails, what it adopted before stands.
  */
 export class PullRequestFind {
   // When each repository is next looked in, by its folder, on the system's clock. A repository with no time here is looked in at the next turn.
@@ -296,25 +342,62 @@ export class PullRequestFind {
   private async lookIn(folder: string, held: readonly Held[]): Promise<boolean> {
     this.due.set(folder, Date.now() + this.uses.restMs());
     try {
-      const refs = await this.uses.refs(folder, held.map((each) => {
+      // The store changes a work item in place, so what the look began with is read before the first wait.
+      const began = held.map((each) => {
         const place = this.uses.placeOf(each);
-        return { branch: each.item.branch ?? "", baseBranch: each.item.baseBranch, directory: place === null ? null : placePath(place) };
-      }));
-      const pushed = held.flatMap((each) => {
-        const names = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
-        return names.length === 0 ? [] : [{ each, names }];
+        return { held: each, branch: each.item.branch ?? "", baseBranch: each.item.baseBranch, directory: place === null ? null : placePath(place), began: each.item.pullRequest?.url };
+      });
+      const refs = await this.uses.refs(folder, began.map(({ branch, baseBranch, directory }) => ({ branch, baseBranch, directory })));
+      const pushed = began.flatMap(({ baseBranch, directory, ...each }): Asked[] => {
+        const names = pushedAs(each.branch, refs, baseBranch);
+        const name = refs.pruned.get(each.branch);
+        const pruned = name === undefined || directory === null ? null : { name, directory };
+        return names.length === 0 && pruned === null ? [] : [{ ...each, names, pruned, directory }];
       });
       // A branch that never left the Mac has no pull request, so no call of gh is made for it.
       if (pushed.length === 0) return false;
       const listed = listedOpen(await this.uses.list(folder));
-      const adopted = await Promise.all(pushed.map(({ each, names }) => {
+      const adopted = await Promise.all(pushed.map(({ held: each, names }) => {
         const one = names.map((name) => belonging(listed, name)).find((found) => found !== null);
         return one === undefined ? false : this.uses.adopt(each, one.url);
       }));
-      return adopted.includes(true);
+      const merged = await this.lookMerged(folder, pushed.filter((each) => noneOpen(listed, each)));
+      return merged || adopted.includes(true);
     } catch (error) {
       console.error(`the pull requests of ${folder} were not looked for: ${error instanceof Error ? error.message : String(error)}`);
       return false;
+    }
+  }
+
+  /**
+   * Looks among the merged pull requests of one repository for the work items
+   * given, and answers whether one was stored. It asks nothing where none is
+   * given or the daemon closed. The one found is stored only while the work
+   * item is still looked for and stores the pull request it stored as the look
+   * began. A list that fails, and a failure of one work item, which leaves the
+   * others', are logged unless the daemon closed, and the next look asks again.
+   */
+  private async lookMerged(folder: string, asked: readonly Asked[]): Promise<boolean> {
+    if (asked.length === 0 || this.uses.isClosed()) return false;
+    const failed = (what: string, error: unknown): false => {
+      if (!this.uses.isClosed()) console.error(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    };
+    try {
+      const own = await this.uses.merged(folder);
+      const stored = await Promise.all(asked.map(async ({ held, branch, names, pruned, directory, began }) => {
+        const { id, baseCommit, createdAt, baseBranch } = held.item;
+        const stands = (): boolean => !this.uses.isClosed() && [...this.looked().values()].flat().some(({ item }) => item.id === id && item.pullRequest?.url === began);
+        try {
+          const url = await own({ branch, names, pruned, start: baseCommit, made: createdAt, baseBranch, directory });
+          return url !== null && stands() && (await this.uses.adoptMerged(held, url, stands));
+        } catch (error) {
+          return failed(`the merged pull request of work item ${String(id)} was not looked for`, error);
+        }
+      }));
+      return stored.includes(true);
+    } catch (error) {
+      return failed(`the merged pull requests of ${folder} were not looked for`, error);
     }
   }
 }

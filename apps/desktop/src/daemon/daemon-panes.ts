@@ -251,7 +251,7 @@ export class PanesSubject {
     const run = async (): Promise<void> => {
       try {
         const workItemId = setupAgainAsked(message);
-        // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted.
+        // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted, nor in one whose repository is being removed.
         if (this.worktreeFor(socket, message.requestId, workItemId) === undefined) return;
         const held = this.store.workItem(workItemId);
         if (!held) throw new Error(`no work item ${String(workItemId)}`);
@@ -259,7 +259,7 @@ export class PanesSubject {
         checkSetupNotRunning(workItemId, earlier);
         const setup = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message));
         if (setup === null) throw new Error(noSetupSays(held.repository.folder));
-        // An archive or a delete may have begun during the copy, and no pane starts in either.
+        // An archive, a delete or a removal of the repository may have begun during the copy, and no pane starts in any of them.
         if (this.worktreeFor(socket, message.requestId, workItemId) === undefined) return;
         // The earlier setup pane, which has exited, leaves the lists, and the record names the new one.
         const before = earlier?.paneId ?? null;

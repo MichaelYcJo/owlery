@@ -258,7 +258,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
 
   it("opens no second pull request where the merge comes between the turn's read and the create: the stage fails with a sentence that names the merged one, which is stored, and no retry is offered (S7)", async () => {
     const { chain, item, at } = await changedAtList((head) => viewed("MERGED", head));
-    expect(chain.says).toBe("The pull request stage failed: the work item's pull request #1 merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand.");
+    expect(chain.says).toBe("The pull request stage failed: the work item's pull request #1 merged into `main`, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand.");
     expect(item.pullRequest).toMatchObject({ state: "merged", mergeCommit: MERGE, pushed: at });
     expect(pullRequestRetry(item)).toEqual({ refused: "The work item's pull request #1 merged, so no step of its route is left to run." });
   });
@@ -276,7 +276,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: a.id })).toMatchObject({ type: "error", message: expect.stringContaining("the work item's pull request #1 was not read again, so Owlery opens no other: gh pr view exited with code 1: error connecting to api.github.com") as string });
     expect(c.workItem(a.id)?.pullRequest).toEqual(storedAs("closed", at));
     gh.answer("view", viewed("MERGED", at));
-    expect(await c.asked({ type: "openPullRequest", requestId: 91, workItemId: a.id })).toMatchObject({ type: "error", message: expect.stringContaining("the work item's pull request #1 merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand") as string });
+    expect(await c.asked({ type: "openPullRequest", requestId: 91, workItemId: a.id })).toMatchObject({ type: "error", message: expect.stringContaining("the work item's pull request #1 merged into `main`, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand") as string });
     expect(kindsOf(gh).slice(calls)).toEqual(["list", "view", "list", "view"]);
     expect(await c.until(() => (c.workItem(a.id)?.pullRequest?.state === "merged" ? c.workItem(a.id)?.pullRequest : undefined))).toMatchObject({ mergeCommit: MERGE, pushed: at });
   });
@@ -297,7 +297,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
 describe("the reads of a stored pull request for a merge", () => {
   const AT = "a".repeat(40);
   /** The branch the reads before a create are asked for, of which the stand-in lists no merged pull request. */
-  const SENT = { head: AT, names: ["feature"] };
+  const SENT = { head: AT, names: ["feature"], pruned: null, base: "main" };
   const OTHER: PullRequest = { ...storedAs("open", AT), number: 2, url: "https://github.com/owner/project/pull/2" };
 
   /** The reads on a store that holds one work item with the pull request given, whose `gh` is the stand-in, with what they stored and how often they sent the lists. */
@@ -336,7 +336,9 @@ describe("the reads of a stored pull request for a merge", () => {
     const merged = reading(storedAs("merged", AT));
     await merged.reads.atTurn(1);
     expect(await thrown(() => merged.reads.stopsMerged(1))).toBe("the work item's pull request #1 merged, so no step of its route is left to run");
-    expect(await thrown(() => merged.reads.beforeCreate(1, SENT))).toBe("the work item's pull request #1 merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand");
+    expect(await thrown(() => merged.reads.beforeCreate(1, SENT))).toBe("the work item's pull request #1 merged into `main`, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand");
+    // One the look followed open can merge into another branch than the base, and a store an earlier build wrote names none.
+    for (const [base, into] of [["develop", " into `develop`"], [undefined, ""]] as const) expect(await thrown(() => reading({ ...storedAs("merged", AT), base }).reads.beforeCreate(1, SENT)), String(base)).toBe(`the work item's pull request #1 merged${into}, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
     const none = reading(null);
     await none.reads.atTurn(1);
     expect(await thrown(() => none.reads.stopsMerged(1))).toBeNull();
@@ -402,7 +404,7 @@ describe("the reads of a stored pull request for a merge", () => {
       if (change === "deleted") at.on.kept = false;
       else at.item.pullRequest = storedAs("merged", AT);
       at.gh.release("view");
-      expect([await asked, at.on.stored], change).toEqual(["the work item's pull request #1 merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand", []]);
+      expect([await asked, at.on.stored], change).toEqual(["the work item's pull request #1 merged into `main`, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand", []]);
     }
 
     const ended = reading(storedAs("closed", AT));

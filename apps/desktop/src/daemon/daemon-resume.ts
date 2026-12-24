@@ -49,6 +49,10 @@ export interface ResumeUses {
   sessions: ReadonlyMap<number, Session>;
   /** The work items an archive is under way for, by their ids. */
   archiving: ReadonlySet<number>;
+  /** The work items a delete is under way for, by their ids. */
+  deleting: ReadonlySet<number>;
+  /** The work items of a repository whose removal keeps them on disk and is under way, by their ids. */
+  removing: ReadonlySet<number>;
   /** The acts of the accounts the resume calls. */
   accountsSubject: Pick<AccountsSubject<Session>, "accountFor" | "accountNamed" | "furnish" | "conversationsOf" | "foldersOf">;
   /** The acts of the panes the resume calls. */
@@ -143,11 +147,12 @@ export class ResumeSubject {
     console.error(`pane ${String(session.info.id)}, ${resumed.from}, sent its first hook event ${String(Math.max(0, this.now() - resumed.at))} ms after its start`);
   }
 
-  /** What an ended pane offers (`SessionInfo.resume`), or null where it offers nothing: its process runs, its kind resumes nothing, or its conversation is not known. */
+  /** What an ended pane offers (`SessionInfo.resume`), or null where it offers nothing: its process runs, its kind resumes nothing, its conversation is not known, or a delete of its work item or a removal of its repository is under way, unless the work item is archived or being archived. */
   offerOf(session: Session): PaneResume | null {
     return resumeOffer(session, this.options.paneKinds, {
       workItem: (workItemId) => this.uses.store.workItem(workItemId)?.item,
       archiving: (workItemId) => this.uses.archiving.has(workItemId),
+      leaving: (workItemId) => this.uses.deleting.has(workItemId) || this.uses.removing.has(workItemId),
       folderStands: existsSync,
       place: this.places.get(session.info.id),
       working: () => (session.record === undefined ? undefined : this.uses.records.record(session.record))?.working === true,
@@ -194,9 +199,9 @@ export class ResumeSubject {
    * one whose process runs, one of a kind that resumes nothing, one whose
    * conversation is not known, and one a resume or a change of account waits
    * for already; then, in the order of `frame/design.md` *Scope* item 3, a
-   * work item that is not listed, archived or being deleted, or whose folder
-   * is gone, a branch that is gone, a conversation the account's folder no
-   * longer keeps, one a live pane of this daemon runs, one the agent's live
+   * work item that is not listed, archived or being deleted, or whose
+   * repository is being removed or folder is gone, a branch that is gone, a
+   * conversation the account's folder no longer keeps, one a live pane of this daemon runs, one the agent's live
    * listing names under a config folder of a kept account that keeps the
    * same conversations, a listing that cannot be read, and an account removed
    * while the listing ran. Otherwise it
@@ -216,7 +221,7 @@ export class ResumeSubject {
       held = true;
       const why = this.uses.whyNoRun(workItemId);
       if (why !== null) {
-        // A folder found gone, or an archive, is in what the pane offers at once, so the lists name it in place of the resume.
+        // A folder found gone, an archive, a delete or a removal is in what the pane offers at once, so the lists carry it in place of the resume.
         this.uses.broadcastInbox();
         throw new Error(why);
       }
@@ -235,7 +240,7 @@ export class ResumeSubject {
       }
       checkNoLivePane("resume", livePane(this.uses.sessions.values(), conversation, session));
       await this.checkNoneRuns("resume", account, conversation);
-      // What ended the pane while the listing ran: its close, a delete, an archive, or the daemon's close; a pane that started on the conversation; and an account removed, which names no folder, so the pane would start under the default login's, as a change of account refuses after its wait.
+      // What ended the pane while the listing ran: its close, a delete, an archive, a removal of its repository, or the daemon's close; a pane that started on the conversation; and an account removed, which names no folder, so the pane would start under the default login's, as a change of account refuses after its wait.
       checkAfterListing("resume", account, {
         ended: () => this.uses.isClosed() || this.uses.sessions.get(info.id) !== session || info.alive,
         whyNoRun: () => this.uses.whyNoRun(workItemId),
