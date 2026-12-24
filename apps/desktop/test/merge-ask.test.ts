@@ -11,6 +11,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { WordSubject } from "../src/daemon/daemon-word";
 import { onOwlChain } from "./chain-delegated";
 import { head, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -67,6 +68,21 @@ function lateHead(w: World, branch: string): { release: () => void; waiting: () 
   cleanups.push(release);
   return { release, waiting: () => existsSync(arrived) };
 }
+
+describe("the turn of a worktree taken only where it is free", () => {
+  it("runs nothing and does not wait where another act took the turn after the last one ended and before the act, and runs once that one has ended (H1)", async () => {
+    // The turns alone, with no daemon around them: no daemon's act can be timed into this moment.
+    const word = Object.assign(Object.create(WordSubject.prototype) as WordSubject, { wordCommits: new Map(), recordCommits: new Map() });
+    await word.inWorktree("/worktree", () => Promise.resolve());
+    const free = word.inFreeWorktree("/worktree", () => Promise.resolve("ran"));
+    let end = (): void => undefined;
+    const other = word.inWorktree("/worktree", () => new Promise<void>((resolve) => (end = resolve)));
+    expect(await free).toBeNull();
+    end();
+    await other;
+    expect(await word.inFreeWorktree("/worktree", () => Promise.resolve("ran"))).toBe("ran");
+  });
+});
 
 describe("the watch's last look and its merge", () => {
   it("asks no merge at the head from before a change of the route the person makes while git answers the read of that head: the change is committed only once the look has ended (M1)", async () => {
@@ -147,6 +163,18 @@ describe("the last look and the merge of a person's press of Merge", () => {
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 2, workItemId: w.first.id })).toEqual({ type: "error", requestId: 2, message: "Something is under way in the worktree of work item 1, such as a commit, so Owlery does not merge pull request #1 now. Press Merge again once it has ended." });
     expect(w.callsIn(w.first).filter((call) => call === baseAgain(1) || call.startsWith("pr merge"))).toEqual([]);
     hook.go();
+  });
+
+  it("refuses the press, with the archive's sentence, and asks no merge where the person archived the work item while an earlier merge into the base took its turn", async () => {
+    const w = await looking("running-1", "merge-held");
+    await w.c.until(() => (merges(w, w.second).length === 1 ? true : undefined));
+    const reads = w.callsIn(w.first).length;
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.callsIn(w.first).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
+    expect(await w.c.asked({ type: "archiveWorkItem", requestId: 2, id: w.first.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
+    w.gh.set("merge-released");
+    expect(await answer).toMatchObject({ type: "error", requestId: 1, message: expect.stringContaining("is archived") });
+    expect(merges(w, w.first)).toEqual([]);
   });
 
   it("refuses the press, naming both heads, and asks no merge where a commit Owlery did not make lands while GitHub answers the look's read of the base", async () => {
