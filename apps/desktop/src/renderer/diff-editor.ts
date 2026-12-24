@@ -25,8 +25,10 @@ import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
+import { keyboardKeeper, type KeyboardKeeper, type Owed, type Spot, stillOwed } from "./drawn-keyboard";
 import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
+import { type DiffRow, foundRow, nearestRow } from "./view/found-row";
 
 /** A drawing the page lets go of when its place leaves the screen. */
 export interface Drawing {
@@ -49,12 +51,34 @@ export interface LineHook {
   press(line: DrawnLine, extend: boolean, byArrow: boolean): void;
 }
 
+/** A row of one drawing, which a later drawing of the same file finds among its own. */
+export interface RowOfDrawing {
+  rows: readonly DiffRow[];
+  at: number;
+}
+
+/** The row of a drawing whose control holds the keyboard or is owed it (./drawn-keyboard), for the file's next drawing: a line's, or, where `hunk` is not null, the hunk's at that place among the hunks. */
+export interface KeyboardOfDrawing extends RowOfDrawing {
+  hunk: number | null;
+  owed: Owed;
+}
+
 /** A drawing of a file's hunks with the places of the controls of its lines. */
 export interface HunksDrawing extends Drawing {
   /** The drawn line a node of the page stands in, or the drawn line with the numbers `where` names, or null for a hunk's head, for a node outside the drawing's lines and for numbers no drawn line has. */
   lineAt(where: Node | { old: number | null; new: number | null }): DrawnLine | null;
   /** Puts each element under the drawn line whose numbers it names, and an element whose numbers no drawn line has under the drawing's last line, and sets apart the lines whose places run from `span.from` to `span.to`, in place of what the last call put there. */
   place(under: readonly { line: { old: number | null; new: number | null }; element: HTMLElement }[], span: { from: number; to: number } | null): void;
+  /** Gives the drawing the height of its lines at once, which the editor otherwise guesses until it measures them at its next frame. */
+  measure(): void;
+  /** The row that stands at the height `y` of the page, with the height of its own top, or null where the drawing begins under `y`. */
+  rowAt(y: number): (RowOfDrawing & { top: number }) | null;
+  /** The height in the page of the top of the row that stands where a row of an earlier drawing did, the same line where this drawing holds it (./view/found-row), measured as the page is scrolled now. */
+  topOf(row: RowOfDrawing): number;
+  /** The control of the drawing that holds the keyboard or is owed it, or null. */
+  keyboard(): KeyboardOfDrawing | null;
+  /** Gives the keyboard an earlier drawing held to the control of the same line, or of the hunk now at the hunk's place, the last hunk's where there are fewer, at once or when the editor draws it. Answers whether this drawing has such a control. */
+  takeKeyboard(kept: KeyboardOfDrawing): boolean;
 }
 
 /** One row of a diff's document: a hunk's head, or one of its lines with its numbers on each side. */
@@ -128,14 +152,14 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
  * place of the line whose control holds the gutter's one stop, the control
  * that takes the keyboard taking the stop, and the move of the keyboard to the
  * control of the next or the previous drawn line, which gives that line, or
- * null where no drawn line stands that way; and the keyboard leaving a
- * control for `to`, null where it went to no element.
+ * null where no drawn line stands that way; and what keeps the keyboard for a
+ * control's line (./drawn-keyboard).
  */
 interface GutterKeys {
   stop(): number;
   took(at: number): void;
   move(from: number, step: 1 | -1): DrawnLine | null;
-  left(to: EventTarget | null): void;
+  keep: KeyboardKeeper["keep"];
 }
 
 /** A line's control in the comment gutter: a button that says its line and acts on its press. Only the control of the gutter's stop is a stop of Tab; ArrowDown and ArrowUp move the keyboard to the next and the previous line's control, and with Shift held press it as a press with Shift does. */
@@ -164,8 +188,7 @@ class CommentMarker extends GutterMarker {
     button.title = hook.says(line);
     button.tabIndex = keys.stop() === line.at ? 0 : -1;
     button.addEventListener("click", (event) => hook.press(line, event.shiftKey, false));
-    button.addEventListener("focus", () => keys.took(line.at));
-    button.addEventListener("focusout", (event) => keys.left(event.relatedTarget));
+    keys.keep(button, { kind: "line", at: line.at }, () => keys.took(line.at));
     button.addEventListener("keydown", (event) => {
       if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.metaKey || event.ctrlKey) return;
       event.preventDefault();
@@ -246,16 +269,25 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
   };
   // The gutter is one stop of Tab, as a toolbar is: its stop starts on the first drawn line's control and follows the control that last took the keyboard, so Tab passes a file's lines in one press on its way to the hunks' controls.
   let stop = rows.findIndex((row) => row.kind !== "hunk");
-  // The editor takes a gutter's control out of the page as it draws the gutter again for the lines it moved, in its update: by its element's place among the lines it draws, or by the whole gutters while it syncs a viewport that moved far (`@codemirror/view` 6.44.2, `GutterElement.setMarkers` and `gutterView.syncGutters`). A control that held the keyboard then leaves it on the page. `held` says that a control holds it, as far as the person's acts say: a control's focus sets it, the keyboard's move to another element clears it at once, and its move to no element clears it once the turn of the page's work has ended, so a loss in the editor's update, whose listeners run in that same turn, still finds it set, and a press of the person's pointer on the page does not.
-  let held = false;
   const controlAt = (at: number): HTMLElement | null => view.dom.querySelector(`.cm-gutter.diff-comment .line-comment-add[data-at="${String(at)}"]`);
+  const stopAt = (at: number): void => {
+    stop = at;
+    for (const each of view.dom.querySelectorAll<HTMLElement>(".cm-gutter.diff-comment .line-comment-add[data-at]")) each.tabIndex = each.dataset.at === String(at) ? 0 : -1;
+  };
+  // The control the editor last drew for each hunk, which it makes again each time the hunk's head comes among the lines it draws.
+  const hunkControls = new Map<number, HTMLElement>();
+  const hunkControl = (at: number): HTMLElement => {
+    const made = control!(hunks[at]!);
+    hunkControls.set(at, made);
+    keeper.keep(made, { kind: "hunk", at });
+    return made;
+  };
+  const drawnControl = ({ kind, at }: Spot): HTMLElement | null => (kind === "line" ? controlAt(at) : (hunkControls.get(at) ?? null));
+  // The editor takes a control out of the page as it draws its lines again: a gutter's by its element's place among the lines it draws, or by the whole gutters while it syncs a viewport that moved far (`@codemirror/view` 6.44.2, `GutterElement.setMarkers` and `gutterView.syncGutters`), and a hunk's with its row.
+  const keeper = keyboardKeeper(drawnControl);
   const keys: GutterKeys = {
     stop: () => stop,
-    took(at) {
-      stop = at;
-      held = true;
-      for (const control of view.dom.querySelectorAll<HTMLElement>(".cm-gutter.diff-comment .line-comment-add[data-at]")) control.tabIndex = control.dataset.at === String(at) ? 0 : -1;
-    },
+    took: stopAt,
     move(from, step) {
       let at = from + step;
       while (rows[at]?.kind === "hunk") at += step;
@@ -265,22 +297,20 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       controlAt(at)?.focus();
       return line;
     },
-    left(to) {
-      if (to !== null) held = false;
-      else queueMicrotask(() => (held = false));
-    },
+    keep: (each, spot, took) => keeper.keep(each, spot, took),
   };
-  const onPage = (): boolean => document.activeElement === null || document.activeElement === document.body;
-  // At the end of each of the editor's updates, the stop's control takes back the keyboard the update left on the page, once the update has ended and the editor has drawn the control again. The turn's work that clears `held` runs before that take, which reads `held` at the update's end.
-  const giveBack = EditorView.updateListener.of(() => {
-    if (held && onPage()) queueMicrotask(() => controlAt(stop)?.focus({ preventScroll: true }));
-  });
+  const giveBack = EditorView.updateListener.of(() => keeper.updated());
   const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
     return line === null ? null : new CommentMarker(line, hook, keys);
-  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) }), giveBack];
-  const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!), marked);
-  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowsMarked), placed] }) });
+  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) })];
+  const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : hunkControl, marked);
+  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, giveBack, EditorView.decorations.of(rowsMarked), placed] }) });
+  const measure = (): void => {
+    // A read of a place on the screen runs the measure that waits (`@codemirror/view` 6.44.2, `EditorView.readMeasured`), and one is asked for, since the editor asks for none in the turn that scrolled the page.
+    view.requestMeasure();
+    view.coordsAtPos(0);
+  };
   if (hook !== null) {
     // The editor hides its gutters from a screen reader, and the line controls stand in one, so a drawing with controls shows the gutters and hides the numbers' two alone, which a control's words already say. The editor sets its gutters' `aria-hidden` once, as it builds them (`@codemirror/view` 6.44.2), and builds them once for a drawing whose gutters do not change.
     view.dom.querySelector(".cm-gutters")?.removeAttribute("aria-hidden");
@@ -292,6 +322,28 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       if (!(where instanceof Node)) return drawnAt(rows.findIndex((row) => row.kind !== "hunk" && row.old === where.old && row.new === where.new));
       if (!view.contentDOM.contains(where)) return null;
       return drawnAt(view.state.doc.lineAt(view.posAtDOM(where)).number - 1);
+    },
+    rowAt(y) {
+      if (y < view.documentTop) return null;
+      const line = view.lineBlockAtHeight(y - view.documentTop);
+      return { rows, at: view.state.doc.lineAt(line.from).number - 1, top: view.documentTop + line.top };
+    },
+    topOf(row) {
+      measure();
+      return view.documentTop + view.lineBlockAt(view.state.doc.line(nearestRow(row.rows, row.at, rows) + 1).from).top;
+    },
+    keyboard() {
+      const owed = keeper.owed();
+      if (owed === null) return null;
+      const { kind, at } = owed.spot;
+      return kind === "line" ? { rows, at, hunk: null, owed } : { rows, at: rows.findIndex((row) => row.kind === "hunk" && row.at === at), hunk: at, owed };
+    },
+    takeKeyboard(kept) {
+      const at = kept.hunk === null ? foundRow(kept.rows, kept.at, rows) : hunks.length === 0 || control === undefined ? null : Math.min(kept.hunk, hunks.length - 1);
+      if (at === null) return false;
+      if (!stillOwed(kept.owed)) return true;
+      keeper.give({ kind: kept.hunk === null ? "line" : "hunk", at });
+      return true;
     },
     place(under, span) {
       const marks: Range<Decoration>[] = [];
@@ -310,6 +362,7 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       for (const { element } of unplaced) marks.push(Decoration.widget({ widget: new ElementWidget(element), block: true, side: 1 }).range(view.state.doc.length));
       view.dispatch({ effects: setPlaced.of(Decoration.set(marks, true)) });
     },
+    measure,
   };
 }
 

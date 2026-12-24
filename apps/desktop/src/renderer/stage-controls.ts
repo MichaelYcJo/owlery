@@ -6,10 +6,16 @@
 // presses it. The daemon decides each act in the worktree's turn, so a
 // control is never greyed from the window's lists: the daemon's refusal is
 // said in the tab's bar until the next act of the work item is pressed or
-// answered. A pressed control waits with `aria-disabled` until its act is
-// answered, so it keeps the keyboard; `keyboardPlace` reads where it stands
-// when the tab asks its list again, and `giveListKeyboard` and
-// `giveHunkKeyboard` give the keyboard back once the tab is drawn again.
+// answered. A pressed control waits with `aria-disabled` while its act is on
+// its way, so it keeps the keyboard, and it can outlive the answer, since the
+// tab keeps what stands while it reads its list again. So its mark goes once
+// the tab has read the control's file again after the answer (`letMarksGo`),
+// and the second press of a double click does not send the act again. A draw
+// that takes a file away reads which control held the keyboard right before
+// (`keyboardPlace`), and `giveListKeyboard` gives it on right after. A new
+// drawing of a file's lines gives it to the hunk's control now at the place
+// (./drawn-keyboard), and `giveFileKeyboard` to the file's own where no hunk
+// is left.
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
@@ -18,8 +24,8 @@ import { takeKeyboard } from "./commit-bar";
 import { request, send, withCode } from "./shared";
 import { indexActOf, indexControlSays } from "./view/hand-git";
 
-/** The acts sent and not answered yet, by their request's id: the work item, and what reads the tab's source again once the answer comes. */
-const pending = new Map<number, { workItemId: number; readAgain: () => void }>();
+/** The acts sent and not answered yet, by their request's id: the work item, the pressed control, and what reads the tab's source again once the answer comes. */
+const pending = new Map<number, { workItemId: number; control: HTMLElement; readAgain: () => void }>();
 
 /** The daemon's last refusal of an act of a work item, which the tab's bar says until an act of the work item is pressed again or answered. */
 let refused: { workItemId: number; said: string } | null = null;
@@ -50,7 +56,7 @@ export function indexControls(workItemId: number, source: DiffSource, readAgain:
       event.stopPropagation();
       if (button.getAttribute("aria-disabled") === "true") return;
       button.setAttribute("aria-disabled", "true");
-      pressed(workItemId, act, path, hunk, readAgain);
+      pressed(workItemId, button, act, path, hunk, readAgain);
     });
     return button;
   };
@@ -58,10 +64,10 @@ export function indexControls(workItemId: number, source: DiffSource, readAgain:
 }
 
 /** Sends the act of a pressed control, and lets the work item's last refusal go. */
-function pressed(workItemId: number, act: IndexAct, path: string, hunk: DiffHunk | null, readAgain: () => void): void {
+function pressed(workItemId: number, control: HTMLElement, act: IndexAct, path: string, hunk: DiffHunk | null, readAgain: () => void): void {
   if (refused?.workItemId === workItemId) refused = null;
   const requestId = request();
-  pending.set(requestId, { workItemId, readAgain });
+  pending.set(requestId, { workItemId, control, readAgain });
   send({ type: "changeIndex", requestId, workItemId, act, path, hunk });
 }
 
@@ -70,6 +76,7 @@ export function takeIndexChanged(message: { requestId: number }): boolean {
   const sent = pending.get(message.requestId);
   if (sent === undefined) return false;
   pending.delete(message.requestId);
+  sent.control.dataset.answered = String(request());
   if (refused?.workItemId === sent.workItemId) refused = null;
   sent.readAgain();
   return true;
@@ -80,9 +87,19 @@ export function takeIndexRefusal(requestId: number, said: string): boolean {
   const sent = pending.get(requestId);
   if (sent === undefined) return false;
   pending.delete(requestId);
+  sent.control.dataset.answered = String(request());
   refused = { workItemId: sent.workItemId, said };
   sent.readAgain();
   return true;
+}
+
+/** Lets the marks of a file's controls go whose act was answered, a refusal among the answers, once the answer came to a read of the file asked after that. `read` is that read's request. A control's `data-answered` is an id of the same count, taken at the act's answer, so a read asked before it has a lower one. */
+export function letMarksGo(file: HTMLElement, read: number): void {
+  for (const control of file.querySelectorAll<HTMLElement>("button[data-index-act][data-answered]")) {
+    if (read < Number(control.dataset.answered)) continue;
+    control.removeAttribute("aria-disabled");
+    delete control.dataset.answered;
+  }
 }
 
 /** What the tab's bar says of the work item's last refused act, or nothing: the daemon's sentence, which opens with what was not done, with its backticks drawn as code, and git's output as git printed it, its backticks among it. */
@@ -95,10 +112,9 @@ export function indexSays(workItemId: number): HTMLElement | null {
   return said;
 }
 
-/** Where the staging control that holds the keyboard stands: its file's path, its place among the file's controls (0 the file's, then each hunk's), and the paths of the files after and before it. */
+/** Where the staging control that holds the keyboard stands: its file's path, and the paths of the files after and before it. */
 export interface KeyboardPlace {
   path: string;
-  place: number;
   next: string | null;
   previous: string | null;
 }
@@ -110,18 +126,17 @@ export function keyboardPlace(): KeyboardPlace | null {
   const file = holding.closest<HTMLElement>("#changes .diff-file");
   if (file === null) return null;
   const pathOf = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
-  return { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
+  return { path: file.dataset.path ?? "", next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
 }
 
-/** Gives the keyboard, once the list is drawn, to the control of the kept file, or of the file after it or before it where that file left the source, or else to the work item's message field (./commit-bar, `takeKeyboard`); a hunk's control takes it once the file's lines are drawn (`giveHunkKeyboard`). `fileOf` finds a file's element in the list drawn. */
+/** Gives the keyboard, right after a list was drawn that holds the kept file no more, to the control of the file that stood after it, or before it, or else to the work item's message field (./commit-bar, `takeKeyboard`). `fileOf` finds a file's element in the list drawn. */
 export function giveListKeyboard(kept: KeyboardPlace, workItemId: number, fileOf: (path: string | null) => HTMLElement | undefined): void {
-  const file = fileOf(kept.path) ?? fileOf(kept.next) ?? fileOf(kept.previous);
+  const file = fileOf(kept.next) ?? fileOf(kept.previous);
   if (file === undefined) takeKeyboard(workItemId);
   else file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
 }
 
-/** Gives the keyboard, once the kept file's lines are drawn, to its hunk's control at the kept place, or to its last where the file holds fewer hunks now, as long as the file's own control still holds it. */
-export function giveHunkKeyboard(kept: KeyboardPlace, file: HTMLElement, body: HTMLElement): void {
-  const hunks = body.querySelectorAll<HTMLElement>("button[data-index-act]");
-  if (hunks.length > 0 && document.activeElement === file.querySelector(".file-head button[data-index-act]")) hunks[Math.min(kept.place, hunks.length) - 1]?.focus({ preventScroll: true });
+/** Gives the keyboard to a file's own control, where its lines were drawn again and hold no hunk to give it to. */
+export function giveFileKeyboard(file: HTMLElement): void {
+  file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
 }
