@@ -154,6 +154,7 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-shared-commits.test.ts",
     "apps/desktop/test/pr-check-shots.test.ts",
     "apps/desktop/test/pr-check-small-change.test.ts",
+    "apps/desktop/test/pr-check-submodules.test.ts",
     "apps/desktop/test/pr-check-test-runner.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
     "apps/desktop/test/record-texts.ts",

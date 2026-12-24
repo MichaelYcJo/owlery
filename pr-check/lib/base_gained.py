@@ -78,13 +78,13 @@ BINARY_BYTES = 8000
 BASE_COMMIT = re.compile(r"[0-9a-f]{7,40}\Z")
 
 # git's listing of the paths at which two commits differ, a moved submodule
-# pointer among them, and a moved file as both of its paths.
+# pointer among them by the rule of `gitcmd.py`, and a moved file as both of
+# its paths.
 DIFFER = (
     "diff-tree",
     "-r",
     "-z",
     "--no-renames",
-    "--ignore-submodules=none",
     "--raw",
     "--no-abbrev",
 )
