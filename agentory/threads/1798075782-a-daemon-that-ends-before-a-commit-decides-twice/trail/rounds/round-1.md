@@ -48,6 +48,11 @@ expect(closingLeft(two.replace("round-2#2 reject", "round-2#2 defer"), all)).toB
 expect(closingLeft(two.replace("round-2#1 defer", "round-2#1 reject"), all)).toBeNull();
 ```
 
+```aicd
+verdict: fixed a155d57d3
+answer: the `heavy:` line is compared with the one the daemon writes for those values, and a rewrite to or from `defer` is asked again.
+```
+
 ### 2. After a person takes the round's or the verdict's commit off the branch, the old judgment answers the new round's findings or the inspector's new question, and nobody is asked
 
 ```aicd
@@ -90,6 +95,11 @@ known", and in `changelog.md` *What this does not cover*:
   takes the old decision for the new round's findings of the same numbers, or
   for the question of the new inspection's run of the same number. Take the
   decision out of the file too.
+```
+
+```aicd
+verdict: fixed 2d203d523
+answer: the grounds of a settlement, a weighing and a ruling open with the blob of the text they were made on, and a search takes only a decision on the text at the head; the filing step is matched by its `how:` line too.
 ```
 
 ### 3. The policy and two comments say that a cut settlement is looked for and committed, and one that leaves every finding to fix is neither
@@ -136,6 +146,11 @@ apps/desktop/src/daemon/chain/standing.ts, the comment above `settlements:`:
   // of its round does not close that finding. It is then owed, and the chain's
   // run looks for its decision in the record before it asks
   // (`record-judgment.ts#closingFound`).
+```
+
+```aicd
+verdict: fixed 211da5fea
+answer: both editions, the frame's rule texts and the two comments say that a judgment that leaves every finding to fix stands from the worktree.
 ```
 
 ## Confirmations

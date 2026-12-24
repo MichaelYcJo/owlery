@@ -6,9 +6,9 @@
 |---|---|---|
 | The next run finds a cut judgment in the worktree's record and commits it | A judgment that was made on a tree a person has since changed by hand is kept. | chosen, because one decision, one step and the person's word then stand together, and no session is paid twice (`frame/grounding.md` F1, F2, F7) |
 | A settlement or a weighing matches where its sentence names the round and exactly the findings the chain would settle now: each open finding for a settlement, each open `should` for a weighing. The block also has to read as the daemon writes one: made by the orchestrator or Owlery, with grounds for each finding, with a `heavy:` line where a finding is deferred and only there, and, for a settlement, with values that settlement could give (amended 2026-12-24 by the orchestrator, by `trail/phases/phase-1.md`). The newest match counts | After an edit by hand that changed which findings are open, the judgment is asked again and the earlier decision stays in the record. | chosen, because a judgment on other findings is another judgment |
-| A filing step matches where it is a step by `owlery` whose `does:` is the one Owlery would write for the same round and findings, taken or left | A build that words the step otherwise writes a second one after an update in the window. | chosen, because the text names the round and each finding, and a looser match could take another round's step for this one |
+| A filing step matches where it is a step by `owlery` whose `does:` and `how:` are the ones Owlery would write for the same round, findings and headings, taken or left (amended 2026-12-24, by fix pass 1) | A build that words the step otherwise, or a branch renamed in the window, gets a second one. | chosen, because the text names the round and each finding, and a looser match could take another round's step for this one |
 | A ruling matches where a decision or a step by `orchestrator` holds grounds that open as H1 states, with the run of the question now owed. The search answers whether one stands | A ruling an earlier build left uncommitted is asked again, as today. | chosen, because it is exact and stands in the record |
-| The search also takes a match the head already holds | None is known. | chosen, because the commit of a person's word can carry the blocks before the chain runs (`frame/grounding.md` F11) |
+| The search also takes a match the head already holds | A settlement or a weighing that leaves every finding to fix is still told by its round's number alone, as before this work (amended 2026-12-24, by round 1). | chosen, because the commit of a person's word can carry the blocks before the chain runs (`frame/grounding.md` F11) |
 | The search runs before the prompt is written, and before Owlery's own settlement or weighing | One read of a small file more for each judgment. | chosen, because a search after the answer would have paid for it |
 | What leaves `apps/desktop/src/daemon/daemon-chain-run.ts` so that it stays within its bound | A later change of the file meets the bound at once. | left to the build: nobody reads where the lines stand, and `apps/desktop/test/file-sizes.test.ts` holds the bound |
 | The names and arguments in the new module, and how `recordJudgment` is handed what was found | The two phases differ in form. | left to the build: phase 2 stands on it, and reads it in `trail/phases/phase-1.md` under `## What this phase found` |
@@ -43,7 +43,7 @@ Read on 2026-12-24, when no other item of the release held a committed frame. Th
 
 ## Operational impact
 
-None: no migration, no new setting and no new dependency. A record this build writes reads in an earlier build, which takes the opening of a ruling's grounds as part of the text. A record of an earlier build reads as before.
+None: no migration, no new setting and no new dependency. A record this build writes reads in an earlier build, which takes the opening of a ruling's grounds as part of the text, and finds no grounds for the first finding of a settlement, since the line no longer opens with that finding's name. A record of an earlier build reads as before.
 
 ## Judgments of the run
 
