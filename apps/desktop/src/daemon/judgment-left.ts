@@ -2,9 +2,9 @@
 // record of decisions for a round's settlement or for the weighing of its
 // open `should` findings, found in the record's text. The daemon writes the
 // decision and the step that files the follow-up issues before the commit
-// that carries them, so a daemon that ended between the two leaves them
-// uncommitted, or on the branch's head by another commit, with the round's
-// record not closed there. The chain's next run then goes on from them in
+// that carries them, so a daemon that ended between the two, and a commit
+// that failed, leave them uncommitted, or on the branch's head by another
+// commit, with the round's record not closed there. The chain's next run then goes on from them in
 // place of asking again (`record-judgment.ts#recordSettlement`).
 //
 // The module gives ids and values. It reads no file, runs no git and writes

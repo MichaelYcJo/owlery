@@ -107,7 +107,8 @@ export function leavesAtStop<H extends { item: Pick<RequestItem, "request"> }>(c
  * archived or not, names, and that holds no batch. A work item alone in its
  * request keeps its id, and so does one whose chain the store's load read
  * `running` (`RepositoryStore#cutAtLoad`): the daemon's end cut it, and its
- * start again leaves the request where it is refused. Whether another names
+ * start again leaves the request where it is refused and the chain is stored
+ * `stopped` (`chain-restart.ts#restartStopped`). Whether another names
  * the request is read only for a work item that passes the first checks, and
  * its batch only where another does.
  */
