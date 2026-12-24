@@ -654,7 +654,7 @@ export class WorkItemsSubject {
     };
   }
 
-  /** What git did not finish of the making of the work item's branch at its first commit, as the lists carry it: why the branch was not made, or what git had not finished where it was, `head` being the commit its worktree was last read at. Both are null once that is another commit than the one it stood at then. */
+  /** What git did not finish of the making of the work item's branch at its first commit, as the lists carry it: why the branch was not made, or what git had not finished where it was, `head` being the commit its branch was last read at, or its worktree's `HEAD` where it has no branch. Both are null once that is another commit than the one it stood at then. */
   private branchOwedOf(item: Held["item"], head: string | null): Required<Pick<WorkItem, "branchOwed" | "branchUnfinished">> {
     const owed = this.branchOwed.get(item.id);
     const said = owed === undefined || owed.made !== (item.branch !== null) || item.archivedAt !== null || (head !== null && head !== owed.commit) ? null : owed.said;

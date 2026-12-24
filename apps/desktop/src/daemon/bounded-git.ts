@@ -1,7 +1,8 @@
-// The start of a git under a limit, for every git the daemon's process starts
+// The start of a git under a limit, for the gits of the daemon's process
 // which can start a program of the person's repository: a hook, a clean
-// filter, a merge driver or a file system monitor. A command a session runs
-// starts its own (`chain-command-drops.ts`). Git waits for such a
+// filter, a merge driver or a file system monitor. A push
+// (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
+// (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
 // program for as long as it runs, so what waits for git needs an end of its
 // own. `execGit` runs one git and gives what `execFile` gives of it.
 // `commitRunner` runs the commands of one act under one limit and the
