@@ -144,6 +144,18 @@ describe("a settlement cut between its write and its commit", () => {
     expect(orchestrators()).toBe(0);
   });
 
+  it("is asked again, with the earlier decision left as it stands and the filing step written once, where a person rewrote the decision by hand to a value the settlement does not offer for the finding (S9)", async () => {
+    const byHand = SETTLEMENT.replace("round-1#2 reject", "round-1#2 follow-up");
+    const { worktree, id, next } = await cut(settlesRoundOne(), { ceiling: 1, then: rewrites((text) => text.replace(SETTLEMENT, byHand)) });
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    expect(orchestrators()).toBe(1);
+    const record = atHead(worktree);
+    expect([record.decisions.map(({ id, decided }) => [id, decided]), record.steps.map(({ id }) => id)]).toEqual([[[1, byHand], [3, SETTLEMENT]], [2]]);
+    expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
+  });
+
   it("is closed to the decision the head holds, with no second one, where the commit of the person's word carried the blocks there first (S5)", async () => {
     const { worktree, id, next } = await cut(settlesRoundOne(), { ceiling: 1 });
     const { c, orchestrators } = await next();
