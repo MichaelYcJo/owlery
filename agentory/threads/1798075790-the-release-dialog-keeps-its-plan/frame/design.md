@@ -15,7 +15,7 @@ In:
 Out:
 
 - What the daemon keeps and sends. It already leaves the time of a read out when it decides whether to send the lists for a close (`frame/grounding.md` F2), and the time reaches the window with the next lists sent for any other reason.
-- A plan that grows old while no release moves, as where another machine makes the milestone on GitHub. The daemon reads GitHub and the remote again at the press.
+- A plan that grows old while no release moves, as where another machine makes the milestone on GitHub. The daemon reads GitHub and the remote again at the press, but where the plan shown is a refusal the press repeats it and sends nothing.
 - The text fields and the boxes of a file's text that scroll inside a dialog. They hold no rows, and their own padding stands between the text and the edge.
 - The lists outside a dialog.
 
@@ -67,5 +67,7 @@ The work has no handover: no phase reads what the other makes, and no message or
 
 - **Tell the window which release moved, and what moved in it.** The daemon knows each move as it writes it, so a window would compare nothing. No open issue was found that holds it. Not taken: it adds to the protocol what a comparison in the window answers.
 - **Send a fresh plan by itself where the remote or GitHub changed under a plan in sight.** No open issue was found that holds it; #1728 asks the plan to say more, and not to stay fresh. Not taken: it costs reads of GitHub, which this work saves.
+
+Amended 2026-12-24 by the orchestrator, by round 1 (`trail/rounds/round-1.md`): the *Scope* item on a plan that grows old, and the first row of `frame/plan.md` *Alternatives considered*.
 
 Framed 2026-12-24 by framer, before the build.

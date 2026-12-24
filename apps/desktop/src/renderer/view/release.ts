@@ -15,8 +15,10 @@
 // (`frame/design.md` R1 to R4), it also says what a release's row names of
 // the number the release took, the field of the person's word on that number
 // on a row whose release takes the word, with its hint and the refusal of its
-// press, and the message of the press of "Take this number". Like every
-// module of this folder, it draws nothing.
+// press, and the message of the press of "Take this number". Of #1928
+// (`frame/design.md` S1 to S5), it also names which fields of the releases
+// move a plan, so the dialog drops the plan it holds and asks it again. Like
+// every module of this folder, it draws nothing.
 import { asCode } from "../../shared/code-span";
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
 import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, type TakenNumber, releaseMergeOf, releaseMergeWords, releaseTag, takesWord, waitsForWord } from "../../shared/protocol-release";

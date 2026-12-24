@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run |
-| The views `release`, `release-number`, `release-number-kept` and `accounts-adding` of `pnpm --filter @owlery/desktop run screenshots`, opened in both appearances (S7) | before the preflight: the orchestrator takes the screenshot run, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* |
+| closed The views `release`, `release-number`, `release-number-kept` and `accounts-adding` of the screenshot run, opened in both appearances (S7) | ran `pnpm run screenshots` at `9bc6e4e37`: passed, 202 views taken. In the three views of the release dialog the presses end before the bar's strip, and the accounts' list, which fits there, is drawn as before |
 
 ## Not done
 
