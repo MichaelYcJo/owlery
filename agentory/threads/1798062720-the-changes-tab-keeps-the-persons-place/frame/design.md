@@ -2,7 +2,7 @@
 
 The tree as read at `86f40ff06`.
 
-One draw stands behind the five symptoms. Each time the Changes tab reads its list again, it empties itself, says "Reading the changes.", and builds a new element for every file. With the old elements go the person's place, keyboard and selection. The first change is that a read again keeps the elements that stand. After it, two parts need no repair of their own: #952, since no keyboard has to be carried across a read that takes nothing away, and #1000, since a file already drawn is not put back to its guessed height. #961 becomes smaller: it needs a rule for what still changes above the person. #958 has another cause, the editor's own drawing of its lines, and is repaired apart.
+One draw stands behind the five symptoms. Each time the Changes tab reads its list again, it empties itself, says "Reading the changes.", and builds a new element for every file. With the old elements go the person's place, keyboard and selection. The first change is that a read again keeps the elements that stand. After it, #952 needs no repair of its own, since no keyboard has to be carried across a read that takes nothing away. #1000 keeps a small one, since a file already drawn is not put back to its held height: the height of a file that was not drawn yet (item 10). #961 becomes smaller: it needs a rule for what still changes above the person. #958 has another cause, the editor's own drawing of its lines, and is repaired apart.
 
 ## Scope
 
@@ -10,20 +10,21 @@ In:
 
 1. **A read again of the source in front keeps what stands** (`apps/desktop/src/renderer/diff-view.ts`), for a read that a move of the work item, "Refresh" or an answered act asks for (A1 to A5). The files that stand stay until the new list is answered. The new list then takes files out, puts files in, and draws a file's head again where what the head says changed. The lines of each file drawn at that moment are asked for again, and drawn again where they differ. The bar's elements that take the keyboard stay in the page.
 2. **Where the person stands in the list is a subject of its own**, in `apps/desktop/src/renderer/changes-place.ts`: what is at the top of the view before a draw, and the scroll that puts it back there after the draw (A6 to A8, and from phase 2 A9). The draw of a file's lines is one of those draws, and the editor measures it at once (`HunksDrawing.measure` of `apps/desktop/src/renderer/diff-editor.ts`), since the browser does not hold the file under the bar in sight. A pressed file is put under the bar by a second function of the module, `standAt` (A14).
-3. **The staging controls over a read again** (`apps/desktop/src/renderer/stage-controls.ts`): where the keyboard goes is read at the draw that takes the control away, and not at the ask, so no place is carried from one read to the next (A10, A11). A control's mark of an act on its way goes once its file was read again after the act's answer, since the control may now outlive the answer, and a second press of a double click would send the act again (A12).
+3. **The staging controls over a read again** (`apps/desktop/src/renderer/stage-controls.ts`): where the keyboard goes is read at the draw that takes the control away, and not at the ask, so no place is carried from one read to the next (A10, A11). A control's mark of an act on its way goes once a read of its file asked after the act's answer was answered, since the control may now outlive the answer, and a second press of a double click would send the act again (A12).
 4. **A list that was refused is read again where the daemon's reason that holds the work item changed since the ask** (`WorkItem.handHeld`), so a folder that came back is read with no press (A13). `changesKey` in `apps/desktop/src/renderer/view/diff.ts` stays as it is.
 5. **A press's place survives a read again that comes before its list is drawn** (A14).
 6. **The line at the top of the view, and the line whose comment control has the keyboard, are found again in a file that is drawn again** (`apps/desktop/src/renderer/diff-editor.ts`, with item 2's module) (A9, A15).
 7. **A scroll does not take the keyboard from the comment gutter for good** (#958) (`apps/desktop/src/renderer/drawn-keyboard.ts`, `apps/desktop/src/renderer/diff-editor.ts`, and `apps/desktop/src/renderer/diff-view.ts` for a file whose drawing was let go) (A16 to A18). The same keeper holds the keyboard of a hunk's staging control, over a scroll and in a file so long that its new drawing does not draw that hunk yet (A19).
 8. **A read of a work item's branch that began earlier writes nothing over one that began later** (`apps/desktop/src/daemon/daemon-reads.ts`) (B1, B2). This is the empty reading #962 asks about (`frame/grounding.md` F8 to F10).
 9. **The comments and cases that state the old draw**: the head comments of `apps/desktop/src/renderer/diff-view.ts` and `apps/desktop/src/renderer/stage-controls.ts`, the comment on `readBranchNow` in `apps/desktop/src/daemon/daemon-reads.ts`, and the cases that wait for a new bar in `apps/desktop/test/diff-view.test.ts` and `apps/desktop/test/line-comments-view.test.ts`, or for a control's mark to go at "Refresh" in `apps/desktop/test/hand-git-view.test.ts`.
+10. **The held height of a file that is not drawn** (#1000) (`apps/desktop/src/renderer/index.html`, `apps/desktop/src/renderer/diff-view.ts`): the room of its counted rows takes the editor's padding too, and the height a drawing left stands until the counts change (A20).
 
 Out:
 
 - Another source, another work item, a press of a changed file, of a commit or of a comment's place, and the return from a finding's file: each is a new opening and draws its list from nothing, as today.
 - The tab leaving the front. It lets everything go so the window holds no drawing nobody sees (`docs/architecture.md` *Memory design*), and its place goes with it.
 - The place of a list that a refusal replaced. The files are gone from the page, and the list drawn after the refusal opens at its top.
-- The exact height of a file that was never drawn (#1000): `frame/plan.md` *Alternatives considered*, and Q1.
+- The exact height of a file with lines of context or several hunks that was never drawn (#1000): `frame/plan.md` *Alternatives considered*, and Q1.
 - A selection of text inside a file whose diff changed. Its lines are new ones.
 - The dialogs that a role session's streamed text draws again, which a comment of #962 names. They stand outside this tab.
 - The edited file and the file tree, which #1910 repairs.
@@ -53,6 +54,7 @@ Out:
 | A17 the person left | Given A16's line out of the page, when the person presses the pointer anywhere in the window or gives another element the keyboard, and the line comes back, then the gutter takes no keyboard | a built-app case |
 | A18 a press on the page | Given the keyboard on a drawn control, when the person presses a part of the page that takes no keyboard, then the keyboard stays on the page through a later drawing of the lines, as today | the case of #65 in `apps/desktop/test/line-comments-view.test.ts` |
 | A19 a hunk's staging control | Given the keyboard on a hunk's staging control, when a scroll takes its row out of the drawn lines and brings it back, then the control has the keyboard. When its act is answered in a file of many hunks, then the control of the hunk now at its place has it | a built-app case |
+| A20 the held height (#1000) | Given an added file of fewer than 2,000 lines that was never drawn, when it is first drawn, then its body keeps its height. Given a file let go off the screen, when its counts change, then it is held by the new counts, and otherwise at the height it was drawn at | a built-app case |
 | B1 two reads cross | Given a slow read of a branch that began before a commit, and a read that began after it and ended first, when the slow one ends, then the daemon still holds the newer reading and tells no client the older one | a `process` case that orders the two reads |
 | B2 the branch is gone | Given a held reading, when the latest read finds no branch, then the reading goes, as today | the same file |
 
@@ -123,9 +125,9 @@ No message between the window and the daemon changes, and nothing stored does.
 ## What the daemon could do beyond the issue
 
 - **Name each file's content in the list.** Git's list already prints the two blob names of a file, and the daemon drops them. With them the window would ask again only for the files that changed. Not taken: a read again asks for the few files near the screen, as today, and nobody measured that cost as felt. No open issue holds it.
-- **Count the rows of each file's diff**, so the window holds a file's exact height before it draws it. Not taken, for the cost in Q1.
+- **Count the rows of each file's diff**, so the window holds the exact height of a file with lines of context or several hunks before it draws it. Not taken, for the cost in Q1.
 - **Mark the files that changed since the person last looked.** #913 holds it.
 
-Amended 2026-12-24 by the orchestrator: *Scope* items 2, 3 and 7 with the row "Stage hunk" taken from *Out*, A19, H1, the four last changes of `## Rule changes`, and the second case of `## Removes`, each by what the build found (`trail/phases/`).
+Amended 2026-12-24 by the orchestrator: *Scope* items 2, 3 and 7 with the row "Stage hunk" taken from *Out*, A19, H1, the four last changes of `## Rule changes`, and the second case of `## Removes`, each by what the build found (`trail/phases/`); and by round 1 (`trail/rounds/round-1.md`) the opening paragraph, *Scope* items 3 and 10, the *Out* item on #1000, A20 and the second item of *What the daemon could do beyond the issue*.
 
 Framed 2026-12-24 by framer, before the build.
