@@ -8,4 +8,6 @@
 
 ## Not done
 
+- A filing step found after its branch was renamed keeps the old name in its `how:` line, since a found block is not rewritten.
+
 nothing

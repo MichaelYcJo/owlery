@@ -47,6 +47,11 @@ expect([stepLeft(text, renamed), stepLeft(text, renamed, 1), stepLeft(text, rena
 //   A build that words the step otherwise gets a second one, and so does a branch renamed in the window where the decision is asked again.
 ```
 
+```aicd
+verdict: fixed 1097a0481
+answer: where the decision was found and no step matches both lines, the first step below it with the same `does:` line is its own.
+```
+
 ### 2. The policy does not say that a decision of only fixes is told by its round's number alone, and says that one an earlier build left is asked again
 
 ```aicd
@@ -81,6 +86,11 @@ docs/architecture.ko.md, and the `to:` of frame/design.md:
   회차를 브랜치에서 빼는 사람은 `decisions.md`에서 결정도 뺍니다.
 - in place of "찾지 못한 판단은 처음 시작할 때처럼 묻고":
   찾아보았으나 찾지 못한 판단은 처음 시작할 때처럼 묻고
+```
+
+```aicd
+verdict: fixed f190f2fe1
+answer: both editions say that a judgment of only fixes is told by its round's number alone, and which judgment is asked again; the frame's rule texts follow.
 ```
 
 ## Confirmations

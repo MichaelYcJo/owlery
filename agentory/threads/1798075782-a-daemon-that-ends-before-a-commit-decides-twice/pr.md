@@ -6,6 +6,6 @@ A settlement is recognised by its round, its findings, a text that reads as Owle
 
 Where the commit fails, Owlery takes back only what this run wrote. A decision it found, and a person's word on it, stay in the worktree.
 
-A decision that an earlier version wrote and did not commit is made again, since its grounds do not name the text it was made on, unless it leaves every finding to fix. A decision a person rewrote by hand before the commit is asked again only where its text can no longer be Owlery's own.
+A decision that an earlier version wrote and did not commit in the commit Owlery makes for it is made again, since its grounds do not name the text it was made on, unless it leaves every finding to fix. A decision a person rewrote by hand before the commit is asked again only where its text can no longer be Owlery's own.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
