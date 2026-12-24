@@ -2,7 +2,7 @@
 // pull requests, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
-// under which name the remote holds it, and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
+// under which names the remote holds it (`pushedAs`), and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
 // a work item, and the look, one `gh pr list` of a repository at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
@@ -65,36 +65,47 @@ export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>,
  * What git holds of the branches of a repository's work items, as
  * `branchRefs` reads it: the clone's remotes; one line of `git for-each-ref`
  * for each ref read, its name, its upstream's remote and its upstream's ref,
- * split by a tab; and the branches whose upstream names another branch than
+ * split by a tab; the branches whose upstream names another branch than
  * their own on the remote the daemon pushes to (`github.ts#pushTarget`) and
  * whose upstream's remote-tracking branch holds the work item's own
  * `routing.md`, in the directory the caller of `branchRefs` gives. A shared branch the work item's
  * branch was cut from holds none of it, since the work item's records are
  * written on its own branch after the cut, whatever start point and tracking
- * setting cut it.
+ * setting cut it. `recordedOwn` holds those of these branches whose own name's
+ * remote-tracking branch on that remote holds that `routing.md` too, as a
+ * stage's push of a cleared head leaves it: a branch another person pushed
+ * under that name holds none, unless they made it from a branch that holds
+ * the work item's records, as the work item's own or a base that took it in.
  */
 export interface BranchRefs {
   remotes: readonly string[];
   lines: readonly string[];
   recorded: ReadonlySet<string>;
+  recordedOwn: ReadonlySet<string>;
 }
 
 /**
- * The name the remote holds a work item's branch under, or null where the
- * branch was not pushed: the name of the branch's upstream on its remote,
- * where `upstreamOf` takes that upstream; and otherwise the branch's own
- * name, where a remote of the clone holds a remote-tracking branch of that
- * name, as a push of the branch by a commit's id leaves it. A branch whose
+ * The names the remote holds a work item's branch under, as the clone's refs
+ * tell them, none where the branch was not pushed: first the name of the
+ * branch's upstream on its remote, where `upstreamOf` takes that upstream;
+ * and then the branch's own name. Beside an upstream of another name, the own
+ * name is given only where its remote-tracking branch holds the work item's
+ * records (`BranchRefs.recordedOwn`), since another person's branch can bear
+ * it. A sending that pushed a cleared head to the own name and failed before
+ * it wrote that name as the upstream (`pull-request-send.ts#sendHead`) leaves
+ * both. With no upstream taken, the own name is given where a remote of the
+ * clone holds a remote-tracking branch of that name, as a push of the branch
+ * by a commit's id leaves it. A branch whose
  * upstream is another local branch has no upstream on a remote. A branch cut
  * from a remote's branch, which git's defaults have track that branch, was
  * not pushed by that alone, whether it is the base's or another's, and a
  * branch pushed without setting its upstream keeps that branch as its
  * upstream and is read by its remote-tracking branch.
  */
-export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string | null {
+export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string[] {
   const upstream = upstreamOf(branch, refs, base);
-  if (upstream !== null) return upstream.name;
-  return refs.remotes.some((each) => refs.lines.some((line) => line.split("\t")[0] === `refs/remotes/${each}/${branch}`)) ? branch : null;
+  if (upstream !== null) return upstream.name !== branch && refs.recordedOwn.has(branch) ? [upstream.name, branch] : [upstream.name];
+  return refs.remotes.some((each) => refs.lines.some((line) => line.split("\t")[0] === `refs/remotes/${each}/${branch}`)) ? [branch] : [];
 }
 
 /**
@@ -153,7 +164,10 @@ export interface RefsItem {
  * of records, it adds one `git cat-file -e` of
  * that directory's `routing.md` on the upstream's remote-tracking branch,
  * which reaches no network, and, where the record stands there, the reads of
- * git `github.ts#pushTarget` makes for the remote the daemon pushes to. It
+ * git `github.ts#pushTarget` makes for the remote the daemon pushes to. Where
+ * that is the upstream's remote and the clone holds a remote-tracking branch
+ * of the branch's own name on it, it adds one more `git cat-file -e`, of the
+ * same path there. It
  * throws where either of the first two calls fails. A `git cat-file -e` that
  * exits other than 0 reads as a record that does not stand, since git exits
  * 128 both where the record does not stand and where it fails, and a base
@@ -166,6 +180,7 @@ export async function branchRefs(folder: string, items: readonly RefsItem[]): Pr
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
+<<<<<<< HEAD
   const recorded = await Promise.all(items.map(async ({ branch, baseBranch, directory }) => {
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
     if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return false;
@@ -174,8 +189,22 @@ export async function branchRefs(folder: string, items: readonly RefsItem[]): Pr
     const record = await gitIn(folder, ["cat-file", "-e", `refs/remotes/${remote}/${ref.slice("refs/heads/".length)}:${directory}/${ROUTING_FILE}`]);
     if (record.failed) return false;
     return (await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) === remote;
+=======
+  const held = await Promise.all(items.map(async ({ branch, baseBranch, worktree }): Promise<{ upstream: boolean; own: boolean }> => {
+    const none = { upstream: false, own: false };
+    const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
+    if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return none;
+    const directory = workItemDirectory(worktree, branch);
+    if (directory === null) return none;
+    // The path is read from the worktree's top, where the records root stands (`records-place.ts#rootOf`), and the remote-tracking branch is the clone's own, so no call reaches the network.
+    const holds = async (tracking: string): Promise<boolean> => !(await gitIn(folder, ["cat-file", "-e", `${tracking}:${relative(worktree, join(directory, ROUTING_FILE))}`])).failed;
+    if (!(await holds(`refs/remotes/${remote}/${ref.slice("refs/heads/".length)}`))) return none;
+    if ((await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) !== remote) return none;
+    const own = `refs/remotes/${remote}/${branch}`;
+    return { upstream: true, own: fields.some(([name]) => name === own) && (await holds(own)) };
+>>>>>>> origin/release/next
   }));
-  return { remotes, lines, recorded: new Set(branches.filter((_, index) => recorded[index] === true)) };
+  return { remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((_, index) => held[index]?.own)) };
 }
 
 /** An open pull request of a repository, as a look lists it: its number, its address, the name of its head branch, and whether that branch stands in another repository, as a fork's does. */
@@ -241,7 +270,8 @@ export function listOpen(cli: GitHubCli): Promise<string> {
  * (`FindUses.refs`), and where a branch of a work item looked for was pushed
  * (`pushedAs`), lists the repository's open pull requests with one `gh pr
  * list` there (`FindUses.list`). Each work item that one listed pull request
- * belongs to (`belonging`) has it adopted. A look that fails is logged, and
+ * belongs to (`belonging`), under the first of its branch's names where one
+ * does, has it adopted. A look that fails is logged, and
  * stores nothing.
  */
 export class PullRequestFind {
@@ -283,15 +313,15 @@ export class PullRequestFind {
         return { branch: each.item.branch ?? "", baseBranch: each.item.baseBranch, directory: place === null ? null : placePath(place) };
       }));
       const pushed = held.flatMap((each) => {
-        const as = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
-        return as === null ? [] : [{ each, as }];
+        const names = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
+        return names.length === 0 ? [] : [{ each, names }];
       });
       // A branch that never left the Mac has no pull request, so no call of gh is made for it.
       if (pushed.length === 0) return false;
       const listed = listedOpen(await this.uses.list(folder));
-      const adopted = await Promise.all(pushed.map(({ each, as }) => {
-        const one = belonging(listed, as);
-        return one === null ? false : this.uses.adopt(each, one.url);
+      const adopted = await Promise.all(pushed.map(({ each, names }) => {
+        const one = names.map((name) => belonging(listed, name)).find((found) => found !== null);
+        return one === undefined ? false : this.uses.adopt(each, one.url);
       }));
       return adopted.includes(true);
     } catch (error) {

@@ -1,5 +1,6 @@
 // Whether the pull request a work item stores has merged on GitHub since the
-// daemon last read it, and what is said of it (#1892). The watch reads no pull
+// daemon last read it, whether one its store holds nothing of merged from its
+// branch (#1899), and what is said of each (#1892). The watch reads no pull
 // request of a work item whose chain runs, so the daemon looks for a merge a
 // person makes on GitHub meanwhile with these reads: the one the chain's run
 // makes at the top of each turn (`daemon-chain-run.ts#ChainRunSubject.runChain`),
@@ -7,7 +8,10 @@
 // ran, as a session (`daemon-chain-stage.ts#ChainStageSubject.runStage`) or as
 // a run of a check (`daemon-gate.ts#GateSubject.gateRun`), and the one the sending of the pull request stage and of a person's press
 // makes right before it opens a pull request (`pull-request-send.ts#sendHead`).
-// Which stored pull requests are read, the read, what a read that fails gives
+// That last one also lists the merged pull requests of the branch's name, and
+// of the branch its upstream names where that is another. Which of them is the
+// branch's own is `merged-of-branch.ts`'s to say.
+// Which stored pull requests are read, the reads, what a read that fails gives
 // and the sentences stand here. A merge a read finds is stored through the
 // store the stage, the look and the press use
 // (`daemon-pull-request.ts#PullRequestSubject.storeRead`), and a read that
@@ -18,6 +22,7 @@
 import type { PullRequest } from "../shared/protocol-github";
 import { ChainStop } from "./chain/says";
 import { type GitHubCli, viewPullRequest } from "./github";
+import { mergedOfBranch } from "./merged-of-branch";
 import type { Held, RepositoryStore } from "./repositories";
 import { baseTestRunner } from "./test-runner";
 
@@ -33,6 +38,12 @@ export interface MergedMeanwhileUses {
   now: () => number;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
+}
+
+/** The branch a pull request is about to be opened of: the head sent, by its id, and the names the remote may hold its merged pull requests under, the one the head was pushed to first. */
+export interface SentBranch {
+  head: string;
+  names: readonly string[];
 }
 
 export class MergedMeanwhile {
@@ -66,14 +77,47 @@ export class MergedMeanwhile {
   }
 
   /**
-   * The read right before a pull request is opened for the work item
+   * What is asked right before a pull request is opened for the work item:
+   * the stored one (`storedUnmerged`), and then, whether or not one is stored,
+   * the merged pull requests of the branch's names
+   * (`merged-of-branch.ts#mergedOfBranch`), since a person can open one and
+   * merge it while the daemon looks for none. The one that is the branch's own
+   * is read by its address and stored (`readFound`). It throws, with the
+   * second half of a sentence, where either merged, where a list or a read
+   * failed, where the daemon no longer keeps the work item, and where the
+   * daemon closed, so the caller opens none.
+   */
+  async beforeCreate(workItemId: number, sent: SentBranch): Promise<void> {
+    await this.storedUnmerged(workItemId);
+    const held = this.uses.store.workItem(workItemId);
+    if (held === undefined) throw new Error("the daemon no longer keeps the work item");
+    const { worktree, baseCommit, createdAt, pullRequest } = held.item;
+    let found: Awaited<ReturnType<typeof mergedOfBranch>>;
+    try {
+      found = await mergedOfBranch({ cli: await this.uses.cli(held), worktree, names: sent.names, head: sent.head, start: baseCommit, made: createdAt });
+    } catch (error) {
+      throw new Error(`Owlery could not tell whether a pull request of the branch merged already, so it opens none: ${whyOf(error)}`);
+    }
+    if (this.uses.isClosed()) throw new Error("the daemon closed");
+    if (found === null) return;
+    try {
+      await this.readFound(held, found.url, pullRequest?.url);
+    } catch (error) {
+      throw new Error(`the branch's pull request #${String(found.number)} merged and was not read, so Owlery opens no other: ${whyOf(error)}`);
+    }
+    if (this.uses.isClosed()) throw new Error("the daemon closed");
+    throw new Error(`the branch's pull request #${String(found.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
+  }
+
+  /**
+   * The read of the stored pull request right before one is opened
    * (`read`). Where the work item stores none, it asks nothing. It throws,
    * with the second half of a sentence, where the stored one merged, where it
-   * could not be read, and where the daemon closed, so the caller opens none.
-   * Where the work item stores a pull request of another address once GitHub
-   * answered, as one the look found, it reads that one too.
+   * could not be read, and where the daemon closed. Where the work item
+   * stores a pull request of another address once GitHub answered, as one the
+   * look found, it reads that one too.
    */
-  async beforeCreate(workItemId: number): Promise<void> {
+  private async storedUnmerged(workItemId: number): Promise<void> {
     const stored = this.stored(workItemId);
     if (stored === null) return;
     let read: PullRequest | null;
@@ -85,8 +129,8 @@ export class MergedMeanwhile {
     if (this.uses.isClosed()) throw new Error("the daemon closed");
     const now = this.stored(workItemId);
     const merged = [read, now].find((each) => each?.state === "merged");
-    if (merged) throw new Error(`the work item's pull request #${String(merged.number)} merged, so Owlery opens no other`);
-    if (now !== null && now.url !== stored.url) await this.beforeCreate(workItemId);
+    if (merged) throw new Error(`the work item's pull request #${String(merged.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
+    if (now !== null && now.url !== stored.url) await this.storedUnmerged(workItemId);
   }
 
   /** The pull request the work item stores now, or null where it stores none or the daemon no longer keeps the work item. */
@@ -116,6 +160,28 @@ export class MergedMeanwhile {
     this.uses.storeRead(workItemId, { ...read, pushed: current.pushed });
     this.uses.broadcastInbox();
     return read;
+  }
+
+  /**
+   * Reads the merged pull request at the address, which the list found of the
+   * work item's branch, from GitHub, stores it with the work item and sends
+   * the lists. The commit pushed is the empty string, as the look stores one
+   * Owlery sent nothing to, and the stored one's where that is at the same
+   * address. It stores nothing where the daemon closed, or the work item was
+   * archived, deleted or stores a merged pull request or another than `began`,
+   * the address it stored when the list was asked, by then.
+   * It throws where the call fails, its answer does not read or gives a pull
+   * request that is not merged.
+   */
+  private async readFound(held: Held, url: string, began: string | undefined): Promise<void> {
+    const { id } = held.item;
+    const { inspected: _, ...viewed } = await viewPullRequest(await this.uses.cli(held), url, (base) => baseTestRunner(held.item, base));
+    if (viewed.state !== "merged") throw new Error(`gh pr view gave it ${viewed.state}`);
+    const item = this.uses.store.workItem(id)?.item;
+    const current = item?.pullRequest;
+    if (this.uses.isClosed() || item?.archivedAt !== null || current?.url !== began || current?.state === "merged") return;
+    this.uses.storeRead(id, { ...viewed, pushed: current?.url === url ? current.pushed : "", readAt: this.uses.now(), failure: null });
+    this.uses.broadcastInbox();
   }
 }
 

@@ -104,8 +104,8 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.click('[data-pull-request-act="open"]');
     await app.until(OPENED, "the pull request in place of the control");
     expect(branches()).toContain(`owlery/cleared-work ${git(made.repo, "rev-parse", "owlery/cleared-work").trim()}`);
-    expect(gh.calls().slice(0, 3).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
-    expect(gh.bodies()[1]).toMatch(/^<!-- owlery:inspection -->\n/u);
+    expect(gh.calls().slice(0, 4).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
+    expect(gh.bodies()[2]).toMatch(/^<!-- owlery:inspection -->\n/u);
   });
 
   it("says on a hotfix branch that the pull request opens without a cleared inspection, and a press opens it with the hotfix body (acceptance row 4)", async () => {
@@ -155,6 +155,6 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.click("#pull-request-retry-act");
     await app.until(`document.getElementById("pull-request-retry").hidden && ${OPENED}`, "the pull request in place of the retry");
     expect(branches()).toContain(`owlery/stopped-work ${git(made.repo, "rev-parse", "owlery/stopped-work").trim()}`);
-    expect(stageCalls(calls)).toEqual(["pr list", "pr create", "pr list", "pr create"]);
+    expect(stageCalls(calls)).toEqual(["pr list", "pr list", "pr create", "pr list", "pr list", "pr create"]);
   });
 });
