@@ -4,7 +4,7 @@
 // lock stopped, and one a hook of the repository held until the limit ended
 // git, and that the branch's commits stand in each. What a running daemon
 // answers of it is `daemon-branch-rename.test.ts`'s.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { branchHead } from "../src/daemon/branch-since-base";
@@ -163,6 +163,23 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     git(from.repo, "config", "hook.refuses.command", `refs=$(cat); case "$refs" in "0000000000000000000000000000000000000000 ${from.commit} refs/heads/${OLD}") exit 1 ;; esac; true`);
     expect(await held(from, at("committed", `refs/heads/${OLD}`))).toEqual({ said: `${NOT_ENDED}. Owlery put the branch back under its name ${OLD}.`, refused: true });
     expect(from.stands()).toEqual(whole(OLD, from.commit));
+  });
+
+  it.each([
+    ["neither name stands", at("committed", `refs/heads/${OLD}`)],
+    ["the new name stands", at("preparing", "HEAD")],
+  ])("puts the old name back at a commit made after the rename read the branch and before git did, where %s", async (_, when) => {
+    const from = await renaming();
+    const bin = join(from.root, "..", "commits-first-bin");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `PATH='${path}'\n[ "$1 $2" = "branch -m" ] && git -C '${from.worktree}' -c core.hooksPath=/dev/null commit --quiet --allow-empty -m between\nexec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => (process.env.PATH = path));
+    expect((await held(from, when)).refused).toBe(true);
+    const tip = commitOf(from.repo, `refs/heads/${OLD}`);
+    expect(git(from.repo, "log", "-1", "--format=%s %P", OLD).trim()).toBe(`between ${from.commit}`);
+    expect(from.stands()).toEqual(whole(OLD, tip));
   });
 
   it("names the branch's commit where a commit made meanwhile took the old name, and leaves both", async () => {
