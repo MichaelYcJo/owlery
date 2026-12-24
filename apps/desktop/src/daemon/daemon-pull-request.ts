@@ -317,7 +317,7 @@ export class PullRequestSubject {
       return destination === OPEN_PULL_REQUEST && item.pullRequest?.state === "open" ? pullRequestOpenSays(item.pullRequest.number) : null;
     }
     const env = await this.commandEnvironment();
-    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted or lost its folder while the shell was asked.
+    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted, lost its folder or is in a repository being removed while the shell was asked.
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(item.id);
     if (gone !== null) throw new ChainStop(gone);

@@ -69,10 +69,10 @@ export type Opened<H> = { is: "ends" } | { is: "stops"; says: string } | { is: "
 /**
  * What the top of a turn of a work item's chain does. The first of these
  * that holds decides: the daemon closed, and the run ends; `whyNoRun` gives
- * a reason, the work item was archived, is being deleted or lost its folder
- * since the last stage, and the chain stops with it; a session of the work
- * item works, or its worktree's setup command runs in its pane, and the
- * chain waits for it, running (`waitSays`); the store no longer holds the
+ * a reason, the work item was archived, is being deleted, lost its folder or
+ * is in a repository being removed since the last stage, and the chain stops
+ * with it; a session of the work item works, or its worktree's setup command
+ * runs in its pane, and the chain waits for it, running (`waitSays`); the store no longer holds the
  * work item, and the run ends. Otherwise the turn reads on with the work
  * item as the store held it. The store is read once, only where no session
  * works, and gives both the setup's state and the work item read on with:

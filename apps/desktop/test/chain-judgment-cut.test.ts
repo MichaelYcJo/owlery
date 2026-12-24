@@ -7,27 +7,27 @@
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
-// process of its own (`cut-judgment-daemon.ts`) with `SIGKILL` while a git
-// hook holds the commit. The others copy the work item's directory in the
+// process of its own with `SIGKILL` while a git hook holds the commit
+// (`killed-commit.ts`). The others copy the work item's directory in the
 // hook, as the daemon left it when it asked git for the commit, let the
 // hook refuse, close the daemon, and put that copy back, which is the tree
 // such an end leaves. Each then starts another daemon on the same run
-// folder. Which blocks are taken for the judgment stands in
+// folder. The last cases stay on one daemon: the commit of a judgment waits
+// its turn behind the person's push, the person writes a word on one of its
+// blocks meanwhile, and the hook then refuses that commit (#1942). Which blocks are taken for the judgment stands in
 // `judgment-left.test.ts`. Every session runs on the fake adapter, and no
 // case starts an agent.
-import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { INSPECTION_RULING_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
-import { TOKEN, client, stageWorld, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
-import { ownPath } from "./own-repository";
+import { killedInCommit } from "./killed-commit";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -57,16 +57,6 @@ const closesAt = (worktree: string) => round(1, git(worktree, "show", `HEAD:${RE
 /** The commits under a judgment's subject, the newest first. */
 const judgments = (worktree: string, subject = SUBJECT): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
 
-/** Whether a process of that id runs. */
-function runs(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 type Client = Awaited<ReturnType<typeof client>>;
 /** The chain once it runs no more. */
 const ended = (c: Client, id: number) =>
@@ -91,8 +81,8 @@ const STEP = (finding: number): string => `File one follow-up issue for each ope
 /**
  * Runs a chain to the commit of its judgment after round 1, or, where
  * `ruling` is given, of the ruling on its inspector's question, in the work
- * item whose gate is done, whose run then takes back what it wrote, and
- * leaves the worktree as an end of the daemon at that commit leaves it, with no daemon
+ * item whose gate is done, whose record the refused commit leaves as an end
+ * of the daemon there would, and leaves the worktree as an end of the daemon at that commit leaves it, with no daemon
  * running: `more` then changes that tree, as a person or an earlier cut
  * would. `next` starts another daemon on the same run folder, with a client
  * of it and the sessions its chain starts.
@@ -112,11 +102,12 @@ async function cut(given: Roles, more: { ceiling?: number; alone?: true; ruling?
   expect(await stood.c.startChain(a.id)).toBe("done");
   await stood.c.chain(a.id, "stopped");
   await stood.d.close();
-  expect(blocks(a.worktree)).toBe(0);
+  const refused = inWorktree(a.worktree);
   rmSync(join(a.worktree, DIRECTORY), { recursive: true });
   cpSync(kept, join(a.worktree, DIRECTORY), { recursive: true });
   expect(judgments(a.worktree, subject)).toEqual([]);
   expect(blocks(a.worktree)).toBeGreaterThan(0);
+  expect(refused).toBe(inWorktree(a.worktree));
   more.then?.(a.worktree);
   const next = async () => {
     const { adapter, started } = noted(roles(given));
@@ -220,39 +211,7 @@ describe("a settlement cut between its write and its commit", () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roundsCeiling: 1 });
     await stood.d.close();
     const { worktree, id } = stood.workItems[0]!;
-    const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-    const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
-    // The hook holds the settlement's commit until the case releases it or its folder is gone, and then refuses it; once released it refuses nothing. It notes its process and git's first, the leader of the group both run in (`worktree-stands.ts#commitRunner`).
-    standIn(join(hooks, "commit-msg"), `if [ ! -e '${released}' ] && [ "$(head -n 1 "$1")" = "${SUBJECT}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
-    const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
-    const script = join(stood.made.base, "cut-judgment-daemon.js");
-    await build({ entryPoints: [ownPath("apps/desktop/test/cut-judgment-daemon.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
-    const daemon = spawn(process.execPath, [script], {
-      env: { ...process.env, NODE_PATH: join(__dirname, "..", "node_modules"), OWLERY_CUT_RUN: stood.runDir, OWLERY_CUT_WORKTREES: stood.made.root, OWLERY_CUT_GH: stood.gh.gh[0], OWLERY_CUT_TOKEN: TOKEN },
-      stdio: ["pipe", "pipe", "inherit"],
-    });
-    const over = (): boolean => daemon.exitCode !== null || daemon.signalCode !== null;
-    // Whatever failed, the daemon's process closes at the end of its input, once the hook is let go, and is killed where it does not; and git and the hook have ended before the folder goes.
-    cleanups.push(async () => {
-      writeFileSync(released, "");
-      daemon.stdin.end();
-      await until(() => over() || undefined, "the end of the daemon's process").catch(() => daemon.kill("SIGKILL"));
-      await until(() => (held().some(runs) ? undefined : true), "the end of git and its hook");
-    });
-    let said = "";
-    daemon.stdout.on("data", (text: Buffer) => (said += text.toString("utf8")));
-    const pids = await until(
-      () => {
-        if (over() || said.includes("refused")) throw new Error(`the daemon's process started no chain: ${said}`);
-        return held().length === 2 ? held() : undefined;
-      },
-      "the hook that holds the settlement's commit",
-    );
-    daemon.kill("SIGKILL");
-    await until(() => over() || undefined, "the daemon's end");
-    expect([daemon.signalCode, pids.map(runs)]).toEqual(["SIGKILL", [true, true]]);
-    writeFileSync(released, "");
-    await until(() => (pids.some(runs) ? undefined : true), "the end of git and its hook");
+    await killedInCommit(cleanups, stood, SUBJECT, "settlement");
     expect([judgments(worktree), closesAt(worktree).map(([, verdict]) => verdict)]).toEqual([[], [null, null, null]]);
     expect(readDecisionRecord(inWorktree(worktree)).decisions).toHaveLength(1);
 
@@ -314,7 +273,7 @@ describe("a weighing cut between its write and its commit", () => {
     expect(atHead(worktree).decisions.map(({ id, decided }) => [id, decided])).toEqual([[1, "Round 1's open `should` findings are weighed: round-1#1 fix."]]);
   });
 
-  it("gains the step beside the decision where the cut came before the step was written; and where the commit fails, the run takes back that step alone, and leaves the decision with the person's word for the next run (S4, S8)", async () => {
+  it("gains the step beside the decision where the cut came before the step was written; and where the commit fails, both stay for the next run, the decision with the person's word (S4, S8, #1942 S11)", async () => {
     const reversed = (text: string): string => withReversal(withoutBlock(text, "step", 2), 1, "Fix it now.");
     const { worktree, id, next } = await cut(WEIGHS, {
       then: (at) => {
@@ -327,7 +286,7 @@ describe("a weighing cut between its write and its commit", () => {
     expect(await c.startChain(id)).toBe("done");
     expect(await ended(c, id)).toMatchObject({ state: "stopped", says: expect.stringContaining("was written and not committed") as string });
     const left = readDecisionRecord(inWorktree(worktree));
-    expect([left.decisions.map(({ id, decided, state }) => [id, decided, state]), left.steps]).toEqual([[[1, WEIGHING, { is: "reversed", message: "Fix it now." }]], []]);
+    expect([left.decisions.map(({ id, decided, state }) => [id, decided, state]), left.steps.map(({ does }) => does)]).toEqual([[[1, WEIGHING, { is: "reversed", message: "Fix it now." }]], [STEP(1)]]);
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
     await ended(c, id);
@@ -427,5 +386,57 @@ describe("a ruling on an inspector's question cut between its write and its comm
     expect(await ended(c, committed.id)).toMatchObject({ state: "rested" });
     expect(atHead(committed.worktree).decisions.map(({ grounds }) => grounds)).toEqual(["The frame says so."]);
     expect([orchestrators(), rulings(committed.worktree).length, verdicts(committed.worktree)]).toEqual([0, 1, ["undecided", "cleared"]]);
+  });
+});
+
+describe("a judgment whose commit waits its turn while the person writes a word on it, and is then refused (#1942)", () => {
+  /**
+   * Runs a chain whose orchestrator, before it answers, has the person's
+   * push take the worktree's turn, which a `pre-push` hook holds, so the
+   * judgment's blocks stand and its commit waits. `word` is then sent and
+   * answered, the push is let go, a hook refuses the commit, and the chain
+   * is started once more. It gives the record the refused commit left, and
+   * how many sessions of the orchestrator started.
+   */
+  async function refusedAfter(given: Roles, word: { type: "markStepTaken"; stepId: number } | { type: "reverseDecision"; decisionId: number; message: string },options: { roundsCeiling?: number } = {}) {
+    let pushes = async (): Promise<void> => {};
+    const { adapter, started } = noted(roles(given, { work: async (_cwd, _prompt, role) => (role?.role === "orchestrator" ? pushes() : undefined) }));
+    const { c, workItems, made } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, ...options });
+    const { worktree, id } = workItems[0]!;
+    const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
+    refuseOnce(worktree, SUBJECT);
+    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    cleanups.push(() => writeFileSync(released, ""));
+    pushes = async () => {
+      c.send({ type: "pushWorkItem", requestId: 90, workItemId: id });
+      await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
+    };
+    expect(await c.startChain(id)).toBe("done");
+    await until(() => blocks(worktree) === 2 || undefined, "the judgment's decision and step");
+    expect(await c.asked({ ...word, requestId: 91, workItemId: id })).toMatchObject({ type: "done" });
+    expect(c.messages.some((message) => "requestId" in message && message.requestId === 90)).toBe(false);
+    writeFileSync(released, "");
+    expect(await c.message("pushed")).toMatchObject({ requestId: 90 });
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: expect.stringContaining("was written and not committed: the hook refuses") as string });
+    const left = readDecisionRecord(inWorktree(worktree));
+    c.messages.length = 0;
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    return { worktree, left, orchestrators: started.filter(({ role }) => role?.role === "orchestrator").length };
+  }
+
+  it("keeps a weighing with its step marked taken, and the next run commits both once and asks nothing again (S10)", async () => {
+    const { worktree, left, orchestrators } = await refusedAfter(WEIGHS, { type: "markStepTaken", stepId: 2 });
+    const held = [[[1, WEIGHING]], [[2, STEP(1), "taken"]]];
+    for (const { decisions, steps } of [left, atHead(worktree)]) expect([decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, does, state }) => [id, does, state])]).toEqual(held);
+    expect([orchestrators, judgments(worktree).length, closesAt(worktree)]).toEqual([1, 1, [[1, "deferred", "decision 1"]]]);
+  });
+
+  it("keeps a settlement with the person's reversal, and the next run commits both once and asks nothing again (S10)", async () => {
+    const { worktree, left, orchestrators } = await refusedAfter(settlesRoundOne(), { type: "reverseDecision", decisionId: 1, message: "End the greeting now." }, { roundsCeiling: 1 });
+    const reversed = [[1, SETTLEMENT, { is: "reversed", message: "End the greeting now." }]];
+    for (const { decisions } of [left, atHead(worktree, judgments(worktree)[0])]) expect(decisions.map(({ id, decided, state }) => [id, decided, state])).toEqual(reversed);
+    expect(atHead(worktree).decisions.filter(({ decided }) => decided === SETTLEMENT)).toHaveLength(1);
+    expect([orchestrators, judgments(worktree).length, atHead(worktree).steps.length, closesAt(worktree)]).toEqual([1, 1, 1, SETTLED_CLOSES]);
   });
 });

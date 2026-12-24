@@ -112,6 +112,8 @@ export interface WorkItemsUses {
   archiving: Set<number>;
   /** The work items a delete is under way for, by their ids. */
   deleting: Set<number>;
+  /** The work items of a repository whose removal keeps them on disk and is under way, by their ids. */
+  removing: ReadonlySet<number>;
   /** The work items whose branch is being renamed, by their ids. */
   renaming: Set<number>;
   /** The new commits last read for each work item, by its id. */
@@ -181,6 +183,7 @@ export class WorkItemsSubject {
   private readonly headless: WorkItemsUses["headless"];
   private readonly archiving: WorkItemsUses["archiving"];
   private readonly deleting: WorkItemsUses["deleting"];
+  private readonly removing: WorkItemsUses["removing"];
   private readonly renaming: WorkItemsUses["renaming"];
   private readonly commitCounts: WorkItemsUses["commitCounts"];
   private readonly aheadCounts: WorkItemsUses["aheadCounts"];
@@ -220,6 +223,7 @@ export class WorkItemsSubject {
     this.headless = uses.headless;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
+    this.removing = uses.removing;
     this.renaming = uses.renaming;
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
@@ -353,15 +357,17 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. While it is under way the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
     const remove = async (): Promise<void> => {
+      let begun = false;
       try {
         const { id } = message;
         const taken = deleteTaken(message);
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
         this.deleting.add(id);
+        begun = true;
         let said: string | null;
         try {
           said = await this.deleteOne(id, stamp, force, running);
@@ -374,6 +380,7 @@ export class WorkItemsSubject {
         this.checkIdle();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+        if (begun) this.broadcastInbox();
       }
     };
     // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes.
@@ -382,7 +389,7 @@ export class WorkItemsSubject {
 
   /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last). */
   whyNoRun(workItemId: number): string | null {
-    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, folderStands: existsSync });
+    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, removing: this.removing, folderStands: existsSync });
   }
 
   /** The running sessions of the work items given: the panes whose process is alive, and the headless sessions that are working or wait for the machine. */
