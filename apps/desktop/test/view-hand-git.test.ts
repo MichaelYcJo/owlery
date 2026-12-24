@@ -45,8 +45,8 @@ describe("the commit bar's words", () => {
     expect(pushedSays(pushed, { pullRequest: { number: 42, state: "open" } })).toBe("Pushed 0123456 to owlery/fix on origin.");
   });
 
-  it("says in the place of the way back that a commit after the cleared one lapsed the inspection, and nothing while it holds or is none (H3)", () => {
-    expect(wayBackSays({ state: "lapsed", commit: CLEARED, why: null })).toBe("A commit after the cleared commit fedcba9 lapsed the inspection.");
+  it("says in the place of the way back which cleared commit's inspection lapsed, and nothing while it holds or is none (H3)", () => {
+    expect(wayBackSays({ state: "lapsed", commit: CLEARED, why: null })).toBe("The inspection that cleared fedcba9 lapsed.");
     expect([wayBackSays({ state: "cleared", commit: CLEARED, why: null }), wayBackSays(null), wayBackSays(undefined)]).toEqual([null, null, null]);
   });
 });
