@@ -464,8 +464,8 @@ export class CreationSubject {
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays, and so does one the
    * failed making of the branch left, since it is not the creation's. A
-   * branch that gained a commit Owlery did not make stays too, and what is
-   * thrown names it (`undoCreation`).
+   * branch that holds a commit `undoCreation` reads as another's stays too,
+   * and what is thrown names it. What the undo could not remove, the log says.
    */
   private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
@@ -498,7 +498,7 @@ export class CreationSubject {
    * names: every worktree and its records' commit (`recordPicked`) before
    * any setup copies a path or runs a command. Where a step fails before the
    * first setup, it removes every worktree and every branch the creation
-   * made, except a branch `undoCreation` leaves and names, keeps no work item, and throws a sentence that names the issue it
+   * made, except a branch `undoCreation` leaves and names and what it could not remove, which the log says, keeps no work item, and throws a sentence that names the issue it
    * failed at. Each routing names the framer and the crafter. Each work
    * item is then stored under one request, its setup runs as one creation's
    * does, and no pane of the creation's kind starts: the work is handed

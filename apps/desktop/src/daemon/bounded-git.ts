@@ -1,6 +1,7 @@
-// The start of a git under a limit, for every module of the daemon that runs
-// a git which can start a program of the person's repository: a hook, a clean
-// filter, a merge driver or a file system monitor. Git waits for such a
+// The start of a git under a limit, for every git the daemon's process starts
+// which can start a program of the person's repository: a hook, a clean
+// filter, a merge driver or a file system monitor. A command a session runs
+// starts its own (`chain-command-drops.ts`). Git waits for such a
 // program for as long as it runs, so what waits for git needs an end of its
 // own. `execGit` runs one git and gives what `execFile` gives of it.
 // `commitRunner` runs the commands of one act under one limit and the

@@ -4,8 +4,9 @@
 // worktree's `HEAD` at it and runs the `post-checkout` hook, in that order,
 // and a hook can refuse or hold it at each of the three. Where the worktree
 // is on the branch, the branch is made (`makeBranch`). Where it is not, a
-// branch git made is taken away again (`branchTakenBack`), which the making
-// of the branch that tracks a remote's also uses (`worktrees.ts`). What the
+// branch git made is taken away again where git can and nothing else took it
+// up (`branchTakenBack`), which the making of the branch that tracks a
+// remote's also uses (`worktrees.ts`). What the
 // branch is named is `worktrees.ts#branchName`'s.
 import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
