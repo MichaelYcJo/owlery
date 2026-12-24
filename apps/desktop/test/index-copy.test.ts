@@ -65,9 +65,11 @@ function copiesIn(base: string): () => string[] {
   return () => readdirSync(own).filter((name) => name.startsWith("owlery-index-"));
 }
 
-/** Adds a submodule `sub` to the folder in a commit, checked out at the one commit of a repository of its own, which holds `README.md`. */
+/** Adds a submodule `sub` to the folder in a commit, checked out at the last commit of a repository of its own, which holds `README.md` and `more.txt`. */
 function withSubmodule(folder: string): string {
-  git(folder, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repository("lib").repo, "sub");
+  const { repo } = repository("lib");
+  commitFile(repo, "more.txt");
+  git(folder, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repo, "sub");
   git(folder, "commit", "--quiet", "-m", "a submodule");
   return join(folder, "sub");
 }
@@ -103,11 +105,15 @@ describe("a read of a worktree whose index holds a stale stat leaves the index a
     expect(left()).toEqual(locked);
   });
 
-  it("in a submodule whose own index holds the stale stat, for the source `unstaged` and for a folder of the Files tab (S3)", async () => {
+  it("in a submodule whose own index holds the stale stat, for the source `unstaged`, for the submodule's own hunks where git's settings ask for the diff inside it, and for a folder of the Files tab (S3)", async () => {
     const { worktree, place } = await workItem();
     const left = stale(withSubmodule(worktree), "README.md");
     const before = left();
     expect((await sourceFiles(place, UNSTAGED)).files.map(({ path }) => path)).toEqual(["changed.txt"]);
+    expect(left()).toEqual(before);
+    writeFileSync(join(worktree, "sub", "more.txt"), "changed\n");
+    git(worktree, "config", "diff.submodule", "diff");
+    expect(await sourceFile(place, UNSTAGED, "sub")).toMatchObject({ kind: "text", hunks: [{ lines: [{ kind: "removed" }, { kind: "added", text: expect.stringMatching(/^Subproject commit [0-9a-f]+-dirty$/u) as string }] }] });
     expect(left()).toEqual(before);
     expect((await readFolder(place, "")).entries.find(({ name }) => name === "sub")).toEqual({ name: "sub", kind: "repository", ignored: false, change: "added" });
     expect(left()).toEqual(before);
