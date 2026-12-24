@@ -30,7 +30,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { missedPress } from "./built-app-presses";
 import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
@@ -266,6 +266,25 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(`${PART} .comment-place`);
     const markedInSight = `(() => { const marked = [...document.querySelectorAll('#changes .diff-file[data-path="${long}"] .cm-line.diff-marked')]; const tab = document.getElementById("changes").getBoundingClientRect(); return marked.length === 2 && marked.map((line) => line.textContent).join() === "line 250,line 251" && marked.every((line) => { const box = line.getBoundingClientRect(); return box.top >= tab.top && box.bottom <= tab.bottom; }); })()`;
     await app.until(markedInSight, "the long file's lines 250 and 251 marked and in sight in the Changes tab");
+
+    // The place is scrolled to once: a person who scrolled on to the file's head stays there when a commit of another file has the tab read the file's lines again.
+    const reads = `window.__longReads`;
+    await app.evaluate(`void (${reads} = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); if (message.type === "readDiffFile" && message.path === "${long}") { ${reads}++; } return send.call(this, data); }; })())`);
+    await app.evaluate(`document.querySelector('#changes .diff-file[data-path="${long}"]').scrollIntoView()`);
+    await app.evaluate(FRAMES_PAST);
+    const top = `document.querySelector('#changes .diff-file[data-path="${long}"]').getBoundingClientRect().top`;
+    const from = await app.evaluate<number>(top);
+    expect(await app.evaluate(markedInSight)).toBe(false);
+    writeFileSync(join(a!.worktree, "notes", "next.txt"), "next\n");
+    git(a!.worktree, "add", "notes/next.txt");
+    git(a!.worktree, "commit", "--quiet", "-m", "docs: add a file after the long one");
+    at = head(a!.worktree);
+    gh.answer("view", { out: viewed("2026-12-16T11:00:00Z") });
+    await pressRefresh(app);
+    await app.until(`document.querySelector('#changes .diff-file[data-path="notes/next.txt"]') && ${reads} > 0 && !document.querySelector("#changes[data-reading], #changes [data-reading]")`, "the long file's lines read again at the new head");
+    await app.evaluate(FRAMES_PAST);
+    // A scroll stands at whole pixels where the files' heights do not.
+    expect(Math.abs((await app.evaluate<number>(top)) - from)).toBeLessThanOrEqual(1);
   });
 
   it("shows a comment's new text once its author edited it on GitHub, though its event and the lists are the same (C6, C10, H2)", async () => {

@@ -8,8 +8,8 @@
 // pane's agent does while the person reads, and has the daemon read it at once
 // through that client. The page's socket is wrapped: it
 // notes each read of the tab that waits for its answer and what the daemon
-// last said holds the work item, and it can hold the reads of the list or the
-// acts of the staging controls back and let them go one by one, and send one request under a type the daemon
+// last said holds the work item, and it can hold the reads of the list, those
+// of a file's lines or the acts of the staging controls back and let them go one by one, and send one request under a type the daemon
 // does not know, which the daemon refuses.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -105,8 +105,8 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await read();
   };
 
-  /** Holds each read of the list back from now on, or each act of a staging control. */
-  const hold = (type: "readDiffFiles" | "changeIndex" = "readDiffFiles"): Promise<unknown> => app.evaluate(`window.__tap.hold = ${JSON.stringify(type)}`);
+  /** Holds each read of the list back from now on, or each read of a file's lines, or each act of a staging control. */
+  const hold = (type: "readDiffFiles" | "readDiffFile" | "changeIndex" = "readDiffFiles"): Promise<unknown> => app.evaluate(`window.__tap.hold = ${JSON.stringify(type)}`);
   /** Waits until `count` requests are held back. */
   const heldBack = (count: number): Promise<void> => app.until(`window.__tap.held.length === ${String(count)}`, `${String(count)} requests held back`);
   /** Lets the first read held back go, and waits for its answer. */
@@ -309,6 +309,64 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await letGo();
     await read();
     await standsAt("i.txt", 0);
+    // The press is answered by one scroll: a person who scrolled on stays there at the next commit.
+    await app.evaluate(`document.getElementById("changes").scrollTop -= 700`);
+    await app.evaluate(FRAMES_PAST);
+    await read();
+    const [path, distance] = await inSight();
+    expect(path).not.toBe("i.txt");
+    commit({ "b.txt": lines("b", 2, "b, once more") });
+    await read();
+    await standsAt(path, distance);
+  });
+
+  it("holds the height an added file's first drawing takes, and for a file let go off the screen the height it was drawn at until its counts change (#1000)", async () => {
+    /** The height of a file's body, and how many editors draw it. */
+    const body = (path: string): Promise<[number, number]> => app.evaluate(`(() => { const body = ${find(`${file(path)} .file-body`)}; return [body.getBoundingClientRect().height, body.querySelectorAll(".cm-editor").length]; })()`);
+    const toTop = async (): Promise<void> => {
+      await app.evaluate(`document.getElementById("changes").scrollTop = 0`);
+      await app.evaluate(FRAMES_PAST);
+      await read();
+    };
+    /** That a file not drawn is held at the height its drawing then takes. */
+    const holdsItsDrawing = async (path: string): Promise<void> => {
+      const [held, editors] = await body(path);
+      expect(editors, `${path} is not drawn yet`).toBe(0);
+      await scrollInto(path, 0);
+      expect(await body(path), path).toEqual([held, 1]);
+    };
+    await toTop();
+    commit({ "x.txt": lines("x", 60), "y.txt": lines("y", 60), "z.txt": lines("z", 1) });
+    await read();
+    for (const path of ["x.txt", "z.txt"]) {
+      await holdsItsDrawing(path);
+      await toTop();
+    }
+    // A comment being written makes y.txt's drawing higher than its counts say.
+    await scrollInto("y.txt", 0);
+    const [plain] = await body("y.txt");
+    await app.click(control("y.txt", 3));
+    await app.until(`document.activeElement === ${find(COMPOSER)}`, "the composer under y.txt's third line");
+    await app.evaluate(FRAMES_PAST);
+    const [high] = await body("y.txt");
+    expect(high).toBeGreaterThan(plain);
+    await toTop();
+    commit({ "x.txt": lines("x", 2) });
+    await read();
+    expect(await body("y.txt")).toEqual([high, 0]);
+    await holdsItsDrawing("x.txt");
+    // A file that is drawn keeps its height until its new lines are drawn.
+    const drawn = await body("x.txt");
+    await hold("readDiffFile");
+    commit({ "x.txt": lines("x", 40) });
+    await app.until(`document.querySelector('${file("x.txt")} .counts').textContent.startsWith("+40")`, "x.txt's new counts");
+    expect(await body("x.txt")).toEqual(drawn);
+    await letGo();
+    await read();
+    await scrollInto("y.txt", 0);
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+    commit({ "x.txt": null, "y.txt": null, "z.txt": null });
+    await toTop();
   });
 
   it("gives the keyboard to the next file's staging control though another read started before the one after the act was answered (#952, A11)", async () => {
@@ -356,6 +414,20 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await letGo();
     await read();
     expect(await marked()).toEqual([false, true]);
+    // A read of the file that was asked before the act takes no mark away where it is answered after the act: the list's read that follows the act still waits.
+    await hold("readDiffFile");
+    await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
+    await heldBack(1);
+    await hold();
+    await enter("q.txt");
+    await heldBack(2);
+    await letOneGo(1);
+    expect(await marked()).toEqual([true, true]);
+    await app.evaluate(`${find(staging("q.txt"))}.click()`);
+    await letGo();
+    await app.until(`!${find(file("q.txt"))}`, "q.txt staged by the one press");
+    await read();
+    expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused")`)).toBeNull();
     git(item.worktree, "reset", "--quiet");
     for (const path of ["m.txt", "o.txt", "q.txt"]) rmSync(join(item.worktree, path));
     await show("branch");
