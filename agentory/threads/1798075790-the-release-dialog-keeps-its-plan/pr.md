@@ -1,9 +1,0 @@
-Closes #1928. Closes #1778. In the dialog "Open a release", the plan of a version a person typed went out of sight and was asked again though no release had moved. The daemon reads the close of each open or closing release about every two minutes and notes the time of the read. The dialog took every change it did not know for a move of the release, so it dropped the plan at the next lists it received after such a read. Where the daemon did not refuse the plan at once, each new one cost its calls to GitHub.
-
-The dialog now names what moves a plan: which release it is, its version, its state, the commit it was cut from, its milestone's number and title, a stop, and its close's pull request, merge commit and tag. A plan is asked again where one of them changed. The time of a read, the sentence on what a close waits for, and a field a later version adds drop no plan. A plan can still be older than the remote or GitHub, as it could before. The daemon reads both again when "Open the release" or "Continue with this setup" is pressed, so an old plan opens nothing on its own word. Where the plan shown is a refusal, the press repeats it until the version is typed again or a release moves.
-
-A second guard against two hand-overs at once is gone, since no press reached it. The button is drawn off at the press, and the test that already stood fails where it is not.
-
-The scroll bar of a dialog's list was drawn over the last 16 px of the presses that end a row, such as "Take this number" and "Hand over". The rows of such a list now end before the bar while the list scrolls. A list that fits is drawn as before. The rule holds for every dialog's list, so "Keep" in the archive, "Show" among the hidden repositories and an account's press stand clear too.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
