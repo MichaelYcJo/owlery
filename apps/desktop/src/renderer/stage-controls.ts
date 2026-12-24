@@ -76,6 +76,7 @@ export function takeIndexChanged(message: { requestId: number }): boolean {
   const sent = pending.get(message.requestId);
   if (sent === undefined) return false;
   pending.delete(message.requestId);
+  sent.control.dataset.answered = String(request());
   if (refused?.workItemId === sent.workItemId) refused = null;
   sent.readAgain();
   return true;
@@ -86,15 +87,19 @@ export function takeIndexRefusal(requestId: number, said: string): boolean {
   const sent = pending.get(requestId);
   if (sent === undefined) return false;
   pending.delete(requestId);
+  sent.control.dataset.answered = String(request());
   refused = { workItemId: sent.workItemId, said };
   sent.readAgain();
   return true;
 }
 
-/** Lets the marks of a file's controls go whose act was answered, a refusal among the answers, once the tab has read the file again. */
-export function letMarksGo(file: HTMLElement): void {
-  const waiting = new Set([...pending.values()].map(({ control }) => control));
-  for (const control of file.querySelectorAll<HTMLElement>("button[data-index-act][aria-disabled]")) if (!waiting.has(control)) control.removeAttribute("aria-disabled");
+/** Lets the marks of a file's controls go whose act was answered, a refusal among the answers, once the answer came to a read of the file asked after that. `read` is that read's request. A control's `data-answered` is an id of the same count, taken at the act's answer, so a read asked before it has a lower one. */
+export function letMarksGo(file: HTMLElement, read: number): void {
+  for (const control of file.querySelectorAll<HTMLElement>("button[data-index-act][data-answered]")) {
+    if (read < Number(control.dataset.answered)) continue;
+    control.removeAttribute("aria-disabled");
+    delete control.dataset.answered;
+  }
 }
 
 /** What the tab's bar says of the work item's last refused act, or nothing: the daemon's sentence, which opens with what was not done, with its backticks drawn as code, and git's output as git printed it, its backticks among it. */

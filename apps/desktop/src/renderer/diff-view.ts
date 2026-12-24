@@ -424,9 +424,9 @@ function lineOf(place: FilePlace, top: number): { top: number; now(): number | n
  * drawing holds no hunk.
  */
 function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null): void {
+  letMarksGo(place.element, place.asked ?? 0);
   place.asked = null;
   place.element.toggleAttribute("data-reading", false);
-  letMarksGo(place.element);
   if (place.shows !== null && JSON.stringify(place.shows) === JSON.stringify(shows)) return;
   const keyboard = place.drawing === null ? place.keyboard : place.drawing.keyboard();
   place.keyboard = null;
