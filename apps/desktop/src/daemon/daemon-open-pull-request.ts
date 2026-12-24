@@ -153,8 +153,10 @@ export class OpenPullRequestSubject {
    * (`pull-request-send.ts#clearedBody`), which names the check that the base
    * the chain reads the branch against names in `Test runner`, and on a hotfix
    * branch the hotfix body. Where the sending would open a pull request while
-   * the work item stores one, it reads the stored one again first, and a merge
-   * it finds refuses the press, as a read that fails does
+   * the work item stores one, it reads the stored one again first, and, whether
+   * or not it stores one, it then lists the merged pull requests of the
+   * branch's name. A merge of the branch's own it finds refuses the press, as
+   * a read or a list that fails does
    * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`, which stores the merge). It stores the pull request it opened or tied with the work item, with the comment
    * events and the failed-check events of the one it stored where both have
    * one address, judged against what it read, has the watch read
@@ -187,7 +189,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: () => this.pullRequest.mergedMeanwhile.beforeCreate(item.id), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));

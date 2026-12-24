@@ -19,6 +19,7 @@ import { ignoredSentSays } from "../src/daemon/chain/says";
 import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
+import type { SentBranch } from "../src/daemon/merged-meanwhile";
 import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
 import { commitInspection } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -52,7 +53,9 @@ const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--
  * and a stand-in for gh: the remote, the stand-in, and `send`, which sends
  * the worktree's head as the pull request stage does, for a work item that
  * stores the pull request of the address `follows` or none, and gives the
- * sentence it throws, or `sent` where it threw none.
+ * sentence it throws, or `sent` where it threw none. `asked` holds what was
+ * asked before each create (`Sending.beforeCreate`), which throws `refuses`
+ * where the case gives it.
  */
 async function cleared() {
   const { base, repo, main } = await clearedWork.copy(cleanups);
@@ -69,10 +72,11 @@ async function cleared() {
     return commit;
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
-  const send = async (baseBranch = "main", follows: string | null = null): Promise<string> => {
+  const asked: SentBranch[] = [];
+  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: () => Promise.resolve(), baseBranch, baseCommit: main, title: "Cleared work", testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, title: "Cleared work", testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -87,7 +91,7 @@ async function cleared() {
     gh.release("list");
     return sending;
   };
-  return { base, repo, main, remote, gh, send, sendListing, pushedUnder, upstream };
+  return { base, repo, main, remote, gh, cli, asked, send, sendListing, pushedUnder, upstream };
 }
 
 describe("the sending of a cleared head", () => {
@@ -140,6 +144,32 @@ describe("the sending of a cleared head", () => {
     expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
     expect(on.gh.calls().map((call) => call.slice(0, 4).join(" "))).toEqual(["pr list --head person-named", "pr edit https://github.com/owner/project/pull/4 --body-file", "pr view https://github.com/owner/project/pull/4 --json"]);
     expect(on.upstream()).toBe("refs/heads/person-named");
+  });
+
+  it("asks before a create, and before no tie, with the head and the branch pushed to, and with the branch the upstream names after it where that is another; and leaves that upstream as it stood where the create is refused, so the next sending asks for both names again (#1899, S5 and S6)", async () => {
+    const on = await cleared();
+    expect(await on.send()).toBe("sent");
+    expect(on.asked).toEqual([{ head: head(on.repo), names: [BRANCH] }]);
+    on.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: on.main, body: "", isCrossRepository: false }]) });
+    expect(await on.send()).toBe("sent");
+    expect(on.asked).toHaveLength(1);
+
+    const other = await cleared();
+    other.pushedUnder("person-named");
+    const both = { head: head(other.repo), names: [BRANCH, "person-named"] };
+    expect(await other.send("main", null, "none may open")).toBe("none may open");
+    expect([other.upstream(), other.gh.calls().some((call) => call[1] === "create")]).toEqual(["refs/heads/person-named", false]);
+    expect(await other.send()).toBe("sent");
+    expect([other.asked, other.upstream()]).toEqual([[both, both], `refs/heads/${BRANCH}`]);
+
+    // Where an open pull request stands on the branch pushed to alone, that branch is written as the upstream before the pull request is tied.
+    const tied = await cleared();
+    tied.pushedUnder("person-named");
+    const gh = join(tied.base, "gh-tied");
+    standIn(gh, `case "$1 $2 $4" in "pr list ${BRANCH}") echo '${JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: tied.main, body: "", isCrossRepository: false }])}' ;; *) exec '${tied.gh.gh[0]}' "$@" ;; esac`);
+    tied.cli.gh = [gh];
+    expect(await tied.send()).toBe("sent");
+    expect([tied.asked, tied.upstream(), tied.gh.calls().map((call) => call[1])]).toEqual([[], `refs/heads/${BRANCH}`, ["list", "edit", "view"]]);
   });
 
   it("pushes to the local name and opens the pull request from it where no open pull request of this repository, or more than one, stands on the branch the upstream names, and leaves that branch where it stood, as where the upstream is another remote's (#1473)", async () => {

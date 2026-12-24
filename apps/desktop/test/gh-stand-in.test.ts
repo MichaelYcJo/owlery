@@ -22,7 +22,7 @@
 // a call after its count, with an `rmdir` first on its `PATH`, and the last
 // with an `mv` too: the call keeps its notes, renames its count and lets the
 // lock go once, and removes no lock a later call holds.
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -184,6 +184,21 @@ describe("the stand-in for gh", () => {
       err: "",
     });
     expect(gh.calls()).toEqual([["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS]]);
+  });
+
+  it("answers the list of merged pull requests apart from the list of open ones: with none where the case set no answer, and with that kind's answer alone (#1899)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const run = (args: string[]): Promise<string> => new Promise((resolve, reject) => execFile(gh.gh[0], args, { cwd: made.repo }, (error, stdout) => (error ? reject(error) : resolve(stdout))));
+    const lists = ["open", "merged"].map((state) => ["pr", "list", "--head", "feature", "--state", state, "--json", "number"]);
+    expect(lists.map(callKind)).toEqual(["list", "merged"]);
+    const both = async (): Promise<string[]> => [await run(lists[0] ?? []), await run(lists[1] ?? [])];
+    expect(await both()).toEqual(["[]\n", "[]\n"]);
+    gh.answer("merged", { out: "merged ones" });
+    expect(await both()).toEqual(["[]\n", "merged ones"]);
+    gh.answer("list", { out: "open ones" });
+    expect(await both()).toEqual(["open ones", "merged ones"]);
   });
 
   it("answers the reads of a failed check's output where the case set no answer, with no check run, no annotation, no status and an empty log, keys each by its kind, and lists each among the calls", async () => {
