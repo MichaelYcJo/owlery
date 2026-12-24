@@ -177,6 +177,8 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
+  /** The commit `base` names, whole, read once for the whole standing, at the read of the base's `Test runner` (`standing.ts#standingOf`), and null where it names none. Each walk of the branch's commits made from this standing leaves out the commits this one holds, and none where it is null, so all of them read the base at one moment. */
+  baseHead: string | null;
   /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
   /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */

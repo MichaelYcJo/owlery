@@ -19,7 +19,7 @@ import { roundStage } from "../src/daemon/build-stages";
 import { inspectionStage } from "../src/daemon/stage-records";
 import { inputSince } from "../src/daemon/gate-checks";
 import { gateText } from "../src/daemon/inspection-records";
-import { pathsDroppedSince, pathsSinceCleared } from "../src/daemon/commit-reads";
+import { commitNamed, pathsDroppedSince, pathsSinceCleared } from "../src/daemon/commit-reads";
 import { commitInspection, commitVerdict } from "./chain-roles";
 import { check, cleanups, commitAll, nine, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
 import { dated } from "./dated-commits";
@@ -240,7 +240,7 @@ describe("a cleared inspection over more than one shared commit", () => {
     on(repo, "main", () => git(repo, "rm", "--quiet", "brief.txt"));
   };
   /** What changed of a check's input, every text file, between the cleared commit and the head. */
-  const inputOf = (repo: string, cleared: string) => inputSince(repo, { from: cleared, head: git(repo, "rev-parse", "HEAD").trim(), against: "main", directory: DIRECTORY, config: "agentory/config.json", input: { pathspecs: ["*.txt"], unread: null }, entry: "Broad gate" });
+  const inputOf = async (repo: string, cleared: string) => inputSince(repo, { from: cleared, head: git(repo, "rev-parse", "HEAD").trim(), against: "main", outside: await commitNamed(repo, "main"), directory: DIRECTORY, config: "agentory/config.json", input: { pathspecs: ["*.txt"], unread: null }, entry: "Broad gate" });
 
   it("owes the round for the branch's own commit and for a merge whose resolution a party wrote, in the daemon and in the check and whichever shared commit is the newer, and names in the round's prompt and in the inspection's no commit and no path of the base (S3)", async () => {
     for (const newer of ORDERS) {
@@ -318,6 +318,32 @@ describe("a cleared inspection over more than one shared commit", () => {
     expect(prompt).toContain(`- merge \`${at.slice(0, 7)}\`, whose resolution changed \`side.txt\``);
     expect((await unreadOf(repo, standing)).sort()).toEqual(brought.sort());
     expect((await inputOf(repo, cleared)).since).toContain("brief.txt");
+  }, 60_000);
+
+  it("reads the base at one moment for a standing and the prompts written from it: a commit and a merge the base takes after the standing was read are still the branch's in both prompts, and the next standing leaves them out (S3)", async () => {
+    const { repo } = await worlds.common.before.copy(cleanups);
+    merge(repo, "main", [], () => write(repo, "x", "x, edited in the merge\n"));
+    const at = git(repo, "rev-parse", "HEAD").trim();
+    write(repo, "late.txt", LATE);
+    commitAll(repo, "feat: a late file");
+    const late = git(repo, "rev-parse", "HEAD").trim();
+    const before = git(repo, "rev-parse", "main").trim();
+    const standing = await standingAt(repo);
+    git(repo, "branch", "--quiet", "--force", "main", "HEAD");
+    expect([standing.baseHead, changedOutside(standing), standing.resolved.map(({ merge: made }) => made)]).toEqual([before, ["late.txt"], [at]]);
+    expect(await roundPromptOf(repo, standing)).toContain(`- merge \`${at.slice(0, 7)}\`, whose resolution changed \`x\``);
+    expect(await unreadOf(repo, standing)).toEqual([late]);
+    const next = await standingAt(repo);
+    expect([next.baseHead, changedOutside(next), next.resolved]).toEqual([late, [], []]);
+  }, 60_000);
+
+  it("gives a standing the commit its base names where the caller stores another base before it, where it stores none, and none where the name names no commit (S3)", async () => {
+    const { repo } = await worlds.common.before.copy(cleanups);
+    const at = git(repo, "rev-parse", "HEAD").trim();
+    const main = git(repo, "rev-parse", "main").trim();
+    // A work item with no round's record, whose base is the one the caller names.
+    const headOf = async (base: string, stored: (string | null)[]) => (await standingOf(repo, join(repo, "agentory/threads/2-y"), at, base, "head", stored)).baseHead;
+    expect([await headOf("main", [at, "main"]), await headOf("main", []), await headOf(main, ["main", main]), await headOf("gone", ["gone", main])]).toEqual([main, main, main, null]);
   }, 60_000);
 
   /** Each history that must lapse once the base holds the common commit, with what the daemon names of it. */

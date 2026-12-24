@@ -262,7 +262,7 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   const last = standing.rounds.at(-1);
   if (last === undefined) return null;
   const recordsOnly = last.findings.flatMap(({ number }) => (standing.recordsOnly.includes(number) ? [`round-${String(last.round)}#${String(number)}`] : []));
-  const unread = await commitsOutside(worktree, last.target.commit, inspected, await commitNamed(worktree, standing.base), standing.directory);
+  const unread = await commitsOutside(worktree, last.target.commit, inspected, standing.baseHead, standing.directory);
   return { target: last.target.commit, recordsOnly, unread };
 }
 
