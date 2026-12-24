@@ -33,6 +33,11 @@ The dialog now names what moves a plan: which release it is, its version, its st
 A second guard against two hand-overs at once is gone, since no press reached it. The button is drawn off at the press, and the test that already stood fails where it is not.
 ```
 
+```aicd
+verdict: fixed f66bcd0ca
+answer: The round's texts stand in pr.md and in the header of the module, and both nits are taken in the frame.
+```
+
 ### 2. The header of the module that says what the dialog says does not name what moves a plan
 
 ```aicd
@@ -49,6 +54,11 @@ Why it matters: the header lists, issue by issue, what the module gives the dial
 // (`frame/design.md` S1 to S5), it also names which fields of the releases
 // move a plan, so the dialog drops the plan it holds and asks it again. Like
 // every module of this folder, it draws nothing.
+```
+
+```aicd
+verdict: fixed f66bcd0ca
+answer: The round's texts stand in pr.md and in the header of the module, and both nits are taken in the frame.
 ```
 
 ## Confirmations
