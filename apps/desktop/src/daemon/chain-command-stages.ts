@@ -160,6 +160,9 @@ export const BUILD_IN_A_PANE = {
   unplanned: "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, then run `owed` again.",
 } as const;
 
+/** What `owed` prints at the ruling on a stage's questions, which hands a pane no stage: the daemon's chain alone asks for that ruling and records it. */
+export const RULING_IN_A_PANE = "The work item's `decisions.md` at the branch's head holds a question a stage of the daemon's chain asked, with no ruling. The daemon's chain has the orchestrator rule on it, and a pane records no such ruling. Start the work item's chain in Owlery, and run `owed` again once the ruling is committed.";
+
 /** The step a subcommand records, which the records must owe. It throws a `chain-command-here.ts#Refusal` that names the step they owe where it is another. */
 export function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
@@ -180,7 +183,9 @@ export function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string
                   ? BUILD_OWED.unplanned
                   : step.is === "comments"
                     ? `the pass of the person's line comments, batch ${String(step.batch)}`
-                    : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+                    : step.is === "ruling"
+                      ? "the orchestrator's ruling on a stage's question, which the daemon's chain asks for"
+                      : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "comments" ? "the pass of a batch of line comments" : is === "round" ? "a review round" : is === "gate" ? "a check of the inspector module" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -274,7 +279,10 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * the ceiling and the open findings, and no `chains`, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Where the
  * rounds hold and the route takes no inspection, it prints the step
- * `reviewed` with the last round, which hands no stage. Where the routing
+ * `reviewed` with the last round, which hands no stage. Where the head's
+ * record holds a question of a stage with no ruling, it prints the step
+ * `ruling` with a sentence (`RULING_IN_A_PANE`), and hands no stage: the
+ * daemon's chain alone asks for that ruling. Where the routing
  * names a framer and the branch holds no build, it prints the step `frame`
  * or `framed` with a sentence (`FRAME_IN_A_PANE`), and hands no stage: the
  * framer runs in the daemon's chain alone. Where the routing names a crafter
@@ -318,6 +326,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   // The workflow is read before any prompt is written, so a choice or a file that does not read, or a routing its skeleton refuses, leaves no prompt behind.
   const { workflow, step } = await owedHere(context, at, standing);
   const workItem = basename(at.directory);
+  if (step.is === "ruling") return none({ step: "ruling", says: RULING_IN_A_PANE });
   if (step.is === "parked") return none({ step: "parked" });
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
   if (step.is === "frame" || step.is === "framed") return none({ step: step.is, says: FRAME_IN_A_PANE[step.is] });

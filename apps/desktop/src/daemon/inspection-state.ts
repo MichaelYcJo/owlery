@@ -112,6 +112,7 @@ function lapsedSays(lapse: LapsedPath, commit: string): string {
 /** The sentence of a lapsed inspection where no path but a closing record lapsed it: which step the order owes. */
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
+  if (step.is === "ruling") return `The orchestrator's ruling on a stage's question is owed ${after}.`;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
   if (step.is === "route") return ROUTE_OWED_SAYS;
   if (step.is === "frame") return `The frame is owed ${after}.`;
@@ -148,7 +149,7 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  *   resolution cannot be read or path that is no closing record at which
  *   the inspection lapsed by the head, read against the base the order
  *   reads (`Standing.sinceCleared`), or, where none did, the
- *   step the order owes: the gate, after a merge of the base whose
+ *   step the order owes: the ruling on a stage's question, the gate, after a merge of the base whose
  *   resolution git made or where the base stopped naming the check that ran
  *   the suite in its place, or the verifying round, where the verdict confirms
  *   no close of a finding a small last fix pass owes a confirmation

@@ -65,7 +65,7 @@ export interface MergePassUses {
   kept: string | null;
   /** Names the copy a take-back left on the stage this pass listed, whose failure was stored before it, with `before` the chain's newest stage before the pass (`daemon-chain-start.ts#ChainStartSubject.nameCopy`), and gives whether it did. */
   namesCopy: (back: TakenBack, before: ChainStage | undefined) => boolean;
-  /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-chain-run.ts#ChainRunSubject.runRuling`). */
+  /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-ruling.ts#runRuling`). */
   ruling: (round: number, asks: Ask[]) => Promise<void>;
 }
 

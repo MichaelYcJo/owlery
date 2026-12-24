@@ -16,7 +16,7 @@ import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/sta
 import { readRoundRecord } from "../src/daemon/round-record";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { closingRecord, stepOwed } from "../src/daemon/chain/step";
-import { withQuestion } from "../src/daemon/decision-record-text";
+import { withDecision, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
 import { routeAt, workItemInspection } from "../src/daemon/inspection-state";
@@ -219,6 +219,25 @@ describe("the inspection a branch's head holds", () => {
     });
     expect(git(repo, "diff", "--name-only", gate, "HEAD").trim().split("\n")).toEqual([`${DIRECTORY}/inspection.md`, `${DIRECTORY}/trail/gate.md`]);
     expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The work item waits for the answers to its open questions after the cleared commit \`${gate.slice(0, 7)}\`.` });
+  });
+
+  it("is lapsed where the head holds a stage's question with no ruling that the cleared commit held too, says that the orchestrator's ruling is owed, and reads no ruling the worktree alone holds, and is cleared where the head holds the ruling (#1969, Q17)", async () => {
+    const asked = withStageQuestion("", { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "proofer", at: { stage: "round", number: 1 }, options: [], default: null });
+    const ruled = withDecision(asked, { kind: "chosen", decided: "The draft store.", grounds: "On question 1: it is the easiest to undo.", by: "orchestrator" });
+    const holding = (text: string) =>
+      clearedBranch({
+        before: (folder) => {
+          write(folder, `${DIRECTORY}/decisions.md`, text);
+          commitAll(folder, "chore: record a question of a stage");
+        },
+      });
+    const { repo, gate, inspection } = holding(asked);
+    const lapsed = { state: "lapsed", commit: gate, why: `The orchestrator's ruling on a stage's question is owed after the cleared commit \`${gate.slice(0, 7)}\`.` };
+    expect(await inspection()).toEqual(lapsed);
+    write(repo, `${DIRECTORY}/decisions.md`, ruled);
+    expect(await inspection()).toEqual(lapsed);
+    const settled = holding(ruled);
+    expect(await settled.inspection()).toEqual({ state: "cleared", commit: settled.gate, why: null });
   });
 
   it("is lapsed where the routing the cleared commit held names a crafter and no round record stands, as records written by hand can, and says that the build of the plan's open phase is owed, or a plan where none stands and nothing is built (Scope item 11 of #54)", async () => {

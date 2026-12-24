@@ -504,12 +504,13 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
  * acts on the step the records owe. It does nothing where the head holds no
  * judgment, at the step `parked`, whose answers come first, and at the step
  * `route`, whose judgment on the built diff rewrites the route the questions
- * would name. It throws what `commitRecords` throws, a record that cannot be
+ * would name. Where a ruling on a stage's question is owed, the step read is the
+ * one the records owe after it, so neither is missed behind it. It throws what `commitRecords` throws, a record that cannot be
  * read among the causes, with nothing committed.
  */
 export async function commitRouteOwes(place: Place, standing: Standing, skeleton: SkeletonName, requested: boolean, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const judgment = judgmentOf(standing);
-  if (judgment === null || ["parked", "route"].includes(stepUnder(skeleton, standing).is)) return false;
+  if (judgment === null || ["parked", "route"].includes(stepUnder(skeleton, { ...standing, unruledQuestions: [] }).is)) return false;
   const { worktree, directory } = place;
   const file = join(directory, RECORD_FILE);
   const atHead = async (name: string): Promise<string> => (await fileAt(worktree, standing.head, join(standing.directory, name))) ?? "";

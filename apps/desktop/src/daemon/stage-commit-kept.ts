@@ -36,7 +36,7 @@ export interface KeptText {
   after: string | null;
 }
 
-/** What follows the commit: the questions the orchestrator rules on, as `daemon-chain-run.ts#ChainRunSubject.runRuling` takes them, or null, and the sentence the stage fails or the chain stops with, or null. */
+/** What follows the commit: the questions the orchestrator rules on, as `daemon-ruling.ts#runRuling` takes them, or null, and the sentence the stage fails or the chain stops with, or null. */
 export interface KeptThen {
   asks: { asked: Asker; round: number; questions: Ask[] } | null;
   stops: string | null;
