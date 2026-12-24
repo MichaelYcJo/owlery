@@ -114,6 +114,26 @@ The work changes no flow a user follows. The person presses "Mark taken" as befo
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 단계가 올리는 이슈는 PR을 바꾸지 않고, 단계를 끝냈다고 표시하면 브랜치에 커밋이 생겨 검수가 무효가 되기 때문입니다.
   to: 그 단계가 올리는 이슈는 PR을 바꾸지 않기 때문입니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge
+  to: Wherever the work happens, a commit that lands after the inspection and changes more than the closing records lapses it, but for a merge
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 어디서 작업하든 검수 뒤에 커밋이 들어오면 검수가 효력을 잃습니다.
+  to: 어디서 작업하든 검수 뒤에 마감 기록보다 많이 바꾼 커밋이 들어오면 검수가 효력을 잃습니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Both paths end in the same inspection, and a commit that lands after the inspection lapses it, but
+  to: Both paths end in the same inspection, and a commit that lands after the inspection and changes more than the closing records lapses it, but
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 두 길 모두 끝은 같은 검수이고, 검수 뒤에 커밋이 들어오면 효력을 잃습니다.
+  to: 두 길 모두 끝은 같은 검수이고, 검수 뒤에 마감 기록보다 많이 바꾼 커밋이 들어오면 효력을 잃습니다.
 
 ## Statements of a rewritten fact
 
@@ -131,6 +151,8 @@ git grep -n -E "only files that may follow|[Tt]he closing records are|touching o
 | `docs/aicd.ko.md` *작업의 디렉터리*, "**마감 기록은" | stands, as its English edition does |
 | `docs/architecture.md` *Code runs the order, the orchestrator judges*, "The records root's `config.json` is always input" | stands: the step counts as a closing record, and closing records are never input |
 | `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, "마감 기록은 결코 입력이 아닙니다" | stands, as its English edition does |
+| `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, each "a commit that lands after the inspection lapses it", and the same sentences of its Korean edition | rewritten: found by phase 3, since the command above prints none of them |
+| `README.md` and `README.ko.md`, "A commit pushed after the inspection lapses it" | rewritten: found by phase 3, as the row above |
 | `docs/product.md` *File explorer and editor*, "The closing records of a work item, which no reading" | stands: it speaks of the files the window does not save, which stay the same |
 | `docs/product.ko.md` *파일 탐색기와 편집기*, the sentence on the closing records | stands, as its English edition does |
 | `apps/desktop/role-bundle/docs/forms/the-inspection.md` *The inspection*, "The closing records are" and "a change to any other file on the branch owes a new run" | rewritten |
