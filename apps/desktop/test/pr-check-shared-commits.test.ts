@@ -8,6 +8,9 @@
 // chain's order is read there too: it owes no review round for the commits the
 // base holds, and owes one for a commit or a resolution of the branch's own.
 // A daemon that merges such a branch stands in `daemon-shared-commit.test.ts`.
+// Which work items the check takes for the pull request's own over such a
+// history is read there too, and what the daemon's prompts and steps say the
+// branch changed in `chain-command-shared-commits.test.ts`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +24,7 @@ import { inputSince } from "../src/daemon/gate-checks";
 import { gateText } from "../src/daemon/inspection-records";
 import { commitNamed, pathsDroppedSince, pathsSinceCleared } from "../src/daemon/commit-reads";
 import { commitInspection, commitVerdict } from "./chain-roles";
-import { check, cleanups, commitAll, nine, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
+import { check, cleanups, commitAll, nine, rootedBuild, routing, run, runsTheCheck, write } from "./pr-check-cases";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -535,5 +538,64 @@ describe("a cleared inspection over more than one shared commit", () => {
         expect(await lapsedAt({ ...made, cleared: commitVerdict(repo, { workItem: "1-x" }) })).toEqual([]);
       });
     }
+  }, 60_000);
+});
+
+describe("what a pull request changed, over more than one shared commit", () => {
+  const OTHER = "agentory/threads/2-y";
+  const OLD = "agentory/threads/0-z";
+  /** The common commit is another work item's, which declares itself and writes a record that stood before it; the base's own commit writes a file. */
+  const DECLARED: Shares = {
+    common: (repo) => {
+      write(repo, `${OTHER}/routing.md`, routing("2-y", "other"));
+      write(repo, `${OLD}/routing.md`, routing("0-z", "older"));
+    },
+    base: (repo) => write(repo, "base.txt", nine("base", "nine")),
+  };
+  const worlds = Object.fromEntries(ORDERS.map((newer) => [newer, world(built(newer, true, DECLARED))])) as Record<Newer, ReturnType<typeof world<{ base: string; repo: string; cleared: string }>>>;
+  const binary = world(built("base", true, { common: (repo) => write(repo, `${OTHER}/routing.md`, "\0common"), base: (repo) => write(repo, `${OTHER}/routing.md`, "\0base") }, (repo) => write(repo, `${OTHER}/routing.md`, "\0common")));
+  /** What the check prints reading the working tree. */
+  const ofTheWorktree = (made: { base: string; repo: string }) => run(made, { args: ["--worktree"] });
+
+  it("judges this pull request's work item alone, at HEAD and in the working tree, and not the one whose commit both hold and whose declaration the base holds too (S5)", async () => {
+    for (const newer of ORDERS) {
+      const made = await worlds[newer].copy(cleanups);
+      baseTakesOther(made.repo);
+      expect(shared(made.repo, "HEAD"), newer).toBe(2);
+      for (const { exit, output } of [check(made, "ready", false, false), await ofTheWorktree(made)]) {
+        expect(exit, `${newer}: ${output}`).toBe(0);
+        // The check says so of the body where it judged a work item, and this one's records pass.
+        expect(output, newer).toContain("not read: the pull request's body");
+        expect(output, newer).not.toContain(OTHER);
+      }
+    }
+  }, 60_000);
+
+  it("reads a work item's directory this pull request removed whole as a settle, where the common commit wrote it and whichever shared commit is the newer (S5)", async () => {
+    for (const newer of ORDERS) {
+      const made = await worlds[newer].copy(cleanups);
+      baseTakesOther(made.repo);
+      git(made.repo, "rm", "--quiet", "-r", OLD);
+      commitAll(made.repo, "docs: settle an older work item");
+      const lines = printed(made).split("\n").filter((line) => line.startsWith(OLD));
+      expect(lines, newer).toEqual([expect.stringContaining("retired: a settle")]);
+    }
+  }, 60_000);
+
+  it("reads from the one commit `git merge-base` prints where git makes no merge of the two (S5a)", async () => {
+    const made = await worlds.base.copy(cleanups);
+    baseTakesOther(made.repo);
+    await under(made, '[ "$a" = "--write-tree" ] && exit 129', async () => {
+      expect(printed(made)).toContain(OTHER);
+      expect((await ofTheWorktree(made)).output).toContain(OTHER);
+    });
+  }, 60_000);
+
+  it("counts a declaration at which the shared commits conflict among the changed ones, where the head holds what git's merge of them kept (S5a)", async () => {
+    // Git merges no binary file, so its merge holds the common commit's side whole, which is the branch's too, and the diff from it names no change there.
+    const made = await binary.copy(cleanups);
+    baseTakesOther(made.repo, "a merge commit", () => write(made.repo, `${OTHER}/routing.md`, "\0base"));
+    expect(shared(made.repo, "HEAD")).toBe(2);
+    expect(printed(made)).toContain(`${OTHER}/routing.md`);
   }, 60_000);
 });

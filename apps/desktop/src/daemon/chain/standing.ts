@@ -324,7 +324,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).some((path) => !inFolder(path, from(directory))));
+  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).paths.some((path) => !inFolder(path, from(directory))));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;
   // The rounds a reframe followed, by the lines the pull request check reads under the mark.

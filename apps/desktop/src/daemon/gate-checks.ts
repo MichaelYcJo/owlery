@@ -4,8 +4,7 @@
 // `config.json` holds them (`checkCommandOf`, `commandsOf`, `checkInputOf`),
 // what changed of a check's input since its newest passed run
 // (`inputSince`), and what the branch changed of a check's command or input
-// since the commit it last shared with its base (`checkChanges`), which the
-// inspection's prompt names.
+// since it left its base (`checkChanges`), which the inspection's prompt names.
 //
 // A check's command is the value of `Broad gate` where its `config` is
 // `Broad gate`, and otherwise the value of the entry of `Heavy commands` its
@@ -20,7 +19,7 @@
 //
 // It runs no command and writes no file: it reads the commits through git.
 import { posix } from "node:path";
-import { fileAt, pathsBetween, pathsDroppedSince, pathsOfCommits, sharedCommit } from "./commit-reads";
+import { branchedAt, fileAt, pathsBetween, pathsDroppedSince, pathsOfCommits } from "./commit-reads";
 import { inspectorFileOf } from "./inspector-repository";
 import { CHECK_INPUTS_KEY, type GateInput, configFrom, defaultGateInput, gateInputOf, heavyCommandsFrom } from "./records-place";
 import { BROAD_GATE_CHECK, type Check, OWL_CHAIN, type Reading, WorkflowRefusal, checksForm } from "./workflow";
@@ -147,11 +146,19 @@ export async function inputSince(worktree: string, given: { from: string; head: 
   return { since: [...since, ...walked.filter((path) => !since.includes(path))], dropped, between, input };
 }
 
-/** A value of `config.json` that a check runs or reads and that differs between the commit the branch last shared with its base and the inspected commit: the check, the key as a sentence names it, and the value at each commit as JSON's text, or null where that commit's `config.json` holds no such key. */
+/**
+ * A value of `config.json` that a check runs or reads and that the branch
+ * changed up to the inspected commit since it left its base: the check, the
+ * key as a sentence names it, and the value at the inspected commit (`after`)
+ * and where the two went apart (`before`), each as JSON's text, or null where
+ * `config.json` holds no such key there. `before` is a list of each shared
+ * commit with its value where the branch and its base share more than one and
+ * those conflict at `config.json`, so no one value stood where they went apart.
+ */
 export interface CheckChange {
   check: string;
   key: string;
-  before: string | null;
+  before: string | null | { commit: string; value: string | null }[];
   after: string | null;
 }
 
@@ -178,19 +185,32 @@ function checkValues(configText: string | null, check: Check): [string, string |
 /**
  * Each value of a check of `checks` that the records root's `config.json`,
  * `config` from the repository's top, holds differently at the commit
- * `target` and at the commit `target` last shared with `base`, a name git
- * reads as a commit (H5 of #768): the check's command and its entry of
- * `Check inputs`, a key one commit lacks among them, in the list's order and
- * the command first. None where the two share no commit and where nothing
- * differs. A check runs the command the branch's own `config.json` holds, so
+ * `target` and where `target` and `base`, a name git reads as a commit, went
+ * apart (`commit-reads.ts#branchedAt`, H5 of #768): the check's command and
+ * its entry of `Check inputs`, a key one side lacks among them, in the
+ * list's order and the command first. Where the commits the two share
+ * conflict at `config`, a value is named only where the one at `target`
+ * differs from the one at each of them. None where the two share no commit
+ * and where nothing differs. A check runs the command the branch's own `config.json` holds, so
  * the inspection's prompt names each, for the inspector to judge whether the
  * branch weakened its own checks. It throws git's words where git cannot
  * read a commit.
  */
 export async function checkChanges(worktree: string, config: string, target: string, base: string, checks: readonly Check[]): Promise<CheckChange[]> {
-  const shared = await sharedCommit(worktree, target, base);
-  if (shared === null) return [];
-  const [before, after] = await Promise.all([fileAt(worktree, shared, config), fileAt(worktree, target, config)]);
+  const fork = await branchedAt(worktree, target, base);
+  if (fork === null) return [];
+  const { commits, conflicts } = fork.shared;
+  if (conflicts.includes(config)) {
+    const [after, ...texts] = await Promise.all([target, ...commits].map((commit) => fileAt(worktree, commit, config)));
+    return checks.flatMap((check) => {
+      const were = texts.map((text) => checkValues(text ?? null, check));
+      return checkValues(after ?? null, check).flatMap(([key, value], index): CheckChange[] => {
+        const before = commits.map((commit, at) => ({ commit, value: were[at]?.[index]?.[1] ?? null }));
+        return before.some((each) => each.value === value) ? [] : [{ check: check.name, key, before, after: value }];
+      });
+    });
+  }
+  const [before, after] = await Promise.all([fileAt(worktree, fork.commit, config), fileAt(worktree, target, config)]);
   return checks.flatMap((check) => {
     const was = checkValues(before, check);
     return checkValues(after, check).flatMap(([key, value], index) => (value === was[index]?.[1] ? [] : [{ check: check.name, key, before: was[index]?.[1] ?? null, after: value }]));

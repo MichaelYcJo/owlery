@@ -22,6 +22,7 @@ import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
 import type { RunnerChanges } from "../test-runner-changes";
+import { sharedConflictLines } from "./shared-conflict-lines";
 import { runnerChangeLines, runnerLine } from "./test-runner-lines";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
@@ -135,7 +136,9 @@ export const MERGES_READ =
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
  * decisions where one stands, the inspection the round follows where
- * `lapsed` names one, the paths the reviewed commits changed, the merges
+ * `lapsed` names one, the paths the reviewed commits changed, those at
+ * which the commits the branch and its base share conflict where `conflicts`
+ * names any (`shared-conflict-lines.ts#sharedConflictLines`), the merges
  * among them (`mergesLines`) and the runs of lines a merge dropped where
  * `dropped` names any, the
  * files of the work item's workflow the branch changed where `changed` names
@@ -184,7 +187,7 @@ export const MERGES_READ =
  * account against the merge's resolution, which the diff holds
  * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
@@ -209,6 +212,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     given.paths.length === 0 ? "The reviewed commits changed no path." : "The reviewed commits changed these paths:",
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...sharedConflictLines(given.conflicts ?? []),
     ...mergesLines(given.merges ?? []),
     ...droppedLines(given.dropped ?? []),
     ...workflowChangedLines(given.changed ?? null),
@@ -384,16 +388,19 @@ function checkLines(checks: readonly { name: string; commit: string | null; afte
  * The lines of the inspection's prompt that name each value of `config.json`,
  * at `config`, a check of the inspector module runs or reads that the branch
  * changed (`gate-checks.ts#checkChanges`): the check, the key and both
- * values, `absent` where a commit's file lacks the key. None where nothing
+ * values, `absent` where a commit's file lacks the key, and in the place of
+ * the first the value at each shared commit where those conflict in the
+ * file. None where nothing
  * changed, so an inspection under the Owl Chain's module whose branch changed
  * no such value reads as it always has.
  */
 function checkChangeLines(changes: readonly CheckChange[], config: string): string[] {
   if (changes.length === 0) return [];
   const value = (said: string | null): string => (said === null ? "absent" : `\`${said}\``);
+  const was = (before: CheckChange["before"]): string => (before === null || typeof before === "string" ? `${value(before)} at that commit` : `${before.map((each) => `${value(each.value)} at \`${each.commit.slice(0, 7)}\``).join(" and ")}, the commits it last shared with its base, which conflict in that file`);
   return [
     `The branch changed these values of \`${config}\` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own \`config.json\` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:`,
-    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${value(before)} at that commit, ${value(after)} at your target`),
+    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${was(before)}, ${value(after)} at your target`),
     "",
   ];
 }
@@ -408,7 +415,9 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * (`issue-record.ts#ISSUE_FILE`), and that the work item names no issue
  * where none does, the paths the branch changed, the files of the work
  * item's workflow the branch changed where `changed` names any
- * (`workflowChangedLines`), and the branch's diff, cut at
+ * (`workflowChangedLines`), the paths at which the commits the branch and its
+ * base share conflict where `conflicts` names any
+ * (`shared-conflict-lines.ts#sharedConflictLines`), and the branch's diff, cut at
  * `PROMPT_DIFF_CHARS` characters with a line that says so. Every path but the worktree's is from the top of the worktree
  * the prompt names (`openingLine`). The form of the answer is named by the
  * inspector's definition, whose paths are the bundle's, so the prompt gives
@@ -490,7 +499,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -529,6 +538,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.paths.length === 0 ? `The branch changed no path ${since}.` : `The branch changed these paths ${since}:`,
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...sharedConflictLines(given.conflicts ?? []),
     ...workflowChangedLines(given.changed ?? null),
     ...checkChangeLines(given.checkChanges ?? [], config),
     ...(given.runnerChanges ? runnerChangeLines(given.runnerChanges, given.testRunner ?? null, config) : []),

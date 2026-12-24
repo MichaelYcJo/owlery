@@ -85,10 +85,50 @@ export async function holdsCommit(worktree: string, holder: string, held: string
   return false;
 }
 
-/** The commit two names last shared, whole: what `git merge-base` prints for them, which is one of them where they share more than one (`shared-state.ts` reads them all). Null where they share none, and where either names no commit. */
+/**
+ * One commit two names both hold, whole: what `git merge-base` prints for
+ * them, which is one of them where they share more than one newest commit.
+ * Null where they share none, and where either names no commit. It is read
+ * where any such commit answers: whether the two share one at all
+ * (`chain/standing.ts#whyNoBase`), the base's commit a chain's records name
+ * (`chain/standing.ts#baseOf`), and how far back on the branch's own line
+ * its newest commit of a kind is searched for (`chain/standing.ts#standingOf`).
+ * What a branch changed is read from `branchedAt` or `sinceFork`, since what
+ * only another shared commit holds would read as the branch's own here.
+ */
 export async function sharedCommit(worktree: string, one: string, other: string): Promise<string | null> {
   const asked = await gitIn(worktree, ["merge-base", one, other]);
   return asked.failed ? null : (asked.printed[0] ?? null);
+}
+
+/**
+ * Where two names went apart, as a commit to read what one of them changed
+ * from: the state they last shared (`shared-state.ts#sharedState`), or
+ * `sharedCommit` where git makes no merge of the commits they share.
+ * `merged` is true where it is git's merge of more than one shared commit: a
+ * commit no name holds, whose ancestors are what the shared commits hold, so
+ * a walk that leaves it out leaves each of them out. `shared` is the state
+ * it was read from. Null where the two share no commit, and where either
+ * names none.
+ */
+export async function branchedAt(worktree: string, one: string, other: string): Promise<{ commit: string; merged: boolean; shared: SharedState } | null> {
+  const shared = await sharedState(worktree, one, other);
+  if (shared.state !== null) return { commit: shared.state, merged: shared.commits.length > 1, shared };
+  const commit = shared.commits.length === 0 ? null : await sharedCommit(worktree, one, other);
+  return commit === null ? null : { commit, merged: false, shared };
+}
+
+/**
+ * What `git diff` is given to print what `to` changed since `from` and it
+ * went apart: the state the two last shared and `to`, with the paths at which
+ * the commits they share conflict, where that state holds what git's merge
+ * wrote; or `<from>...<to>`, which git reads from one shared commit, where
+ * they have no shared state. In the second case the diff throws git's words
+ * where the two share no commit and where either names none.
+ */
+async function sinceFork(worktree: string, from: string, to: string): Promise<{ range: string[]; conflicts: string[] }> {
+  const { state, conflicts } = await sharedState(worktree, to, from);
+  return state === null ? { range: [`${from}...${to}`], conflicts: [] } : { range: [state, to], conflicts };
 }
 
 /** What a chain asks git of its base at one head, each question as the function of its name states it. */
@@ -647,30 +687,38 @@ export async function pathsDroppedSince(worktree: string, from: string, to: stri
 
 /**
  * What `to` changed against `from`, as `git diff` prints it: the paths, and
- * the diff's text. With `sinceFork` the diff is from the commit the two last
- * shared, so what `from` gained since is no part of it. It throws git's
- * words where either names no commit.
+ * the diff's text. With `forked` the diff is from the state the two last
+ * shared (`sinceFork`), so what `from` gained since is no part of it, and
+ * neither is what any commit they share holds. `conflicts` are then the
+ * paths at which those commits conflict, each among the paths too, whether
+ * or not the diff's text shows a change there, and none without `forked`. It
+ * throws git's words where either names no commit.
  */
-export async function diffBetween(worktree: string, from: string, to: string, sinceFork: boolean): Promise<{ paths: string[]; text: string }> {
-  const range = `${from}${sinceFork ? "..." : ".."}${to}`;
-  const [paths, text] = await Promise.all([git(worktree, ["diff", "--name-only", "-z", range], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", range], BRANCH_OUTPUT_BYTES)]);
-  return { paths: nulPaths(paths), text };
+export async function diffBetween(worktree: string, from: string, to: string, forked: boolean): Promise<{ paths: string[]; text: string; conflicts: string[] }> {
+  const { range, conflicts } = forked ? await sinceFork(worktree, from, to) : { range: [from, to], conflicts: [] };
+  const [paths, text] = await Promise.all([git(worktree, ["diff", "--name-only", "-z", ...range, "--"], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...range, "--"], BRANCH_OUTPUT_BYTES)]);
+  return { paths: [...new Set([...nulPaths(paths), ...conflicts])], text, conflicts };
 }
 
-/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain/standing.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
-export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
+/** The paths `to` changed since the state it last shared with `from` (`sinceFork`), each once, in git's order, a file that was moved as both of its paths; then, of `conflicts`, the paths at which the commits they share conflict, each that git named no change at. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain/standing.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
+export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<{ paths: string[]; conflicts: string[] }> {
+  const { range, conflicts } = await sinceFork(worktree, from, to);
+  const changed = nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", ...range, "--"], BRANCH_OUTPUT_BYTES));
+  return { paths: [...new Set([...changed, ...conflicts])], conflicts };
 }
 
 /**
  * What `to` changed outside `folder`, a folder from the worktree's top,
- * since the commit it last shared with `from`: each path with the lines it
- * added and removed, as `git diff --numstat` counts them and a binary file
- * as none, and the diff's text of those paths. It throws git's words where
+ * since the state it last shared with `from` (`sinceFork`): each path with
+ * the lines it added and removed, as `git diff --numstat` counts them and a
+ * binary file as none, and the diff's text of those paths. A path outside
+ * the folder at which the commits they share conflict is among them, with no
+ * line where the diff shows no change there. It throws git's words where
  * either names no commit.
  */
 export async function changedOutside(worktree: string, from: string, to: string, folder: string): Promise<{ paths: { path: string; added: number; removed: number }[]; text: string }> {
-  const args = ["--no-renames", `${from}...${to}`, "--", ".", `:(exclude)${folder}`];
+  const { range, conflicts } = await sinceFork(worktree, from, to);
+  const args = ["--no-renames", ...range, "--", ".", `:(exclude)${folder}`];
   const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...args], BRANCH_OUTPUT_BYTES)]);
   const paths = counts
     .split("\0")
@@ -679,7 +727,9 @@ export async function changedOutside(worktree: string, from: string, to: string,
       const [added = "", removed = "", path = ""] = row.replace(/^\n+/, "").split("\t");
       return { path, added: Number(added) || 0, removed: Number(removed) || 0 };
     });
-  return { paths, text };
+  const inFolder = ownPath(folder);
+  const counted = new Set(paths.map(({ path }) => path));
+  return { paths: [...paths, ...conflicts.filter((path) => !counted.has(path) && !inFolder(path)).map((path) => ({ path, added: 0, removed: 0 }))], text };
 }
 
 /** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. */
