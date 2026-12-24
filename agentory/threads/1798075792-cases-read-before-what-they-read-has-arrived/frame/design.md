@@ -55,15 +55,15 @@ No message between the daemon and the window changes its form. The refusal `arch
 ## Rule changes
 
 - change
-  file: docs/testing.md
-  section: Waits
-  from: A sign is the answer that carries the act's `requestId`, the lists that carry the state the act set, or the refusal `apps/desktop/test/daemon-run.ts#settled` waits for after the act's answer.
-  to: A sign is the answer that carries the act's `requestId`, the lists that carry the state the act set, the refusal `apps/desktop/test/daemon-run.ts#settled` waits for after the act's answer, or, for what the daemon reads from git as a client connects, the lists `apps/desktop/test/daemon-run.ts#listsRead` gives. `ready` waits for that read no longer than `readyWaitMs`, so it can come before what the read finds.
-- change
   file: docs/testing.ko.md
   section: 기다림
-  from: 표시는 그 일의 `requestId`를 단 답, 그 일이 정한 상태를 담은 목록, 또는 그 일의 답 뒤에 `apps/desktop/test/daemon-run.ts#settled`가 기다리는 거절입니다.
-  to: 표시는 그 일의 `requestId`를 단 답, 그 일이 정한 상태를 담은 목록, 그 일의 답 뒤에 `apps/desktop/test/daemon-run.ts#settled`가 기다리는 거절, 또는 클라이언트가 연결될 때 데몬이 git에서 읽는 것이라면 `apps/desktop/test/daemon-run.ts#listsRead`가 주는 목록입니다. `ready`는 그 읽기를 `readyWaitMs`까지만 기다리므로, 읽기가 찾은 것보다 먼저 올 수 있습니다.
+  from: **자기가 보낸 일 뒤에 데몬의 기록이나 저장소나 git을 읽는 테스트는 데몬이 그 일에 답했다는 표시가 온 뒤에 읽고, 데몬의 타이머에 걸린 것이 사실인 테스트는 벽시계를 읽는 대신 그 타이머가 기다리는 것을 붙잡습니다.** 표시는 그 일의 `requestId`를 단 답, 그 일이 정한 상태를 담은 목록, 또는 그 일의 답 뒤에 `apps/desktop/test/daemon-run.ts#settled`가 기다리는 거절입니다.
+  to: **자기가 보낸 일 뒤에 데몬의 기록이나 저장소나 git을 읽는 테스트는 데몬이 그 일에 답했다는 표시가 온 뒤에 읽고, 데몬의 타이머에 걸린 것이 사실인 테스트는 벽시계를 읽는 대신 그 타이머가 기다리는 것을 붙잡습니다.** 표시는 그 일의 `requestId`를 단 답, 그 일이 정한 상태를 담은 목록, 그 일의 답 뒤에 `apps/desktop/test/daemon-run.ts#settled`가 기다리는 거절, 또는 클라이언트가 연결될 때 데몬이 git에서 읽는 것이라면 `apps/desktop/test/daemon-run.ts#listsRead`가 주는 목록입니다. `ready`는 그 읽기를 `readyWaitMs`까지만 기다리므로, 읽기가 찾은 것보다 먼저 올 수 있습니다.
+- change
+  file: docs/testing.md
+  section: Waits
+  from: **A case that reads the daemon's record, its store or git after an act it sent reads them once the daemon's sign that it answered the act has come, and a case whose fact turns on a timer of the daemon holds what the timer waits on rather than reading the wall clock.** A sign is the answer that carries the act's `requestId`, the lists that carry the state the act set, or the refusal `apps/desktop/test/daemon-run.ts#settled` waits for after the act's answer.
+  to: **A case that reads the daemon's record, its store or git after an act it sent reads them once the daemon's sign that it answered the act has come, and a case whose fact turns on a timer of the daemon holds what the timer waits on rather than reading the wall clock.** A sign is the answer that carries the act's `requestId`, the lists that carry the state the act set, the refusal `apps/desktop/test/daemon-run.ts#settled` waits for after the act's answer, or, for what the daemon reads from git as a client connects, the lists `apps/desktop/test/daemon-run.ts#listsRead` gives. `ready` waits for that read no longer than `readyWaitMs`, so it can come before what the read finds.
 
 ## Removes
 
