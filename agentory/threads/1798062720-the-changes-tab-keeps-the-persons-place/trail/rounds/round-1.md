@@ -29,6 +29,11 @@ The part of #1000 that says a scrolled list moves when it is read again does hol
 
 The 8 px are the 4 px that `@codemirror/view` 6.44.2 puts above and below `.cm-content`. A drawn body sets `min-height` to 0 itself, so the rule reaches undrawn bodies alone. The fix owes a case that reads an added file's height before and after its first drawing. It also owes the records: `pr.md`, `changelog.md`, the `chosen` row, the *Out* item and Q1 then speak only of a file with lines of context or several hunks. The search above is a sample, since a sentence can state the fact in other words.
 
+```aicd
+verdict: fixed 690833b7b
+answer: The rule of `apps/desktop/src/renderer/index.html` holds the editor's 8 px. The case "holds the height an added file's first drawing takes" (cd49e15b7) reads the held and the drawn height of a file of 60 lines and of one line, so it goes red where the editor's padding or the rule changes, and it did with 6 px in the rule. `pr.md`, `changelog.md`, Q1, the row of `frame/plan.md` and `frame/design.md` (opening paragraph, *Scope* item 10, the *Out* item, A20, *What the daemon could do*) now speak of files with lines of context or several hunks. They say "fewer than 2,000 lines" of an added file, since `ROWS_KEPT` of `apps/desktop/src/renderer/diff-view.ts` ends the room there. The finding's search still prints those corrected places, the editor's own guess of lines it has not drawn in `trail/phases/phase-1.md`, `trail/phases/phase-2.md`, `changes-place.ts` and `diff-editor.ts`, and texts on guessed costs. Each stands.
+```
+
 ### 2. A file that was drawn, scrolled away and then changed keeps the height of its old diff
 
 ```aicd
@@ -48,6 +53,11 @@ Why it matters: `letGo` writes the height of the drawing it lets go as an inline
 ```
 
 It replaces the one line that sets `--rows`. `drawList` runs inside `keepPlace`, so a height that changes above the person moves nothing they read. A file whose counts stayed keeps its measured height. With it and finding 1's rule the probe read 57.5 px. The fix owes a case, and the comment above the line stays true with the sentence added here.
+
+```aicd
+verdict: fixed 690833b7b
+answer: The round's lines are taken as given. The same case holds a changed file at its new counts, a file with an open comment at its drawn height while its counts stay, and a drawn file at its height until its new lines come. Three breaks of the condition were each red. One path stays: a file whose counts changed and that leaves the screen between the list's answer and its lines' answer keeps the old height until the counts change again or it is drawn. `gaps.md` *Not done* names it.
+```
 
 ### 3. A staging control is freed by a read of its file that was asked before the act, so a second press sends the act again
 
@@ -85,6 +95,11 @@ export function letMarksGo(file: HTMLElement, read: number): void {
 
 `request()` of `apps/desktop/src/renderer/shared.ts` gives ids that only grow, and `sent.readAgain()` runs after the note, so the read that follows an answer always has a higher id. The button is still freed on every path that ends a wait: a refused act, a refused read of the file, a file let go off the screen, which is read when it comes back, and a file or a source that goes takes the button with it. With it the probe sent one act and the bar said nothing, and `test/changes-place.test.ts` and `test/hand-git-view.test.ts` passed. The sentences the search printed then hold as they stand. The fix owes the probe's order as a case.
 
+```aicd
+verdict: fixed 74e8d8eec
+answer: The rule is the round's, a read asked before the act's answer frees nothing. It is kept on the control as `data-answered` beside its mark, and not in a new map, so no unit is added that the frame does not name. A control without it has no answer yet, which replaces the search among the waiting acts. The end of the case of A12 holds a read of the file asked before the answer and answered after it (cd49e15b7), and a second press's mark over a read while its act waits (a739415cb). That second part was added since a mutant that never took `data-answered` away had survived, and it is red now. The guard taken out, and the note taken out of either answer, were red too.
+```
+
 ### 4. No case holds that a pressed file, or a comment's place, is scrolled to once and not at each later read
 
 ```aicd
@@ -110,6 +125,11 @@ Why it matters: this work keeps a press's place until its list is drawn, and kee
 ```
 
 `apps/desktop/test/pull-request-comments-view.test.ts` owes the same after its case of the comment on line 250: scroll away, move the head by a commit of another file, and read that the tab stays.
+
+```aicd
+verdict: fixed 95932dfb0
+answer: The case of A14 has the round's lines (cd49e15b7), and is red with `now.scrollTo = null;` taken out. The case of C7 in `apps/desktop/test/pull-request-comments-view.test.ts` scrolls away and presses "Refresh" in place of the commit the round asked for: after a commit the tab marks no line of the comment, so nothing could scroll, and the break survived there. At the same head it is red with `now.comment.scrolled = true;` taken out.
+```
 
 ## Confirmations
 
