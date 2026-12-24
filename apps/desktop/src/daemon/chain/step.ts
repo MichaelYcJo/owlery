@@ -235,11 +235,11 @@ export interface Standing {
   converged: number[];
   /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
-  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
   settlements: Settlement[];
   /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
   shoulds: number[];
-  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing whose commit a cut kept from the head is asked again. */
+  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that sends a finding there and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
   weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];

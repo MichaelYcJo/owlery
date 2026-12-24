@@ -13,6 +13,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "../src/daemon/chain/judgments";
+import { withStep } from "../src/daemon/decision-record-text";
 import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
 
 const DIRECTORY = "/worktrees/judged/agentory/threads/1796778497-judged";
@@ -112,6 +113,25 @@ describe("the record of a round's settlement", () => {
         withdraws: true,
       },
     ]);
+  });
+});
+
+describe("a settlement whose blocks the record holds from an earlier run (#1807)", () => {
+  const settled = [{ finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." }];
+  const findings = [{ number: 2, heading: "### 2. The farewell misses its comma" }];
+  const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings, branch: "judged" };
+  const step = withStep("", { does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", how: "File it.", grounds: "Filing leaves the machine.", by: "owlery" });
+  const found = (left: { text: string | null; decision: number | null }) => settlementRecord({ ...given, left }).writes.map((write) => write.found);
+
+  it("marks the decision it is given and the step for the same findings as found, each alone and both, and neither where the record holds none, with the rest of the judgment as it is", () => {
+    expect(found({ text: null, decision: null })).toEqual([undefined, undefined]);
+    expect(found({ text: "", decision: 7 })).toEqual([7, undefined]);
+    expect(found({ text: step, decision: null })).toEqual([undefined, 1]);
+    expect(found({ text: step, decision: 7 })).toEqual([7, 1]);
+    const { writes, ...rest } = settlementRecord({ ...given, left: { text: step, decision: 7 } });
+    const { writes: fresh, ...as } = settlementRecord(given);
+    expect(rest).toEqual(as);
+    expect(writes).toEqual([{ ...fresh[0], found: 7 }, { ...fresh[1], found: 1 }]);
   });
 });
 

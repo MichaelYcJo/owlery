@@ -420,10 +420,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     reframed,
     converged: convergedOf(decisions?.decisions ?? [], true),
     unconverged: convergedOf(decisions?.decisions ?? [], false),
-    // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
+    // A settlement whose commit a cut kept from the head does not stand: the head's record of its round does not close what it rejects, defers or sends to a follow-up issue. It is owed, and the chain's run looks for its decision in the record before it asks (`record-judgment.ts#closingFound`).
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
     shoulds: followUpsOf(last?.findings ?? [], open),
-    // A weighing whose commit a cut kept from the head is none, as a settlement's is.
+    // A weighing whose commit a cut kept from the head does not stand where it sends a finding to a follow-up issue, and is then owed as a settlement is.
     weighings: weighingsOf(decisions?.decisions ?? []).filter((weighing) => settlementStands(weighing, rounds.find(({ round }) => round === weighing.round)?.findings ?? [])),
     atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, open, from(directory))),
     unruled,
