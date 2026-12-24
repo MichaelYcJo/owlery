@@ -216,8 +216,8 @@ async function commitDrops(top: string, merge: string): Promise<Drops> {
   // Why the order cannot read the commit's resolution, which this reading cannot read either.
   const resolution = await mergeResolution(top, merge);
   if (resolution.why !== null) return refused(resolution.why);
-  // The resolution's paths with no rename paired, and a submodule's pointer listed whatever the repository's configuration says, as the listing of a merge under way gives them: rename detection names only the path a moved file went to, and the path it left holds the merged side's lines.
-  const listed = await run(top, ["show", "--remerge-diff", "--no-renames", "--ignore-submodules=none", "--format=", "--name-only", "-z", merge]);
+  // The resolution's paths with no rename paired, and a submodule's pointer listed whatever the settings say (`submodule-pointers.ts`), as the listing of a merge under way gives them: rename detection names only the path a moved file went to, and the path it left holds the merged side's lines.
+  const listed = await run(top, ["show", "--remerge-diff", "--no-renames", "--format=", "--name-only", "-z", merge]);
   if ("why" in listed) return refused(listed.why);
   const parents = await run(top, ["rev-parse", `${merge}^1`, `${merge}^2`, `${merge}^{commit}`]);
   if ("why" in parents) return refused(parents.why);
@@ -245,7 +245,7 @@ async function underWayDrops(top: string, from: string, gitPath: string, head: s
   if ("why" in own) return refused(own.why);
   const tree = fields(own.printed)[0] ?? "";
   // With no rename paired and a submodule's pointer listed, as the listing of the commit made from it gives them.
-  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", "--no-relative", "--no-renames", "--ignore-submodules=none", tree]);
+  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", "--no-relative", "--no-renames", tree]);
   if ("why" in differs) return refused(differs.why);
   return readPaths(top, shared, merged, fields(differs.printed), ["--cached", merged]);
 }
