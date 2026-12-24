@@ -13,7 +13,9 @@ import { batchRecordText } from "../src/daemon/comment-batch";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { CLOSED_SINCE_LINE } from "../src/daemon/memo-unread";
 import { mergedRounds } from "../src/daemon/merged-rounds";
-import { commandOn, type Owed } from "./chain-command-run";
+import { readRoundRecord } from "../src/daemon/round-record";
+import { standingOf } from "../src/daemon/chain/standing";
+import { BUNDLE, commandOn, MODULE_M, type Owed } from "./chain-command-run";
 import { closesBlock, givenInspection, givenRound, memoOf, roundRecord, runSection } from "./chain-roles";
 import { TODAY } from "./chain-work-item";
 import { answer, cloned, commit, earlierPart, edited, head, laterPart, merged, NOTES, type Part, ROUND_OWED, roundPath } from "./merged-parts";
@@ -126,12 +128,24 @@ describe("a later part of a work item merged in parts, through the chain command
     }
   });
 
-  it("owes the gate on a later part whose tree is the one the earlier part's gate passed on, since the head does not hold that run's commit (S10, #1824)", async () => {
+  it("owes each check of the module on a later part whose tree is the one the earlier part's checks passed on, since the head does not hold those runs' commit (S10, #1824)", async () => {
     const made = await unmerged.copy(cleanups);
+    commit(made.repo, {
+      "agentory/config.json": `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Heavy commands": { lint: "true" }, Workflow: "mine" }, null, 2)}\n`,
+      "agentory/workflows/mine.json": JSON.stringify({ ...(JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as object), workflow: "mine", inspector: "m" }),
+      "agentory/inspectors/m.json": JSON.stringify({ ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] }),
+      "agentory/inspectors/m/guide.md": "# The guide of m\n",
+      "agentory/inspectors/m/record.md": "# The record of m\n",
+    });
+    const ran = head(made.repo);
+    const run = `run: ${ran} against ${head(made.repo, "main")}`;
+    commit(made.repo, { [`${DIRECTORY}/trail/gate.md`]: ["# Broad gate: 1-x", "", "```aicd", run, "```", "", "```aicd", run, "check: lint", "```", ""].join("\n") });
+    expect(await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "head")).toMatchObject({ gateCommit: ran, beyond: [{ name: "lint", commit: ran, holds: true }] });
     git(made.repo, "checkout", "--quiet", "main");
     git(made.repo, "merge", "--quiet", "--squash", "feature");
     git(made.repo, "commit", "--quiet", "-m", "feat: feature");
     laterPart(made.repo);
+    expect(await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "head")).toMatchObject({ gateCommit: null, beyond: [{ name: "lint", commit: null, holds: false }] });
     const { step } = await chain(made);
     await step("gate");
   });
@@ -151,6 +165,9 @@ describe("a later part of a work item merged in parts, through the chain command
       expect(prompt).toContain("- `y`");
       expect(prompt).not.toContain(OTHERS);
       expect(prompt.includes("An earlier part of this work item merged")).toBe(how === "a rebase");
+      // A close whose commit the head holds is read by that commit, though the base holds the same record.
+      const [inRecords] = readRoundRecord(git(repo, "show", `HEAD:${roundPath(2)}`)).findings;
+      expect(inRecords !== undefined && (await mergedRounds(repo, built, head(repo, "main")).closes(roundPath(2), inRecords))).toBe(how === "a rebase");
     }
   });
 
