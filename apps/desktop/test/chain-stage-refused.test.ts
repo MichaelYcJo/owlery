@@ -8,8 +8,8 @@
 // is taken back, and what stays, stands in `cut-commit.test.ts`, the wait's
 // own ends in `left-git.test.ts`, and a commit the daemon's end cut in
 // `chain-stage-cut.test.ts`. The kept file that cannot be written, and that
-// goes with its work item, stands here too. Every session runs on the fake adapter, and no
-// case starts an agent.
+// goes with its work item, stands here too. Every session runs on the fake
+// adapter, and no case starts an agent.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";

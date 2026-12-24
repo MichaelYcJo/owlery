@@ -4,7 +4,7 @@
 // the pass on a failure of a check, each leaving one step for the person, a
 // chain run up to the commit of one of them, and what an end of the daemon
 // at that commit leaves. Every session runs on the fake adapter.
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
 import { readRefusals } from "../src/daemon/chain/answers";
