@@ -444,8 +444,10 @@ export class ChainStartSubject {
    * (`daemon-word.ts#WordSubject.commitOwed`). The
    * chain runs the step its records owe. Where nothing can start in the work
    * item, or the start is refused as any start is (`whyNoChain`), the chain
-   * is `stopped` as `chain-restart.ts#restartStopped` gives it, and a later
-   * start runs it. Which chains start again is
+   * is stored as `chain-restart.ts#restartStopped` gives it: a parked one
+   * stays `parked` where the work item's own open questions refuse the start,
+   * as where the person answered one kind of them and the other stands open,
+   * and otherwise the chain is `stopped`, and a later start runs it. Which chains start again is
    * `chain-restart.ts#restartsFrom`'s, and every other is left as it is.
    */
   async resumeChain(workItemId: number, from: "parked" | "rested" = "parked"): Promise<void> {
@@ -797,7 +799,7 @@ export class ChainStartSubject {
    * Whether the daemon writes a work item's batch before a stage that builds
    * the work or builds on it, a build, a round, a fix pass, the gate, the
    * inspection or the pull request stage (`stages-before-build.ts#recordNoBatch`), as
-   * `request-hold.ts#batchOwed` decides it: the work item was handed over in a
+   * `request-hold.ts#batchOwed` decides it: the work item stands in a
    * request, and its record, as its worktree holds it, holds no batch, so its
    * records owed none of the steps whose commits write one, as after a
    * person's edit took the routing's `route` block out before the judgment.

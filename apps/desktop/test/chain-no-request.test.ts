@@ -66,6 +66,14 @@ function carriesQuestion(worktree: string, branch: string): void {
   commitAll(worktree, "chore: record the question");
 }
 
+/** Stores the first work item's chain parked, as it rested on the question under a build that gave the work item no request, in the run folder of a daemon that closed. */
+function parks(runDir: string): void {
+  const file = join(runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { chain: unknown }[] }[] };
+  store.repositories[0]!.workItems[0]!.chain = { state: "parked", says: PARKED_SAYS, stages: [], since: 1 };
+  writeFileSync(file, JSON.stringify(store));
+}
+
 const listed = (c: Client): { workItems: WorkItem[]; archived: WorkItem[] }[] => c.messages.filter((m): m is Extract<ServerMessage, { type: "inbox" | "ready" }> => m.type === "inbox" || m.type === "ready");
 
 /** The request the lists carry of the work item once they carry its question. It fails where a list the client was sent before carried the question with no request, or with another. */
@@ -81,7 +89,7 @@ async function answers(c: Client, id: number, worktree: string, request: number)
   expect(atHead(worktree, ROUTING)).not.toContain("| Review | through the review chain |");
   expect(await c.asked({ type: "answerBatch", requestId: 90, request, answers: [{ workItemId: id, questionId: 1, answer: "Whole Owl Chain" }] })).toEqual({ type: "done", requestId: 90 });
   await c.until(() => (atHead(worktree, ROUTING).includes("| Review | through the review chain |") ? true : undefined));
-  expect(readDecisionRecord(atHead(worktree, RECORD)).questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }]);
+  expect(readDecisionRecord(atHead(worktree, RECORD)).questions.find((question) => question.id === 1)?.state).toEqual({ is: "answered", answer: "Whole Owl Chain" });
   expect(c.workItem(id)?.request).toBe(request);
 }
 
@@ -175,15 +183,30 @@ describe("a work item in no request whose record holds an open question of the b
     const { id, worktree } = stood.workItems[0]!;
     await stood.d.close();
     carriesQuestion(worktree, branchOf(stood.workItems[0]!));
-    // Its chain parked on the question under a build that gave it no request.
-    const file = join(stood.runDir, "repositories.json");
-    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { chain: unknown }[] }[] };
-    store.repositories[0]!.workItems[0]!.chain = { state: "parked", says: PARKED_SAYS, stages: [], since: 1 };
-    writeFileSync(file, JSON.stringify(store));
+    parks(stood.runDir);
     const c = await client(await listensApart(cleanups, stood, "answers"), cleanups);
     await c.message("ready");
     const request = await asked(c, id);
     expect(c.workItem(id)?.chain?.state).toBe("parked");
+    await answers(c, id, worktree, request);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+  });
+
+  it("goes on once both kinds of question its record holds are answered, where the person answers first the one that parks it alone, whose answer tries a start the batch refuses", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const { id, worktree } = stood.workItems[0]!;
+    await stood.d.close();
+    carriesQuestion(worktree, branchOf(stood.workItems[0]!));
+    write(worktree, RECORD, `${readFileSync(join(worktree, RECORD), "utf8")}\n\`\`\`aicd\nquestion: 2\nasks: Does the greeting end with a full stop?\ngrounds: No document says.\nstate: open\n\`\`\`\n`);
+    commitAll(worktree, "chore: record the question an earlier build wrote");
+    parks(stood.runDir);
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    const request = await asked(c, id);
+    expect(await c.asked({ type: "answerQuestions", requestId: 84, workItemId: id, answers: [{ questionId: 2, answer: "It does." }] })).toEqual({ type: "done", requestId: 84 });
+    // The start that answer tries has been refused once the chain holds the daemon's own time in place of the stored one.
+    const refused = await c.until(() => ((c.workItem(id)?.chain?.since ?? 1) === 1 ? undefined : c.workItem(id)?.chain));
+    expect([refused?.state, refused?.says]).toEqual(["parked", PARKED_SAYS]);
     await answers(c, id, worktree, request);
     expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
   });

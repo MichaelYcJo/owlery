@@ -419,10 +419,12 @@ async function openHere(context: CommandContext, at: Here & { directory: string 
  * stages the prompt `owed` wrote listed as open to its choice (`openHere`), into the work
  * item's routing, with the step of the person's look in its record for a
  * judgment of direct on a built branch, and with the route question of the
- * batch in the same commit where the work item was handed over from an issue,
- * as the daemon's chain writes them
- * (`stages-before-build.ts#recordRouteJudgment`), so the next `owed` prints the
- * park; and once it is committed tells the daemon that the worktree's stage
+ * batch in the same commit where this is the route's first judgment, the head
+ * holds the directory's `issue.md`, the routing names no framer and the record
+ * holds no batch (`stages-before-build.ts#recordRouteJudgment`), so the next
+ * `owed` prints the park. The daemon's chain writes that question only for a
+ * work item that stands in a request, and the command, which does not hold the
+ * request, writes it either way. Once it is committed it tells the daemon that the worktree's stage
  * ended. It refuses, with nothing committed, where the records owe another step
  * and where the answer names no route the orchestrator may choose. It prints
  * the route judged, the commit, and `chain/judgments.ts#routeJudgedSays`, which

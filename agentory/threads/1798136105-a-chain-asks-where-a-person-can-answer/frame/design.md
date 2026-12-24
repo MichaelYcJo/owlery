@@ -104,7 +104,7 @@ git grep -n -E "handed over from an issue|made from an issue whose routing|in no
 | `apps/desktop/src/daemon/stages-before-build.ts` "(`routeBatch`), where the work item stands in a request, as `requested`" | stands, since it states this rule for the judgment at the head |
 | `apps/desktop/src/daemon/stages-before-build.ts` "directory's `issue.md`, the work item was handed over from an issue, and" | rewritten |
 | `apps/desktop/src/daemon/chain-command-stages.ts` "batch in the same commit where the work item was handed over from an issue," | stands, since a pane's command reads the head's `issue.md` as before |
-| `apps/desktop/src/daemon/daemon-chain-start.ts` "or null where it was handed over in no request" | stands, since it is of the request's hold |
+| `apps/desktop/src/daemon/daemon-chain-start.ts` "or null where it was handed over in no request" | rewritten, since a work item can stand in a request no hand-over made |
 | `apps/desktop/role-bundle/agents/orchestrator.md` "it does for a work item handed over from an issue whose batch is still to" | stands, since the prompt says whether it lists the stages |
 | `apps/desktop/role-bundle/README.md` "with a model for a stage after the batch where the work item was handed over from an issue" | stands, since it names the hand-over and not how the daemon tells one |
 | `docs/aicd.md` *How Owlery runs AICD* "The batch at the outset is asked on the app's question screen, for a work item handed over from an issue" | stands, for the reason of the row before |
