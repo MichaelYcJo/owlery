@@ -30,7 +30,7 @@ In each row, two work item branches hold one commit, the first one reaches the b
 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
-| S1 the other branch merges after this one took the base | Given the second branch merged the base after its cleared commit and before the first one merged, when both readers read its head, then the inspection is cleared in both | a case in `apps/desktop/test/pr-check-gate.test.ts`, for a merge commit and for a fast-forward |
+| S1 the other branch merges after this one took the base | Given the second branch merged the base after its cleared commit and before the first one merged, when both readers read its head, then the inspection is cleared in both | a case in `apps/desktop/test/pr-check-shared-commits.test.ts`, for a merge commit and for a fast-forward |
 | S2 the head takes the other branch's merge | Given the cleared commit already held a merge of the base, and the branch changes the file the common commit wrote, when git merges the base that now holds the first branch into it, then the inspection is cleared in both readers | a case in the same file |
 | S3 the order the two shared commits were made in | Given the common commit is newer than the base's commit, or older, then S1 and S2 give the same answers, and neither order owes a review round | S1 and S2 run in both orders |
 | S4 Owlery merges the second work item | Given two delegated work items as in S1, on a base that moved again, when the daemon reads the second one's pull request, then it merges the base into that branch, the inspection stays cleared, and the pull request is merged | a daemon case on the world of `apps/desktop/test/bring-up-world.ts` |
