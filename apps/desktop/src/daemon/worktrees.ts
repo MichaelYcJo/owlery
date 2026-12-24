@@ -257,7 +257,8 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  * exited 0, it throws git's words, or that git was ended and whether the
  * branch stands, and removes nothing: another process may have made it.
  * Where the upstream is not written, it removes the branch it made and throws
- * git's words, with why the branch stands where the removal failed.
+ * git's words. Where the removal did not end well, it adds why, and whether
+ * the branch still stands.
  */
 async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number): Promise<void> {
   await inConfigTurn(
@@ -270,7 +271,12 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
       const removed = await commitRunner({ limitMs })(repo, ["branch", "--quiet", "-D", local]);
       // Git's hints name the branch that is removed here.
       const words = set.ended ?? (set.said.split("\n").filter((line) => !line.startsWith("hint:")).join("\n") || "git branch --set-upstream-to failed");
-      throw new Error(removed.code === 0 ? words : `${words}\nThe branch ${local} was not removed again: ${removed.ended ?? removed.said}`);
+      if (removed.code === 0) throw new Error(words);
+      const why = removed.ended ?? removed.said;
+      // Git can end with an error, or be ended, after it took the branch away, so what stands says which it is.
+      const refs = await git(repo, ["for-each-ref", "--format=%(refname)", `refs/heads/${local}`]).catch(() => null);
+      const stands = refs === null || refs.split("\n").includes(`refs/heads/${local}`);
+      throw new Error(`${words}\n${stands ? `The branch ${local} was not removed again: ${why}` : `The branch ${local} is gone, but git did not say that it finished: ${why}`}`);
     },
     limitMs,
   );

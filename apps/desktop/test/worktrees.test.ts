@@ -404,6 +404,16 @@ describe("createWorktree", () => {
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
+    it("says that the branch is gone where git was ended once it had removed it again", async () => {
+      const { repo, create, folder, lock } = fromRemote(SHORT_LIMIT_MS);
+      writeFileSync(lock, "");
+      const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && ${REMOVES}`);
+      const refused = await create().then(() => "", (error: Error) => error.message);
+      expect(refused).toContain("could not lock config file");
+      expect(refused.split("\n").at(-1)).toBe(`The branch remote-only is gone, but git did not say that it finished: ${NOT_ENDED}`);
+      expect([await ended(), localBranches(repo), existsSync(folder)]).toEqual([1, ["main"], false]);
+    });
+
     it("says that git was ended, and that the branch stands, where a hook of the repository held the making of the branch until the limit", async () => {
       const { repo, create, folder } = fromRemote(SHORT_LIMIT_MS);
       const { ended } = hangingHook(cleanups, repo, at("committed", "refs/heads/remote-only"));
