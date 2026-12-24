@@ -96,6 +96,8 @@ export const DECISIONS_HEAD = "Decided without asking";
 
 /** Each kind of decision as its line says it. */
 const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree", chosen: "Chosen, easiest to undo", fold: "Fold judged", local: "Changed on the machine" };
+/** A decision of the kind `local` that holds no `heavy:` line marks no change of the machine: it says why a stage runs again whose first answer was not committed (`src/daemon/cut-commit.ts`). */
+const RUN_AGAIN = "Stage run again";
 
 export interface DecisionLine {
   id: number;
@@ -129,7 +131,7 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
   return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
     id,
-    kind: DECISION_KIND[kind] ?? kind,
+    kind: kind === "local" && (heavy ?? null) === null ? RUN_AGAIN : (DECISION_KIND[kind] ?? kind),
     says,
     grounds: `Grounds: ${grounds}`,
     by: by ? `Decided by ${by}` : "",

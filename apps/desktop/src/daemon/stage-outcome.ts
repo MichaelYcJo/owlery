@@ -16,7 +16,7 @@ import { RECORD_FILE } from "./decision-record";
 import { type NewDecision, withDecision, withStep } from "./decision-record-text";
 import type { RecordChange } from "./stage-commit";
 
-/** The grounds of a decision of the kind `local`. */
+/** The grounds of a decision of the kind `local` that marks an edit of a `.env` file. */
 export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files the stage's commits add or change, and marks none the repository names as one it commits on purpose unless git ignores it.";
 
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
@@ -25,7 +25,7 @@ export const SESSION_FAILED = "the session failed";
 /** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it. */
+/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage that runs again, since its first answer was not committed, does (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */

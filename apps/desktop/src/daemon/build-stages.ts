@@ -32,7 +32,7 @@ import { writeRecordFile } from "./record-writer";
 import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, heavyInputsOf, testsReadingOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
-import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
 import { keptThen } from "./stage-commit-kept";
 import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
@@ -536,14 +536,17 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * commit (`stage-commit.ts#memoStops`). The daemon's chain reads the order
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
- * nothing is written or committed. Where the record's commit does not land
+ * nothing is written or committed. Where the record's commit is refused
  * after Owlery wrote its text, git or a hook refusing it among the causes,
- * it writes `committed` back over the worktree's record, as
- * `fixPassStage` does before a pass, and throws a `ChainStop` that gives
- * git's first words, says that the record stands as committed again, or
- * names it where it could not be written back with why, and says that the
- * pass hands back its closes again: in the daemon's chain the next pass, and
- * in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
+ * and the daemon's chain keeps that commit, everything Owlery wrote stays in
+ * the worktree, and it throws the `stage-commit.ts#CommitKept` that says the
+ * chain's next start makes the commit again. Where none is kept, as in a
+ * pane and where the run folder took no file, it writes `committed` back over
+ * the worktree's record, as `fixPassStage` does before a pass, and throws a
+ * `ChainStop` that gives git's first words, says that the record stands as
+ * committed again, or names it where it could not be written back with why,
+ * and says that the pass hands back its closes again: in the daemon's chain
+ * the next pass, and in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
  * `AICD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
@@ -579,8 +582,9 @@ export async function recordFixPass(
     try {
       await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, then, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
-      if (!(error instanceof ChainStop)) throw error;
-      // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.
+      // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
+      if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
+      // The worktree's round record is Owlery's alone to write, so where no commit of it is kept, as in a pane, its text the commit did not land is taken back.
       let stands = `${ROUND_PASS.record} at ${path} stands as committed again`;
       try {
         writeRecordFile(worktree, file, given.committed);

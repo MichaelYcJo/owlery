@@ -546,6 +546,37 @@ export function withAddedBlocks(text: string, added: readonly AddedBlock[]): { t
   return { text: next, blocks };
 }
 
+/** How a block given stands in the text, where the text holds one of its kind and its id with the same lines but for `WORD_KEYS`, as `withAddedBlocks` finds it: `as added`, or `worded` where one of those lines is another, as a word of the person's leaves it. Null where the text holds no such block. */
+export function addedBlockIn(text: string, added: AddedBlock): "as added" | "worded" | null {
+  const block = standingOf(text, added);
+  if (block === undefined) return null;
+  const [given] = blocksOf(added.text).blocks;
+  return given !== undefined && JSON.stringify(pairsOf(given)) === JSON.stringify(pairsOf(block)) ? "as added" : "worded";
+}
+
+/** The block of the text that a block given is, or none. */
+function standingOf(text: string, added: AddedBlock): Block | undefined {
+  const [given] = blocksOf(added.text).blocks;
+  return given === undefined ? undefined : blocksOf(text).blocks.find((block) => sameBlock(given, block));
+}
+
+/** The text without a block given, where it holds it (`addedBlockIn`), and as it stands where it does not: the block's lines go and every other line stands, as `withoutBlock` leaves them. */
+export function withoutAddedBlock(text: string, added: AddedBlock): string {
+  const block = standingOf(text, added);
+  if (block === undefined) return text;
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  return [...lines.slice(0, block.line - 1), ...lines.slice(block.end)].join("");
+}
+
+/** The text with each reversal given written `reversed` again, where its decision stands `applied` with the commit it names, and any other decision as it stands: the inverse of `withAppliedReversals`. */
+export function withReversalsBack(text: string, applied: readonly AppliedReversal[]): string {
+  return applied.reduce((next, { id, commit }) => {
+    const block = blocksOf(next).blocks.find((each) => each.kind === DECISION_BLOCK && idOf(each) === id);
+    const state = block === undefined ? null : decisionOf(block).state;
+    return block !== undefined && state?.is === "applied" && state.commit === commit ? rewritten(next, block, moved(block, "reversed")) : next;
+  }, text);
+}
+
 /** The text with each reversal given written `applied`, where its decision still stands `reversed`, and any other decision as it stands. */
 export function withAppliedReversals(text: string, applied: readonly AppliedReversal[]): string {
   return applied.reduce((next, { id, commit }) => (readDecisionRecord(next).decisions.some((decision) => decision.id === id && decision.state.is === "reversed") ? withApplied(next, id, commit) : next), text);

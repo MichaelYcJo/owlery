@@ -118,16 +118,18 @@ describe("the decisions made without asking", () => {
     expect(late()).toEqual([[4, null], [3, null], [2, null], [1, null]]);
   });
 
-  it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words (#55, Scope item 10, scenario 9)", () => {
+  it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words, a local one with no such line as a stage that runs again (#55, Scope item 10, scenario 9)", () => {
     const decisions = [
       decision(1, { kind: "chosen", says: "Keep the key optional.", heavy: "A record format.", since: NOW }),
       decision(2, { kind: "scope", says: "Leave the phone out.", since: NOW }),
       decision(3, { kind: "local", says: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", since: NOW }),
       decision(4, { kind: "chosen", says: "Start from main.", since: NOW }),
+      decision(5, { kind: "local", says: "Review round 1 runs again whole, since its first answer was not committed.", by: "owlery", since: NOW }),
     ];
     expect(decisionLines({ ...LOGIN, decisions }, NOW).map(({ id, kind, heavy }) => [id, kind, heavy])).toEqual([
       [3, "Changed on the machine", "Heavy: An edit of `.env` is marked heavy by the owner's rule of 2026-11-29."],
       [1, "Chosen, easiest to undo", "Heavy: A record format."],
+      [5, "Stage run again", ""],
       [4, "Chosen, easiest to undo", ""],
       [2, "Scope chosen", ""],
     ]);

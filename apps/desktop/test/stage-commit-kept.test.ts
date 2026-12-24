@@ -1,16 +1,17 @@
 // layer: process
 // The file the daemon keeps of a stage's commit until it stands (#1940): its
 // form, who may read it, what does not read, its removal, when a stage's
-// commit is kept and let go, and which blocks of a record of decisions a
-// kept commit names and adds. The chain's part
-// stands in `chain-stage-cut.test.ts`.
+// commit is kept, marked refused and let go, and which blocks of a record of
+// decisions a kept commit names, adds and takes out. Its finishing and its
+// take-back stand in `cut-commit.test.ts`, and the chain's part in
+// `chain-stage-cut.test.ts` and `chain-stage-refused.test.ts`.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { addedBlockIn, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withReversalsBack, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
 import { type KeptCommit, commitKeeper, dropKeptCommit, keptThen, readKept, writeKept } from "../src/daemon/stage-commit-kept";
-import { commitRecords } from "../src/daemon/stage-commit";
+import { CommitKept, commitRecords } from "../src/daemon/stage-commit";
 import { A, B, DIRECTORY, TRAILER, head, refuseOnce } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
@@ -87,15 +88,18 @@ describe("the kept commit of a stage", () => {
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses" } });
   });
 
-  it("is let go by its keeper once the commit stands, but not by one of a daemon that closed, and throws for a daemon given no run folder", () => {
+  it("is let go by its keeper once the commit stands, and marked with a refusal, but neither by one of a daemon that closed, and throws for a daemon given no run folder", () => {
     const runDir = runFolder();
     let closed = true;
     const { stage, ...commit } = KEPT;
     const keeper = commitKeeper(runDir, 7, stage, () => closed);
     keeper.keep(commit);
+    keeper.refused("the commit was ended");
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
     closed = false;
+    keeper.refused("the hook refuses");
+    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, refused: "the hook refuses" } });
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
     expect(() => commitKeeper(undefined, 7, stage, () => false).keep(commit)).toThrow("the daemon was given no run folder");
@@ -109,14 +113,15 @@ describe("the kept commit of a stage", () => {
 });
 
 describe("the commit of a stage's record with a keeper", () => {
-  it("is kept before the first write, with the text that stood and the one it holds, and let go once it stands, and where a write or git refuses it", async () => {
+  const AGAIN = "the chain's next start makes that commit again before it starts any session";
+  it("is kept before the first write, with the text that stood and the one it holds, let go once it stands, and marked refused, never let go, where a write or git refuses it, with the sentence that the next start makes it again", async () => {
     const { repo, remove } = temporaryRepository();
     try {
       const directory = join(repo, DIRECTORY);
       const [file, record] = [join(directory, "trail", "rounds", "round-1.md"), `${DIRECTORY}/trail/rounds/round-1.md`];
       const branch = git(repo, "branch", "--show-current").trim();
       const events: unknown[] = [];
-      const place = { worktree: repo, branch, directory, keep: { keep: (commit: Omit<KeptCommit, "stage">) => void events.push([commit.head, commit.texts, existsSync(file) ? readFileSync(file, "utf8") : null]), drop: () => void events.push("dropped") } };
+      const place = { worktree: repo, branch, directory, keep: { keep: (commit: Omit<KeptCommit, "stage">) => void events.push([commit.head, commit.texts, existsSync(file) ? readFileSync(file, "utf8") : null]), refused: (why: string) => void events.push(why), drop: () => void events.push("dropped") } };
       const first = head(repo);
       await commitRecords(place, [file], KEPT.subject, { texts: [[file, "one\n"]] });
       const second = head(repo);
@@ -124,11 +129,11 @@ describe("the commit of a stage's record with a keeper", () => {
       const refusing = (): never => {
         throw new Error("the disk is full");
       };
-      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]], written: refusing })).rejects.toThrow("the disk is full");
-      expect(events.splice(0)).toEqual([[second, [{ path: record, before: "one\n", after: "two\n" }], "one\n"], "dropped"]);
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]], written: refusing })).rejects.toThrow(new CommitKept(`the disk is full; ${AGAIN}`));
+      expect(events.splice(0)).toEqual([[second, [{ path: record, before: "one\n", after: "two\n" }], "one\n"], "the disk is full"]);
       refuseOnce(repo, KEPT.subject);
-      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow("the hook refuses");
-      expect(events.at(-1)).toBe("dropped");
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow(new CommitKept(`${record} was written and not committed: the hook refuses; ${AGAIN}`));
+      expect(events.at(-1)).toBe("the hook refuses");
     } finally {
       remove();
     }
@@ -164,6 +169,22 @@ describe("the blocks a kept commit adds to the record of decisions", () => {
     const read = readDecisionRecord(first.text);
     expect([read.refusals, read.decisions.map(({ id, decided: says }) => [id, says]), read.steps.map(({ id, does }) => [id, does])]).toEqual([[], [[1, "Decision one."], [2, "The person's own."], [4, "The pass made `.env`."]], [[3, "Publish the page."]]]);
     expect(withAddedBlocks(first.text, first.blocks)).toEqual(first);
+  });
+
+  it("are found with or without the person's word on them, and are taken out one by one with every other line left", () => {
+    const words = withStepTaken(after, 2);
+    expect(added.map((block) => [addedBlockIn(after, block), addedBlockIn(words, block), addedBlockIn(before, block)])).toEqual([["as added", "worded", null], ["as added", "as added", null]]);
+    const without = added.reduce(withoutAddedBlock, words);
+    expect([readDecisionRecord(without).decisions.map(({ id }) => id), readDecisionRecord(without).steps]).toEqual([[1], []]);
+    expect(withoutAddedBlock(before, added[0]!)).toBe(before);
+  });
+
+  it("have a reversal they marked `applied` stand `reversed` again with its message, where it names the same commit", () => {
+    const reversed = withReversal(before, 1, "Take it out.");
+    const applied = withApplied(reversed, 1, A);
+    expect(withReversalsBack(applied, [{ id: 1, commit: A }, { id: 9, commit: A }])).toBe(reversed);
+    expect(withReversalsBack(applied, [{ id: 1, commit: B }])).toBe(applied);
+    expect(withReversalsBack(before, [{ id: 1, commit: A }])).toBe(before);
   });
 
   it("mark a reversal `applied` once, and leave a decision that is not `reversed`", () => {

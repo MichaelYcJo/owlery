@@ -23,6 +23,9 @@ export const STAGE_COMMITS_FOLDER = "stage-commits";
 /** The number of the file's form, which a build that reads another number takes no commit from. */
 const FORM = 1;
 
+/** The kinds of the stages whose answer comes from a framer, a crafter, a proofer or an inspector. No stage of another kind keeps its commit. */
+export const KEPT_KINDS: readonly ChainStageKind[] = ["frame", "build", "round", "fix-pass", "inspection"];
+
 /** The stage a kept commit records, as the stored chain lists it. */
 export type KeptStage = Pick<ChainStage, "kind" | "round" | "startedAt" | "refusals">;
 
@@ -62,11 +65,13 @@ export interface KeptCommit {
   then: KeptThen;
 }
 
-/** What a commit of a stage's record is kept with, before Owlery writes the first of its files into the worktree, and what lets it go. */
+/** What a commit of a stage's record is kept with, before Owlery writes the first of its files into the worktree, what marks it refused and what lets it go. */
 export interface CommitKeeper {
   /** Keeps the commit. It throws why it could not, with nothing kept. */
   keep: (commit: Omit<KeptCommit, "stage">) => void;
-  /** Removes what is kept, once the commit stands or was refused. A daemon that closed removes nothing: it stores nothing of the stage and rules on no question of it, so the next daemon reads from the file what the commit came to and what follows it. */
+  /** Writes into what is kept that the commit was refused, with git's first words or why Owlery could not write a file of it, so the chain's next run makes it once more. A daemon that closed writes nothing: its close ends git's commit, which is no refusal. Where the run folder refuses the write, the log says so and the commit stays kept as one the daemon's end cut. */
+  refused: (why: string) => void;
+  /** Removes what is kept, once the commit stands. A daemon that closed removes nothing: it stores nothing of the stage and rules on no question of it, so the next daemon reads from the file what the commit came to and what follows it. */
   drop: () => void;
 }
 
@@ -95,10 +100,26 @@ export function dropKeptCommit(runDir: string | undefined, workItemId: number): 
   }
 }
 
+/** Writes a kept commit of a work item again as one that was refused with `why`. Where the run folder refuses the write, the log says so and the file stays as it stood. */
+export function markRefused(runDir: string | undefined, workItemId: number, kept: KeptCommit, why: string): void {
+  try {
+    writeKept(runDir, workItemId, { ...kept, refused: why });
+  } catch (error) {
+    console.error(`the kept commit of work item ${String(workItemId)} was not marked refused, so its next refusal reads as the first: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** The keeper of one stage's commit of a work item. */
 export function commitKeeper(runDir: string | undefined, workItemId: number, stage: KeptStage, closed: () => boolean): CommitKeeper {
+  let kept: KeptCommit | null = null;
   return {
-    keep: (commit) => writeKept(runDir, workItemId, { stage, ...commit }),
+    keep: (commit) => {
+      writeKept(runDir, workItemId, { stage, ...commit });
+      kept = { stage, ...commit };
+    },
+    refused: (why) => {
+      if (kept !== null && !closed()) markRefused(runDir, workItemId, kept, why);
+    },
     drop: () => {
       if (!closed()) dropKeptCommit(runDir, workItemId);
     },

@@ -19,6 +19,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
+import { keepsNoCommit } from "./cut-stages";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -96,11 +97,12 @@ describe("a work item's chain", () => {
       expect(readFileSync(recordAt(a.worktree, 1), "utf8")).toContain("verdict: fixed ");
     });
 
-    it("writes the round record back as committed where the record's commit does not land, stops with the sentence that says so, keeps the pass's fix on the branch, and records the closes the pass a start of the chain runs again hands back (#869 S15)", async () => {
+    it("writes the round record back as committed where the record's commit does not land and the run folder took no file to keep it by, stops with the sentence that says so, keeps the pass's fix on the branch, and records the closes the pass a start of the chain runs again hands back (#869 S15)", async () => {
       const { adapter, started } = noted(roles());
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const { c, workItems, runDir } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = workItems[0]!;
       const record = `${DIRECTORY}/trail/rounds/round-1.md`;
+      keepsNoCommit(runDir);
       refuseOnce(a.worktree, "chore: record the fix pass of round 1");
       expect(await c.startChain(a.id)).toBe("done");
       const stopped = await c.chain(a.id, "stopped");

@@ -1,30 +1,35 @@
-// The commit of a stage's record that the daemon's end cut, finished by the
-// next run of the chain from what the daemon kept of it
-// (`stage-commit-kept.ts`), with no second session of the stage. The kept
-// commit is no position of the chain: it is taken only where its stage is
-// the newest the stored chain lists, and finished only where the branch
-// still holds the commit it was to be made on and no other text stands at
-// its paths. Otherwise the file is removed, and the records say what the
-// chain owes. The chain's run (`daemon-chain-run.ts#ChainRunSubject.runChain`)
-// calls it at the top of each turn, before it commits or reads anything else
-// of the work item. Nothing here starts a session but through the ruling the
-// run hands it.
-import { join, relative } from "node:path";
+// The commit of a stage's record that the daemon's end cut, or that git
+// refused once, finished by the next run of the chain from what the daemon
+// kept of it (`stage-commit-kept.ts`), with no second session of the stage.
+// The kept commit is no position of the chain: it is taken only where its
+// stage is the newest the stored chain lists, and finished only where the
+// branch still holds the commit it was to be made on and no other text stands
+// at its paths. Where it cannot be finished, or is refused a second time,
+// what Owlery wrote of it is taken back, a decision in the work item's record
+// says why, and the stage runs again as the records owe it. The chain's run
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`) calls it at the top of
+// each turn, before it commits or reads anything else of the work item.
+// Nothing here starts a session but through the ruling the run hands it.
+import { rmSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
+import { CUT_STAGE_SUBJECT, FRAME_FOLDER, ROUTING_TRAILER } from "./chain/record-names";
+import { ChainStop, StageStopped, commitAgainSays, stageName, stoppedSays } from "./chain/says";
 import { withStageReplaced } from "./chain/store";
-import { ChainStop, StageStopped, stoppedSays } from "./chain/says";
-import { FRAME_FOLDER } from "./chain/record-names";
 import { fileAt, holdsCommit, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { chainBranch } from "./daemon-chain-branch";
+import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { withoutLive } from "./daemon-chain-start";
-import { RECORD_FILE, changedRecord } from "./decision-record";
-import { withAddedBlocks, withAppliedReversals } from "./decision-record-text";
+import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
+import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withAppliedReversals, withDecision, withReversalsBack, withoutAddedBlock, withoutBlock } from "./decision-record-text";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import type { InTurn, Place } from "./stage-commit";
-import { type KeptCommit, type KeptThen, dropKeptCommit, readKept, writeKept } from "./stage-commit-kept";
-import { afterFailure, stageEnded } from "./stage-outcome";
+import { type InTurn, type Place, firstWords } from "./stage-commit";
+import { KEPT_KINDS, type KeptCommit, type KeptStage, type KeptThen, dropKeptCommit, markRefused, readKept, writeKept } from "./stage-commit-kept";
+import { type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
+import { gitIn } from "./worktree-git";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
 
 /** What the finishing takes of the daemon, each by name. */
@@ -39,51 +44,104 @@ export interface CutActs {
   /** The work item's chain as the store holds it now. */
   chainOf: (workItemId: number) => Chain | null | undefined;
   chainSet: (workItemId: number, chain: Chain) => void;
-  /** Reads the reversals the commit took in into the daemon's own copy of the record, once they are written. */
+  /** Reads the record of decisions into the daemon's own copy, once the finishing or a take-back wrote it. */
   readsRecord: (held: Held) => void;
   /** Has the orchestrator rule on the questions the stage asked, in the work item's directory given from the filesystem's root and from the worktree's top. */
   ruling: (held: Held, directory: string, inside: string, asks: NonNullable<KeptThen["asks"]>) => Promise<void>;
 }
 
+/** Why a kept commit does not stand: it was refused, by git, by a hook, by the limit of one commit or by a write, or something moved under it, so it is not made. */
+interface Unfinished {
+  is: "refused" | "moved";
+  why: string;
+}
+
 /**
- * Finishes the commit of a stage's record the daemon's end cut, where one is
- * kept of the work item, and gives whether it did, so the chain then reads
- * its records again. A kept commit whose stage is not the stored chain's
- * newest, by its kind, its round and its start, is removed and nothing else
- * happens. One that does not read, that `finishes` cannot finish or that git
- * refuses is removed too, the log says why, and it gives false, so the stage
- * runs again as the records owe it. Where the commit stands, the chain lists
- * the stage as finished, or as failed with the sentence the stage would have
- * failed with, which it then throws as a `StageStopped`, and the questions
- * the stage asked get their ruling. It throws a `ChainStop` with the kept
- * commit left for the next start where the worktree can take no commit now
- * and where the daemon closed meanwhile.
+ * Finishes the commit of a stage's record the daemon keeps of the work item,
+ * where it keeps one, and gives whether it did, so the chain then reads its
+ * records again. A kept commit whose stage is not the stored chain's newest,
+ * by its kind, its round and its start, is removed and nothing else happens.
+ *
+ * Where the commit stands, the chain lists the stage as finished, or as
+ * failed with the sentence the stage would have failed with, which it then
+ * throws as a `StageStopped`, and the questions the stage asked get their
+ * ruling. Where it is refused for the first time, as one the daemon's end
+ * cut is, it stays kept with the refusal, the chain lists the stage as failed
+ * with it, and it throws a `StageStopped` with git's first words.
+ *
+ * Where it was refused before and is refused again, and where the branch or
+ * a file moved from under it (`finishes`), what Owlery wrote of it is taken
+ * back and a decision by Owlery that says why is committed alone
+ * (`takesBack`). The chain then lists the stage as failed with that, the kept commit is removed, and it gives false, so the
+ * stage runs again as the records owe it. A kept commit that does not read
+ * names nothing to take back: the decision is made of the chain's newest
+ * stage where that is one that keeps its commit and has not finished, and
+ * otherwise the file is removed and the log says so.
+ *
+ * It throws a `ChainStop` with the kept commit left for the next start where
+ * the worktree can take no commit now, where the daemon closed meanwhile and
+ * where the commit of that decision is refused too.
  */
 export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { item } = held;
   const read = readKept(acts.runDir, item.id);
   if (read.is === "none") return false;
   const newest = item.chain?.stages.at(-1);
-  if (read.is === "unread" || !isStage(newest, read.kept)) {
+  if (read.is === "unread") {
+    const folder = workItemDirectory(item.worktree, chainBranch(item));
+    if (newest !== undefined && newest.state !== "finished" && KEPT_KINDS.includes(newest.kind) && folder !== null) await acts.turnOf(item)(() => takesBack(held, folder, null, againDecision(newest, null, ""), acts));
+    else console.error(`the kept commit of a stage of work item ${String(item.id)} does not read, and it was removed`);
     dropKeptCommit(acts.runDir, item.id);
-    if (read.is === "unread") console.error(`the kept commit of a stage of work item ${String(item.id)} does not read, so the stage runs again`);
     return false;
   }
   const { kept } = read;
-  const { kind, round, refusals } = kept.stage;
-  const directory = join(item.worktree, kept.directory);
-  const why = await acts.turnOf(item)(() => finishes(acts.placeOf(item, directory), kept, { keeps: (next) => writeKept(acts.runDir, item.id, next), readsRecord: () => acts.readsRecord(held) }));
-  // A close ends git's commit, which then reads as refused, and stores nothing of one that stood.
-  if (acts.closed()) throw new ChainStop("the daemon closed");
-  if (why !== null) {
+  if (!isStage(newest, kept)) {
     dropKeptCommit(acts.runDir, item.id);
-    console.error(`the commit of a stage of work item ${String(item.id)} that the daemon's end cut was not finished, so the stage runs again: ${why}`);
     return false;
   }
+  const { kind, round, refusals } = kept.stage;
+  const directory = join(item.worktree, kept.directory);
+  // The finishing and the take-back are one act of the worktree's turn, so no word of the person's is committed between them.
+  const ended = await acts.turnOf(item)(async (): Promise<{ is: "stands" | "said" } | Unfinished> => {
+    const place = acts.placeOf(item, directory);
+    if (await saysAgain(place, kept)) return { is: "said" };
+    // The kept commit as the finishing leaves it, whose blocks may bear other ids than before (`finishes`).
+    let left = kept;
+    const keeps = (next: KeptCommit): void => {
+      writeKept(acts.runDir, item.id, next);
+      left = next;
+    };
+    const unfinished = await finishes(place, kept, { keeps, readsRecord: () => acts.readsRecord(held) });
+    // A close ends git's commit, which then reads as refused, and stores nothing of one that stood.
+    if (acts.closed()) throw new ChainStop("the daemon closed");
+    if (unfinished === null) return { is: "stands" };
+    if (unfinished.is === "refused" && kept.refused === null) {
+      markRefused(acts.runDir, item.id, left, unfinished.why);
+      return unfinished;
+    }
+    const why = unfinished.is === "refused" ? `It was refused again: ${unfinished.why}` : unfinished.why;
+    await takesBack(held, directory, left, againDecision(kept.stage, kept, why), acts);
+    return { is: "moved", why };
+  });
+  if (acts.closed()) throw new ChainStop("the daemon closed");
+  const lists = (failure: string | null): void => {
+    const chain = acts.chainOf(item.id);
+    const listed = chain?.stages.at(-1);
+    if (chain && isStage(listed, kept)) acts.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, listed, stageEnded(withoutLive(listed), failure, acts.now(), refusals)) });
+  };
+  if (ended.is === "said" || ended.is === "moved") {
+    // The next session of the stage is told why the last one stopped, from the stage as the chain lists it (`chain/step.ts#failedPass`).
+    if (ended.is === "moved") lists(afterFailure(`the commit of its record was taken back, and the stage runs again. ${ended.why}`));
+    dropKeptCommit(acts.runDir, item.id);
+    return false;
+  }
+  if (ended.is === "refused") {
+    const failure = commitAgainSays(`the commit of its record was refused: ${ended.why}`);
+    lists(failure);
+    throw new StageStopped(stoppedSays(kind, round, failure));
+  }
   const { asks, stops } = kept.then;
-  const chain = acts.chainOf(item.id);
-  const listed = chain?.stages.at(-1);
-  if (chain && isStage(listed, kept)) acts.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, listed, stageEnded(withoutLive(listed), stops === null ? null : afterFailure(stops), acts.now(), refusals)) });
+  lists(stops === null ? null : afterFailure(stops));
   dropKeptCommit(acts.runDir, item.id);
   if (stops !== null) throw new StageStopped(stoppedSays(kind, round, afterFailure(stops)));
   if (asks !== null) await acts.ruling(held, directory, relative(item.worktree, directory), asks);
@@ -106,12 +164,15 @@ function textAt(file: string): string | null | undefined {
 
 /**
  * Makes the kept commit stand in the worktree's turn, and gives null where it
- * does, or why it cannot be finished, as the second half of a sentence. It
- * stands already where a commit of the branch after the kept head holds it
- * (`landed`). It cannot be finished where the branch no longer holds the kept
- * head, where the worktree or the branch's head holds at a path of `texts` a
- * text that is neither of the two kept nor the kept head's own, where the
- * record of decisions takes no block, and where a write or git refuses it.
+ * does, or why it does not. It stands already where a commit of the branch
+ * after the kept head holds it (`landed`). It is not made, and nothing is
+ * written, where the branch no longer holds the kept head and where the
+ * worktree or the branch's head holds at a path of `texts` a text that is
+ * none of these: the two kept, and the kept head's own. The kept head's own
+ * is another than the text that stood where a session or an earlier run left
+ * a text there no commit holds, and the worktree holds it once a take-back
+ * whose decision was refused put it there (`takesBack`). It is refused where
+ * the record of decisions takes no block and where a write or git refuses it.
  * Otherwise it writes what the worktree lacks: each text, each block and each
  * reversal once (`decision-record-text.ts#withAddedBlocks`), so what the
  * person wrote meanwhile stays, and each row an answer of the person's owes
@@ -121,48 +182,119 @@ function textAt(file: string): string | null | undefined {
  * before the worktree is, so an end of the daemon meanwhile adds it no
  * second time.
  */
-async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<string | null> {
-  const { worktree, branch, directory, bounds } = place;
+async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<Unfinished | null> {
+  const { worktree, branch, directory } = place;
   const now = await whyNoCommit(worktree, branch);
   if (now !== null) throw new ChainStop(now);
   const head = await worktreeHead(worktree);
   // A head that git no longer holds is held by no branch.
-  if (!(await holdsCommit(worktree, head, kept.head).catch(() => false))) return `the branch no longer holds ${kept.head.slice(0, 7)}, the commit it was to be made on`;
+  if (!(await holdsCommit(worktree, head, kept.head).catch(() => false))) return { is: "moved", why: "The branch no longer holds that commit" };
   if (await landed(worktree, kept, head)) return null;
   for (const { path, before, after } of kept.texts) {
     const known: (string | null | undefined)[] = [before, after, await fileAt(worktree, kept.head, path)];
-    if (!known.includes(textAt(join(worktree, path))) || !known.includes(await fileAt(worktree, head, path))) return `${path} holds another text`;
+    if (!known.includes(textAt(join(worktree, path))) || !known.includes(await fileAt(worktree, head, path))) return { is: "moved", why: `${path} holds another text` };
   }
   const record = join(directory, RECORD_FILE);
   try {
-    if (kept.blocks.length > 0 || kept.applied.length > 0) {
-      let { blocks } = kept;
-      const { before, after } = changedRecord(directory, (text) => {
-        const added = withAddedBlocks(text, kept.blocks);
-        blocks = added.blocks;
-        return withAppliedReversals(added.text, kept.applied);
-      });
-      if (blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, blocks });
-      if (after !== before) writeRecordFile(worktree, record, after);
-      if (kept.applied.length > 0) acts.readsRecord();
-    }
+    let { blocks } = kept;
+    const { before, after } = changedRecord(directory, (text) => {
+      const added = withAddedBlocks(withoutAgain(text, kept), kept.blocks);
+      blocks = added.blocks;
+      return withAppliedReversals(added.text, kept.applied);
+    });
+    if (blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, blocks });
+    if (before === null ? kept.blocks.length > 0 : after !== before) writeRecordFile(worktree, record, after);
+    if (kept.applied.length > 0) acts.readsRecord();
     for (const { path, after } of kept.texts) if (after !== null && textAt(join(worktree, path)) !== after) writeRecordFile(worktree, join(worktree, path), after);
+    await commitsLoose(place, kept.paths, kept.subject, kept.trailers);
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
-  const loose = new Set(await uncommittedPaths(worktree));
-  const [first, ...others] = [...new Set([...kept.paths, ...[record, ...framed].map((file) => relative(worktree, file).split("\\").join("/"))])].filter((path) => loose.has(path));
-  // Where the head holds each of them already, by a commit of another subject, nothing is left to commit.
-  if (first === undefined) return null;
-  const [routing = "", ...trailers] = kept.trailers;
-  try {
-    await commitPaths(worktree, branch, [first, ...others], kept.subject, [routing, ...trailers], bounds);
-  } catch (error) {
-    const [said = ""] = (error instanceof Error ? error.message : String(error)).split("\n");
-    return `git refused it: ${said}`;
+    return { is: "refused", why: firstWords(error) };
   }
   return null;
+}
+
+/** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
+async function commitsLoose({ worktree, branch, directory, bounds }: Place, paths: readonly string[], subject: string, given: readonly string[]): Promise<void> {
+  const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
+  const loose = new Set(await uncommittedPaths(worktree));
+  const [first, ...others] = [...new Set([...paths, ...[join(directory, RECORD_FILE), ...framed].map((file) => relative(worktree, file).split("\\").join("/"))])].filter((path) => loose.has(path));
+  if (first === undefined) return;
+  const [routing = "", ...trailers] = given;
+  await commitPaths(worktree, branch, [first, ...others], subject, [routing, ...trailers], bounds);
+}
+
+/** How the grounds of the decision on a kept commit open: they name the commit it was to be made on, which no other run of the stage was to be made on. */
+const onHead = (kept: KeptCommit): string => `Its commit was to be made on ${kept.head.slice(0, 7)}.`;
+
+/** The decision that says why a stage runs again: that its first answer was not committed, what first kept the commit from standing, and `why`, one sentence on what then did, or, for a kept commit that does not read (`kept` null), that it does not. */
+function againDecision(stage: Pick<KeptStage, "kind" | "round">, kept: KeptCommit | null, why: string): LocalDecision {
+  const first = kept?.refused == null ? "The daemon ended before the commit stood." : `The commit was refused: ${kept.refused.replace(/\.+$/u, "")}.`;
+  const grounds = kept === null ? "The daemon's end or a refusal kept its commit from standing, and what Owlery kept of that commit does not read." : `${onHead(kept)} ${first} ${why.replace(/\.+$/u, "")}.`;
+  return { kind: "local", decided: `${stageName(stage.kind, stage.round)} runs again whole, since its first answer was not committed.`, grounds, by: OWLERY_DECIDES };
+}
+
+/** The ids of the decisions a text holds that say why the stage of this kept commit runs again. */
+function againIn(text: string, kept: KeptCommit): number[] {
+  const { decided } = againDecision(kept.stage, kept, "");
+  return readDecisionRecord(text).decisions.filter((decision) => decision.by === OWLERY_DECIDES && decision.decided === decided && decision.grounds.startsWith(onHead(kept))).map(({ id }) => id);
+}
+
+/** The text without such a decision, which a daemon that ended before its commit stood leaves. */
+const withoutAgain = (text: string, kept: KeptCommit): string => againIn(text, kept).reduce((next, id) => withoutBlock(next, "decision", id), text);
+
+/** Whether the branch's head holds that decision, as where the daemon ended between its commit and the kept file's removal: what Owlery wrote was taken back before that commit. */
+async function saysAgain({ worktree, directory }: Place, kept: KeptCommit): Promise<boolean> {
+  const text = await fileAt(worktree, await worktreeHead(worktree), relative(worktree, join(directory, RECORD_FILE)).split("\\").join("/"));
+  return text !== null && againIn(text, kept).length > 0;
+}
+
+/**
+ * Takes a kept commit back in the worktree's turn, writes the decision given
+ * into the record of decisions and commits that record alone. A file of
+ * `texts` that holds Owlery's text is put back to the head's, or removed
+ * where the head holds none, and every kept path is taken out of the index
+ * again; any other text and every file a session wrote stay as they stand. A
+ * reversal the commit marked `applied` stands `reversed` again. Of the
+ * record's blocks, each one the commit added goes, but for three that stay:
+ * one the head holds, one that carries a person's word, and the decision on
+ * an edit of a `.env` file, which stands whatever became of the commit.
+ *
+ * It throws a `ChainStop` with git's first words where the decision's commit
+ * or a write is refused, with that decision taken out of the record again.
+ * What was taken back stays so, and the finishing writes it anew.
+ */
+async function takesBack(held: Held, directory: string, kept: KeptCommit | null, again: LocalDecision, acts: CutActs): Promise<void> {
+  const place = acts.placeOf(held.item, directory);
+  const { worktree } = place;
+  const record = join(directory, RECORD_FILE);
+  let undone: string | null = null;
+  try {
+    const head = await worktreeHead(worktree);
+    for (const { path, after } of kept?.texts ?? []) {
+      const file = join(worktree, path);
+      if (textAt(file) !== after) continue;
+      const stood = await fileAt(worktree, head, path);
+      if (stood === null) rmSync(file, { force: true });
+      else if (stood !== after) writeRecordFile(worktree, file, stood);
+    }
+    if (kept !== null) await gitIn(worktree, ["reset", "--quiet", "--", ...kept.paths]);
+    const committed = (await fileAt(worktree, head, relative(worktree, record).split("\\").join("/"))) ?? "";
+    const text = changedRecord(directory, (stands) => (kept === null ? stands : withoutKept(withoutAgain(stands, kept), committed, kept))).after;
+    writeRecordFile(worktree, record, withDecision(text, again));
+    undone = text;
+    await commitsLoose(place, [], CUT_STAGE_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`]);
+  } catch (error) {
+    if (undone !== null) writeRecordFile(worktree, record, undone);
+    throw new ChainStop(`the decision that says why a stage runs again was not committed, so no session starts and the next start tries again: ${firstWords(error)}`);
+  } finally {
+    if (!acts.closed()) acts.readsRecord(held);
+  }
+}
+
+/** The text of the record of decisions without what the kept commit wrote there, as `takesBack` states it, with the text the head holds. */
+function withoutKept(text: string, committed: string, { blocks, applied }: KeptCommit): string {
+  const stays = (block: AddedBlock): boolean => addedBlockIn(text, block) === "worded" || addedBlockIn(committed, block) !== null || (block.is === "decision" && readDecisionRecord(block.text).decisions.some(({ kind }) => kind === "local"));
+  return withReversalsBack(blocks.filter((block) => !stays(block)).reduce(withoutAddedBlock, text), applied);
 }
 
 /** Whether a commit of the branch after the kept head is the kept one: it carries its subject and holds each text as the commit gives it, as where the daemon ended between the commit and the file's removal, or where an earlier daemon's git finished the commit alone. */
