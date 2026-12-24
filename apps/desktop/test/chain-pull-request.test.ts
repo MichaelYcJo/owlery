@@ -467,7 +467,7 @@ describe("the pull request stage of a work item's chain", () => {
     const a = stood.workItems[0]!;
     // The order reads routing.md at each step, and at the commit that holds the verdict it reads it first for the step `cleared` and the pull request stage second: that second read waits until the case has committed.
     const seen = join(stood.made.base, "routing-read");
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && case "$2" in *routing.md) git cat-file -e "\${2%%:*}:${INSPECTION}" 2>/dev/null && if [ -e '${seen}' ]; then true; else touch '${seen}'; false; fi ;; *) false ;; esac`);
+    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && case "$3" in *routing.md) git cat-file -e "\${3%%:*}:${INSPECTION}" 2>/dev/null && if [ -e '${seen}' ]; then true; else touch '${seen}'; false; fi ;; *) false ;; esac`);
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (held.waiting() ? true : undefined));
     const cleared = head(a.worktree);
