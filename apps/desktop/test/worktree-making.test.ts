@@ -66,6 +66,22 @@ describe("a worktree git did not finish making", () => {
     expect([linked(made.repo), existsSync(made.folder), await hook.ended()]).toEqual([[], false, 1]);
   });
 
+  it("has longer than any other ended git to take back what it wrote itself (C3)", async () => {
+    const made = making();
+    const took = join(made.base, "took");
+    const path = process.env.PATH ?? "";
+    // A stand-in that takes twice the two seconds another git has.
+    const bin = join(made.base, "slow-bin");
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `if ${does("add")}; then trap "sleep 4; touch '${took}'; exit 1" TERM; while :; do sleep 0.05; done; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    setGitLimit(SHORT_LIMIT_MS);
+    expect([await refusal(made.add()), existsSync(took)]).toEqual([notEnded("worktree add"), true]);
+  });
+
   it("is taken back where the folder lost its `.git` file, which git's removal needs", async () => {
     const made = making();
     gitThat(cleanups, made.base, does("add"), `rm '${join(made.folder, ".git")}'; echo "cut short" >&2; exit 1`);

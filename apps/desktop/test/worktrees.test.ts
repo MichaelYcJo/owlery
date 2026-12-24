@@ -359,6 +359,17 @@ describe("createWorktree", () => {
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
+    it("is ended by the caller's signal while git makes the branch, and says so", async () => {
+      const { base, repo, create, folder } = fromRemote();
+      const ending = new AbortController();
+      const { hung, ended } = gitThat(cleanups, base, '[ "$3" = --no-track ]', "hang");
+      const refused = create(ending.signal).then(() => "", (error: Error) => error.message);
+      await until(() => (hung().length === 1 ? true : undefined), "the making of the branch, which hangs");
+      ending.abort();
+      expect(await refused).toBe("git branch was ended as Owlery's daemon closed. The branch remote-only stands, with no upstream.");
+      expect([existsSync(folder), await ended(), localBranches(repo)]).toEqual([false, 1, ["main", "remote-only"]]);
+    });
+
     it("removes the branch it made with the hooks off: a hook that refuses every removal of a branch holds neither the branch of a creation a `post-checkout` hook refused nor the one whose upstream was not written", async () => {
       const [refused, unwritten] = [fromRemote(), fromRemote()];
       for (const { repo } of [refused, unwritten]) standIn(join(repo, ".git", "hooks", "reference-transaction"), 'case "$(cat)" in *" 0000000000000000000000000000000000000000 refs/heads/"*) exit 1 ;; esac\nexit 0');
@@ -374,7 +385,7 @@ describe("createWorktree", () => {
       const made = clone();
       git(made.origin, "branch", "--quiet", "remote-only");
       git(made.repo, "fetch", "--quiet", "origin");
-      return { ...made, create: () => createWorktree({ folder: made.repo, title: "Picked", root: made.root, branch: "origin/remote-only", configLimitMs }), folder: join(made.root, "project", "picked"), lock: join(made.repo, ".git", "config.lock") };
+      return { ...made, create: (ended?: AbortSignal) => createWorktree({ folder: made.repo, title: "Picked", root: made.root, branch: "origin/remote-only", configLimitMs, ended }), folder: join(made.root, "project", "picked"), lock: join(made.repo, ".git", "config.lock") };
     }
 
     it("refuses with git's words where another process holds the lock of the config, with no folder and no local branch left, and makes the branch with its upstream once the lock is gone (A9)", async () => {

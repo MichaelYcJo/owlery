@@ -634,10 +634,11 @@ export async function restoreFromStore(store: string, manifest: Manifest, ended?
     if (!manifest.bundle) throw new Error(`The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`);
     await git(repo, ["bundle", "unbundle", join(store, BUNDLE)], BRANCH_OUTPUT_BYTES);
   };
+  const add = (options: readonly string[], at: string): Promise<void> => addWorktree(repo, worktree, options, at, ended);
   if (head.branch === null) {
     await needed();
-    await addWorktree(repo, worktree, ["--detach"], head.commit, ended);
-  } else if (await branchExists(repo, head.branch)) await addWorktree(repo, worktree, [], head.branch, ended);
+    await add(["--detach"], head.commit);
+  } else if (await branchExists(repo, head.branch)) await add([], head.branch);
   else {
     await needed();
     const made = await commitRunner({ limitMs: gitLimitMs(), ended, aborted: endedAtClose })(repo, ["branch", "--quiet", "--no-track", head.branch, head.commit]);
@@ -645,7 +646,7 @@ export async function restoreFromStore(store: string, manifest: Manifest, ended?
     if (made.code !== 0 && made.ended === null) throw new Error(made.said || "git branch failed");
     try {
       if (made.code !== 0) throw new Error(made.ended ?? "");
-      await addWorktree(repo, worktree, [], head.branch, ended);
+      await add([], head.branch);
     } catch (error) {
       // The old value is named, so a branch that moved on since stays. The branch holds no settings of the config, so no turn of that file is taken.
       const back = await commitRunner({ limitMs: gitLimitMs(), env: await withoutHooks(repo) })(repo, ["update-ref", "-d", `refs/heads/${head.branch}`, head.commit]);

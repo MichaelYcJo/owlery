@@ -25,6 +25,12 @@ const branches = (repo: string): string[] => git(repo, "for-each-ref", "--format
 /** The `post-checkout` hook of a repository, which does not end where git made the worktree at the folder named. */
 const hookAt = (made: { repo: string; base: string }, folder: string) => hangingProgram(cleanups, join(made.repo, ".git", "hooks", "post-checkout"), join(made.base, "hung.txt"), { when: `case "$PWD" in */${folder}) true ;; *) false ;; esac` });
 
+/** What a creation is asked with where it names no branch, and where it names one of a remote's. */
+const CREATIONS = [["with no branch", {}], ["with a branch picked from a remote", { branch: "origin/remote-only" }]] as const;
+
+/** The issue 8 as `gh` gives it, beside the issue 7 of `creation-issues-cases.ts`. */
+const SECOND = JSON.stringify({ number: 8, title: "The second", url: "https://github.com/owner/project/issues/8", labels: [], assignees: [], updatedAt: "2026-11-28T00:00:00Z", state: "OPEN", author: { login: "owner" }, createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] });
+
 /** A clone whose remote holds the branch `remote-only`, a daemon on a run folder beside it, and its client. */
 async function withRemote(options: Partial<DaemonOptions>) {
   const made = clone();
@@ -45,7 +51,7 @@ async function storedIn(runDir: string, root: string): Promise<string[]> {
 }
 
 describe("a creation whose worktree git did not finish making", () => {
-  for (const [name, more] of [["with no branch", {}], ["with a branch picked from a remote", { branch: "origin/remote-only" }]] as const) {
+  for (const [name, more] of CREATIONS) {
     it(`is refused with the command and the limit where the hook does not end, ${name}: no folder, no entry of git's, no branch and no work item stands, and a creation queued behind it runs (C1)`, async () => {
       const made = await withRemote({ gitLimitMs: SHORT_LIMIT_MS });
       const { c, repo, root } = made;
@@ -70,7 +76,9 @@ describe("a creation whose worktree git did not finish making", () => {
   it("refuses a hand-over of two issues with the number of the one whose worktree git did not finish, and nothing made for the other stands (C6)", async () => {
     const made = await picking(true, { gitLimitMs: SHORT_LIMIT_MS });
     const { repo, gh, c, url } = made;
-    gh.answer("view-8", { out: JSON.stringify({ number: 8, title: "The second", url: "https://github.com/owner/project/issues/8", labels: [], assignees: [], updatedAt: "2026-11-28T00:00:00Z", state: "OPEN", author: { login: "owner" }, createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }) });
+    gh.answer("view-8", { out: SECOND });
+    // What is taken back runs no hook, so one that refuses the removal of a branch holds none.
+    standIn(join(repo, ".git", "hooks", "reference-transaction"), 'case "$(cat)" in *" 0000000000000000000000000000000000000000 refs/heads/"*) exit 1 ;; esac\nexit 0');
     const { ended } = hookAt(made, "the-second");
     c.send(create(repo, 1, { issues: [7, 8] }));
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(`Issue #8 could not be handed over, so no work item was created: ${notEnded("worktree add")}`);
@@ -95,17 +103,39 @@ describe("a restore whose worktree git did not finish making", () => {
   });
 });
 
-describe("a creation under way at the daemon's close", () => {
-  it("is ended once the close's wait is over where its hook does not end: what it made is taken back, the close resolves, and no work item is stored (E1)", async () => {
+describe("a worktree's making under way at the daemon's close", () => {
+  for (const [name, more] of CREATIONS) it(`is ended once the close's wait is over where the hook of a creation ${name} does not end: what it made is taken back, the close resolves, and no work item is stored (E1)`, async () => {
     // The limit is git's own ten minutes, so the close alone ends the hook.
     const made = await withRemote({ commitCloseWaitMs: 100 });
     const { c, d, repo, root, runDir } = made;
     const hook = hookAt(made, "held");
-    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Held", branch: "origin/remote-only", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Held", ...more, cols: 80, rows: 24 });
     await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs");
     await d.close();
     expect([linked(repo), existsSync(join(root, "project", "held")), branches(repo), await hook.ended()]).toEqual([[], false, ["main"], 1]);
     expect(await storedIn(runDir, root)).toEqual([]);
+  });
+
+  it("is ended in a hand-over of two issues and in a restore too: nothing made for the first issue stands, and the restored work item stays archived with its store (E1)", async () => {
+    const handed = await picking(true, { commitCloseWaitMs: 100 });
+    handed.gh.answer("view-8", { out: SECOND });
+    const second = hookAt(handed, "the-second");
+    handed.c.send(create(handed.repo, 1, { issues: [7, 8] }));
+    await until(() => (second.hung().length === 1 ? true : undefined), "the hook of the second worktree");
+    await handed.d.close();
+    expect([linked(handed.repo), branches(handed.repo), await second.ended()]).toEqual([[], ["main"], 1]);
+
+    const made = repository();
+    const { c, daemon: d, workItem, runDir } = await withWorkItem(made, { commitCloseWaitMs: 100 }, null);
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
+    const hook = hookAt(made, "first-name");
+    const { stamp } = await restorePlanOf(c, workItem.id);
+    c.send({ type: "restoreWorkItem", requestId: 1, id: workItem.id, stamp, setupCommand: null });
+    await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs");
+    await d.close();
+    expect([linked(made.repo), await hook.ended()]).toEqual([[], 1]);
+    const next = await client((await daemon({ runDir, worktreesRoot: made.root })).url);
+    expect((await next.message("ready")).archived).toMatchObject([{ id: workItem.id, folderRemoved: expect.any(Number) }]);
   });
 
   it("has the close's wait to end by itself, and is stored then (E1)", async () => {
