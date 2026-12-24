@@ -88,6 +88,7 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     ending: root.ending,
     queueChange: root.queueChange,
+    changeFirst: root.changeFirst,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     portClaims: parts.portClaims,
     letGoUnsavedEdit: (workItemId) => parts.unsavedEdits.letGo([workItemId]),

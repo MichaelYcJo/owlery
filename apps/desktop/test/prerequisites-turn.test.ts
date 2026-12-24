@@ -11,6 +11,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { ChangeQueue } from "../src/daemon/change-queue";
 import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -37,7 +38,7 @@ const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
 
 const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites" });
 
-/** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, the runs of the chains the case names, and `set`, which writes a work item as the store does. */
+/** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
 function holding(...ids: number[]) {
   const base = mkdtempSync(join(tmpdir(), "owlery-prerequisites-turn-"));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
@@ -69,19 +70,16 @@ function holding(...ids: number[]) {
   };
   const chains = new Map<number, Promise<void>>();
   const started: number[] = [];
-  let changing: Promise<unknown> = Promise.resolve();
+  const store = { repositories: () => [], repository: (id: number) => [1, 11].map(repositoryOf).find((repository) => repository.id === id), workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"];
+  const changes = new ChangeQueue({ store: () => store, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false });
   const subject = new PrerequisitesSubject(
     {},
     {
-      store: { workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"],
+      store,
       recordsRead: new Map(),
       chains,
       isClosed: () => false,
-      queueChange: (step) => {
-        const queued = changing.then(step);
-        changing = queued;
-        return queued;
-      },
+      queueChange: changes.queue,
       chainSet: (id, chain) => set(id, { chain }),
       startResting: (id) => Promise.resolve(void started.push(id)),
       scheduleWatch: () => {},
@@ -90,11 +88,11 @@ function holding(...ids: number[]) {
   );
   /** Waits until each turn asked for has ended. */
   const settled = async (): Promise<void> => {
-    await changing;
+    await changes.ended();
     await subject.turning;
-    await changing;
+    await changes.ended();
   };
-  return { base, repo, item, set, chains, started, subject, all, settled };
+  return { base, repo, item, set, chains, started, subject, all, changes, settled };
 }
 
 describe("the turn of the hold of a build on the work it is built after", () => {
@@ -152,6 +150,21 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(ended).toBe(false);
     held.release();
     await turned;
+    expect(started).toEqual([12, 2]);
+  });
+
+  it("starts a repository's chain while a change of another does not end, whose own chain starts once that change ended (#1981, C2)", async () => {
+    const { base, repo, set, started, changes, settled } = holding(2, 11, 12);
+    await settled();
+    let end = (): void => {};
+    void changes.queue({ repository: 1 }, () => new Promise<void>((resolve) => (end = resolve)));
+    const merge = (id: number, folder: string): void => set(id, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "merged", mergeCommit: git(folder, "rev-parse", "main").trim() } as PullRequest });
+    merge(1, repo);
+    merge(11, join(base, "other"));
+    await until(() => (started.length > 0 ? true : undefined), "the start of the second repository's chain");
+    expect(started).toEqual([12]);
+    end();
+    await settled();
     expect(started).toEqual([12, 2]);
   });
 });

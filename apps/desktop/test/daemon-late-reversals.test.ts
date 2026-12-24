@@ -319,7 +319,7 @@ describe("a decision reversed after the merge", () => {
     await other.message("ready");
     // A creation or a delete under way, which ends only after the carry.
     let end = (): void => undefined;
-    const step = d["queueChange"](() => new Promise<void>((resolve) => (end = resolve)));
+    const step = d["changes"].queue({ workItem: 1 }, () => new Promise<void>((resolve) => (end = resolve)));
     gh.answer("issue create", { out: `${URL}\n`, wait: true });
     c.send(pressing(2, commit));
     await until(() => (s.opened().length === 1 ? true : undefined), "the first carry's gh to start");

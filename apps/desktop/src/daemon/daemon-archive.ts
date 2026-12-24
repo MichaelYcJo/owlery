@@ -27,6 +27,7 @@ import type { WorktreeSetup } from "../shared/protocol-work-item";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { EarlierStore } from "./archived-record";
 import { branchToAsk } from "./branch-record";
+import type { QueueChange } from "./change-queue";
 import { ARCHIVE_CHANGED, type Removal, archivePlanChecked, archiveTaken, keptRestored, restorePlanChecked, restoreTaken } from "./archive-delete";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
@@ -74,8 +75,10 @@ export interface ArchiveUses {
   broadcastInbox: () => void;
   /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
   ending: { readonly signal: AbortSignal };
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
+  /** Runs the read of the archives' stores before every change of every repository (`change-queue.ts#ChangeQueue.first`). */
+  changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
   /** The choice of a restored work item's block of ports, held until the work item is stored with it. */
@@ -130,7 +133,7 @@ export class ArchiveSubject {
     this.portClaims = uses.portClaims;
     this.letGoUnsavedEdit = uses.letGoUnsavedEdit;
     // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
-    this.recovered = options.runDir === undefined ? Promise.resolve() : this.queueChange(() => this.recover());
+    this.recovered = options.runDir === undefined ? Promise.resolve() : uses.changeFirst(() => this.recover());
   }
 
   /** The folder of the run folder that holds the stores, or null where the daemon keeps no run folder. */
@@ -204,7 +207,7 @@ export class ArchiveSubject {
    * removals the read leaves to the daemon, which can last minutes, are queued
    * behind it, so the daemon listens once the stores are owned and before
    * those removals end, and a creation, an archive, a restore or a delete
-   * queued after waits for them.
+   * of the same repository queued after waits for them.
    */
   private async recover(): Promise<void> {
     const { archives } = this;
@@ -213,7 +216,8 @@ export class ArchiveSubject {
     let earlier: (EarlierStore & { manifest: Manifest })[] = [];
     try {
       const { stores, unread, ends } = await recoverStores(archives);
-      for (const end of ends) void this.queueChange(end).catch((error: unknown) => console.error(`a removal the start of the daemon left in ${archives} failed: ${error instanceof Error ? error.message : String(error)}`));
+      // Each waits in the order of the repository its store's manifest names, and where it holds none in the order of the work item's it stands under.
+      for (const { id, repo, end } of ends) void this.queueChange(repo === null ? { workItem: id } : { checkout: repo }, end).catch((error: unknown) => console.error(`a removal the start of the daemon left in ${archives} failed: ${error instanceof Error ? error.message : String(error)}`));
       for (const store of unread) console.error(`the archive's store ${store} does not read as this build's, so it was left as it is`);
       for (const manifest of stores) {
         const held = this.store.workItem(manifest.id);
@@ -314,9 +318,9 @@ export class ArchiveSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind them, the restores and the deletes.
+    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes.
     if (message.removeFolder === undefined) void archive();
-    else void this.queueChange(archive);
+    else void this.queueChange({ workItem: message.id }, archive);
   }
 
   /**
@@ -389,8 +393,8 @@ export class ArchiveSubject {
   /** Restores an archived work item at a client's `restoreWorkItem`, putting its folder back where an archive removed it, and answers it. What the store's answer gives a restore of a folder an archive kept is `archive-delete.ts#keptRestored`'s. */
   restoreWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "restoreWorkItem" }>): void {
     if (this.stores.has(message.id)) {
-      // A restore that puts a folder back takes a folder and a branch, so it waits behind the creations, the archives that remove a folder and the deletes, and two restores of one work item restore it once.
-      void this.queueChange(() => this.restoreRemoved(socket, message));
+      // A restore that puts a folder back takes a folder and a branch, so it waits behind its repository's creations, archives that remove a folder and deletes, and two restores of one work item restore it once.
+      void this.queueChange({ workItem: message.id }, () => this.restoreRemoved(socket, message));
       return;
     }
     try {

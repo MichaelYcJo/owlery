@@ -6,8 +6,8 @@
 // merge commit, after a fetch of a remote's base where it does not
 // (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
 // `build`, which owes a wait or the merge of the base (`builtAfterAt`); the
-// hold's turn of each repository, which reads git outside the queue of changes,
-// and in one step of it writes again the sentence of each chain of that
+// hold's turn of each repository, which reads git outside the queue of its changes,
+// and in one step of that queue writes again the sentence of each chain of that
 // repository that rests on the hold and starts each one whose hold passes
 // (`turn`), so a read of git or a fetch that lasts in one repository delays no
 // turn of another; and which archived work items the resting chains wait for,
@@ -26,6 +26,7 @@ import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { ChainStop } from "./chain/says";
 import type { BuiltAfter } from "./chain-turn";
+import type { QueueChange } from "./change-queue";
 import { commitNamed, fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
@@ -53,8 +54,8 @@ export interface PrerequisitesUses {
   chains: ReadonlyMap<number, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
-  /** Queues a step behind every step that takes a folder or a branch, a chain's start among them. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, a chain's start among them. */
+  queueChange: QueueChange;
   /** Stores a work item's chain and sends every client the lists that carry it (`daemon-chain-start.ts#ChainStartSubject.chainSet`). */
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
@@ -72,7 +73,7 @@ export class PrerequisitesSubject {
   private readonly queued = new Set<number>();
   // The archived work items the last read of each chain's hold found it waiting for, by the id of the chain's work item, where it found any. An entry says nothing of a chain that does not rest on the hold (`waitedFor`).
   private readonly archivedOf = new Map<number, readonly number[]>();
-  // The last turn of each repository, by its id, which the next of that repository waits for. Each ends once its step of the queue of changes has.
+  // The last turn of each repository, by its id, which the next of that repository waits for. Each ends once its step of the repository's queue of changes has.
   private readonly turns = new Map<number, Promise<void>>();
   private readonly store: PrerequisitesUses["store"];
   private readonly recordsRead: PrerequisitesUses["recordsRead"];
@@ -207,15 +208,15 @@ export class PrerequisitesSubject {
 
   /**
    * Asks for the hold's turn of one repository (`turn`), where none of it is
-   * asked for that has not begun. The turn begins in a step of the queue of
-   * changes, so it reads the store after each change queued before it, and
+   * asked for that has not begun. The turn begins in a step of the
+   * repository's queue of changes, so it reads the store after each change of the repository queued before it, and
    * after that repository's turn before it ended; the step itself waits for
    * nothing, so the turn's reads of git and its fetches hold back no change queued after it.
    */
   private turnSoon(repositoryId: number): void {
     if (this.queued.has(repositoryId)) return;
     this.queued.add(repositoryId);
-    void this.queueChange(async () => {
+    void this.queueChange({ repository: repositoryId }, async () => {
       this.turns.set(
         repositoryId,
         (this.turns.get(repositoryId) ?? Promise.resolve())
@@ -231,7 +232,7 @@ export class PrerequisitesSubject {
   /**
    * The hold's turn of one repository: for each chain of that repository
    * that rests on the hold (`resting`), it reads the hold at the worktree's
-   * head (`holdOf`) outside the queue of changes, and then, in one step of that queue, for each chain read that
+   * head (`holdOf`) outside the queue of the repository's changes, and then, in one step of that queue, for each chain read that
    * still rests as it did before the read, is not archived, runs no run and
    * stands in the store, writes it again with the sentence where the hold
    * holds and the sentence is another, and starts it where the hold passes,
@@ -265,7 +266,7 @@ export class PrerequisitesSubject {
       }
       read.push({ id: item.id, resting, hold });
     }
-    await this.queueChange(async () => {
+    await this.queueChange({ repository: repositoryId }, async () => {
       for (const { id, resting, hold } of read) {
         const now = this.store.workItem(id)?.item;
         // A start, a write of the chain, an archive or a delete while git was read leaves it to what moved it.

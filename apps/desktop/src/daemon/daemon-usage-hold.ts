@@ -3,7 +3,7 @@
 // `usage`) at that chain's `resumesAt`, at each change of the limit values
 // the daemon keeps, of the share a person set (`daemon-machine.ts#MachineSubject.usageHold`)
 // and of the account a work item takes, and at the daemon's start, and in a
-// turn of each repository, one step of the queue of changes, starts each chain
+// turn of each repository, one step of its queue of changes, starts each chain
 // of that repository nothing holds any more and writes again each that rests
 // on another time or sentence (`usage-hold.ts#heldAgain`), so a start that
 // waits in one repository is no part of another's turn; and it answers a
@@ -24,6 +24,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain } from "../shared/protocol-chain";
 import type { AccountStore } from "./accounts";
 import { restartStopped } from "./chain-restart";
+import type { QueueChange } from "./change-queue";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { MachineSubject } from "./daemon-machine";
 import type { Held, RepositoryStore } from "./repositories";
@@ -55,8 +56,8 @@ export interface UsageHoldUses {
   chains: ReadonlyMap<number, unknown>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
-  /** Queues a step behind every step that takes a folder or a branch, a chain's start among them. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, a chain's start among them. */
+  queueChange: QueueChange;
   /** Stores a work item's chain and sends every client the lists that carry it (`daemon-chain-start.ts#ChainStartSubject.chainSet`). */
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on a hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
@@ -145,18 +146,18 @@ export class UsageHoldSubject {
     this.timer.unref();
   }
 
-  /** Asks for the hold's turn of one repository (`turn`), where none of it is asked for that has not begun, in a step of the queue of changes of its own, so it reads the store after each change queued before it. */
+  /** Asks for the hold's turn of one repository (`turn`), where none of it is asked for that has not begun, in a step of its own of that repository's queue of changes, so it reads the store after each change of the repository queued before it. */
   private turnSoon(repositoryId: number): void {
     if (this.queued.has(repositoryId)) return;
     this.queued.add(repositoryId);
-    void this.queueChange(async () => {
+    void this.queueChange({ repository: repositoryId }, async () => {
       this.queued.delete(repositoryId);
       await this.turn(repositoryId);
     });
   }
 
   /**
-   * The hold's turn of one repository, in one step of the queue of changes:
+   * The hold's turn of one repository, in one step of its queue of changes:
    * for each chain of that repository that rests on the hold (`resting`) and
    * still does at its place in the turn, it reads what holds it
    * (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`)
@@ -201,7 +202,7 @@ export class UsageHoldSubject {
   /**
    * Answers a client's `startPastHold`, a person's press of "Start now" in
    * the dialog of a chain that rests on its account's usage limit, through
-   * the queue of changes: where the work item's chain rests on the hold and
+   * its repository's queue of changes: where the work item's chain rests on the hold and
    * does not run, it starts the chain (`daemon-chain-start.ts#ChainStartSubject.startResting`)
    * with the work item among the chain's stage's `pastHold`, so no stage of
    * the run it starts reads the hold, and the run's end takes it out, or
@@ -213,7 +214,7 @@ export class UsageHoldSubject {
    */
   startPastHold(socket: WebSocket, message: Extract<ClientMessage, { type: "startPastHold" }>): void {
     const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
-    this.queueChange(async () => {
+    this.queueChange({ workItem: workItemId }, async () => {
       if (typeof workItemId !== "number") throw new Error("The press names no work item.");
       const item = this.store.workItem(workItemId)?.item;
       if (item === undefined || !restsOnHold(item) || this.chains.has(workItemId)) throw new Error(NOT_HELD_SAYS);

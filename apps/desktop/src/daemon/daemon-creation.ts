@@ -18,6 +18,7 @@ import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { CommitBounds } from "./bounded-git";
 import { commitAt, makeBranch } from "./branch-making";
 import { ROUTING_TRAILER } from "./chain/record-names";
+import type { QueueChange } from "./change-queue";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -144,8 +145,8 @@ export interface CreationUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Reads one work item's branch, and says whether anything the lists carry changed. */
   readBranch: (held: Held) => Promise<boolean>;
   /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. The copies of what was written in the merges of an earlier work item of the id are a person's, so they are set aside (`taken-back-copies.ts#setCopiesAside`). */
@@ -245,7 +246,7 @@ export class CreationSubject {
 
   /** Creates a work item, from issues or by hand-over among it, at a client's `createWorkItem`, and answers it. */
   createWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>): void {
-    const create = async (): Promise<void> => {
+    const create = async (unread: Error | null): Promise<void> => {
       // What the creation took of the repository's ready worktree, where it took it.
       const took: { taken: ReadyTaken | null } = { taken: null };
       // The hold on the block the creation chose, which each of its ways out lets go.
@@ -253,6 +254,8 @@ export class CreationSubject {
       try {
         // The message is checked first, inside the creation's turn of the queue: a hand-over's work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read. A base and a branch that are texts reach git only as refs the repository holds.
         const { numbers, handing, route } = creationAsked(message);
+        // A creation in a folder whose repository could not be read waits in no repository's order, so it makes nothing and answers with why.
+        if (unread !== null) throw unread;
         // A route is read before anything is made, and so is the base a merge would go into.
         if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, handing ? { title: "" } : message);
         if (handing) {
@@ -312,7 +315,7 @@ export class CreationSubject {
         took.taken?.done();
       }
     };
-    void this.queueChange(create);
+    void this.queueChange({ folder: message.repo }, create);
   }
 
   /** Answers a client's `listIssues` with the open issues of a repository. */
@@ -531,8 +534,9 @@ export class CreationSubject {
   async handOverFrom(socket: WebSocket, given: HandOverGiven): Promise<number> {
     let request: number | null = null;
     let failure: unknown = null;
-    await this.queueChange(async () => {
+    await this.queueChange({ folder: given.repo }, async (unread) => {
       try {
+        if (unread !== null) throw unread;
         const stored = await this.handIssuesOver(socket, given);
         request = stored[0]?.item.request ?? null;
         for (const held of stored) this.startHandedOver(held.item.id);

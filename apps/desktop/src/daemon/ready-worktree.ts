@@ -21,6 +21,7 @@ import { basename, dirname, join } from "node:path";
 import type { PlanDisk } from "../shared/protocol-machine";
 import type { ReadyWorktree } from "../shared/protocol-repository";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
+import type { QueueChange } from "./change-queue";
 import { type MadeFrom, filesNow, madeFromNow, sameMadeFrom } from "./ready-made-from";
 import { type ReadySetupEnd, type ReadyStart, runReadySetup } from "./ready-setup-run";
 import { type Keeping, ReadyFile } from "./ready-worktrees-file";
@@ -141,8 +142,8 @@ export interface ReadyUses {
   chosenBase: (repo: string) => string | null;
   /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
   ending: { readonly signal: AbortSignal };
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Sends every client the lists, whose repositories carry the ready worktree. */
   broadcastInbox: () => void;
 }
@@ -273,9 +274,9 @@ export class ReadyKeeper {
    * it takes none. It takes one only where a ready worktree stands whose
    * setup succeeded, `commit` is the commit it was made at, `shown` is the command its setup ran, and both setup files
    * and the included paths still read as they did when it was made
-   * (`ready-made-from.ts#filesNow`). A creation calls it inside the daemon's
-   * queue of changes, which every step of the keeper's that adds or removes
-   * a worktree waits for, so it reads the keeper's state at once and waits
+   * (`ready-made-from.ts#filesNow`). A creation calls it inside the queue of
+   * its repository's changes, which every step of the keeper's that adds or
+   * removes a worktree of that repository waits for, so it reads the keeper's state at once and waits
    * for no step of the keeper's. Once the ready worktree is claimed, the
    * file names the take until the creation calls `done`, which also begins
    * a new ready worktree. A take git refuses locks the ready worktree again,
@@ -357,9 +358,10 @@ export class ReadyKeeper {
     const awaited = this.uses.store.listAwaited();
     // The folders an earlier run listed as leaving, one of which a work item of the list that is not read may hold now.
     const listedBefore = new Set(this.leaving.keys());
-    // The file is written, and the clients told, only where the start changed what it holds.
-    let altered = false;
-    for (const repo of new Set([...kept, ...this.keepings.keys(), ...this.leaving.values()])) {
+    // Each repository's step and its refresh wait for that repository's changes alone, so they run beside the others'.
+    const each = async (repo: string): Promise<void> => {
+      // The file is written, and the clients told, only where the start changed what it holds of the repository.
+      let altered = false;
       await this.step(repo, async () => {
         const keeping = this.keepings.get(repo);
         const stays = kept.has(repo) || awaited;
@@ -391,12 +393,13 @@ export class ReadyKeeper {
             altered = true;
             continue;
           }
-          await this.uses.queueChange(async () => void (await this.attempt(repo, folder)));
+          await this.uses.queueChange({ checkout: repo }, async () => void (await this.attempt(repo, folder)));
         }
       });
-    }
-    if (altered) this.changed();
-    await Promise.all([...this.keepings.keys()].filter((repo) => kept.has(repo)).map((repo) => this.refresh(repo)));
+      if (altered) this.changed();
+      if (kept.has(repo)) await this.refresh(repo);
+    };
+    await Promise.all([...new Set([...kept, ...this.keepings.keys(), ...this.leaving.values()])].map(each));
   }
 
   /** Ends each ready setup under way and waits for its process, and for each step under way; a step after the close does nothing. The file keeps each state as it stood, so the next daemon removes a ready worktree whose setup the close ended. */
@@ -547,11 +550,11 @@ export class ReadyKeeper {
     if (added) this.written();
   }
 
-  /** Lists a ready worktree as leaving and tries its removal in the daemon's queue of changes (`attempt`), and gives whether the try ended it. A try whose turn in the queue comes after the daemon's close does not run, and the next start tries the worktree the file lists. */
+  /** Lists a ready worktree as leaving and tries its removal in the queue of its repository's changes (`attempt`), and gives whether the try ended it. A try whose turn in the queue comes after the daemon's close does not run, and the next start tries the worktree the file lists. */
   private async removeReady(repo: string, folder: string): Promise<boolean> {
     this.leave(repo, [folder]);
     let removed = false;
-    await this.uses.queueChange(async () => {
+    await this.uses.queueChange({ checkout: repo }, async () => {
       removed = await this.attempt(repo, folder);
     });
     return removed;
@@ -559,7 +562,7 @@ export class ReadyKeeper {
 
   /**
    * One try of a listed ready worktree's removal, where the caller holds the
-   * daemon's queue of changes. Where git lists a linked worktree at the
+   * queue of the repository's changes. Where git lists a linked worktree at the
    * folder, it runs `git worktree remove --force --force`, which removes it
    * locked or not, and unlocks nothing first, so git's lock names it until git
    * has removed it. Where git refuses, it runs `git worktree repair` of the
@@ -617,8 +620,8 @@ export class ReadyKeeper {
   }
 
   /**
-   * Makes the repository's ready worktree from `from`, in the daemon's queue
-   * of changes: chooses a block of ports apart from every work item's and
+   * Makes the repository's ready worktree from `from`, in the queue of
+   * its changes: chooses a block of ports apart from every work item's and
    * every other ready worktree's, and adds the worktree detached at
    * `from.commit` and locked with `READY_REASON`. Then it copies the
    * included paths, and starts the command kept with the switch
@@ -635,7 +638,7 @@ export class ReadyKeeper {
     this.enter(keeping, "waiting");
     const folder = this.folderFor(repo);
     let refused: string | null = null;
-    await this.uses.queueChange(async () => {
+    await this.uses.queueChange({ checkout: repo }, async () => {
       // The block is held until the keeping lists it with the worktree, or the making failed or was ended.
       const claim = await this.uses.portClaims.claim();
       try {

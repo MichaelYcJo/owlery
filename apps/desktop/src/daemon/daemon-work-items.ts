@@ -24,6 +24,7 @@ import type { Running } from "../shared/protocol-sessions";
 import { type CameBack, type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
 import { type BranchOwed, makeBranch } from "./branch-making";
 import { renameBranch } from "./branch-rename";
+import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -148,8 +149,8 @@ export interface WorkItemsUses {
   broadcastInbox: () => void;
   /** Arranges the daemon's exit where nothing keeps it, and cancels it where something does. */
   checkIdle: () => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
   /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. */
@@ -380,7 +381,7 @@ export class WorkItemsSubject {
       }
     };
     // A rename that takes a branch waits behind the creations and the other renames. One of the name alone takes none, and runs at once.
-    if (message.branch === true) void this.queueChange(rename);
+    if (message.branch === true) void this.queueChange({ workItem: message.id }, rename);
     else void rename();
   }
 
@@ -431,7 +432,7 @@ export class WorkItemsSubject {
       }
     };
     // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes.
-    void this.queueChange(remove);
+    void this.queueChange({ workItem: message.id }, remove);
   }
 
   /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last). */

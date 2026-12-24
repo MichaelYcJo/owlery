@@ -11,6 +11,7 @@
 import type { WebSocket } from "ws";
 import type { CommitBounds } from "./bounded-git";
 import type { BranchOwed } from "./branch-making";
+import type { QueueChange } from "./change-queue";
 import type { DaemonOptions } from "./daemon";
 import type { StageModelsStore } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
@@ -236,8 +237,10 @@ export interface Wiring {
   readonly turnWaits: (() => void)[];
   /** Whether the root has closed. */
   readonly isClosed: () => boolean;
-  /** The root's queue of what takes or gives up a folder or a branch (`daemon.ts#Daemon.queueChange`). */
-  readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a change of a folder or a branch in the order of its repository's changes (`change-queue.ts#ChangeQueue.queue`). */
+  readonly queueChange: QueueChange;
+  /** Runs a step before every change queued after it (`change-queue.ts#ChangeQueue.first`). */
+  readonly changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   readonly commitBounds: () => CommitBounds;
 }

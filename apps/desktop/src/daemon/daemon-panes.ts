@@ -21,6 +21,7 @@ import { changeAfterExit, changeAsked, checkSameConversations } from "./conversa
 import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
 import { roundBase } from "./chain/standing";
+import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { MachineSubject } from "./daemon-machine";
@@ -131,8 +132,8 @@ export interface PanesUses {
   checkIdle: () => void;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Drops the stage a pane told, where it told one, and answers whether it dropped one. */
   dropStageOf: (paneId: number) => boolean;
   /** The bounds of the panes' turns, which take each turn's start and end. */
@@ -194,7 +195,7 @@ export class PanesSubject {
   private readonly sendOutput: (id: number, data: string) => void;
   private readonly checkIdle: () => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
-  private readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  private readonly queueChange: QueueChange;
   private readonly dropStageOf: (paneId: number) => boolean;
   private readonly turns: PanesUses["turns"];
   private readonly resume: PanesUses["resume"];
@@ -274,7 +275,7 @@ export class PanesSubject {
       }
     };
     // It copies into a worktree, so it waits behind the creations and the deletes, and no delete removes the folder meanwhile.
-    void this.queueChange(run);
+    void this.queueChange({ workItem: message.workItemId }, run);
   }
 
   /** Sends a client a pane's output so far and then its live output, at its `attach`. */
