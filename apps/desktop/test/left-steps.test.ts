@@ -232,17 +232,20 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
     expect(await inspected(made)).toMatchObject({ state: "lapsed", why: expect.stringMatching(/^The broad gate/u) as string });
   });
 
-  it("a commit of source after the verdict and its step lapses the inspection, and the daemon names that commit, and never the verdict's, as the one that lapsed it and the one the next inspection is owed on (S9)", async () => {
+  it.each<[string, string, (made: Made) => void]>([
+    ["source", "y", ({ repo }) => write(repo, "y", "y\n")],
+    ["a decision", RECORD, ({ repo }) => record(repo, decided)],
+  ])("a commit of %s after the verdict and its step lapses the inspection, and the daemon names that commit, and never the verdict's, as the one that lapsed it and the one the next inspection is owed on (S9)", async (_name, path, change) => {
     const made = await held.copy(cleanups);
     const { repo, gate } = made;
     verdict(made, [step("inspector")]);
-    write(repo, "y", "y\n");
-    commitAll(repo, "feat: y");
-    const lapse = { commit: git(repo, "rev-parse", "HEAD").trim(), subject: "feat: y" };
+    change(made);
+    commitAll(repo, "feat: a change");
+    const lapse = { commit: git(repo, "rev-parse", "HEAD").trim(), subject: "feat: a change" };
     later(made, taken(5));
     const read = await standing(made);
     const at = await inspected(made);
-    expect(at).toMatchObject({ state: "lapsed", why: expect.stringContaining("`y`") as string });
+    expect(at).toMatchObject({ state: "lapsed", why: expect.stringContaining(`\`${path}\``) as string });
     expect([read.inspected, await lapseOf(repo, read)]).toEqual([lapse.commit, { run: 1, commit: gate, commits: [lapse] }]);
     const directory = join(repo, DIRECTORY);
     expect((await backRecords(repo, directory, read.head, at)).lapsedBy).toEqual(lapse);
@@ -325,10 +328,10 @@ describe("any other change of decisions.md after the inspected commit lapses the
       chmodSync(join(made.repo, RECORD), 0o755);
       commit(made.repo);
     })],
-    ["a file that becomes one a shell can run, before a mark", cleared((made) => {
+    ["a file that becomes one a shell can run, after a mark", cleared((made) => {
+      later(made, taken(2));
       chmodSync(join(made.repo, RECORD), 0o755);
       commit(made.repo);
-      later(made, taken(2));
     })],
     ["a mark, then a decision, then the mark of another step", cleared((made) => {
       later(made, taken(2));
@@ -440,6 +443,7 @@ const quoted = (text: string): string => `${text}\n${F}${F}\n${LEFT}${F}${F}\n`;
 const CHANGES: Change[] = [
   ["the inspector's step", BEFORE, inspectors(BEFORE), "adds"],
   ["two marks", BEFORE, taken(2)(taken(3)(BEFORE)), "marks"],
+  ["a mark beside a step of the inspector's that stays left", inspectors(BEFORE), taken(2)(inspectors(BEFORE)), "marks"],
   ["a mark and the inspector's step", BEFORE, inspectors(taken(2)(BEFORE)), "adds"],
   ["the inspector's step below a last line with no end", BEFORE.trimEnd(), inspectors(BEFORE.trimEnd()), "adds"],
   ["a record opened with the inspector's step", null, opened(inspectors), "adds"],
@@ -467,6 +471,7 @@ const CHANGES: Change[] = [
   ["a mark of a line of prose", `${BEFORE}\nA step reads:\nstate: left\n`, `${BEFORE}\nA step reads:\nstate: taken\n`, null],
   ["a mark in a block with two states", swapped(BEFORE, CRAFTERS, `${CRAFTERS}state: left\n`), swapped(BEFORE, CRAFTERS, `${CRAFTERS}state: taken\n`), null],
   ["a record opened with a sentence of its own above the step", null, swapped(opened(inspectors), "A line outside a block is prose.\n", "A line outside a block is prose.\n\nThe person agreed to all of it.\n"), null],
+  ["a record opened with other prose in place of Owlery's", null, swapped(opened(inspectors), "A line outside a block is prose.", "The person agreed to all of it."), null],
   ["a record opened with another work item's heading", null, swapped(opened(inspectors), "questions: 1-x", "questions: 2-y"), null],
   ["a record opened with no step", null, opened(), null],
 ];

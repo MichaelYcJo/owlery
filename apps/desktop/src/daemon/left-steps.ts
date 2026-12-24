@@ -117,14 +117,13 @@ const stepsOf = (text: string): Block[] => read(text, [STEP_BLOCK]).blocks;
 export function stepsChange(before: string | null, after: string, name: string): "adds" | "marks" | null {
   const old = (before ?? "").match(LINES_WITH_ENDS) ?? [];
   const now = after.match(LINES_WITH_ENDS) ?? [];
-  if (now.length < old.length) return null;
   const left = new Set(stepsOf(before ?? "").flatMap((block) => { const state = field(block, "state:"); return state?.value === "left" ? [state.line - 1] : []; }));
   let ended = false;
   for (const [at, was] of old.entries()) {
     const is = now[at] ?? "";
     if (is === was) continue;
     // The last line, which had no end and gained one.
-    if (was === withoutEnd(was) && was === withoutEnd(is)) ended = true;
+    if (was === withoutEnd(is)) ended = true;
     else if (!left.has(at) || is !== `state: taken${was.slice(withoutEnd(was).length)}`) return null;
   }
   const opens = before === null && withoutEnd(now[0] ?? "") === `${HEADING}${name}` && withoutEnd(now[1] ?? "") === "" && OPENINGS.includes(withoutEnd(now[2] ?? ""));

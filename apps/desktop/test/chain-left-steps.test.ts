@@ -47,7 +47,7 @@ describe("the chain of a work item whose inspector left a step for the person", 
     const at = head(a.worktree);
     // The verdict's commit is the head, and it holds the step beside the verdict.
     expect(commitsAfterMain(a.worktree).at(-1)).toMatchObject({ subject: "chore: record the inspector's verdict", paths: [expect.stringMatching(/decisions\.md$/u), expect.stringMatching(/inspection\.md$/u)] });
-    await c.until(() => (at.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") && c.workItem(a.id)?.inspection?.state === "cleared" ? true : undefined));
+    await c.until(() => (at.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") && c.workItem(a.id)?.inspection?.state === "cleared" && c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
     expect(c.workItem(a.id)?.steps).toMatchObject([{ does: "Publish the page.", state: "left", by: "inspector" }]);
 
     // Every check of GitHub's passed at a cleared head, and the step holds the merge.
