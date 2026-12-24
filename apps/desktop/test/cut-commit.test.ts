@@ -121,7 +121,7 @@ const rewritten = (on: On): void => {
   git(on.repo, "commit", "--quiet", "--amend", "--only", "-m", "chore: record review round 1, again");
 };
 
-describe("a kept commit that cannot be finished", () => {
+describe("a kept commit at the chain's next start", () => {
   it("is taken back where the branch was rewritten: Owlery's text goes back to the head's, the step goes, the reversal stands again, the mark of a `.env` file and the session's file stay, and the decision that says why is committed alone (S7)", async () => {
     const on = cut();
     rewritten(on);
@@ -167,6 +167,11 @@ describe("a kept commit that cannot be finished", () => {
     expect([again(committed), committed.text(ROUND)]).toEqual([[why(committed)], "A person's text.\n"]);
   });
 
+  it("is finished where the head holds a text of its record that is neither the one that stood when the stage began nor the one kept, as where an earlier run left the first with no commit (S8)", async () => {
+    const on = cut({ texts: [{ path: ROUND, before: "An earlier run's text.\n", after: "The round, closed.\n" }] });
+    expect([await on.finish(), commits(on).at(-1), on.text(ROUND)]).toEqual([true, [SUBJECT, [DECISIONS, GAPS, ROUND]], "The round, closed.\n"]);
+  });
+
   it("is said so once, though the daemon ended while the decision's commit was made: a commit that then stood is the last word, and one that did not leaves no decision behind once the kept commit is finished (H2)", async () => {
     const stood = cut();
     rewritten(stood);
@@ -175,6 +180,14 @@ describe("a kept commit that cannot be finished", () => {
     const last = head(stood.repo);
     writeFileSync(join(stood.runDir, "stage-commits", "1.json"), kept);
     expect([await stood.finish(), head(stood.repo), readKept(stood.runDir, 1)]).toEqual([false, last, { is: "none" }]);
+
+    const refused = cut({ refused: "the hook refuses" });
+    refused.refuses(SUBJECT);
+    expect(await refused.finish()).toBe(false);
+    const decided = head(refused.repo);
+    refused.refuses(null);
+    writeKept(refused.runDir, 1, refused.kept);
+    expect([await refused.finish(), head(refused.repo), readKept(refused.runDir, 1)]).toEqual([false, decided, { is: "none" }]);
 
     const gone = cut({ refused: "the hook refuses" });
     gone.refuses(".*");

@@ -72,11 +72,12 @@ interface Unfinished {
  * Where it was refused before and is refused again, and where the branch or
  * a file moved from under it (`finishes`), what Owlery wrote of it is taken
  * back and a decision by Owlery that says why is committed alone
- * (`takesBack`). The chain then lists the stage as failed with that, the kept commit is removed, and it gives false, so the
- * stage runs again as the records owe it. A kept commit that does not read
- * names nothing to take back: the decision is made of the chain's newest
- * stage where that is one that keeps its commit and has not finished, and
- * otherwise the file is removed and the log says so.
+ * (`takesBack`). The chain then lists the stage as failed with that, the
+ * kept commit is removed, and it gives false, so the stage runs again as the
+ * records owe it. A kept commit that does not read names nothing to take
+ * back: the decision is made of the chain's newest stage where that is one
+ * that keeps its commit and has not finished, and otherwise the file is
+ * removed and the log says so.
  *
  * It throws a `ChainStop` with the kept commit left for the next start where
  * the worktree can take no commit now, where the daemon closed meanwhile and
