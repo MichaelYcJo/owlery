@@ -103,7 +103,7 @@ describe("a git that a program of the repository holds", () => {
     expect(await filter.ended()).toBeGreaterThan(0);
   });
 
-  it("is ended with a merge driver of the repository's in the reads of a merge commit and in the merge of what two names share (A3)", async () => {
+  it("is ended with a merge driver of the repository's in the reads of a merge commit and of a merge under way, and in the merge of what two names share (A3)", async () => {
     const made = touched();
     const lines = Array.from({ length: 20 }, (_, at) => `line ${String(at)}\n`);
     const put = (at: number): void => writeFileSync(join(made.repo, "f.txt"), lines.with(at, "changed\n").join(""));
@@ -120,12 +120,14 @@ describe("a git that a program of the repository holds", () => {
     git(made.repo, "merge", "--quiet", "--no-edit", "one-alone");
     git(made.repo, "checkout", "--quiet", "one");
     git(made.repo, "merge", "--quiet", "--no-edit", "two-alone");
+    git(made.repo, "checkout", "--quiet", "one-alone");
+    git(made.repo, "merge", "--quiet", "--no-ff", "--no-commit", "two-alone");
     const driver = hangingProgram(cleanups, made.program, made.pids);
     git(made.repo, "config", "merge.held.driver", made.program);
     writeFileSync(join(made.repo, ".git", "info", "attributes"), "f.txt merge=held\n");
     setGitLimit(SHORT_LIMIT_MS);
-    const [resolution, drops, shared] = await Promise.all([mergeResolution(made.repo, "one"), mergeDrops(made.repo, "one"), sharedState(made.repo, "one", "two")]);
-    expect([resolution.why, drops.why]).toEqual([notEnded("show"), notEnded("show")]);
+    const [resolution, drops, shared] = await Promise.all([mergeResolution(made.repo, "one"), mergeDrops(made.repo), sharedState(made.repo, "one", "two")]);
+    expect([resolution.why, drops.why]).toEqual([notEnded("show"), notEnded("merge-tree")]);
     expect([shared.commits.length, shared.state]).toEqual([2, null]);
     expect(await driver.ended()).toBe(3);
   });
