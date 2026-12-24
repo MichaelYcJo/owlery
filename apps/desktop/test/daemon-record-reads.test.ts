@@ -407,7 +407,8 @@ describe("the issue a work item was picked from", () => {
     git(a.worktree, "add", "agentory");
     git(a.worktree, "commit", "--quiet", "-m", "records");
     expect(itemOf(await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1), a.id)?.issue).toEqual({ number: 7, title: "Start from an issue", url: URL });
-    // A record the reader refuses names no issue, and the log says why.
+    // A record the reader refuses names no issue, and the log says why. A pass can send the lists once it finds the work item's directory and before it read the record, so the lists that came before the refused record are let go.
+    c.messages.length = 0;
     writeFileSync(join(directory, "issue.md"), RECORD.replace("state: open", "state: Open"));
     await c.message("inbox", (m) => itemOf(m, a.id)?.issue === null);
     expect(said).toContain(`the issue's record of work item ${String(a.id)} names no issue: its reader refuses it`);
