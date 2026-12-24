@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addedBlockIn, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withReversalsBack, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
+import { addedBlockIn, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withReversalsBack, withStageQuestion, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
 import { type KeptCommit, commitKeeper, dropKeptCommit, keptThen, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { CommitKept, commitRecords } from "../src/daemon/stage-commit";
 import { A, B, DIRECTORY, TRAILER, head, refuseOnce } from "./chain-work-item";
@@ -155,6 +155,15 @@ describe("the blocks a kept commit adds to the record of decisions", () => {
     expect(addedBlocks("", none).map(({ is, id }) => [is, id])).toEqual([["batch", null]]);
     expect(withAddedBlocks("", addedBlocks("", none)).text).toBe(none);
     expect(withAddedBlocks(none, addedBlocks("", none)).text).toBe(none);
+  });
+
+  it("name a stage's question as what it is, and add it with its lines under its id, or the next where another block took it (#1969)", () => {
+    const asked = withStageQuestion(before, { asks: "Rename the file?", grounds: "The frame names it.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null });
+    const [question] = addedBlocks(before, asked);
+    expect([question?.is, question?.id]).toEqual(["ask", 2]);
+    expect(withAddedBlocks(before, [question!])).toEqual({ text: asked, blocks: [question] });
+    const other = withAddedBlocks(withDecision(before, decided("The person's own.")), [question!]);
+    expect(readDecisionRecord(other.text)).toMatchObject({ refusals: [], stageQuestions: [{ id: 3, asks: "Rename the file?" }] });
   });
 
   it("stand already where a block of the kind and the id holds the same lines, with the person's word on it left as it stands", () => {
