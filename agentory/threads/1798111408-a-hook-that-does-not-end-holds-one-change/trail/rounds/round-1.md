@@ -37,6 +37,12 @@ the two sentences they give in both editions of `docs/architecture.md` and `docs
 the comments of `branchUp` and of the protocol's field, and the first D4 case, which asserts `branchOwed: null` and the log.
 ```
 
+```aicd
+verdict: fixed e7d8be690
+answer: The lists carry a second optional field, `WorkItem.branchUnfinished`, with git's words closed as a sentence, and the view says them with `madeButSays`, which moved to `protocol-work-item.ts` so the window can read it. It is null once `HEAD` left the commit it stood at when git ended, read after a commit made meanwhile was taken onto the branch. Commit 5b32bb79d keeps the branch the work item's where git cannot say that commit. D4, H1, *Scope* item 6 and the items of `## Rule changes` follow in f1cc2cedf, with the changelog. Two mutants survived a first run and each has a case seen red on it: the commit read again, by the case of a commit that landed while git switched, and the check that the entry is of the state the work item is in, by the case of a rename after an ended try. The sentence of `trail/phases/phase-3.md` that only a git that was ended sets the entry was true of its commit; at HEAD a making git did not end well sets it too, and shows as the second field.
+location: `apps/desktop/src/daemon/branch-making.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `docs/product.md`, `docs/product.ko.md`, `apps/desktop/test/branch-owed-window.test.ts`, `apps/desktop/test/view-decisions.test.ts`
+```
+
 ### 2. The merge test ends git at its limit and leaves the merge driver running, against the rule this change writes
 
 ```aicd
@@ -62,6 +68,12 @@ import { COMMIT_LIMIT_MS, execGit } from "./bounded-git"; // in place of the imp
 
 With it the driver no longer ran after the answer, and `apps/desktop/test/merge-tree.test.ts` passed. The case that is missing belongs in A3 of `apps/desktop/test/bounded-git.test.ts`, beside the two of a merge driver.
 
+```aicd
+verdict: fixed e7d8be690
+answer: `testMerge` runs through `execGit`. The case stands beside A3's in `bounded-git.test.ts` and was red before the fix: the driver still ran when its wait ended. The replaced lines handled these inputs, all kept: exit 0, exit 1 with a tree, another exit code and a git ended at the limit, each held by a case of `merge-tree.test.ts` that stood; and a git that did not start, for which be65c9856 adds an assertion there, green on the old lines and red with their handling of it broken. An output over the bound was given its error's message and still is, as A2's case of `execGit` holds.
+location: `apps/desktop/test/bounded-git.test.ts`, `apps/desktop/test/merge-tree.test.ts`
+```
+
 ### 3. The undo of a creation from an issue deletes a branch the making had just refused to touch, and tells the person that it stands
 
 ```aicd
@@ -86,6 +98,12 @@ The same class holds one more place, `apps/desktop/src/daemon/worktrees.ts:355`.
 
 With it the branch stood at the commit the refusal named, and the cases of `daemon-creation-issues.test.ts` and `daemon-branch-making.test.ts` passed. The missing case belongs in `apps/desktop/test/daemon-creation-issues.test.ts`.
 
+```aicd
+verdict: fixed e7d8be690
+answer: The undo of a creation from an issue removes only a branch `makeBranch` gave. In `worktrees.ts` the fault was shown first: a commit a `post-checkout` hook made on the branch of a refused creation was gone with it. `trackingBranch` now makes the branch at the commit it read and gives that commit, and the branch is removed only where it still stands there; otherwise the log names the commit. Each place has a case that was red before the fix. In both, a hook of the repository puts the commit on the branch while git, the first actor, waits for that hook, between the making and the undo. The comparison in `worktrees.ts` and the `git branch -D` after it are two commands, since only that removal clears the branch's section of the config, so a commit that lands between those two is still lost, and no case opens that window.
+location: `apps/desktop/test/daemon-creation-issues.test.ts`, `apps/desktop/test/worktrees.test.ts`
+```
+
 ### 4. A refused restore deletes the branch under another worktree that has it checked out
 
 ```aicd
@@ -109,6 +127,12 @@ import { branchTakenBack } from "./branch-making";
 
 The imports this leaves unused go with it, and so does the comment on the old value above the replaced line. With the snippet the branch stood and the other worktree was clean on it, and `apps/desktop/test/worktree-making.test.ts` passed, where the missing case belongs.
 
+```aicd
+verdict: fixed e7d8be690
+answer: The restore takes its branch back through `branchTakenBack`. The replaced lines handled these inputs, all kept: a branch at the archived commit, removed with the hooks off, by the case of C4 that stood; one that moved on, which stays, now by the comparison and the commit named in the removal; one that is gone, which says nothing; and one git could not remove, which the log names. The new case has a hook add another worktree on the branch once git made it, before the restore's `git worktree add`, and was red before the fix: the branch was gone. Breaks of the comparison and of the log's line were seen red too.
+location: `apps/desktop/test/worktree-making.test.ts`
+```
+
 ### 5. A read of git that finds no free file descriptor ends the daemon
 
 ```aicd
@@ -129,6 +153,12 @@ Why it matters: where the process has no file descriptor left, Node's `spawn` re
 
 With it the call rejects with "spawn git EMFILE" and the process goes on. The missing case belongs in `apps/desktop/test/bounded-git.test.ts`.
 
+```aicd
+verdict: fixed e7d8be690
+answer: A git that has no pipes is no longer asked for them, so its `error` event refuses the call. The case runs a process of its own with no file descriptor left, `full-process.ts`, which `suite-reads.mjs` names, and is red with the guard taken out: that process ends before it prints the refusal.
+location: `apps/desktop/test/bounded-git.test.ts`, `apps/desktop/test/full-process.ts`, `scripts/suite-reads.mjs`
+```
+
 ### 6. Two parts of the frame that go into the pull request's body say that changes of different repositories run beside each other
 
 ```aicd
@@ -146,6 +176,11 @@ Why it matters: phase 4 is cut off, which is no defect. `agentic pr-body` copies
 - `frame/design.md` `## Rule changes`, the item on the order of changes: it goes with phase 4, out of this request's items.
 - `gaps.md` *Not done*: name phase 4 and the request that carries it, and that until then a hook still holds the changes
   of every repository for up to the limit of each git it hangs.
+```
+
+```aicd
+verdict: fixed f1cc2cedf
+answer: The row of `## Removes`, the rule on the order of changes in both languages and the sentence of *Operational impact* moved to a section of their own, `## What phase 4 carries` of `frame/design.md`, which the pull request's body does not copy. A first try under *Phases* of `frame/plan.md` was copied, so it is not there. `gaps.md` *Not done* names phase 4, that a second pull request carries it, and what holds until then. The rows of *Phases* that cited rows of `## Removes` by number follow. The body was composed in a clone with an answer put in Q1, since `agentic pr-body --records` refuses while Q1 is open. It holds phase 4 under *Not done*, in the build's history and in Q1 alone.
 ```
 
 ## Confirmations
