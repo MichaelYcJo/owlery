@@ -41,6 +41,11 @@ const stays = (block: AddedBlock): boolean => always(block) || addedBlockIn(text
 
 It also owes: the decision's sentence and the stage's failure for that case, which say that another commit holds the record and not that the stage runs again; for a build whose `frame/plan.md` holds another text no commit holds, a stop that names the path before anything is taken back, since that stage starts no session over it anyway; a case for Q6 and one for the plan; and the sentence "A step the head holds with no such word goes" in both editions and in `frame/design.md` H4 and `## Rule changes`.
 
+```aicd
+verdict: fixed 3a3a99b73
+answer: The start asks one question before anything else, `landed` in `apps/desktop/src/daemon/cut-commit.ts`: does the branch's head hold the stage's record, in any text, as the chain's order reads it for its kind. Where it does, the stage is recorded, its blocks stay, no decision says that it runs again, what no commit holds is committed, the questions get their ruling, and no refusal takes it back. The paste's `recorded` flag was not taken: a changed text at a path does not say whether the record still answers the order, and the table case shows a text that does not. The table of kinds in `apps/desktop/test/cut-commit.test.ts` holds a build's phase, a frame, a reframe, a round, a pass on a merge, on line comments and on a failed check, and an inspection, each with a text that holds and one that does not; a fix pass of a round has the cases beside it. Two exceptions to the shape. A pass on a merge whose merge stands and whose record is missing is not owed, though no record stands, so it keeps round 1's rule. A build's plan that a person committed with its cell closed is committed once more with the cell naming that commit, since the order wants the build's record commit right after the commit the cell names (`build-stages.ts#phaseCommits`), and the chain otherwise stopped there. For a build whose plan holds a change no commit holds, `takesBack` stops with the path first (Q3). What the replaced `landed` handled: a commit that stood under the kept subject with the kept texts, held by the S3 cases and "is committed no second time where its own commit stood and closed nothing". The paths into and out of the unit `withoutKept`, with `takesBack` and `finishes`, each by its case in `cut-commit.test.ts` where no file is named: the branch rewritten (S7); a word of the person's, a question or a decision the head holds, a step the head holds, a batch with no question (S7, H4); another text at the record (S8); a copy that fails (S8); a session's file gone or put back; a `.env` decision left unwritten (H4); a second refusal (S9); a refused decision (S9); a step whose id another block took; a kept file that does not read (S12); a merge that stands (`apps/desktop/test/chain-merge-cut.test.ts`, S9); the record on the branch in another text, on a rewritten branch, with the worktree's copy gone, and refused often (H4); a record that does not read; a build's plan with a person's line. Q2, Q3 and Q6 stand over the daemon in `apps/desktop/test/chain-stage-recorded.test.ts`. The mutants of the question and of what follows from it are red, six of them after `9e64f9015` added a case for each. H4, S7 and `## Rule changes` of `frame/design.md`, both editions of `docs/architecture.md`, the comments and the changelog say so.
+```
+
 ### 2. A hook that rewrites the record as it refuses it makes the chain pay for the stage again at every start, and the same holds where the person fixes the record the hook complained about
 
 ```aicd
@@ -70,6 +75,11 @@ if (after !== null && !rewritten.has(path) && textAt(join(worktree, path)) !== a
 
 The run had no `kept.cell === null`; it is there because a build's plan must name the head of its new commit. It also owes a case with such a hook, and `frame/design.md` S8, which today has a refused commit taken back over any other text, against S16.
 
+```aicd
+verdict: fixed 3a3a99b73
+answer: Where the commit was refused before, another text of the worktree at the record is committed as it stands, as long as it still holds what the stage recorded, for a build too: its phase record and its plan as they stand, with the Status cell written into the plan and naming the head the commit is made on (`plan-record.ts#withClosed` with `renamed`). A cell a person wrote `deferred` stays. A text that dropped what the stage recorded, as a close taken out, is taken back as another text. A record that the hook or the person left unreadable stops the chain with the reader's words, with nothing written and the kept commit left, since taking it back would pay for a stage over a slip of the pen. A second refusal takes the stage back with a copy, but a build's plan with a person's line stops the chain with the path. The paths, as in finding 1's close, gain: refused with the text as it stands, removed, without the close, unreadable, and refused twice (`cut-commit.test.ts`, "is made with the record as a hook or the person left it" and the two after it), and Q1 over the daemon for a round and a build in `chain-stage-recorded.test.ts`. S8, S16 and the changelog's list say it. C9 of #1959's frame is S17 of `frame/design.md`, with its two cases in the same file: the name's commit follows the kept one, and one refused after it leaves the stage finished.
+```
+
 ### 3. A decision on a `.env` file, or a step of a pass on a merge, is written once more at each start whose take-back git refuses
 
 ```aicd
@@ -92,6 +102,11 @@ The fix leaves in the worktree the text without the blocks written for that comm
 return { stood: withReversalsBack(without, applied), written: withReversalsBack(withAddedBlocks(without, blocks.filter(always)).text, applied) };
 // takesBack writes `written` with the decision, and at a refusal puts back `stood`
 undone = text.stood;
+```
+
+```aicd
+verdict: fixed 3a3a99b73
+answer: As the paste gives it: `withoutKept` gives the text with and without the blocks written for the decision's commit, and a refusal puts back the one without them. Q7 stands in `apps/desktop/test/cut-commit.test.ts`, "holds the decision on a `.env` file once, whose id another block took", red where the refusal puts back the other text. A merge pass's step goes through the same line, read and not run in a case of its own. The paths are the list in finding 1's close.
 ```
 
 ### 4. The person is told that a copy of their text is kept, and not where
@@ -117,6 +132,11 @@ lists(afterFailure(`the commit of its record was taken back${copySays(copies)}, 
 ```
 
 It also owes the changelog one name for the folder and the place where the path stands.
+
+```aicd
+verdict: fixed 3a3a99b73
+answer: `takesBack` gives its copies, and the failure the chain lists the stage with names each by its whole path through `copySays`, which `failureForAgent` strips from what an agent is handed. `decisions.md` still names the copy from the run folder and no path of the machine. The case "names the whole path of a copy it kept in the stage's failure" holds the three. The sentence opens "Owlery took back the commit of its record" so that the clause of the copy reads on from it. The changelog calls the folder Owlery's run folder in its one place and says where the path stands. The paths are the list in finding 1's close.
+```
 
 ## Confirmations
 
