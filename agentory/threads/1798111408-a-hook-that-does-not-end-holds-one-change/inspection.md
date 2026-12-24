@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-Each command ran in `apps/desktop` of a clone at the target. The probe was one file of four cases on a running daemon, real git and real hooks, run once.
+Each command ran in `apps/desktop` of a clone at the target. The probe was one file of four cases on a running daemon, real git and real hooks, run once. The rows down to the one on `## Removes` were run at `6084b288f`, and the rows after it at `7bf4224c9`, whose code differs from that commit in comments alone.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -20,6 +20,12 @@ Each command ran in `apps/desktop` of a clone at the target. The probe was one f
 | A rename whose branch git half made has it taken away again "unless something else took it up meanwhile" | `changelog.md:7`, `docs/architecture.md:62` | the probe: a stale lock file stands on the branch's ref | does not hold: the branch stays with nothing on it, and the refusal says that Owlery could not remove it |
 | The cases of the three commands, on a running daemon with a hook that does not end, and the built window | `frame/plan.md` *Phases*, *Verified by* | `node scripts/test-in-electron.mjs --bail 1 test/branch-owed-window.test.ts test/daemon-worktree-making.test.ts test/daemon-worktree-removal.test.ts test/daemon-branch-making.test.ts` | holds: 24 passed |
 | The two units of `## Removes` are gone from their old places | `frame/design.md` `## Removes` | `git grep -n "commitRunner\|makeBranch" -- apps/desktop/src docs` | holds: each stands in its new module, and no text places it in the old one |
+| The four statements the first run's probe found false read true in the same states | `changelog.md:7` to `changelog.md:9`, `docs/architecture.md:59` and `docs/architecture.md:62`, `docs/product.md:58` and `docs/product.md:64`, with their Korean editions | each corrected sentence read against the probe's four answers and the code | holds: a commit another ref holds or that has an `AICD-Routing` line is said not to keep the branch, the view's sentence is said to end with a new start of the daemon, the routing is said to keep the old name where its file cannot be written, and a branch git cannot remove is said to stay |
+| The other four statements | `changelog.md:3`, `changelog.md:5`, `changelog.md:6`, `docs/architecture.md:62` with its Korean edition | read against `chain-command-drops.ts`, `worktree-loss.ts#removeWorktree`, `daemon-creation.ts#undoCreation` and the bodies of #1935 and #269 | holds: the text speaks of the gits the daemon's process starts, names the four commands that had a limit already, lets a delete go on where the worktree is gone, and gives what is left of a hand-over's earlier issues to the log |
+| No code changed since `6084b288f` | `trail/rounds/round-5.md` and `trail/rounds/round-6.md`, *Confirmations* | `git diff 6084b288f HEAD -- apps scripts`, without the lines of comments | holds: no line is left |
+| The undo keeps a branch with a hook's commit, and no branch goes that another worktree is on | the answer to finding 1 in `trail/rounds/round-2.md`; `trail/phases/phase-3.md`, the breaks of `branch-making.ts` | both guards broken again by `agentic mutate`, with `test/daemon-creation-issues.test.ts` and `test/branch-making.test.ts` | holds: both red |
+| The cases of the making, the undo, the rename and the removal pass | `frame/plan.md` *Phases*, *Verified by* | `node scripts/test-in-electron.mjs --bail 1 test/branch-making.test.ts test/daemon-creation-issues.test.ts test/daemon-branch-making.test.ts test/daemon-branch-rename.test.ts test/worktree-loss.test.ts` | holds: 79 passed |
+| "Owlery takes back no branch that gained another's commit after it was made" | `changelog.md:7`, `docs/architecture.md:62` | a probe of two cases: a `post-checkout` hook commits on the new branch, detaches the worktree at that commit and exits 3 | holds but for this state, the row of `## Notes` |
 
 ## The change against the issue
 
@@ -36,10 +42,14 @@ Each command ran in `apps/desktop` of a clone at the target. The probe was one f
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md` `## Rule changes`, the `to:` texts of the close's rule, the rule on the limit and the two sentences of `docs/product.md`, in both editions | They hold the document sentences the verdict names, so they take the same new words |
-| `frame/design.md` D5 and E2 | D5 says that a branch which gained a commit Owlery did not make stays, and E2 that the store, the routing and git name one branch. The probe's rows above give the state in which each does not |
+| `changelog.md:7`, `docs/architecture.md:62` and its Korean edition, `frame/design.md` D5: no branch goes that gained another's commit after it was made | Where one hook commits on the new branch, detaches the worktree there and refuses the switch, the branch goes and the answer holds the hook's words alone. At a rename the worktree's `HEAD` still holds the commit. In a creation from an issue the worktree goes too, and the commit is held by nothing. It is no reason to withhold: the hook has to do all three in one switch, nobody acts on the sentence in that state, and the commit goes with the worktree the hook left it in. A later change of the sentence can end it with "while the work item's worktree is on it" |
 
 ```aicd
 target: 6084b288f87c951effba5a3ec6d8cf2797134536 against c6f5ee6aa6e2cb5ca0339437e7611fcc710d24e4
 Verdict: withheld reason: sentences HEAD or the issue contradicts, in one list. (1) `changelog.md:7`, `docs/architecture.md:62`, `docs/product.md:64` and their Korean editions, and the comment at `apps/desktop/src/daemon/daemon-creation.ts:467`: a branch that gained a commit Owlery did not make stays; `daemon-creation.ts#undoCreation` removes it where another ref holds the commit or its message carries the routing trailer. (2) `changelog.md:8`, `docs/architecture.md:62`, `docs/product.md:58` and their Korean editions: the view says what git had not finished until the next commit; a daemon that starts again says it no more. (3) `changelog.md:9`, `docs/architecture.md:59` and its Korean edition: after a rename the close ended, the routing names the same branch; it keeps the old name where the file cannot be written. (4) `changelog.md:7`, `docs/architecture.md:62` and its Korean edition: a half-made branch the worktree is not on is taken away again, unless something took it up; it also stays where git cannot remove it. (5) `changelog.md:5`, `docs/architecture.md:62` and its Korean edition: a delete is refused where git did not end while it removed the worktree; `worktree-loss.ts#removeWorktree` lets it go on where the worktree is gone. (6) `changelog.md:3`: each git Owlery starts ends within a limit; `chain-command-drops.ts` starts `git status` with none, outside the daemon. (7) `changelog.md:3`: git, and every change behind it, waited without end for any such program; #1935 and #269 say that the commit, the rename, the removal of a branch and the making of a tracking branch had a bound already. (8) `changelog.md:6`: the refusal names what could not be taken away, and the log only a branch; of a hand-over's earlier issue, `daemon-creation.ts#undoCreation` gives a worktree that was not removed to the log alone
+```
+
+```aicd
+target: 7bf4224c92db49dd6272eeb913fe2255fd246d6c against c6f5ee6aa6e2cb5ca0339437e7611fcc710d24e4
+Verdict: cleared
 ```
