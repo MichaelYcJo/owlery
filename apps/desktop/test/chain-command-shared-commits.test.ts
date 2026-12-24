@@ -37,6 +37,7 @@ const ORDERS: readonly Newer[] = ["other", "base"];
 
 const CONFIG = "agentory/config.json";
 const GUIDE = "agentory/workflows/mine/guide.md";
+const PICTURE = "agentory/workflows/mine/picture.bin";
 /** Nine lines, of which the case writes the first and the last. */
 const nine = (first: string, last: string): string => [first, "two", "three", "four", "five", "six", "seven", "eight", last, ""].join("\n");
 
@@ -117,6 +118,8 @@ const sharedWorld = (newer: Newer, clash?: Clash) => (): CommandWorld => {
       write(repo, CONFIG, configOf("true", ["*.txt", "lib/"]));
       clash?.base(repo);
     });
+    // Git's merge of the two holds the side of the one whose id is first at a binary file, so the other work item's is the first.
+    for (let tries = 1; clash !== undefined && git(repo, "rev-parse", "main") < git(repo, "rev-parse", "other"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: merge the side, try ${String(tries)}`);
     git(repo, "checkout", "--quiet", "other");
     write(repo, "other.txt", "The other work item's last file\n");
     commitAll(repo, "feat: the other work item's last commit");
@@ -241,24 +244,29 @@ describe("a branch whose two shared commits conflict with each other", () => {
   const taken = "# The guide of mine, by the other work item\n";
   /**
    * Both write `clash.txt`, the workflow's guide and `lint`'s command. The
-   * other work item writes the file `kept.bin` binary, and the base another
-   * one, so git's merge holds one side whole. The branch holds a command of
-   * its own and the other work item's side of the rest.
+   * other work item writes the binary file `kept.bin` and one in the
+   * workflow's folder, and the base another of each, so git's merge holds the
+   * other work item's side whole. The branch holds a command of its own and
+   * the other work item's side of the rest, so no diff from that merge names
+   * the binary files.
    */
   const clash = (lint: string): Clash => ({
     other: (repo) => {
       write(repo, "clash.txt", nine("one, by the other work item", "nine"));
       write(repo, "kept.bin", "\0other");
+      write(repo, PICTURE, "\0other");
     },
     base: (repo) => {
       write(repo, "clash.txt", nine("one, by the base", "nine"));
       write(repo, "kept.bin", "\0base");
+      write(repo, PICTURE, "\0base");
       write(repo, GUIDE, "# The guide of mine, by the base\n");
       write(repo, CONFIG, configOf("true base", ["*.txt"]));
     },
     resolved: (repo) => {
       write(repo, "clash.txt", nine("one, by the other work item", "nine"));
       write(repo, "kept.bin", "\0other");
+      write(repo, PICTURE, "\0other");
       write(repo, GUIDE, taken);
       write(repo, CONFIG, configOf(lint, ["*.txt"]));
     },
@@ -276,24 +284,24 @@ describe("a branch whose two shared commits conflict with each other", () => {
     await on.said(["gate"]);
     return { repo: on.repo, prompts: [round, read((await on.said(["owed"])).prompt)] };
   };
-  const CLASHING = [CONFIG, GUIDE, "clash.txt", "kept.bin"];
+  const CLASHING = [CONFIG, GUIDE, PICTURE, "clash.txt", "kept.bin"];
 
   it("has the prompt of round 1 and of the first inspection name each path at which they conflict among the changed ones, a binary file whose side the branch kept among them, and say that the shared commits conflict there (S5a)", async () => {
     const { prompts } = await promptsOf(third);
     for (const prompt of prompts) {
       expect(listedUnder(prompt, "hanged these paths")).toEqual(expect.arrayContaining(CLASHING));
       expect(listedUnder(prompt, SHARED_CONFLICT_LINE).slice(0, -1).sort()).toEqual(CLASHING);
-      expect(listedUnder(prompt, "The branch changed these files of the workflow `mine`")).toEqual([GUIDE]);
+      expect(listedUnder(prompt, "The branch changed these files of the workflow `mine`")).toEqual([GUIDE, PICTURE]);
     }
   }, 60_000);
 
-  it("names in a verifying round's prompt, whose diff starts at the last round's target, the file of the workflow alone at which they conflict, and gives the judgment of the route a path the branch's side was kept at with no line changed (S5a)", async () => {
+  it("names in a verifying round's prompt, whose diff starts at the last round's target, the files of the workflow alone at which they conflict, and gives the judgment of the route a path the branch's side was kept at with no line changed (S5a)", async () => {
     const on = await commandOn(cleanups, { world: third });
     await findingTo(on, 1);
     await on.said(["fix-pass", closesFixed(on, 1), "--by", "the session"]);
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "round", round: 2 });
-    expect(read(owed.prompt)).toContain([SHARED_CONFLICT_LINE, `- \`${GUIDE}\``, "What the branch changed since it left its base is read from git's own merge of those commits, which at such a path holds git's conflict marks, or one side whole. So each counts among the changed paths whether or not the branch wrote there, and a diff from that merge can show the marks as removed lines, or no change at all. Read the file as the branch holds it, and against its base.", ""].join("\n"));
+    expect(read(owed.prompt)).toContain([SHARED_CONFLICT_LINE, `- \`${GUIDE}\``, `- \`${PICTURE}\``, "What the branch changed since it left its base is read from git's own merge of those commits, which at such a path holds git's conflict marks, or one side whole. So each counts among the changed paths whether or not the branch wrote there, and a diff from that merge can show the marks as removed lines, or no change at all. Read the file as the branch holds it, and against its base.", ""].join("\n"));
     const left = await commandOn(cleanups, { world: third, env: { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29"}' } });
     await left.said(["start"]);
     expect(read((await left.said(["owed"])).prompt)).toContain("\n- `kept.bin`: 0 added, 0 removed\n");
