@@ -40,6 +40,8 @@ describe("the commit of a renamed branch's new name", () => {
     const directory = withDirectory(a);
     git(a.worktree, "add", "agentory");
     git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+    // A commit of the branch makes a refused try due again at once, so the daemon reads this one before a case renames.
+    await given.c.message("inbox", (m) => m.workItems.some((item) => item.id === a.id && item.commits?.length === 1));
     return { ...given, a, directory };
   }
   /** Has the repository refuse every commit with a line of its hook, and gives the hook's path. */
