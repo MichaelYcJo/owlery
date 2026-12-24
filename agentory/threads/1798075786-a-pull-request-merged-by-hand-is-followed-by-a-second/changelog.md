@@ -7,7 +7,7 @@ Issue #1899: a person could push a work item's branch, open its pull request and
 - **Where the list, or the read of the pull request it found, fails, Owlery opens none.** The chain's stage stops with the reason and offers "Retry pull request", and the retry asks again.
 - **A branch the person pushed under another name is asked for under both names.** That holds where the branch's upstream still names the other one, and the clone still holds the remote's branch of that name with the work item's `routing.md`. A try that fails at the push or at these questions leaves that upstream as it was, so the retry asks for that name too. The look for a pull request that a person opened then takes both names, the upstream's first, and the branch's own only where the remote's branch of that name holds the work item's `routing.md`.
 
-Each pull request Owlery opens for a work item costs one more call of the person's `gh`, or two more where the branch's upstream names another branch.
+Each pull request Owlery opens for a work item costs one more call of the person's `gh`, or two more where it is asked for under both names.
 
 Another pull request can still open in cases such as these:
 
