@@ -17,6 +17,11 @@
 // notice again in the words it holds leave the dialog where the person
 // scrolled it, while a press that writes the form's own refusal again, and
 // new words in that refusal, bring it into sight.
+//
+// It also holds the rows of the dialogs' lists (issue #1778): each `ul` and
+// `ol` inside a dialog of the page, and a list of a delete's losses, which a
+// draw makes, is filled with rows, and where it scrolls its rows end clear of
+// the edge the system draws the scroll bar over.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
@@ -164,6 +169,48 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
       await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
     }
     expect(held).toEqual(held.map(({ id }) => ({ id, scrolls: true, foot: true, wholeAtTop: true, roomAbove: true, edge: [], wholeAtEnd: true, ground: true, lastAbove: true })));
+  });
+
+  it("ends the rows of each list of a dialog 16 points before the list's room for them ends while the list scrolls, and at that end while the list fits (#1778 S7 to S9)", async () => {
+    const lists = await app.evaluate<{ name: string; scrolls: boolean; few: number; many: number }[]>(`(async () => {
+      const found = [];
+      // A list of what a delete loses is made at the dialog's draw (./dialog-lists.ts), so the page holds none before one.
+      const loss = Object.assign(document.createElement("ul"), { className: "loss" });
+      const made = document.createElement("section");
+      made.append(loss);
+      document.querySelector("#delete-dialog").prepend(made);
+      for (const dialog of document.querySelectorAll("dialog")) {
+        for (const list of dialog.querySelectorAll("ul, ol")) {
+          const rows = [...list.childNodes];
+          const hidden = [];
+          for (let part = list; part !== dialog; part = part.parentElement) {
+            if (part.hidden) hidden.push(part);
+            part.hidden = false;
+          }
+          dialog.showModal();
+          /** How far before the end of the list's room for its rows the row that reaches furthest ends, with that many rows. */
+          const inset = async (count) => {
+            list.replaceChildren(...Array.from({ length: count }, (_, at) => Object.assign(document.createElement("li"), { textContent: "Row " + String(at) })));
+            await ${FRAMES_PAST};
+            const style = getComputedStyle(list);
+            const end = list.getBoundingClientRect().left + list.clientLeft + list.clientWidth - parseFloat(style.paddingRight);
+            return Math.round(end - Math.max(...[...list.children].map((row) => row.getBoundingClientRect().right)));
+          };
+          const few = await inset(2);
+          const many = await inset(60);
+          const scrolls = getComputedStyle(list).overflowY === "auto" && list.scrollHeight > list.clientHeight;
+          const drawn = list.getClientRects().length > 0;
+          dialog.close();
+          list.replaceChildren(...rows);
+          for (const part of hidden) part.hidden = true;
+          if (drawn) found.push({ name: dialog.id + " " + (list.id || list.className), scrolls, few, many });
+        }
+      }
+      made.remove();
+      return found;
+    })()`);
+    expect(lists.filter(({ scrolls }) => scrolls).map(({ name }) => name)).toEqual(expect.arrayContaining(["accounts-dialog accounts-list", "hidden-dialog hidden-list", "sessions-dialog archive-left-out", "delete-dialog loss", "conversations-dialog conversations-list", "work-item-dialog work-item-issues", "release-dialog release-releases", "release-dialog release-issues", "release-dialog release-picks"]));
+    expect(lists).toEqual(lists.map(({ name, scrolls }) => ({ name, scrolls, few: 0, many: scrolls ? 16 : 0 })));
   });
 
   it("leaves the field a person scrolled to in sight where a draw writes a refusal again in the words it holds, as the records dialog draws its refusal at each key in its gate field and at each push of the daemon's lists (#1377)", async () => {
