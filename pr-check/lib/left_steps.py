@@ -221,7 +221,7 @@ def _adds_a_verdict(root, item, commit, parent):
     if None in texts:
         return False
     now, before = (_verdicts(text) for text in texts)
-    return len(now) == len(before) + 1 and now[:-1] == before
+    return bool(now) and now[:-1] == before
 
 
 def _alone(root, item, commit, parents):

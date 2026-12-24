@@ -296,6 +296,16 @@ describe("any other change of decisions.md after the inspected commit lapses the
     expect(await after(none, make)).toEqual(LAPSED);
   });
 
+  it("the inspector's step beside an inspection that holds no verdict owes the gate's run again", async () => {
+    const { gate, inspection } = await after(held, ({ repo }) => {
+      record(repo, step("inspector"));
+      write(repo, INSPECTION, "# Inspection: 1-x\n");
+      commit(repo);
+    });
+    expect(gate).toBe(RECORD);
+    expect(inspection).toContain("no verdict block");
+  });
+
   it("a decision that a later commit takes back leaves the inspection, whose file is the same at both ends, and not the run whose input a commit changed, as before", async () => {
     expect(await after(held, cleared((made) => {
       later(made, decided);
