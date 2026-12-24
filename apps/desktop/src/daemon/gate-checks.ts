@@ -119,7 +119,9 @@ export interface InputSince {
  * the paths of the input that differ between the two trees, `config`, the
  * records root's `config.json` from the repository's top, wherever it
  * differs, since it holds the check's command and its input; then each path
- * of the input a commit of the branch's own after `from` changed, as the pull
+ * of the input a commit after `from` that `outside` does not hold changed, where
+ * `outside` is the commit `against` names as the caller read it, or null where it
+ * names none and no commit is left out, as the pull
  * request check's gate arm walks them; and the paths of the input at which a
  * merge of the base after `from` left the head without the base's content.
  * A declaration git refuses costs a run and never skips one: the input is
@@ -127,8 +129,8 @@ export interface InputSince {
  * `entry`, the input's entry of `Check inputs`, is named in why. It throws
  * git's words where git cannot read a commit.
  */
-export async function inputSince(worktree: string, given: { from: string; head: string; against: string; directory: string; config: string; input: GateInput; entry: string }): Promise<InputSince> {
-  const { from, head, against, directory, config, entry } = given;
+export async function inputSince(worktree: string, given: { from: string; head: string; against: string; outside: string | null; directory: string; config: string; input: GateInput; entry: string }): Promise<InputSince> {
+  const { from, head, against, outside, directory, config, entry } = given;
   let { input } = given;
   let selected: string[];
   try {
@@ -140,7 +142,7 @@ export async function inputSince(worktree: string, given: { from: string; head: 
   const between = await pathsBetween(worktree, from, head);
   const since = between.includes(config) && !selected.includes(config) ? [...selected, config] : selected;
   // A change of the input that a later commit took back still owes the check, as the pull request check's gate arm walks the branch's own commits first (`chain_check.py#follows`).
-  const walked = await pathsOfCommits(worktree, from, head, await sharedCommit(worktree, head, against), input.pathspecs);
+  const walked = await pathsOfCommits(worktree, from, head, outside, input.pathspecs);
   const dropped = await pathsDroppedSince(worktree, from, head, against, directory, input.pathspecs);
   return { since: [...since, ...walked.filter((path) => !since.includes(path))], dropped, between, input };
 }

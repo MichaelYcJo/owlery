@@ -131,15 +131,19 @@ export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "ba
  * (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one round 1's
  * record names, then the stored ones. No base at all names no
  * check and reads `local`. None that gives a commit, and a read git fails,
- * read `unreadable`, `at` naming the base in the sentence. It throws nothing.
+ * read `unreadable`, `at` naming the base in the sentence. `asked`, where it
+ * is given, takes each base this read asked git for and git answered, with
+ * the commit it gave, whole, or null where it gave none, so a caller that
+ * reads that commit too starts no git of its own for it. It throws nothing.
  */
-export async function testRunnerAt(worktree: string, bases: readonly (string | null)[], at = "the work item's base"): Promise<BaseTestRunner> {
+export async function testRunnerAt(worktree: string, bases: readonly (string | null)[], at = "the work item's base", asked?: Map<string, string | null>): Promise<BaseTestRunner> {
   const named = bases.filter((base) => base !== null);
   if (named.length === 0) return { is: "local" };
   let why = `git gives no commit for ${named.join(" or ")}`;
   try {
     for (const base of named) {
       const read = await fileAtName(worktree, base, CONFIG_FILE);
+      asked?.set(base, read?.commit ?? null);
       if (read !== null) return testRunner(read.text);
     }
   } catch (error) {

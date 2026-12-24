@@ -12,7 +12,7 @@ import { COMMIT_LIMIT_MS } from "./worktree-stands";
 export type MergeTest = { merges: true } | { merges: false; paths: string[] } | { merges: null; why: string };
 
 /** A tree's id as git prints it: forty hexadecimal digits, or sixty-four in a repository of SHA-256. */
-const TREE_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+export const TREE_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 /** What one run of git gave: its exit code, or null where it did not exit with one, what it printed on each stream, and why it did not run or was ended, or null where it ran to its exit. */
 export interface MergeTreeRun {
