@@ -255,7 +255,7 @@ describe("the commit of a person's word", () => {
     d.decided(a.id, DEFAULT);
     const said = logged();
     // The word's commit is held where it reads the record at HEAD, after the word was written on the branch and before the commit's own check of where the worktree stands.
-    const held = heldGit(cleanups, repository.base, '[ "$1" = show ] && [ "$2" = HEAD:agentory/threads/1-item/decisions.md ]');
+    const held = heldGit(cleanups, repository.base, '[ "$1" = show ] && [ "$3" = HEAD:agentory/threads/1-item/decisions.md ]');
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "Not 1." });
     await c.until(() => (held.waiting() ? true : undefined));
     // HEAD is detached where it stands.

@@ -95,7 +95,7 @@ export interface BatchQuestionLine extends QuestionLine {
 /** A ready request as the question screen lists it (`questionScreen`). */
 export interface ScreenRequest {
   request: number;
-  /** When the request became ready, from the time the daemon first read the last of its open questions, as in "Handed over 12 min ago", or "Handed over" where the daemon sent no time. */
+  /** When the last of the request's open questions was asked, from the time the daemon first read it, as in "Asked 12 min ago", or "Asked" where the daemon sent no time. */
   head: string;
   /** What tells one drawing of the request from the next: it differs between two requests and two sets of their open questions. The screen draws a request again only where it differs, so a choice and a typed answer stay. */
   key: string;
@@ -148,7 +148,7 @@ export function questionScreen(workItems: readonly WorkItem[], now: number): Que
       return open.length === 0 ? [] : [{ id: workItem.id, title: workItem.title, issue: issueMark(workItem)?.text ?? "", questions: open.map((question) => ({ ...openLine(question), other: (question.sets ?? null) === null })) }];
     });
     const at = readyAt(batch.workItems);
-    return { request: batch.request, head: at === null ? "Handed over" : `Handed over ${ageOf(at, now)} ago`, key: `${String(batch.request)}:${asking.map(({ id, questions }) => `${String(id)}=${questions.map((question) => question.id).join(",")}`).join(";")}`, workItems: asking };
+    return { request: batch.request, head: at === null ? "Asked" : `Asked ${ageOf(at, now)} ago`, key: `${String(batch.request)}:${asking.map(({ id, questions }) => `${String(id)}=${questions.map((question) => question.id).join(",")}`).join(";")}`, workItems: asking };
   });
   const questions = requests.reduce((count, { workItems: asking }) => count + asking.reduce((more, { questions: open }) => more + open.length, 0), 0);
   const asking = requests.reduce((count, { workItems: listed }) => count + listed.length, 0);

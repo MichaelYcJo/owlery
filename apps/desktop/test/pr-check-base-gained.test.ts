@@ -143,6 +143,15 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     expect(await readAt(made)).toEqual([`${path}: base`]);
   }, 60_000);
 
+  it("lapses at a submodule whose pointer the branch put back beside a line of `.gitmodules` that hides it (#783)", async () => {
+    const made = await cleared((repo) => {
+      write(repo, ".gitmodules", '[submodule "module"]\n\tpath = module\n\tignore = all\n');
+      moduleAt(repo, "1".repeat(40));
+    });
+    baseTakesOther(made.repo);
+    expect(await lapsedAt(made)).toEqual(["module: base"]);
+  });
+
   it("stands where the branch wrote the other work's lines anew, took its lines out and wrote one of its own there, took out a part of the lines it added, restored a part of the lines it deleted, deleted a line or a file it edited, restored a file it deleted with other lines and another mode, edited a file it added, wrote a binary file, a link and a submodule both changed, removed a file of its own records, or touched none of it, before the branch merges the base and after, and lapses at each text file both changed where git fails the merge of a file (S10, S14)", async () => {
     const made = await cleared((repo) => {
       write(repo, "refined.txt", nine("one, by the other work, and refined", "nine, by the branch"));

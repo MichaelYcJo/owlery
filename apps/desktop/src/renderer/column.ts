@@ -275,9 +275,10 @@ export function showBatch(workItem: WorkItem): void {
 /**
  * Sends the answers of the section as "Send answers" asks: for each
  * question the option chosen or the words typed as another answer. The
- * daemon writes them into the work item's record, which ends the park, and
- * the `inbox` after its `done` carries the questions as answered. It refuses
- * an empty answer, and the section shows its refusal.
+ * daemon writes them into the work item's record, which ends the park where
+ * no question of its batch stands open, and the `inbox` after its `done`
+ * carries the questions as answered. It refuses an empty answer, and the
+ * section shows its refusal.
  */
 function sendAnswers(): void {
   const workItem = viewed();

@@ -161,7 +161,7 @@ describe("a work item's chain", () => {
     const a = workItems[0]!;
     await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
     // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
-    const held = heldGit(cleanups, made.base, '[ "$4" = --diff-merges=first-parent ]');
+    const held = heldGit(cleanups, made.base, '[ "$5" = --diff-merges=first-parent ]');
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
     await c.until(() => (held.waiting() ? true : undefined));
@@ -360,7 +360,7 @@ describe("a work item's chain", () => {
     expect(status(a.worktree)).toEqual([`?? ${directory}/decisions.md`]);
     const before = commitsAfterMain(a.worktree).length;
     // The chain is held where it reads round 1's diff: it is running, and no session of it works.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
+    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$3" = --name-only ]');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
@@ -400,7 +400,7 @@ describe("a work item's chain", () => {
     const batch = batchAtFrame("", questions, "") ?? "";
     commitAll(a.worktree, "chore: frame the work item");
     // The chain is held where it reads round 1's diff: it is running, and no session of it works.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
+    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$3" = --name-only ]');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     // The person's answer reaches the record while the chain runs, so no commit of its own carries it.
