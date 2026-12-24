@@ -43,6 +43,11 @@ The mark that tells the two apart is the one the upstream's name is already held
 
 The fix also owes: the comments of `pushedAs` and `branchRefs`, which count the reads of git; a case on real git with a stranger's branch of the local name, beside the case of the refused create in `apps/desktop/test/pull-request-send-head.test.ts`; the `BranchRefs` built by hand in `apps/desktop/test/pull-request-find.test.ts`; and the added sentence of both editions of the architecture document and of `## Rule changes`, which can read "Where the remote holds the branch under both names, and the branch of its own name holds the work item's `routing.md` too, the upstream's is looked for first, and then the branch's own where the first gave none."
 
+```aicd
+verdict: fixed 6dd2dbabe
+answer: the look takes the branch's own name only where the remote's branch of that name holds the work item's `routing.md`.
+```
+
 ### 2. The pull request's text still says that every next part opens its own pull request
 
 ```aicd
@@ -57,6 +62,11 @@ Why it matters: the close of round 1's finding 4 does not hold for this sentence
 
 ```md
 So the next part of a work merged in parts still opens its own pull request, where its branch took that merge in or its work item was made after it.
+```
+
+```aicd
+verdict: fixed bc04b8da1
+answer: the sentence names the two cases in which the next part opens its own pull request.
 ```
 
 ## Confirmations
