@@ -7,7 +7,7 @@
 import { existsSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanups, NONE_RUNNING } from "./daemon-run";
+import { cleanups, listedAfter, NONE_RUNNING } from "./daemon-run";
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git } from "./repositories";
@@ -42,8 +42,7 @@ describe("a delete of a work item whose worktree's check does not end", () => {
       expect(await ended()).toBeGreaterThanOrEqual(1);
 
       remove(3);
-      expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
-      expect((await c.message("inbox", (m) => m.workItems.length === 1)).workItems).toMatchObject([{ title: "Behind it" }]);
+      expect((await listedAfter(c, 3)).workItems).toMatchObject([{ title: "Behind it" }]);
       expect([existsSync(workItem.worktree), git(made.repo, "branch", "--list", workItem.branch ?? "")]).toEqual([false, ""]);
     });
   }
