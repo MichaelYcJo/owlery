@@ -26,7 +26,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
-import { cleanups, client, logged } from "./daemon-run";
+import { cleanups, client, logged, settled } from "./daemon-run";
 import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
@@ -473,7 +473,9 @@ describe("a Claude Code pane after its daemon", () => {
     const before = offers(0, refused);
     expect(before.length).toBeGreaterThan(0);
     for (const offer of before) expect(offer).toEqual({ can: false, why: "archived" });
-    expect(await c.until(() => offers(refused)[0])).toEqual({ can: true, cut: true });
+    // The lists of the refusal come before the answer to what the client sends next, and the daemon's own read of git, some seconds later, sends others.
+    await settled(c);
+    expect(offers(refused)).toEqual([{ can: true, cut: true }]);
   });
 
   it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {
