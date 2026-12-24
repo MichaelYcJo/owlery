@@ -20,6 +20,7 @@ import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
 import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
+import { directoryFromTop } from "../src/daemon/record-source";
 import { commitInspection } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { PULL_REQUEST_URL, bareRemote, ghStandIn } from "./chain-run";
@@ -182,7 +183,7 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "push", "--quiet", "upstream", `${recordsAt}:refs/heads/person-named`);
     git(on.repo, "config", `branch.${BRANCH}.remote`, "upstream");
     git(on.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/person-named");
-    const read = async (baseBranch: string): Promise<string | null> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, worktree: on.repo }]), baseBranch);
+    const read = async (baseBranch: string): Promise<string | null> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }) }]), baseBranch);
     expect([await read("main"), await read("upstream/main")]).toEqual([null, "person-named"]);
     expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: recordsAt, body: "The person's words\n", isCrossRepository: false }], "upstream/main")).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
@@ -219,7 +220,7 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "branch", "--quiet", "-D", "built");
     expect([on.upstream(), git(on.repo, "reflog", "show", "--format=%gs", `refs/heads/${BRANCH}`, "--").trim().split("\n").at(-1)]).toEqual(["refs/heads/release", "branch: Created from HEAD"]);
     // The look reads the same name, so it takes the branch as never pushed and adopts no pull request of `release` for the work item.
-    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", worktree: on.repo }]), "main")).toBeNull();
+    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }) }]), "main")).toBeNull();
     expect(await on.sendListing("release", [{ number: 9, url: "https://github.com/owner/project/pull/9", headRefOid: greeted, body: "The release\n", isCrossRepository: false }])).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${at}`, `main ${on.main}`, `release ${greeted}`]);
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);

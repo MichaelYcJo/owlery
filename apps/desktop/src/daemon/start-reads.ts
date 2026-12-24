@@ -11,8 +11,7 @@
 // step into it is git's own process (`record-at-commit.ts`), whose answer the
 // daemon waits for until the limit and no longer.
 import { type EarlierRecord, type EarlierStore, UNREAD, madeRecord, standingRecord } from "./archived-record";
-import { type BranchAsked, START_TEXTS, branchRecord } from "./branch-record";
-import type { RecordFiles } from "./record-files";
+import { type BranchAsked, type BranchRecord, START_TEXTS, branchRecord } from "./branch-record";
 
 /** How long git has for these reads together, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
 const READ_LIMIT_MS = 5_000;
@@ -58,7 +57,7 @@ async function inShares(reads: readonly RepositoryRead[], limitMs: number): Prom
 
 /**
  * What each earlier store gives of its work item's records
- * (`archived-record.ts#madeRecord`), and the files of the work item's
+ * (`archived-record.ts#madeRecord`), and the path and the files of the work item's
  * directory at each branch's head (`branch-record.ts#branchRecord`), each in the
  * order given. A copy that stands in a store is read where it stands, and git
  * is asked nothing for it. Of one repository the stores' reads begin before the
@@ -69,9 +68,9 @@ async function inShares(reads: readonly RepositoryRead[], limitMs: number): Prom
  * where it had not ended `limitMs` after the first of these reads began, which
  * the log then says. It never throws.
  */
-export async function readAtStart(stores: readonly EarlierStore[], branches: readonly BranchAsked[], limitMs: number = READ_LIMIT_MS): Promise<{ records: EarlierRecord[]; committed: (RecordFiles | null)[] }> {
+export async function readAtStart(stores: readonly EarlierStore[], branches: readonly BranchAsked[], limitMs: number = READ_LIMIT_MS): Promise<{ records: EarlierRecord[]; committed: (BranchRecord | null)[] }> {
   const records = stores.map(({ store }) => standingRecord(store) ?? UNREAD);
-  const committed: (RecordFiles | null)[] = branches.map(() => null);
+  const committed: (BranchRecord | null)[] = branches.map(() => null);
   const cut = { records: 0, committed: 0 };
   /** A read that counts itself under `kind` where the signal cut it. */
   const counted = (repo: string, kind: keyof typeof cut, read: RepositoryRead["read"]): RepositoryRead => ({ repo, read: (signal) => read(signal).catch(() => void (cut[kind] += signal.aborted ? 1 : 0)) });

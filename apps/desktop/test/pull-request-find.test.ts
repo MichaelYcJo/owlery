@@ -8,6 +8,7 @@
 // run through a daemon, with git, a bare remote and a stand-in for `gh`,
 // stands in `daemon-pull-request.test.ts`.
 import { describe, expect, it, vi } from "vitest";
+import type { RecordPlace } from "../src/daemon/record-source";
 import type { Held } from "../src/daemon/repositories";
 import { type BranchRefs, type FindUses, LIST_ARGS, type LookedItem, LISTED_AT_MOST, PullRequestFind, archivedLookedFor, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 
@@ -151,18 +152,20 @@ describe("the look of a repository", () => {
   const listing = (...heads: string[]): string => JSON.stringify(heads.map((head, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName: head, isCrossRepository: false })));
 
   /** A look over the work items given, with each read and act it asks for noted in `asked`. */
-  const look = (items: Held[], given: { pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number; waited?: readonly number[] } = {}) => {
+  const look = (items: Held[], given: { places?: Readonly<Record<number, RecordPlace>>; pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number; waited?: readonly number[] } = {}) => {
     const asked: string[] = [];
+    const directories: (string | null)[] = [];
     const uses: FindUses = {
       workItems: () => items,
       chainRuns: () => false,
       waitedFor: () => new Set(given.waited ?? []),
       restMs: () => given.restMs ?? 60_000,
-      refs: (folder, items) => (asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
+      placeOf: ({ item }) => given.places?.[item.id] ?? null,
+      refs: (folder, items) => (directories.push(...items.map(({ directory }) => directory)), asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
       list: (folder) => (asked.push(`list ${folder}`), given.listFails === true ? Promise.reject(new Error("gh pr list exited with code 1: HTTP 502")) : Promise.resolve(given.listed ?? "[]")),
       adopt: (each, url) => (asked.push(`adopt ${String(each.item.id)} ${url}`), Promise.resolve(true)),
     };
-    return { find: new PullRequestFind(uses), asked };
+    return { find: new PullRequestFind(uses), asked, directories };
   };
 
   it("lists a repository once for its work items whose branch was pushed, adopts the pull request that belongs to each, and answers that it stored one", async () => {
@@ -179,6 +182,15 @@ describe("the look of a repository", () => {
     await find.look();
     expect(asked.filter((each) => each.startsWith("refs"))).toEqual([`refs ${REPO} owlery/1 owlery/2`, `refs ${other} owlery/2`]);
     expect(asked).toContain("adopt 2 https://github.com/owner/project/pull/1");
+  });
+
+  it("asks for each branch's upstream with the directory of the work item's records in its place, in the worktree or, where that is gone, in the repository's folder by the branch, and with none where no place gives one, and adopts the pull request of a branch whose folder is gone that was pushed under another name (#1922, R7)", async () => {
+    const places = { 1: { folder: "/worktrees/1", directory: "/worktrees/1/agentory/threads/1-work" }, 2: { folder: REPO, directory: `${REPO}/agentory/threads/2-work` } };
+    const elsewhere: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/2\torigin\trefs/heads/elsewhere"], recorded: new Set(["owlery/2"]) };
+    const { find, asked, directories } = look([held(1), held(2), held(3)], { places, refs: elsewhere, listed: listing("elsewhere") });
+    expect(await find.look()).toBe(true);
+    expect(directories).toEqual(["agentory/threads/1-work", "agentory/threads/2-work", null]);
+    expect(asked.at(-1)).toBe("adopt 2 https://github.com/owner/project/pull/1");
   });
 
   it("calls no gh where no branch of a work item looked for was pushed, and reads nothing where no work item is looked for", async () => {

@@ -26,6 +26,11 @@ export interface BranchAsked {
   branch: string;
 }
 
+/** The files of the directory a branch's commit holds for its work item, and that directory's path from the repository's top, joined with `/`. */
+export interface BranchRecord extends RecordFiles {
+  directory: string;
+}
+
 /** The files whose text `record-files.ts#readRecords` reads, which the pass asks for. */
 export const RECORD_TEXTS: readonly string[] = [RECORD_FILE, ROUTING_FILE, GATE_FILE, INSPECTION_FILE];
 /** The files whose text the daemon's start asks for: those, and the issue. */
@@ -46,7 +51,7 @@ export function branchToAsk({ repository, item }: Held, all: readonly Held[]): B
 }
 
 /**
- * The files of the one directory whose `routing.md` names the branch, at
+ * The files of the one directory whose `routing.md` names the branch, with that directory's path, at
  * `commit`, a commit's id, or at the branch's head where none is given, or
  * null where no directory or more than one names it. `texts` names the files
  * whose text a caller reads, each by its path from the directory: the text of
@@ -56,7 +61,7 @@ export function branchToAsk({ repository, item }: Held, all: readonly Held[]): B
  * where the repository lacks the bytes of a file named, and where the signal
  * ended it.
  */
-export async function branchRecord({ repo, branch }: BranchAsked, texts: readonly string[], signal: AbortSignal, commit?: string): Promise<RecordFiles | null> {
+export async function branchRecord({ repo, branch }: BranchAsked, texts: readonly string[], signal: AbortSignal, commit?: string): Promise<BranchRecord | null> {
   // The whole name of the ref, since a tag may bear the branch's name.
   const files = await filesUnderThreads(repo, commit ?? `refs/heads/${branch}`, signal);
   const [only, ...more] = directoriesNaming(await branchesNamed(repo, files, signal), branch);
@@ -70,6 +75,7 @@ export async function branchRecord({ repo, branch }: BranchAsked, texts: readonl
   });
   if (lacking !== undefined) throw new Error(`git holds no bytes of ${inside}${lacking}`);
   return {
+    directory: `${THREADS}/${only}`,
     text: (path) => {
       if (!texts.includes(path)) throw new Error(`${path} was not read from the branch`);
       const object = objectAt(path);

@@ -29,7 +29,7 @@ import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
-  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId) });
+  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, placeOf: (held) => parts.record.placeOf(held) });
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

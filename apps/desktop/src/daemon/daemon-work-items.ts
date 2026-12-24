@@ -87,8 +87,8 @@ export interface BranchReading {
   buildCommits: number | null;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
   prefix: HotfixPrefix;
-  /** Whether the worktree lacked the work item's directory or its `.git` when the read of `head` began or ended, as where its folder was gone, so what is read through that directory may not have been found. */
-  withoutDirectory?: boolean;
+  /** The work item's directory of records that what is read through it was read by at `head`, from the repository's top (`record-source.ts#placePath`), or null where the read had no place of the records, and where it had the worktree and that was gone or held no `.git` when the read ended, so some of it may not have been found. */
+  directory: string | null;
 }
 
 /** The options of the daemon the work items read, each as `daemon.ts#DaemonOptions` states it. */
