@@ -69,35 +69,25 @@ Neither is inside the two issues.
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Overall layout
-  from: Its rename and its making of a tracking branch fail with git's words too, though git has renamed or made the branch by then: the daemon keeps the work item's old branch name, and a creation that failed so leaves the branch it made. At a removal git removes the branch, exits as after a success and leaves the branch's section in the file.
-  to: A rename that git ends with an error is answered by what stands after it. Where the branch bears its new name and no worktree is left on the old one, the work item takes the new name, and the window says what git did not finish. Where git took the old name away and did not finish, the daemon puts the old name back and answers with git's words. A creation whose tracking branch got no upstream removes the branch it made and is refused with git's words. At a removal git removes the branch, exits as after a success and leaves the branch's section in the file. The rename, the removal and the making of a tracking branch each have sixty seconds. Then Owlery ends git with its process group, reads what stands, and gives the turn on. The window says that git was ended.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: The daemon keeps no list of them, so a daemon that starts again finds each from the tree.
-  to: The new name that a rename of the branch wrote into `routing.md` is committed and tried again in the same way, and it is owed where the routing at the head commit names another branch than the work item's. The daemon keeps no list of them, so a daemon that starts again finds each from the tree.
-- change
-  file: docs/architecture.md
-  section: Records are committed to the repository
-  from: The work item's view says that a word is not committed and why, and its line says so where a commit failed.
-  to: The work item's view says that a word, or the branch's new name, is not committed and why, and its line says so where a commit of a word failed.
-- change
   file: docs/architecture.ko.md
   section: 전체 구성
   from: 이름을 바꾸는 일과 리모트를 따르는 브랜치를 만드는 일도 git의 말과 함께 실패하지만, git은 이미 브랜치의 이름을 바꾸었거나 브랜치를 만든 뒤입니다. 데몬은 작업의 옛 브랜치 이름을 그대로 갖고 있고, 그렇게 실패한 작업 생성은 만든 브랜치를 남깁니다. 브랜치를 지우는 일에서는 git이 브랜치를 지우고 성공했을 때처럼 끝나며, 파일에 그 브랜치의 항목을 남깁니다.
-  to: git이 오류로 끝낸 이름 바꾸기에는 그 뒤에 서 있는 것을 보고 답합니다. 브랜치가 새 이름으로 서 있고 옛 이름에 남은 워크트리가 없으면 작업은 새 이름을 갖고, 창은 git이 마치지 못한 일을 말합니다. git이 옛 이름을 없애고 마치지 못했으면 데몬은 옛 이름을 되돌려 놓고 git의 말로 답합니다. 리모트를 따르는 브랜치에 upstream을 적지 못한 작업 생성은 만든 브랜치를 지우고 git의 말과 함께 거절됩니다. 브랜치를 지우는 일에서는 git이 브랜치를 지우고 성공했을 때처럼 끝나며, 파일에 그 브랜치의 항목을 남깁니다. 이름 바꾸기, 지우기, 리모트를 따르는 브랜치 만들기에는 저마다 60초가 있습니다. 60초가 지나면 Owlery는 git을 프로세스 그룹째 끝내고, 서 있는 것을 읽은 다음, 차례를 넘깁니다. 창은 git을 끝냈다고 말합니다.
+  to: git이 오류로 끝낸 이름 바꾸기에는 그 뒤에 서 있는 것을 보고 답합니다. 브랜치가 새 이름으로 서 있고 옛 이름에 남은 워크트리가 없으면 작업은 새 이름을 갖고, 창은 git이 마치지 못한 일을 말합니다. git이 옛 이름을 없애고 마치지 못했으면 데몬은 옛 이름을 되돌려 놓고 git의 말로 답하며, 이름을 되돌려 놓을 수 없으면 브랜치의 커밋을 함께 말합니다. 리모트를 따르는 브랜치에 upstream을 적지 못한 작업 생성은 만든 브랜치를 지우고 git의 말과 함께 거절되며, 브랜치를 지우지 못했으면 그 말도 함께 합니다. 브랜치를 지우는 일에서는 git이 브랜치를 지우고 성공했을 때처럼 끝나며, 파일에 그 브랜치의 항목을 남깁니다. 이름 바꾸기, 지우기, 리모트를 따르는 브랜치 만들기에는 저마다 60초가 있습니다. 60초가 지나면 Owlery는 git을 프로세스 그룹째 끝내고, 서 있는 것을 읽은 다음, 차례를 넘깁니다. 창은 git을 끝냈다고 말하고, 거절된 작업 생성의 브랜치를 지우던 중이었으면 데몬의 로그가 말합니다.
 - change
   file: docs/architecture.ko.md
-  section: 기록은 저장소에 커밋합니다
-  from: 데몬은 그런 말의 목록을 따로 두지 않으므로, 다시 시작한 데몬도 트리에서 하나하나 찾아냅니다.
-  to: 브랜치의 이름을 바꾸면서 `routing.md`에 적은 새 이름도 같은 방식으로 커밋하고 다시 시도합니다. HEAD 커밋의 routing이 작업의 브랜치가 아닌 다른 브랜치를 적고 있으면 그 이름은 아직 커밋에 없습니다. 데몬은 그런 말의 목록을 따로 두지 않으므로, 다시 시작한 데몬도 트리에서 하나하나 찾아냅니다.
+  section: 전체 구성
+  from: apps/desktop/test/config-turns.test.ts
+  to: apps/desktop/test/config-turns.test.ts apps/desktop/test/branch-rename.test.ts
 - change
-  file: docs/architecture.ko.md
-  section: 기록은 저장소에 커밋합니다
-  from: 작업 화면은 커밋되지 않은 말이 있다는 것과 그 까닭을 말하고, 커밋이 실패했으면 작업의 줄도 그렇게 말합니다.
-  to: 작업 화면은 커밋되지 않은 말이나 브랜치의 새 이름이 있다는 것과 그 까닭을 말하고, 말의 커밋이 실패했으면 작업의 줄도 그렇게 말합니다.
+  file: docs/architecture.md
+  section: Overall layout
+  from: Its rename and its making of a tracking branch fail with git's words too, though git has renamed or made the branch by then: the daemon keeps the work item's old branch name, and a creation that failed so leaves the branch it made. At a removal git removes the branch, exits as after a success and leaves the branch's section in the file.
+  to: A rename that git ends with an error is answered by what stands after it. Where the branch bears its new name and no worktree is left on the old one, the work item takes the new name, and the window says what git did not finish. Where git took the old name away and did not finish, the daemon puts the old name back and answers with git's words, and names the branch's commit where the name cannot be put back. A creation whose tracking branch got no upstream removes the branch it made and is refused with git's words, which say so where the branch was not removed. At a removal git removes the branch, exits as after a success and leaves the branch's section in the file. The rename, the removal and the making of a tracking branch each have sixty seconds. Then Owlery ends git with its process group, reads what stands, and gives the turn on. The window says that git was ended, and the daemon's log says it where a refused creation's branch was being removed.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: apps/desktop/test/config-turns.test.ts
+  to: apps/desktop/test/config-turns.test.ts apps/desktop/test/branch-rename.test.ts
 
 ## Removes
 
