@@ -5,9 +5,10 @@
 // itself gives what `execFile` gives of it. The limit and the signal of a
 // commit are `worktree-stands.test.ts`'s. Each case runs git in a temporary
 // repository.
-import { execFile, type ExecFileException } from "node:child_process";
+import { execFile, type ExecFileException, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { commandOf, commitRunner, execGit, GIT_LIMIT_MS, gitLimitMs, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
@@ -16,12 +17,14 @@ import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
 import { mergeDrops } from "../src/daemon/merge-drops";
 import { mergeResolution } from "../src/daemon/merge-resolution";
+import { testMerge } from "../src/daemon/merge-tree";
 import { takeMergeBack } from "../src/daemon/merge-take-back";
 import { git as recordsGit } from "../src/daemon/records-place";
 import { sharedState } from "../src/daemon/shared-state";
 import { git as gitText, gitIn } from "../src/daemon/worktree-git";
 import { gitWith } from "../src/daemon/worktree-setup";
 import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
@@ -125,7 +128,7 @@ describe("a git that a program of the repository holds", () => {
     expect(await filter.ended()).toBeGreaterThan(0);
   });
 
-  it("is ended with a merge driver of the repository's in the reads of a merge commit and of a merge under way, and in the merge of what two names share (A3)", async () => {
+  it("is ended with a merge driver of the repository's in the reads of a merge commit and of a merge under way, in the merge of what two names share and in the test of a merge (A3)", async () => {
     const made = touched();
     const lines = Array.from({ length: 20 }, (_, at) => `line ${String(at)}\n`);
     const put = (at: number): void => writeFileSync(join(made.repo, "f.txt"), lines.with(at, "changed\n").join(""));
@@ -148,10 +151,11 @@ describe("a git that a program of the repository holds", () => {
     git(made.repo, "config", "merge.held.driver", made.program);
     writeFileSync(join(made.repo, ".git", "info", "attributes"), "f.txt merge=held\n");
     setGitLimit(SHORT_LIMIT_MS);
-    const [resolution, drops, shared] = await Promise.all([mergeResolution(made.repo, "one"), mergeDrops(made.repo), sharedState(made.repo, "one", "two")]);
+    const [resolution, drops, shared, tested] = await Promise.all([mergeResolution(made.repo, "one"), mergeDrops(made.repo), sharedState(made.repo, "one", "two"), testMerge(made.repo, "one-alone", "two-alone", SHORT_LIMIT_MS)]);
     expect([resolution.why, drops.why]).toEqual([notEnded("show"), notEnded("merge-tree")]);
     expect([shared.commits.length, shared.state]).toEqual([2, null]);
-    expect(await driver.ended()).toBe(3);
+    expect(tested).toEqual({ merges: null, why: notEnded("merge-tree") });
+    expect(await driver.ended()).toBe(4);
   });
 });
 
@@ -168,6 +172,21 @@ describe("a git that ends by itself", () => {
   /** What a callback of `execFile` was given of one git, with the parts of its error a caller reads. */
   type Given = { message: string | null; code: unknown; stdout: string | Buffer; stderr: string | Buffer };
   const given = (error: Error | ExecFileException | null, stdout: string | Buffer, stderr: string | Buffer): Given => ({ message: error?.message ?? null, code: error === null ? null : (error as ExecFileException).code, stdout, stderr });
+
+  it("is refused, and the process goes on, where the process has no file descriptor left to start it with (A2)", async () => {
+    const { base } = repository();
+    const script = join(base, "full.cjs");
+    // The process that runs out is one of the case's own, since a full one can open nothing.
+    await build({
+      entryPoints: [ownPath("apps/desktop/test/full-process.ts", __filename)],
+      outfile: script,
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      logLevel: "error",
+    });
+    expect(execFileSync("/bin/sh", ["-c", 'ulimit -n 200; exec "$0" "$1"', process.execPath, script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8" })).toBe("refused: spawn git EMFILE\n");
+  });
 
   it("gives what `execFile` gives of it: what it printed as text and as bytes, its exit code and its words, one that prints none, one that prints more than it may, and one that does not start (A2)", async () => {
     const { repo, base } = repository();

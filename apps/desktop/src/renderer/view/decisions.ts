@@ -5,7 +5,7 @@
 import { isFilingStep } from "../../shared/filing-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
-import type { WorkItem } from "../../shared/protocol-work-item";
+import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
 import { ageOf } from "./words";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { lookedAt } from "./work-item";
@@ -197,13 +197,17 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
 
 /**
  * What the preview and a work item's view say, above the sentence of a word
- * of the person's (`wordOwedSays`), where the work item has no branch
- * because git was ended while Owlery made it at the first commit
- * (`WorkItem.branchOwed`): why, and when Owlery tries again. Null where none
- * is owed, and for a daemon of an earlier build, which sends no such field.
- * The inbox's line carries no mark of it.
+ * of the person's (`wordOwedSays`), where git did not finish making the work
+ * item's branch at the first commit. Where the work item has no branch,
+ * because git was ended (`WorkItem.branchOwed`): why, and when Owlery tries
+ * again. Where it has one (`WorkItem.branchUnfinished`): that the branch was
+ * made, and git's words. Null where neither is so, and for a daemon of an
+ * earlier build, which sends neither field. The inbox's line carries no mark
+ * of it.
  */
 export function branchOwedSays(workItem: WorkItem): string | null {
+  const unfinished = workItem.branchUnfinished ?? null;
+  if (workItem.branch !== null && unfinished !== null) return madeButSays(workItem.branch, unfinished);
   const owed = workItem.branchOwed ?? null;
   return owed === null ? null : `The work item's branch was not made: ${owed}. Owlery tries again at the next commit and when you rename the work item with its branch.`;
 }

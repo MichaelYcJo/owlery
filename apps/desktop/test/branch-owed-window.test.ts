@@ -1,12 +1,14 @@
 // layer: app
-// What a work item's view says of a branch that git was ended over at the
-// first commit (`WorkItem.branchOwed`), in the built app. The daemon is a
+// What a work item's view says of a branch that git did not finish making at
+// the first commit (`WorkItem.branchOwed`, `WorkItem.branchUnfinished`), in
+// the built app. The daemon is a
 // stand-in the case starts, since a real one ends such a git only at its
 // limit of ten minutes, which no message of the window shortens: it answers
 // the hello with a work item that owes its branch, one that carries no such
 // field, as a daemon of an earlier build sends it, and a live pane of no work
 // item, so the load keeps it. Once the file `branched` stands beside it, it
-// sends the lists with nothing owed. When a daemon owes one is
+// sends the lists with the branch made and what git had not finished, and
+// once `finished` does, the lists with neither. When a daemon sends each is
 // `daemon-branch-making.test.ts`'s. The case stops only what it started: the
 // stand-in by the process it spawned, and the app through `BuiltApp.stop`.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -43,7 +45,8 @@ describe("a branch git did not finish making, in the built app", () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-branch-owed-")));
     const lists = { sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [OWED, EARLIER], archived: [] };
     const ready = { type: "ready", ...lists, paneKinds: [{ kind: "shell", label: "Shell", reportsState: false, continues: false }], headless: [], lastLook: null, agentNotice: null };
-    const branched = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null }, EARLIER] };
+    const branched = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` }, EARLIER] };
+    const finished = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: null }, EARLIER] };
     const script = join(folder, "daemon.cjs");
     writeFileSync(
       script,
@@ -58,10 +61,11 @@ describe("a branch git did not finish making, in the built app", () => {
        server.on("connection", (socket) => socket.on("message", (raw) => {
          if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
        }));
-       const poll = setInterval(() => {
-         if (!existsSync(join(dir, "branched"))) return;
-         clearInterval(poll);
-         for (const socket of server.clients) socket.send(${JSON.stringify(JSON.stringify(branched))});
+       const lists = [["branched", ${JSON.stringify(JSON.stringify(branched))}], ["finished", ${JSON.stringify(JSON.stringify(finished))}]];
+       setInterval(() => {
+         if (lists.length === 0 || !existsSync(join(dir, lists[0][0]))) return;
+         const [, sent] = lists.shift();
+         for (const socket of server.clients) socket.send(sent);
        }, 20);`,
     );
     standIn = spawn(process.execPath, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
@@ -70,7 +74,7 @@ describe("a branch git did not finish making, in the built app", () => {
     app = await BuiltApp.start({}, { writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
   }, 120_000);
 
-  it("says in the work item's view that its branch was not made, why, and when Owlery tries again, says nothing of it for a work item without the field, and no more once the branch is made (D4, G1)", async () => {
+  it("says in the work item's view that its branch was not made, why, and when Owlery tries again, says nothing of it for a work item without the field, then that the branch was made and what git had not finished, and no more once the lists hold neither (D4, G1, H1)", async () => {
     const window = app as BuiltApp;
     const shown = `[...document.querySelectorAll("#view-detail .branch-owed")].map((part) => part.textContent)`;
     const open = async ({ id, title }: WorkItem): Promise<void> => {
@@ -82,6 +86,9 @@ describe("a branch git did not finish making, in the built app", () => {
     await open(OWED);
     expect(await window.evaluate<string[]>(shown)).toEqual([`The work item's branch was not made: ${notEnded("switch")}. Owlery tries again at the next commit and when you rename the work item with its branch.`]);
     writeFileSync(join(folder, "branched"), "");
-    await window.until(`document.querySelector("#view-detail .branch-owed") === null`, "the view of a work item whose branch is made");
+    const unfinished = [`The branch ${LOGIN.branch ?? ""} was made, but git did not say that it finished: ${notEnded("switch")}.`];
+    await window.until(`JSON.stringify(${shown}) === ${JSON.stringify(JSON.stringify(unfinished))}`, "the view of a work item whose branch is made, with what git had not finished");
+    writeFileSync(join(folder, "finished"), "");
+    await window.until(`document.querySelector("#view-detail .branch-owed") === null`, "the view of a work item with nothing of its branch to say");
   });
 });

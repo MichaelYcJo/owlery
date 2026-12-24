@@ -174,7 +174,8 @@ function start(args: readonly string[], options: Start, done: (over: Over) => vo
   };
   const kept = (name: "stdout" | "stderr"): { chunks: Buffer[]; bytes: number } => {
     const held: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
-    child[name].on("data", (chunk: Buffer) => {
+    // A git that did not start for want of a file descriptor has no pipes, and its `error` event says why.
+    (child[name] as Readable | undefined)?.on("data", (chunk: Buffer) => {
       if (held.bytes >= options.keep && !options.whole) return;
       const room = options.keep - held.bytes;
       held.bytes += chunk.length;

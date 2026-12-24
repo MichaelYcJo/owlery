@@ -60,14 +60,28 @@ describe("a rename that makes the branch, which git did not finish", () => {
 });
 
 describe("the branch of a first commit that git did not finish making", () => {
-  it("is the work item's own where the worktree is on it, and the log says what git left (D4)", async () => {
+  it("is the work item's own where the worktree is on it, and the lists and the log say what git had not finished, the lists until the next commit (D4)", async () => {
     const said = logged();
     const { c, made, worktree } = await daemonWithoutBranch(noBranch, { gitLimitMs: SHORT_LIMIT_MS, commitPollMs: 20 });
     const { ended } = hangingProgram(cleanups, join(made.repo, ".git", "hooks", "post-checkout"), join(made.base, "hung.txt"));
     commitFile(worktree, "first.txt");
-    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null });
+    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` });
     expect(said).toContain(`the branch of work item 1: The branch ${MADE} was made, but git did not say that it finished: ${notEnded("switch")}.`);
     expect(await ended()).toBe(1);
+    // The work item's branch is made, so the lists say what git left while the worktree stands at that commit alone.
+    const next = commitFile(worktree, "next.txt");
+    expect(await c.until(() => c.messages.findLast((m) => m.type === "inbox")?.workItems.find((w) => w.id === 1 && w.branchHead === next))).toMatchObject({ branch: MADE, branchUnfinished: null });
+  });
+
+  it("says what git had not finished in the lists too where a commit landed in the worktree while git switched, which the branch then holds (D4)", async () => {
+    const { c, made, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const hooks = join(made.repo, ".git", "hooks");
+    // The first hook makes the commit once the branch stands and before HEAD points at it, and the second refuses the switch then.
+    standIn(join(hooks, "reference-transaction"), `if [ "$1" = preparing ]; then case "$(cat)" in *" ref:refs/heads/${MADE} HEAD") git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m meanwhile ;; esac; fi\nexit 0`);
+    standIn(join(hooks, "post-checkout"), 'echo "refused by the hook" >&2\nexit 3');
+    commitFile(worktree, "first.txt");
+    expect(await listed(c, ({ branchUnfinished }) => typeof branchUnfinished === "string")).toMatchObject({ branch: MADE, branchUnfinished: "refused by the hook." });
+    expect(git(made.repo, "log", "-1", "--format=%s", MADE).trim()).toBe("meanwhile");
   });
 
   it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, nothing is owed once the worktree stands at another, and a commit after it has the branch made (D4)", async () => {

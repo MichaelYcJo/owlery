@@ -23,8 +23,17 @@ export class BranchNotMade extends Error {
   }
 }
 
-/** The try to make a work item's branch at its first commit that git was ended at: the commit the worktree's `HEAD` stood at, at which the daemon asks git no more, and why the branch was not made, without a period at its end, as the lists carry it (`WorkItem.branchOwed`). */
+/**
+ * What git did not finish of the making of a work item's branch at its first
+ * commit, as the daemon keeps it for the lists. Where the branch was not
+ * `made`, git was ended: the commit the worktree's `HEAD` stood at, at which
+ * the daemon asks git no more, and why, without a period at its end
+ * (`WorkItem.branchOwed`). Where it was made and git did not end well: the
+ * commit the worktree's `HEAD` stood at then, and git's words, closed as a
+ * sentence (`WorkItem.branchUnfinished`).
+ */
 export interface BranchOwed {
+  made: boolean;
   commit: string;
   said: string;
 }
@@ -99,7 +108,7 @@ async function takeMeanwhile(worktree: string, name: string): Promise<void> {
  * It gives null where git exited 0. Where git did not, and the worktree is on
  * the branch git made, it gives git's words, or that git was ended: the
  * branch is made, and the caller says what git did not finish
- * (`madeButSays`). In every other state it throws a `BranchNotMade` with
+ * (`protocol-work-item.ts#madeButSays`). In every other state it throws a `BranchNotMade` with
  * those words, and the worktree stands detached, at a commit made there
  * meanwhile too. A branch git made by then is taken away again
  * (`branchTakenBack`), and one that stays is named in the error. Nothing is
@@ -126,6 +135,3 @@ export async function makeBranch(worktree: string, name: string, ended?: AbortSi
   // The switch reads HEAD after the read above, so it can have made the branch at a commit made in between, which HEAD then still holds.
   throw notMade(await branchTakenBack(worktree, name, async (commit) => commit === before || ((await holdsCommit(worktree, commit, before)) && (await holdsCommit(worktree, await headNow(), commit)))));
 }
-
-/** The sentence that says a branch was made though git did not end well, with the words `makeBranch` gave. */
-export const madeButSays = (name: string, words: string): string => `The branch ${name} was made, but git did not say that it finished: ${closed(words)}`;

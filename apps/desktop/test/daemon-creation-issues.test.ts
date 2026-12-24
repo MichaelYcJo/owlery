@@ -330,6 +330,18 @@ describe("a work item made from an issue", () => {
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
   });
 
+  it("leaves the branch where a commit that is not Owlery's landed on it before git refused the switch, and names it with that commit", async () => {
+    const { repo, root, c } = await picking();
+    const branch = "owlery/start-from-an-issue";
+    // The hook puts a commit of its own on the new branch as the switch points HEAD at it, and refuses that.
+    standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "preparing "*" ref:refs/heads/${branch} HEAD") git -c core.hooksPath=/dev/null update-ref refs/heads/${branch} "$(git commit-tree -p refs/heads/${branch} -m taken 'refs/heads/${branch}^{tree}')"; echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+    c.send(create(repo, 1));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(git(repo, "log", "--format=%s", `main..${branch}`).trim()).toBe("taken");
+    expect(message).toContain(` A branch ${branch} stands at the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make it at.`);
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+  });
+
   it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
     const { base, repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');

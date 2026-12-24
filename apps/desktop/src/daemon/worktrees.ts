@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { generateName } from "../shared/names";
 import { commitRunner, endedAtClose } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
+import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, branchExists, branchOfHead, closed, git, withoutHooks } from "./worktree-git";
@@ -254,14 +255,15 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  * first (`branch-making.ts#branchTakenBack`). Where the upstream is
  * not written, it removes the branch it made, with the hooks off, and throws
  * git's words. The signal does not end that removal. Where it did not end
- * well, it adds why, and whether the branch still stands.
+ * well, it adds why, and whether the branch still stands. It gives the
+ * commit it made the branch at.
  */
-async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number, ended?: AbortSignal): Promise<void> {
-  await inConfigTurn(
+async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number, ended?: AbortSignal): Promise<string> {
+  return inConfigTurn(
     repo,
     async (run) => {
       const from = (await git(repo, ["rev-parse", "--verify", tracks])).trim();
-      const made = await run(repo, ["branch", "--quiet", "--no-track", local, tracks]);
+      const made = await run(repo, ["branch", "--quiet", "--no-track", local, from]);
       if (made.code !== 0) {
         const left = made.ended === null ? "" : await branchTakenBack(repo, local, (commit) => commit === from);
         // No window hears the answer once the daemon's close ended git.
@@ -269,7 +271,7 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
         throw new Error(made.ended === null ? made.said || "git branch failed" : left === "" ? made.ended : `${closed(made.ended)}${left}`);
       }
       const set = await run(repo, ["branch", "--quiet", `--set-upstream-to=${tracks}`, local]);
-      if (set.code === 0) return;
+      if (set.code === 0) return from;
       const removed = await commitRunner({ limitMs, env: await withoutHooks(repo) })(repo, ["branch", "--quiet", "-D", local]);
       // Git's hints name the branch that is removed here.
       const words = set.ended ?? (set.said.split("\n").filter((line) => !line.startsWith("hint:")).join("\n") || "git branch --set-upstream-to failed");
@@ -316,7 +318,7 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
  * refuses, are refused before anything is created. The branch made to track a
  * remote's is made as `trackingBranch` states, under `configLimitMs`, and git
  * is asked to remove it, with the hooks off, where it makes no worktree on
- * it.
+ * it and the branch still stands at the commit it was made at.
  *
  * Git makes the worktree as `worktree-making.ts#addWorktree` states: one it
  * did not finish making, ended by its limit or by `ended`, the signal of the
@@ -346,13 +348,21 @@ export async function createWorktree(options: Naming & { folder: string; root: s
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };
   }
   const { local, tracks } = picked;
-  if (tracks !== null) await trackingBranch(repo, local, tracks, options.configLimitMs ?? CONFIG_LIMIT_MS, options.ended);
+  const made = tracks === null ? null : await trackingBranch(repo, local, tracks, options.configLimitMs ?? CONFIG_LIMIT_MS, options.ended);
   try {
     // A name a local branch bears is checked out as that branch, never read as another ref.
     await addWorktree(repo, worktree, [], local, options.ended);
   } catch (error) {
-    // The branch made for this creation goes with it. Why one was not removed is the log's, and the creation answers with why git made no worktree.
-    if (tracks !== null) await removeBranch(repo, local, options.configLimitMs, { env: await withoutHooks(repo) }).then((said) => said !== null && console.error(said), (undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));
+    // The branch made for this creation goes with it, but not a commit that landed on it since. Why it was not removed is the log's, and the creation answers with why git made no worktree.
+    if (made !== null) {
+      const undone = async (): Promise<void> => {
+        const at = await branchHead(repo, local);
+        if (at !== null && at !== made) throw new Error(`it stands at the commit ${at}, which Owlery did not make it at`);
+        const said = await removeBranch(repo, local, options.configLimitMs, { env: await withoutHooks(repo) });
+        if (said !== null) console.error(said);
+      };
+      await undone().catch((undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));
+    }
     throw error;
   }
   const tip = (await git(repo, ["rev-parse", "--verify", `refs/heads/${local}`])).trim();

@@ -231,9 +231,14 @@ describe("the person's change of the route that no commit holds", () => {
   });
 });
 
-describe("a branch git was ended over", () => {
+describe("a branch git did not finish making", () => {
   it("says why the branch was not made at the first commit and when Owlery tries again, and nothing where none is owed or a daemon of an earlier build sends no such field (G1)", () => {
     expect(branchOwedSays({ ...LOGIN, branch: null, branchOwed: "git switch did not end in 600 seconds and was ended" })).toBe("The work item's branch was not made: git switch did not end in 600 seconds and was ended. Owlery tries again at the next commit and when you rename the work item with its branch.");
     expect([branchOwedSays({ ...LOGIN, branchOwed: null }), branchOwedSays(LOGIN)]).toEqual([null, null]);
+  });
+
+  it("says that the branch was made and what git had not finished, and nothing where git finished (H1)", () => {
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: "git switch did not end in 600 seconds and was ended." })).toBe("The branch owlery/login was made, but git did not say that it finished: git switch did not end in 600 seconds and was ended.");
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: null })).toBeNull();
   });
 });

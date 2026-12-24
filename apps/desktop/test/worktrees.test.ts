@@ -360,6 +360,16 @@ describe("createWorktree", () => {
       expect(localBranches(repo)).toEqual(["main", "remote-only"]);
     });
 
+    it("leaves the branch of a refused creation where a commit landed on it since it was made, and logs that commit", async () => {
+      const { repo, create, folder } = fromRemote();
+      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      cleanups.push(() => spy.mockRestore());
+      standIn(join(repo, ".git", "hooks", "post-checkout"), 'git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken\necho "refused by the hook" >&2\nexit 3');
+      await expect(create()).rejects.toThrow(/^refused by the hook$/u);
+      expect([localBranches(repo), existsSync(folder), git(repo, "log", "-1", "--format=%s", "remote-only").trim()]).toEqual([["main", "remote-only"], false, "taken"]);
+      expect(spy.mock.calls.map((parts) => parts.join(" "))).toEqual([`the branch remote-only of a refused creation was not removed: it stands at the commit ${commitOf(repo, "refs/heads/remote-only")}, which Owlery did not make it at`]);
+    });
+
     it("is ended by the caller's signal while git makes the branch, says so, and leaves no branch", async () => {
       const { base, repo, create, folder } = fromRemote();
       const ending = new AbortController();

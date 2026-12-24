@@ -27,9 +27,10 @@ import type { WorkItemIssue } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
 import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
+import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
 import { SHOTS_FOLDER } from "./shot-links";
-import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, withoutHooks } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -618,8 +619,8 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
  * Where git does not finish making the worktree, which is
  * `worktree-making.ts#addWorktree`'s to answer, or the branch, it throws git's
  * words, with the store as it stood. The worktree is taken back, and so is
- * the branch made here where it stands at the archived commit still, with the
- * hooks off, so a restore asked again meets the state this one met. `ended`,
+ * the branch made here where it stands at the archived commit still and no
+ * worktree is on it (`branch-making.ts#branchTakenBack`), so a restore asked again meets the state this one met. `ended`,
  * the signal of the daemon's close, ends either making.
  */
 export async function restoreFromStore(store: string, manifest: Manifest, ended?: AbortSignal): Promise<void> {
@@ -648,9 +649,9 @@ export async function restoreFromStore(store: string, manifest: Manifest, ended?
       if (made.code !== 0) throw new Error(made.ended ?? "");
       await add([], head.branch);
     } catch (error) {
-      // The old value is named, so a branch that moved on since stays. The branch holds no settings of the config, so no turn of that file is taken.
-      const back = await commitRunner({ limitMs: gitLimitMs(), env: await withoutHooks(repo) })(repo, ["update-ref", "-d", `refs/heads/${head.branch}`, head.commit]);
-      if (back.code !== 0 && (await branchExists(repo, head.branch))) console.error(`the branch ${head.branch} of a refused restore was not removed: ${back.ended ?? back.said}`);
+      // The branch holds no settings of the config, so no turn of that file is taken.
+      const left = await branchTakenBack(repo, head.branch, (commit) => commit === head.commit);
+      if (left !== "") console.error(`a refused restore:${left}`);
       throw error;
     }
   }

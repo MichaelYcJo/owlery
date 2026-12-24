@@ -562,7 +562,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
     });
     parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
   }
-  // The sentence of a branch git was ended over stands above those of the commits, since no word is committed before the branch stands. Git's words in it are plain text, never markup.
+  // The sentence of a branch git did not finish making stands above those of the commits, since no word is committed before the branch stands. Git's words in it are plain text, never markup.
   const unmade = branchOwedSays(entry.workItem);
   if (unmade !== null) parts.push(part("word-owed branch-owed failed", unmade));
   // The sentence of a word of the person's, or of the branch's new name, that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.

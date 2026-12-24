@@ -188,7 +188,7 @@ export class Daemon {
   private readonly routeRunning = new Map<number, number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
-  // The try to make each work item's branch at its first commit that git was ended at, by the work item's id (`branch-making.ts#BranchOwed`). It lives in memory alone, so a daemon that starts again tries once more.
+  // What git did not finish of the making of each work item's branch at its first commit, by the work item's id (`branch-making.ts#BranchOwed`). It lives in memory alone, so a daemon that starts again tries once more to make a branch that was not made.
   private readonly branchOwed = new Map<number, BranchOwed>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();

@@ -438,7 +438,8 @@ export class CreationSubject {
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
-   * branch the person picked that was theirs stays.
+   * branch the person picked that was theirs stays, and so does one the
+   * failed making of the branch left and named, since it is not the creation's.
    */
   private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
@@ -446,9 +447,9 @@ export class CreationSubject {
       let { branch } = place;
       if (branch === null) {
         branch = await branchName(place.repo, title, place.worktree);
-        // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
-        made = branch;
+        // A making that throws took back what it made and names what it left, so only a branch it gave is the creation's to undo.
         const unfinished = await makeBranch(place.worktree, branch, this.ending.signal);
+        made = branch;
         if (unfinished !== null) throw new Error(unfinished);
       }
       if (rootOf(place.worktree) === null) throw new Error(noRecordsPlaceSays(place));

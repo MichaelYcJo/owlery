@@ -4,8 +4,7 @@
 // no file of a worktree. `mergeTestOf` decides from what git gave alone;
 // `testMerge` runs git and never throws. The daemon's bring-up of a work item
 // to its base (`daemon-bring-up.ts`) asks it before any merge is made.
-import { execFile } from "node:child_process";
-import { COMMIT_LIMIT_MS } from "./bounded-git";
+import { COMMIT_LIMIT_MS, execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** What the test answers: git can merge the commit with no conflict; git cannot, at each path it names as in conflict, once and in git's order; or git gave no answer, with why. */
@@ -44,14 +43,15 @@ export function mergeTestOf(run: MergeTreeRun): MergeTest {
  * under the configuration of git the merge of the base runs with
  * (`take-base.ts#mergeBase`). Git writes the trees of the merge into the
  * repository's objects, and no ref, no index and no file of the worktree. A
- * git that cannot start, or that runs past `limitMs`, `COMMIT_LIMIT_MS` where
- * none is given, gives no answer.
+ * git that cannot start gives no answer, and neither does one that runs past
+ * `limitMs`, `COMMIT_LIMIT_MS` where none is given, which is ended with the
+ * merge driver it waits for (`bounded-git.ts#execGit`).
  */
 export function testMerge(folder: string, into: string, commit: string, limitMs = COMMIT_LIMIT_MS): Promise<MergeTest> {
   return new Promise((resolve) => {
-    execFile("git", ["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", into, commit], { cwd: folder, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: limitMs }, (error, out, err) => {
+    execGit(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", into, commit], { cwd: folder, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, limitMs }, (error, out, err) => {
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
-      const failure = error === null || typeof error.code === "number" ? null : error.killed ? `git merge-tree did not end in ${String(limitMs / 1000)} seconds and was ended` : error.message;
+      const failure = error === null || typeof error.code === "number" ? null : error.message;
       resolve(mergeTestOf({ code, out, err, failure }));
     });
   });

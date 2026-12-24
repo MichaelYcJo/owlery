@@ -154,6 +154,18 @@ describe("a restore whose worktree git did not finish making", () => {
     }
   });
 
+  it("leaves the branch it made again where another worktree took it before git added the restore's own, and that worktree stands on it with no change", async () => {
+    const made = await archived("taken", true);
+    const other = join(made.root, "other");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => spy.mockRestore());
+    // The hook adds the other worktree once git has made the branch, before the restore's `git worktree add`.
+    standIn(join(made.repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "committed "*" refs/heads/${made.place.branch}") [ -e '${other}' ] || git -c core.hooksPath=/dev/null worktree add --quiet '${other}' '${made.place.branch}' ;; esac\nexit 0`);
+    expect(await refusal(restoreFromStore(made.store, made.manifest))).toContain("already used by worktree");
+    expect([commitOf(made.repo, `refs/heads/${made.place.branch}`), git(other, "symbolic-ref", "HEAD").trim(), git(other, "status", "--porcelain")]).toEqual([made.commit, `refs/heads/${made.place.branch}`, ""]);
+    expect(spy.mock.calls.map((parts) => parts.join(" "))).toEqual([`a refused restore: The branch ${made.place.branch} stands at the commit ${made.commit}, checked out in ${other}.`]);
+  });
+
   it("takes back the branch where git was ended while it made it, by the limit or by the caller's signal, and leaves one another process made meanwhile", async () => {
     const [limit, signal, other] = [await archived("limit", true), await archived("signal", true), await archived("other", true)];
     const hook = (made: typeof limit) => hangingProgram(cleanups, join(made.repo, ".git", "hooks", "reference-transaction"), join(made.base, "hung.txt"), { body: "refs=$(cat)", when: '[ "$1" = committed ] && case "$refs" in *" refs/heads/"*) true ;; *) false ;; esac' });

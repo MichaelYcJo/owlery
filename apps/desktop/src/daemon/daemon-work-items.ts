@@ -20,8 +20,8 @@ import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
-import type { CameBack, Changes, CommitInfo, CommitMark, PaneStage, WorkItem, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
-import { type BranchOwed, madeButSays, makeBranch } from "./branch-making";
+import { type CameBack, type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
+import { type BranchOwed, makeBranch } from "./branch-making";
 import { renameBranch } from "./branch-rename";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
@@ -49,6 +49,7 @@ import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
@@ -123,7 +124,7 @@ export interface WorkItemsUses {
   aheadCounts: Map<number, { ahead: number; behind: number } | null>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: Map<number, BranchReading>;
-  /** The try to make each work item's branch at its first commit that git was ended at, by the work item's id. */
+  /** What git did not finish of the making of each work item's branch at its first commit, by the work item's id. */
   branchOwed: Map<number, BranchOwed>;
   /** Fired once the daemon's close has waited: it ends the making, the rename and the removal of a branch as it ends a commit (`daemon.ts#Daemon.close`). */
   ending: { readonly signal: AbortSignal };
@@ -323,7 +324,7 @@ export class WorkItemsSubject {
           if (asked.making) {
             // A work item with no branch yet gets its branch, at the commit its worktree's HEAD stands at, committed or not. No routing names a work item with no branch, so none is rewritten.
             const words = await makeBranch(held.item.worktree, planned.branch, this.ending.signal);
-            if (words !== null) said = madeButSays(planned.branch, words);
+            if (words !== null) said = madeButSays(planned.branch, closed(words));
             branch = planned.branch;
             ownsBranch = true;
           } else {
@@ -616,7 +617,7 @@ export class WorkItemsSubject {
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
-      branchOwed: this.branchOwedOf(item, read?.head ?? null),
+      ...this.branchOwedOf(item, read?.head ?? null),
       paneStage: this.paneStageOf(item),
       handHeld: this.heldGiven(item),
       lineComments: this.comments.count(item.id),
@@ -624,10 +625,11 @@ export class WorkItemsSubject {
     };
   }
 
-  /** Why git did not make the work item's branch at its first commit, as the lists carry it (`WorkItem.branchOwed`), `head` being the commit its worktree was last read at: null once that is another commit than the one git was ended at. */
-  private branchOwedOf(item: Held["item"], head: string | null): string | null {
+  /** What git did not finish of the making of the work item's branch at its first commit, as the lists carry it: why the branch was not made, or what git had not finished where it was, `head` being the commit its worktree was last read at. Both are null once that is another commit than the one it stood at then. */
+  private branchOwedOf(item: Held["item"], head: string | null): Required<Pick<WorkItem, "branchOwed" | "branchUnfinished">> {
     const owed = this.branchOwed.get(item.id);
-    return owed === undefined || item.branch !== null || item.archivedAt !== null || (head !== null && head !== owed.commit) ? null : owed.said;
+    const said = owed === undefined || owed.made !== (item.branch !== null) || item.archivedAt !== null || (head !== null && head !== owed.commit) ? null : owed.said;
+    return { branchOwed: item.branch === null ? said : null, branchUnfinished: item.branch === null ? null : said };
   }
 
   /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), kept as the one a list was last given, which `heldMoved` compares. */
