@@ -267,7 +267,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const markedInSight = `(() => { const marked = [...document.querySelectorAll('#changes .diff-file[data-path="${long}"] .cm-line.diff-marked')]; const tab = document.getElementById("changes").getBoundingClientRect(); return marked.length === 2 && marked.map((line) => line.textContent).join() === "line 250,line 251" && marked.every((line) => { const box = line.getBoundingClientRect(); return box.top >= tab.top && box.bottom <= tab.bottom; }); })()`;
     await app.until(markedInSight, "the long file's lines 250 and 251 marked and in sight in the Changes tab");
 
-    // The place is scrolled to once: a person who scrolled on to the file's head stays there when a commit of another file has the tab read the file's lines again.
+    // The place is scrolled to once: a person who scrolled on to the file's head stays there when the tab reads the file's lines again at the same head, where they still are the comment's.
     const reads = `window.__longReads`;
     await app.evaluate(`void (${reads} = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); if (message.type === "readDiffFile" && message.path === "${long}") { ${reads}++; } return send.call(this, data); }; })())`);
     await app.evaluate(`document.querySelector('#changes .diff-file[data-path="${long}"]').scrollIntoView()`);
@@ -275,13 +275,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const top = `document.querySelector('#changes .diff-file[data-path="${long}"]').getBoundingClientRect().top`;
     const from = await app.evaluate<number>(top);
     expect(await app.evaluate(markedInSight)).toBe(false);
-    writeFileSync(join(a!.worktree, "notes", "next.txt"), "next\n");
-    git(a!.worktree, "add", "notes/next.txt");
-    git(a!.worktree, "commit", "--quiet", "-m", "docs: add a file after the long one");
-    at = head(a!.worktree);
-    gh.answer("view", { out: viewed("2026-12-16T11:00:00Z") });
-    await pressRefresh(app);
-    await app.until(`document.querySelector('#changes .diff-file[data-path="notes/next.txt"]') && ${reads} > 0 && !document.querySelector("#changes[data-reading], #changes [data-reading]")`, "the long file's lines read again at the new head");
+    await app.click("#changes .changes-bar button");
+    await app.until(`${reads} > 0 && !document.querySelector("#changes[data-reading], #changes [data-reading]")`, "the long file's lines read again");
     await app.evaluate(FRAMES_PAST);
     // A scroll stands at whole pixels where the files' heights do not.
     expect(Math.abs((await app.evaluate<number>(top)) - from)).toBeLessThanOrEqual(1);
