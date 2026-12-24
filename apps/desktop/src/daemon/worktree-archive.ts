@@ -170,7 +170,7 @@ const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) :
 async function contentOf(worktree: string, own: { folder: string; head: string | null; branch: string | null }) {
   const [status, others, staged] = await Promise.all([
     // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
-    git(worktree, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
+    git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
   ]);

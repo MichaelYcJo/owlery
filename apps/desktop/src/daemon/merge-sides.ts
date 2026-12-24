@@ -6,8 +6,9 @@
 // (`mergeSides`). The branch's side is the work item's own directory, which
 // the pass's prompt names. The prompt is `merge-pass-stages.ts#mergePrompt`'s.
 //
-// The module writes nothing and asks git alone.
+// The module writes nothing in the worktree and asks git alone.
 import { posix } from "node:path";
+import { onIndexCopy } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** One commit of the base's side, whole, with its subject. */
@@ -26,9 +27,10 @@ export interface PathSides {
 /** How the reads below have git write a path: a letter outside ASCII as itself, so a path both reads print is spelt alike. */
 const PATHS_AS_THEY_ARE = ["-c", "core.quotePath=false"];
 
-/** The paths git left unmerged in the worktree, from its top, in git's order. It throws git's words where git cannot say. */
+/** The paths git left unmerged in the worktree, from its top, in git's order, read on a copy of the index (`index-copy.ts`), so the index of the merge stays as it was. It throws git's words where git cannot say, and why where the copy cannot be made. */
 export async function unmergedPaths(worktree: string): Promise<string[]> {
-  return (await git(worktree, [...PATHS_AS_THEY_ARE, "diff", "--name-only", "--diff-filter=U"])).split("\n").filter((path) => path !== "");
+  const printed = await onIndexCopy(worktree, (env) => git(worktree, [...PATHS_AS_THEY_ARE, "diff", "--name-only", "--diff-filter=U"], undefined, env));
+  return printed.split("\n").filter((path) => path !== "");
 }
 
 /** What opens each commit's line in the log `mergeSides` reads: a byte no path or subject git prints holds. */
