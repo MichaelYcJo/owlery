@@ -14,6 +14,8 @@
 | A branch that holds the merge of the earlier pull request goes on from it and opens its own | `changelog.md:6` | `<probe>` in a copy of `test/chain-merged-by-hand.test.ts`: S2's press, then the base with the merge taken into the branch and a commit after it, a chain start and a second press | does not hold where Owlery met the merge first: the start gave "The work item's pull request #7 merged, so no step of its route is left to run.", and the press "The pull request does not open: pull request #7 of work item 1 is merged." |
 | At `f27a03b92`: the other name is asked for while the clone still holds the remote's branch of it, and is not after a prune | `changelog.md:8` and `changelog.md:17`, `gaps.md:18`, `pr.md:9` | `<probe>` in a copy of `test/pull-request-send-head.test.ts`: the names given to `beforeCreate` after the other branch was deleted and pruned | holds: `["feat/greet"]` |
 | At `f27a03b92`: a pull request costs two more calls of `gh` where the branch's upstream names another branch | `changelog.md:10` | `<probe>` as above, and with an upstream that names the work item's base, `refs/heads/main` | does not hold: one name is asked for in both, so one more call |
+| At `f90a67e72`: a pull request costs one more call of `gh`, or two more where it is asked for under both names | `changelog.md:10`, `pr.md:11` | read against `merged-of-branch.ts#mergedOfBranch`, one list for each name, and `pull-request-send.ts#sendHead`, which gives the names; the probes at `f27a03b92`, whose code HEAD holds unchanged, gave one name for each of the two upstreams | holds |
+| At `f90a67e72`: every sentence of `changelog.md` | `changelog.md:1`-`changelog.md:19` | read in full against HEAD's code, the cases of S1 to S9 and the issue | holds |
 
 ## The change against the issue
 
@@ -40,4 +42,9 @@ Verdict: withheld reason: three sentences of `changelog.md` do not hold at HEAD:
 ```aicd
 target: f27a03b9295a336b79b77e68764fe504f8458bac against 6e85f4bf4cc51e7e859688099ec783952e05b050
 Verdict: withheld reason: the three sentences of the block above are mended and hold, and one sentence of `changelog.md` that the block above missed does not: line 10, "or two more where the branch's upstream names another branch": where that upstream is the work item's base, or a branch pruned from the clone, `pull-request-find.ts#pushedTo` takes no other name, so one name is asked for and the cost is one more call
+```
+
+```aicd
+target: f90a67e72cd3e8cc356dbc15472d22ebc7a6d7a6 against 6e85f4bf4cc51e7e859688099ec783952e05b050
+Verdict: cleared
 ```
