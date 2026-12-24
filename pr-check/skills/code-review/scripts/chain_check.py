@@ -17,12 +17,13 @@ not judged (`carried_by`). The arms are ten:
                 commit with no such trailer is not judged
   declaration   the file parses as a routing declaration; one the pull
                 request removed is accepted where its work item's directory
-                stood where the branch and its base went apart (`forked_from`)
-                and is gone whole, which reads as a settle (`retired`), and none is judged where the tree the
-                check reads has no top-level entry at the root's name, the
-                merge base's where that tree has no root (`root_name`), which
-                the pull request moving the root to local mode leaves; that
-                tree is HEAD, and the working tree under `--worktree`
+                stood where the branch and its base went apart
+                (`forked_from`) and is gone whole, which reads as a settle
+                (`retired`), and none is judged where the tree the check
+                reads has no top-level entry at the root's name, that
+                commit's where the tree has no root (`root_name`), which the
+                pull request moving the root to local mode leaves; that tree
+                is HEAD, and the working tree under `--worktree`
   frame         `Planning | framer`: `frame/design.md` and `frame/plan.md`
                 are committed, `frame/design.md` ends with the framer's mark,
                 and every `Reframed` line under it names the framer

@@ -75,9 +75,9 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
  * so the first parent is what keeps the paths that merge brought among
  * those read. Where the two share more than one commit, no commit of that
  * line parts the branch's own work from what they share, and it gives git's
- * merge of the shared commits (`commit-reads.ts#branchedAt`), so what each of
- * them holds is none of the paths read. A merge on that line is one commit, so a merge of the base is
- * read as a commit after the stage it follows. The base is read as the
+ * merge of the shared commits (`commit-reads.ts#branchedAt`), so a path that
+ * one of them alone changed is not read. A merge on that line is one commit,
+ * so a merge of the base is read as a commit after the stage it follows. The base is read as the
  * chain reads the branch against it, by `base.reads`, and not by the name
  * round 1's record gives (`Standing.base`), which names no commit once that
  * branch is gone. It throws a `ChainStop` where git names no commit the
@@ -250,10 +250,10 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * (`stage-commit.ts#memoStops`), and the start of a phase with no closed
  * phase before it and no commit of the plan alone (`phaseCommits`). The base
  * the standing gives is a branch's name in the daemon's chain, whose tip can
- * hold a commit the branch never merged, and this commit holds what the
- * branch and the base both hold and nothing else, by its whole hash: the one
- * commit they last shared, or git's merge of them where they share more than
- * one. Where git names none, it is the base as the standing gives it.
+ * hold a commit the branch never merged, and this commit holds nothing but
+ * what the branch and the base both hold, by its whole hash: the commit they
+ * last shared, or git's merge of them where they share more than one and git
+ * makes it. Where git names none, it is the base as the standing gives it.
  */
 async function forkOf(worktree: string, standing: Standing): Promise<string> {
   return (await branchedAt(worktree, standing.head, standing.base))?.commit ?? standing.base;

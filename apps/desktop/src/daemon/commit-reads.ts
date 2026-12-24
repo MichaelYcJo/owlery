@@ -91,7 +91,7 @@ export async function holdsCommit(worktree: string, holder: string, held: string
  * Null where they share none, and where either names no commit. It is read
  * where any such commit answers: whether the two share one at all
  * (`chain/standing.ts#whyNoBase`), the base's commit a chain's records name
- * (`chain/standing.ts#baseOf`), and how far back on the branch's own line
+ * (`chain/standing.ts#baseOf`, `chain-command-here.ts#baseHere`), and how far back on the branch's own line
  * its newest commit of a kind is searched for (`chain/standing.ts#standingOf`).
  * What a branch changed is read from `branchedAt` or `sinceFork`, since what
  * only another shared commit holds would read as the branch's own here.
