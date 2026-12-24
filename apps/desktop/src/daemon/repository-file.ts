@@ -1,6 +1,6 @@
 // The one way the daemon reads a file of a person's repository whose text it
 // acts on, but for the setup's command (below). Among the files read through it are a work item's `decisions.md`,
-// its `issue.md`, its `trail/gate.md` and its `inspection.md` (`chain-records.ts`), and
+// its `issue.md`, its `trail/gate.md` and its `inspection.md` (`record-files.ts`), and
 // each `routing.md` under `threads/` of its worktree, that root's and a root
 // in the earlier form's (`records-migration.ts`), and, in a repository's
 // main checkout, the `README.md` and the `config.json` of the root and of a

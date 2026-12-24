@@ -6,7 +6,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NOTHING_RECORDED, lastRun, lastVerdict, readChainRecords } from "../src/daemon/chain-records";
+import { NOTHING_RECORDED, lastRun, lastVerdict, readChainRecords as readChainRecordsOf } from "../src/daemon/chain-records";
+import { filesOnDisk } from "../src/daemon/record-files";
+
+/** What the records of a directory on disk say, or of a work item that has none. */
+const readChainRecords = (directory: string | null) => readChainRecordsOf(filesOnDisk(directory));
 
 const FENCE = "```";
 const A = "a".repeat(40);

@@ -7,13 +7,14 @@
 // a press that hands the issue over again, before and after the daemon starts
 // again, with the branch deleted, over a store an earlier build wrote, after
 // a restore and after a delete; and, for a folder removed by hand, with the
-// issue the branch holds at a start. Every daemon runs on a temporary repository
+// issue the branch holds at a start, and how often git is asked for what that
+// branch holds. Every daemon runs on a temporary repository
 // with git real, and no case reaches GitHub: a press the daemon does not
 // refuse ends at the stand-in for `gh`. Which files give the issue of an
 // earlier build's store is `archived-record.test.ts`'s, what a branch says is
-// `branch-issue.test.ts`'s, and what the lists
-// carry of such a work item's records beside its issue is
-// `daemon-archived-record.test.ts`'s.
+// `branch-record.test.ts`'s, and what the lists carry of such a work item's
+// records beside its issue is `daemon-archived-record.test.ts`'s and, for a
+// folder removed by hand, `daemon-branch-record.test.ts`'s.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -197,7 +198,7 @@ describe("the issue of a work item whose folder is gone by hand", () => {
     expect([itemOf(later.ready, workItem.id)?.issue, offered(later.ready)]).toEqual([issueNamed(7), [8, 9]]);
   });
 
-  it("is asked of git at the start alone, for the branch of no work item whose folder stands or whose archive removed it, and at no read of the work items a timer makes (I6)", async () => {
+  it("is asked of git at the start alone, for the branch of no work item whose folder stands or whose archive removed it, while the timer's reads ask that branch for the other records once and, while its head stays, no more (I6; #1902, B9)", async () => {
     const { base, repo, d, c, start, workItem } = await releasing(20);
     c.send({ type: "createWorkItem", requestId: 4, repo, title: "Beside", base: "release/next", cols: 80, rows: 24 });
     const beside = await branchedByRename(c, (await c.message("workItemCreated", (m) => m.requestId === 4)).workItem, 5);
@@ -205,19 +206,19 @@ describe("the issue of a work item whose folder is gone by hand", () => {
     const away = await branchedByRename(c, (await c.message("workItemCreated", (m) => m.requestId === 6)).workItem, 7);
     expect(await archiveRemoving(c, away.id)).toMatchObject({ type: "done" });
     await d.close();
+    const head = git(repo, "rev-parse", String(workItem.branch)).trim();
     rmSync(workItem.worktree, { recursive: true });
     const watched = watchedGit(base);
     const later = await start();
-    /** The reads of the records that a branch holds: its files, and the bytes of them. */
-    const asked = (): string[] => watched.noted().filter((line) => line.startsWith(`-C ${repo} `) && (/ls-tree .* refs\/heads\/.* -- agentory\/threads\/$/u.test(line) || line.includes("cat-file --batch")));
-    const atStart = asked();
-    expect([atStart.length, itemOf(later.ready, workItem.id)?.issue]).toEqual([3, issueNamed(7)]);
+    /** The reads of the records that a commit holds, each by the command and, for a listing of files, the commit asked: the files, the routings, and the bytes of the other files. */
+    const asked = (): string[] => watched.noted().filter((line) => line.startsWith(`-C ${repo} `) && (/ls-tree .* -- agentory\/threads\/$/u.test(line) || line.includes("cat-file --batch"))).map((line) => line.split(" ").filter((word) => word === "cat-file" || word.startsWith("refs/heads/") || /^[0-9a-f]{40}$/u.test(word)).join(" "));
+    expect(itemOf(later.ready, workItem.id)?.issue).toEqual(issueNamed(7));
     // Three reads of the timer: each one finds what the case wrote before it in the other work item's folder.
     for (const number of [7, 8, 9]) {
       writeFileSync(join(withDirectory(beside), ISSUE_FILE), issueText(number));
       const read = await later.c.message("inbox", (m) => itemOf(m, beside.id)?.issue?.number === number);
       expect(itemOf(read, workItem.id)?.issue).toEqual(issueNamed(7));
     }
-    expect(asked()).toEqual(atStart);
+    expect(asked()).toEqual([`refs/heads/${String(workItem.branch)}`, "cat-file", "cat-file", head, "cat-file", "cat-file"]);
   });
 });

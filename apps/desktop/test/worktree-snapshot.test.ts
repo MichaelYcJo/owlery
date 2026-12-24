@@ -43,9 +43,10 @@ function untouched(worktree: string, folder: string): unknown[] {
  * long-running filter (`filter.<driver>.process`), and under `fsmonitor` its
  * fsmonitor hook (`core.fsmonitor`), which `git add --all` runs and waits
  * for. `ids` gives the ids written so far, and `alive` says of one whether it
- * still runs. The cleanups end both. The filter waits only while the process
- * it started runs, and ends once that process ended, so a run cut short
- * before its cleanups leaves no filter spinning on a `wait` with no child.
+ * still runs. The cleanup signals each id written, and takes one no process
+ * runs under for ended. The filter waits only while the process it started
+ * runs, and ends once that process ended, so a run cut short before its
+ * cleanups leaves no filter spinning on a `wait` with no child.
  */
 function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | "fsmonitor") {
   const { repo, base } = repository();
@@ -78,7 +79,14 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | 
     }
   };
   cleanups.push(() => {
-    for (const id of ids()) if (alive(id)) process.kill(id, "SIGKILL");
+    for (const id of ids()) {
+      try {
+        process.kill(id, "SIGKILL");
+      } catch (error) {
+        // The filter ends by itself once the process it started has ended, so it can be gone at any moment before its own signal, and no read made before the signal says that it is still there.
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
   });
   return { repo, folder, ids, alive };
 }
