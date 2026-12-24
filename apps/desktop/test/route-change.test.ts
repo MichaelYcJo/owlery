@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
 import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
-import { routeRows, withRouteJudgment } from "../src/daemon/routing-declaration";
-import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute } from "../src/daemon/route-change";
+import { routeRows, withBranch, withRouteJudgment } from "../src/daemon/routing-declaration";
+import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute, takenBack } from "../src/daemon/route-change";
 import type { WhatRuns, WordTries } from "../src/daemon/word-tries";
 
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -254,6 +254,14 @@ describe("what the commit of a change that is due writes", () => {
     expect([text.includes(WRITTEN), text.includes(`Changed ${dayOf(NOW + 86_400_000)} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`)]).toEqual([true, true]);
   });
 
+  it("gives a routing that holds the change already, left by a failed commit during which the file was edited, no second line of it, and one that holds the same route for other grounds its line (#1936, W2)", () => {
+    const first = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], ROUTED));
+    const edited = `${first.is === "write" ? first.text : ""}A note the person wrote.\n`;
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], edited))).toMatchObject({ is: "write", before: edited, text: edited });
+    const other = commitPlan(DUE, { ...CHANGE, grounds: "Two files." }, DIRECTORY, null, planReads([], edited));
+    expect(other.is === "write" ? other.text : "").toBe(`${edited}\n${SAID.replace("One file of copy.", "Two files.")}`);
+  });
+
   it("fails where the writer cannot rewrite the routing the worktree holds, and where its read throws, with the writer's or the read's reason", () => {
     const twice = ROUTED.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | the person |\n");
     expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], twice))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
@@ -270,6 +278,22 @@ describe("what the commit of a change that is due writes", () => {
     const read: string[] = [];
     expect(commitPlan(DUE, CHANGE, null, null, planReads(read))).toEqual({ is: "declare", answer: { route: "inspection", destination: "pull-request", answered: DAY, in: "view" }, grounds: "One file of copy." });
     expect(read).toEqual(["directories"]);
+  });
+});
+
+describe("what a failed commit of a change writes back", () => {
+  const NEW = "owlery/second-name";
+  const plan = commitPlan({ worktree: WORKTREE, branch: BRANCH, route: INSPECTION }, CHANGE, DIRECTORY, null, { fileText: () => ROUTED, directories: () => [] });
+  const written = plan.is === "write" ? plan.text : "";
+
+  it("is the text before the change where the file stands as the change wrote it, and that text with the branch's new name where a rename wrote it meanwhile (#1936, W1)", () => {
+    expect(written).not.toBe(ROUTED);
+    expect([takenBack(ROUTED, written, written), takenBack(ROUTED, written, withBranch(written, NEW))]).toEqual([ROUTED, withBranch(ROUTED, NEW)]);
+  });
+
+  it("is nothing where the file was edited otherwise, with a rename beside the edit or without, no longer reads as a routing, is gone or cannot be read (W2)", () => {
+    const edited = `${written}A note the person wrote.\n`;
+    expect([edited, withBranch(edited, NEW), ROUTED, "A note.\n", null].map((now) => takenBack(ROUTED, written, now))).toEqual([null, null, null, null, null]);
   });
 });
 
