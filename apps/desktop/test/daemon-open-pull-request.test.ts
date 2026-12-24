@@ -96,7 +96,7 @@ const hotfixRead = (c: Stood["c"], workItemId: number): { hotfix: unknown } | un
 };
 
 describe("a person's press that opens a work item's pull request", () => {
-  it("pushes a cleared head by its id and opens a ready pull request through gh with the work item's title, its base and the body of the chain's stage, stores it, answers `cleared`, and calls gh to list, create and view alone (acceptance rows 1 and 14)", async () => {
+  it("pushes a cleared head by its id and opens a ready pull request through gh with the work item's title, its base and the body of the chain's stage, stores it, answers `cleared`, and calls gh to list the open and the merged ones, create and view alone (acceptance rows 1 and 14)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     const a = stood.workItems[0]!;
     const at = head(a.worktree);
@@ -104,18 +104,18 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(answer).toEqual({ type: "pullRequestOpened", requestId: 90, workItemId: a.id, number: 1, url: PULL_REQUEST_URL, opened: true, under: "cleared" });
     expect(branchesOf(stood.remote)).toEqual([`${a.branch} ${at}`]);
     const calls = stood.gh.calls();
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
-    const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
-    expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
-    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", VIEW]);
-    expect(stood.gh.bodies()[1]).toMatch(/^<!-- owlery:inspection -->\n## Inspection\n/u);
+    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
+    const file = calls[2]?.[calls[2].indexOf("--body-file") + 1] ?? "";
+    expect(calls[2]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
+    expect(calls[3]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", VIEW]);
+    expect(stood.gh.bodies()[2]).toMatch(/^<!-- owlery:inspection -->\n## Inspection\n/u);
     const stored = await stood.c.until(() => stood.c.workItem(a.id)?.pullRequest ?? undefined);
     expect(stored).toEqual({ number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: NOW, failure: null, base: "main", draft: false });
     // A cleared head opens under no exception, so the repository counts none.
     expect(hotfixCount(stood) ?? 0).toBe(0);
     // A second press finds the stored pull request open, and calls nothing.
     expect(await press(stood, a.id, 91)).toEqual({ type: "error", requestId: 91, message: `The pull request does not open: pull request #1 of work item ${String(a.id)} is open.` });
-    expect(stood.gh.calls()).toHaveLength(3);
+    expect(stood.gh.calls()).toHaveLength(4);
   });
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
@@ -143,8 +143,8 @@ describe("a person's press that opens a work item's pull request", () => {
     const answer = await c.asked({ type: "openPullRequest", requestId: 5, workItemId: a.id });
     expect(answer).toEqual({ type: "pullRequestOpened", requestId: 5, workItemId: a.id, number: 1, url: PULL_REQUEST_URL, opened: true, under: "hotfix" });
     expect(branchesOf(stood.remote)).toEqual([`${a.branch} ${at}`]);
-    expect(stood.gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
-    const body = stood.gh.bodies()[1] ?? "";
+    expect(stood.gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
+    const body = stood.gh.bodies()[2] ?? "";
     expect(body).toBe(hotfixBody(PREFIX, at));
     expect(body).toContain(PREFIX);
     expect(body).toContain(at);
@@ -224,9 +224,9 @@ describe("a person's press that opens a work item's pull request", () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     stood.gh.answer("create", { held: true });
     expect(await stood.c.startChain(1)).toBe("done");
-    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    await stood.c.until(() => (stood.gh.heldBy(3) !== null ? true : undefined));
     expect(await press(stood, 1)).toMatchObject({ type: "error", requestId: 90 });
-    expect(stood.gh.calls()).toHaveLength(2);
+    expect(stood.gh.calls()).toHaveLength(3);
     stood.gh.release("create");
     await stood.c.chain(1, "rested");
   });
@@ -250,7 +250,7 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.answer("create", { held: true });
     stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
     phone.send({ type: "openPullRequest", requestId: 2, workItemId: 1 });
-    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    await stood.c.until(() => (stood.gh.heldBy(3) !== null ? true : undefined));
     stood.gh.release("create");
     expect(await stood.c.message("pullRequestOpened")).toMatchObject({ requestId: 1, opened: true });
     expect(await phone.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "The pull request does not open: pull request #1 of work item 1 is open." });
@@ -278,13 +278,13 @@ describe("a person's press that opens a work item's pull request", () => {
     const { worktree } = stood.workItems[0]!;
     stood.gh.answer("create", { held: true });
     stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
-    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    await stood.c.until(() => (stood.gh.heldBy(3) !== null ? true : undefined));
     await queuedIn(stood, worktree, () => stood.c.send({ type: "openPullRequest", requestId: 2, workItemId: 1 }));
     const before = gits();
     const closed = stood.d.close();
     stood.gh.release("create");
     await closed;
-    expect(stood.gh.calls().map((call) => call[1])).toEqual(["list", "create", "view"]);
+    expect(stood.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "view"]);
     // The stand-in's `pr view` asks git for the worktree's head itself, and no other git ran.
     expect(gits().slice(before.length)).toEqual(["rev-parse HEAD"]);
     expect(storedPullRequest(stood)).toBeNull();
@@ -295,7 +295,7 @@ describe("a person's press that opens a work item's pull request", () => {
     const { worktree } = stood.workItems[0]!;
     stood.gh.answer("create", { held: true });
     stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
-    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    await stood.c.until(() => (stood.gh.heldBy(3) !== null ? true : undefined));
     let starting = Promise.resolve("");
     await queuedIn(stood, worktree, () => (starting = stood.c.startChain(1)));
     // A start that did not wait for the press has its chain stored running by now; one that waits has not, and the wait ends without it.
@@ -331,7 +331,7 @@ describe("a person's press that opens a work item's pull request", () => {
     const refusedByGh = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     refusedByGh.gh.answer("create", { held: true });
     refusedByGh.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
-    await refusedByGh.c.until(() => (refusedByGh.gh.heldBy(2) !== null ? true : undefined));
+    await refusedByGh.c.until(() => (refusedByGh.gh.heldBy(3) !== null ? true : undefined));
     let starting = Promise.resolve("");
     await queuedIn(refusedByGh, refusedByGh.workItems[0]!.worktree, () => (starting = refusedByGh.c.startChain(1)));
     refusedByGh.gh.answer("create", { err: "GitHub says no\n", exit: 1 });
@@ -662,6 +662,6 @@ describe("a person's press that opens a work item's pull request", () => {
     git(worktree, "update-ref", "-d", "refs/remotes/origin/owlery/cleared-work");
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
-    expect(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
+    expect(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head" && call[5] === "open").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
   });
 });

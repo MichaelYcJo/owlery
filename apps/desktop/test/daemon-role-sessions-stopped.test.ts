@@ -266,7 +266,7 @@ describe("a chain and the entry of a session that ended with no result", () => {
     expect(gh.calls()).toEqual([]);
     logged.release();
     expect(await pressed).toMatchObject({ type: "pullRequestOpened" });
-    expect(gh.bodies()[1]).toContain("cost $0.25 converted.");
+    expect(gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")]).toContain("cost $0.25 converted.");
   });
 
   it("starts no stage while the entry of a session asked outside it is on its way, and stops on a stage a request stopped only once that stage's entry stands (S9 of #141)", async () => {
