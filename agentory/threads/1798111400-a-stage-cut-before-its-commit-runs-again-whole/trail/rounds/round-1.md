@@ -39,6 +39,11 @@ if (tookMerge(kept) && kept.then.asks !== null) {
 return false;
 ```
 
+```aicd
+verdict: fixed f43d23825
+answer: A take-back keeps each block of a pass on a merge that stands, writes one the cut left unwritten, and has the questions of the pass ruled on, since `finishCut` then calls the ruling and gives true. The merge stands where the branch holds the base's commit its record names (`tookMerge`, read from the kept record's text), so a pass whose merge a rewrite of the branch took away is taken back as any stage is, and leaves its step anew. The S9 case of `apps/desktop/test/chain-merge-cut.test.ts` expects the step and the ruling, and a second case there holds the rewritten branch. Each turns red with its part of the fix taken out. The paste-ready fix was written anew for the unwritten block and the rewritten branch. The sentence of `trail/phases/phase-3.md` on what the merge pass does names neither, and H4 and S9 of `frame/design.md` now do. The files outside `location:` the fix changed are `agentory/threads/1798111400-a-stage-cut-before-its-commit-runs-again-whole/frame/design.md` and its `changelog.md`.
+```
+
 ### 2. A step stands twice after a second refusal where a word of the person's was committed in between
 
 ```aicd
@@ -62,6 +67,11 @@ const stays = (block: AddedBlock): boolean =>
   addedBlockIn(text, block) === "worded" ||
   (block.is !== "step" && addedBlockIn(committed, block) !== null) ||
   (block.is === "decision" && readDecisionRecord(block.text).decisions.some(({ kind }) => kind === "local"));
+```
+
+```aicd
+verdict: fixed f43d23825
+answer: A step the head holds with no word goes, and the decision's commit carries that, while a question or a decision the head holds stays. The block of a batch that held no question goes with the step, since the frame writes its batch again and could add no question beside it. The case over the chain is P3's in `apps/desktop/test/chain-stage-cut-worktree.test.ts`, and `apps/desktop/test/cut-commit.test.ts` holds each kind of block. A step that stands `taken` still gets a second one beside it, which the changelog's *What to know* says. The search of `evidence:` prints outside this record only lines of other subjects, of `apps/desktop/src/daemon/daemon-reads.ts` and of cases on the gate, a merge's reads, a record file, the merge record, the watch and a left judgment of the route, and none that states the old rule.
 ```
 
 ### 3. The text a person wrote into the stage's record is overwritten in the same start that says it is kept
@@ -90,6 +100,11 @@ takesBack(held, directory, kept, ...), before the first write:
       a copy that fails throws a ChainStop that names <path>, with the kept commit left
 ```
 
+```aicd
+verdict: fixed f43d23825
+answer: `takesBack` copies such a text through `taken-back-copies.ts#keepCopy`, which takes one file as it takes a merge's, so no second mechanism was built. It is copied where the worktree's text at a path of `texts` is none of the two kept, the kept head's and the head's, before the first write, and the decision's grounds name the copy from the run folder. A copy that fails stops the chain with the path, the kept commit left and no session started, and a copy goes again where the decision's commit is refused, since the text still stands. The cases for a round and for a fix pass stand in `apps/desktop/test/chain-stage-cut-worktree.test.ts`, and the failing copy, the refused decision and a text the head holds too in `apps/desktop/test/cut-commit.test.ts`. The mutant that dropped the head's text from the four survived until the last of these. The mutant that emptied the list of copies after its use is equivalent, since nothing reads the list then. The log's sentences of the module and the comments on what a copy holds say so too.
+```
+
 ### 4. A kept commit is made without the files the stage's session left, where the person cleaned the worktree meanwhile, and the stage reads as finished
 
 ```aicd
@@ -112,6 +127,11 @@ for (const path of kept.paths.filter((each) => !given.has(each))) {
   if (existsSync(join(worktree, path))) continue;
   if ((await fileAt(worktree, kept.head, path)) === null && (await fileAt(worktree, head, path)) === null) return { is: "moved", why: `${path}, which the stage left, no longer stands` };
 }
+```
+
+```aicd
+verdict: fixed f43d23825
+answer: `finishes` reads each path of `paths` that Owlery does not write, before it writes. A path the kept head lacks counts as gone where the worktree lacks it, though a commit held it meanwhile, since the record's commit would then remove it. A path the kept head holds counts as put back where the worktree and the head both hold that text, by git's object, so a shot counts as a text does, with no new field of H1. A file the kept head holds and the worktree lacks reads as one the session removed, so one that a person removed is not told apart. Cases: the build and the frame with the reframe over the chain, in `apps/desktop/test/chain-build-cut.test.ts` and `apps/desktop/test/chain-frame-cut.test.ts`, and each of the four readings in `apps/desktop/test/cut-commit.test.ts`.
 ```
 
 ### 5. The questions of the framer that runs after a take-back never reach the person, whose defaults are then taken, and nobody is told
@@ -141,6 +161,11 @@ framer stands open in decisions.md, and the chain waits for its answer.
 changelog.md, *What to know*, where it is left:
 - If Owlery has to run the framer again after you answered its questions, any new question of the second frame is not
   put to you. Owlery takes the frame's default, and the question stands open in the frame's `questions.md`.
+```
+
+```aicd
+verdict: fixed f43d23825
+answer: `batchAtFrame` appends to a batch that stands, where the record holds the decision that the frame stage runs again, each question of the second framer whose text no held question asks, and neither the route's nor a model's question a second time. A reframe and a batch of no question gain none. The chain parks until the person answers. The case stands in `apps/desktop/test/chain-frame-cut.test.ts`, with the values in `apps/desktop/test/frame-batch.test.ts`. The row of `gaps.md` *Not done* is gone, and *What to know* of the changelog says what the person is asked. A question the second framer asks in other words is asked again. The sentence of `trail/phases/phase-3.md` that `gaps.md` *Not done* names two ends of a take-back was true of its commit, and one of the two stands at HEAD.
 ```
 
 ## Confirmations
