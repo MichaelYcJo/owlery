@@ -26,6 +26,12 @@ LAPSED_TITLE = "Inspection lapsed: the branch or its base changed after {commits
 OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: the branch or its base changed after {commits}"
 ```
 
+```aicd
+verdict: fixed b08987d4a
+answer: Both titles, the two README rows and each case that quotes the title take the record's words, and the changelog names the new title. The case of `pr-check-post.test.ts` was seen red against the old constants. `git grep -n -F 'a commit landed after' -- . ':!agentory/threads'` prints none after the fix, and `git grep -n -F 'Inspection lapsed:' -- apps/desktop/src` prints none.
+location: `apps/desktop/test/pr-check-post.test.ts:162`, `apps/desktop/test/check-output.test.ts:72`, `apps/desktop/test/daemon-pull-request.test.ts:648`, `apps/desktop/test/inspection-apart.test.ts:26`, `agentory/threads/1798111412-a-shared-history-is-read-as-the-branchs-own/changelog.md:10`
+```
+
 ### 2. The policy's own definition of a lapsed inspection leaves the new lapse out, and the architecture still says the daemon reads the answer only when the head moves
 
 ```aicd
@@ -66,6 +72,12 @@ docs/design.ko.md:485 and :546, "검수 뒤에 들어온 커밋이 검수의 효
   검수가 효력을 잃었으면
 ```
 
+```aicd
+verdict: fixed b08987d4a
+answer: The rows and sentences of `docs/aicd.md`, `docs/architecture.md` and `docs/design.md` and their Korean editions hold the record's texts, read against `base-gained.ts` and `daemon-reads.ts` first. The four edits of `docs/aicd.md` and `docs/architecture.md` in both editions are items of `## Rule changes`, each `from:` found once at the base and each `to:` once at HEAD. Two more statements of the facts were fixed: the head comment of `inspection-state.ts`, which named two moments of the read, and, in 5803d6317, the README row on a hotfix branch, which named a later commit alone as what lapses. The finding's command still prints three places of `docs`: line 153 of `docs/aicd.md`, whose first cause stands beside the added one, line 419 of `docs/architecture.md`, which now names the third moment, and line 592 of `docs/design.md`, which describes the screenshot scene, where a commit does lapse the inspection.
+location: `apps/desktop/src/daemon/inspection-state.ts:23`, `README.md:85`, `README.ko.md:85`, `agentory/threads/1798111412-a-shared-history-is-read-as-the-branchs-own/frame/design.md`
+```
+
 ### 3. The texts say the check fails once the base gains the work, and the green status on GitHub stays
 
 ```aicd
@@ -88,6 +100,12 @@ README.md:71, after "since the pull request now removes work the base holds.":
 
 README.ko.md:71, after "이제 PR이 베이스가 가진 일을 지우므로 검수가 효력을 잃습니다.":
   GitHub는 베이스가 움직여도 검사를 다시 돌리지 않으므로, 푸시나 본문 수정 같은 PR의 다음 이벤트까지는 전의 상태를 그대로 보입니다. 앱은 베이스를 가져온 뒤 효력을 잃은 것으로 읽고 머지하지 않습니다.
+```
+
+```aicd
+verdict: fixed b08987d4a
+answer: The form and both README files take the record's texts, read against the events `owlery-inspection.yml` starts from, and the changelog says it too. The case that pins the form's sentence was seen red against the old form. `git grep -n -F 'check fails until that run clears'` still prints the form and that case, whose sentence now says that the earlier status stands until the pull request's next event, and this record.
+location: `apps/desktop/test/role-bundle-review.test.ts:390`, `agentory/threads/1798111412-a-shared-history-is-read-as-the-branchs-own/changelog.md:10`
 ```
 
 ### 4. An inspection stands where the branch removed the other work's lines and wrote a line of its own beside them, and the policy says it lapses
@@ -113,6 +131,12 @@ docs/aicd.ko.md:156, in place of "브랜치가 같은 줄을 고쳐 쓴 곳은 �
   브랜치가 그 변경 위나 바로 옆에 자기 줄을 쓴 곳은 브랜치 자신의 변경으로 읽으므로, 그곳에서 그 일의 줄을 지웠더라도 검수는 효력을 잃지 않습니다.
 ```
 
+```aicd
+verdict: fixed b08987d4a
+answer: The policy in both editions, the two `to:` texts, `pr-check/README.md`, the comments of both readers and the changelog say what the rule does, and the rule is unchanged. The case of S10 now also holds a file in which the branch took three lines of the other work out and wrote one of its own there: both readers let the inspection stand. It was seen red on a mutant of `base-gained.ts` that reads that removal, naming `beside.txt`, and the case was red on `--ours` replaced by `--union` in each reader.
+location: `pr-check/README.md:5`, `apps/desktop/test/pr-check-base-gained.test.ts:142`, `agentory/threads/1798111412-a-shared-history-is-read-as-the-branchs-own/frame/design.md`, `agentory/threads/1798111412-a-shared-history-is-read-as-the-branchs-own/changelog.md:10`
+```
+
 ### 5. With two shared commits a crafter is not told of the heavy runs its merge of the base owes
 
 ```aicd
@@ -134,6 +158,12 @@ Taking the line out gives with two shared commits the start that one gives, whic
 -  if (fork.merged) return { commit: fork.commit, stage: null };
 ```
 
+```aicd
+verdict: fixed 9c7694b04
+answer: The line is out, so the start is the first parent of the oldest commit with two shared commits as with one. The field `merged` of `commit-reads.ts#branchedAt`, which that line alone read, is out with its comment. The case expects that parent and `base.txt` and `minutes.txt` among the paths, in both orders of the two commits; it was seen red against the old code, and red with the parent replaced by the shared state. The removed line decided one kind of input, a branch with more than one shared commit and no recorded stage, and that is what the fix changes. A recorded stage is still read first, and the start of a first phase still leaves out both shared commits, which the same case holds. The sentence of a phase record that names the start with two shared commits as the shared state states its own commit and stays.
+location: `apps/desktop/src/daemon/commit-reads.ts:120`
+```
+
 ### 6. No case holds the reading of the recorded base where the head has no run of the broad gate
 
 ```aicd
@@ -147,6 +177,11 @@ Why it matters: `standing.sinceCleared` is null where the head holds no run of t
 
 ```text
 In `apps/desktop/test/inspection-state.test.ts`, one case: a branch that merged another branch's commit and took its file back, cleared by a verdict whose target names `main@<main's commit>`, with no `trail/gate.md` at the head and no `Test runner` on the base. `main` then merges the other branch. `workItemInspection` answers `lapsed`, and its `why` names the file and the base. It fails with the argument above replaced by `null`.
+```
+
+```aicd
+verdict: fixed b08987d4a
+answer: One case of `inspection-state.test.ts` holds it: with no run of the broad gate at the head and no check named by the base, the sentence names the gate before `main` merges the other branch, and the file and the base after. With the argument replaced by `null` it failed, giving the gate's sentence in place of the file's.
 ```
 
 ## Confirmations
