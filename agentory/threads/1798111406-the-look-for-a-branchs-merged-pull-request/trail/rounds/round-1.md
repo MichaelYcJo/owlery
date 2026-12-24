@@ -50,6 +50,12 @@ branch of that name": a merged one is not found once the clone holds the
 local branch no more.
 ```
 
+```aicd
+verdict: fixed e1b8b57d3
+answer: Where the clone holds the local branch no more, the look takes the head from the remote-tracking branch of its name on the remote the daemon pushes to, and counts a pull request only by the work item's `routing.md` in its commits. The paste-ready fix has the remote handed over by `PullRequestFind.lookMerged`; the build hands over the directory alone and takes the remote from `github.ts#pushTarget`, which the look already asks, since `gh` lists that remote's pull requests and `pushedAs` also takes a branch of another remote. Nothing is told where the clone holds no such remote-tracking branch, as after a fetch that prunes, or the work item's directory is not known; line 502 of both editions of `docs/architecture.md` names these states, and line 592 stands, since it says the look goes as for a work item that is not archived. The cases: `apps/desktop/test/daemon-prerequisites.test.ts` has the archive remove the folder and the person delete the local branch, `apps/desktop/test/merged-of-branch.test.ts` holds the branch that is gone, another person's branch of the name and the states that tell nothing, and `apps/desktop/test/pull-request-find.test.ts` holds the directory handed over. One mutant survived, the remote's name fixed as `origin`; the case of the branch that is gone turns it red since 6660819b1, by a remote of another name. The two searches of the finding print the same places after the fix: line 592 of both editions stands as said, the header of `apps/desktop/src/daemon/pull-request-find.ts` stands, since it says where what the look found for an archived work item is stored, and each other place of the first speaks of another subject.
+location: `apps/desktop/src/daemon/merged-of-branch.ts`, `apps/desktop/src/daemon/pull-request-find.ts`, `docs/architecture.md:502`, `docs/architecture.ko.md:502`
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issues ask. The look stores a merge made between two looks (`apps/desktop/src/daemon/pull-request-find.ts:379`), a branch that holds the first part's merge stays looked for (`apps/desktop/src/daemon/merged-of-branch.ts:151`), a pruned upstream's name is asked for before a create (`apps/desktop/src/daemon/pull-request-find.ts:213`), and a merge into another base keeps no pull request from opening (`apps/desktop/src/daemon/merged-of-branch.ts:140`). The round read these with their cases.
