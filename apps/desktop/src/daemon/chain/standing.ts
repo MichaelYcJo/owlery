@@ -18,11 +18,12 @@ import { runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { mergesAfter, owingRound } from "../round-commits";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
+import { holdsRuling } from "./inspector-ruling";
 import { convergedOf, foldsOf } from "./judgments";
 import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
 import { weighingsOf } from "./should-weighing";
@@ -197,7 +198,7 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * which the inspection of the cleared commit lapsed by the head, whether the newest
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
- * commit with the base), the questions the record of decisions carries to the
+ * commit with the base and from the record of decisions the head holds), the questions the record of decisions carries to the
  * person, the last round's open `should` findings and the weighings that
  * stand (`Standing.shoulds`, `Standing.weighings`), the chains of the last
  * round's open findings at their third finding (`Standing.atThird`), and the
@@ -371,12 +372,12 @@ export async function standingOf(worktree: string, directory: string, head: stri
     beyond.push({ name: check.name, commit, holds: read.since.every((path) => closingRecord(path, from(directory))) && read.dropped.length === 0, inputUnread: read.input.unread });
   }
   const failures = await failureStandings(worktree, await failuresAt(worktree, head, from(directory)), { head, against, directory: from(directory), config, configText, checks, runs: gate.runs });
-  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict.
+  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict, unless the record of decisions the head holds has the ruling, which a commit of something else then carried there. The worktree's copy is not read for it: a ruling that stands there alone is still to commit.
   let unruled = false;
   if (verdict?.is === "undecided") {
     const shared = await sharedCommit(worktree, head, against);
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
-    unruled = recorded?.subject === VERDICT_SUBJECT;
+    unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
   }
   const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
@@ -420,10 +421,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     reframed,
     converged: convergedOf(decisions?.decisions ?? [], true),
     unconverged: convergedOf(decisions?.decisions ?? [], false),
-    // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
+    // A settlement whose commit a cut kept from the head does not stand where it rejects, defers or sends a finding to a follow-up issue: the head's record of its round does not close that finding. It is then owed, and the chain's run looks for its decision in the record before it asks (`record-judgment.ts#closingFound`).
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
     shoulds: followUpsOf(last?.findings ?? [], open),
-    // A weighing whose commit a cut kept from the head is none, as a settlement's is.
+    // A weighing whose commit a cut kept from the head does not stand where it sends a finding to a follow-up issue, and is then owed as a settlement is.
     weighings: weighingsOf(decisions?.decisions ?? []).filter((weighing) => settlementStands(weighing, rounds.find(({ round }) => round === weighing.round)?.findings ?? [])),
     atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, open, from(directory))),
     unruled,
