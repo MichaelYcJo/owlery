@@ -34,6 +34,11 @@ to:
 
 The new sentence was read against each caller of `removeBranch` and against `trackingBranch`: a refused creation's worktree (`apps/desktop/src/daemon/worktrees.ts:346`) and an undone creation (`apps/desktop/src/daemon/daemon-creation.ts:52`) log it, and a delete of a work item, a removal of a repository and `trackingBranch` answer it in the window.
 
+```aicd
+verdict: fixed f7648f034
+answer: both editions and the frame's items take the finding's sentence.
+```
+
 ## Confirmations
 
 Round 3 left no finding, so no close is owed a line here. The four reasons of `inspection.md` were each held against the target.
