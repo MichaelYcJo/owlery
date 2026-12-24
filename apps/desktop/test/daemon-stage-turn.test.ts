@@ -139,7 +139,7 @@ describe("the turn a delegated work item takes at the end of its pull request st
     const s = await started();
     const rested = await staged(s);
     expect(rested.stages.map(({ kind, state }) => `${kind} ${state}`).at(-1)).toBe("pull-request finished");
-    expect(s.callsOf(s.a).filter((call) => call.startsWith("pr ") && call !== "pr view")).toEqual(["pr list", "pr create"]);
+    expect(s.callsOf(s.a).filter((call) => call.startsWith("pr ") && call !== "pr view")).toEqual(["pr list", "pr list", "pr create"]);
     expect([s.c.workItem(s.a.id)?.pullRequest?.state, git(s.remote, "rev-parse", `refs/heads/${s.a.branch}`).trim()]).toEqual(["open", s.at.a]);
     s.passes(s.w);
     s.readAll();

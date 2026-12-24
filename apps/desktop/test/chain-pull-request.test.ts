@@ -133,7 +133,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
   });
 
-  it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
+  it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a list of the merged ones of the branch's name, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
     const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(c.workItem(a.id)?.pullRequest).toBeNull();
@@ -146,17 +146,18 @@ describe("the pull request stage of a work item's chain", () => {
     expect(branchesOf(remote)).toEqual([`${a.branch} ${at}`]);
     expect(git(a.worktree, "rev-parse", "--abbrev-ref", "@{upstream}").trim()).toBe(`origin/${a.branch}`);
     const calls = gh.calls();
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
+    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body,isCrossRepository"]);
-    const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
-    expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
-    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt"]);
+    expect(calls[1]).toEqual(["pr", "list", "--head", a.branch, "--state", "merged", "--json", "number,url,isCrossRepository,headRefOid,commits,mergeCommit,mergedAt"]);
+    const file = calls[2]?.[calls[2].indexOf("--body-file") + 1] ?? "";
+    expect(calls[2]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
+    expect(calls[3]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt"]);
     // gh asks nothing and colours nothing.
-    expect(gh.environments()).toEqual(["1 1", "1 1", "1 1"]);
+    expect(gh.environments()).toEqual(["1 1", "1 1", "1 1", "1 1"]);
     // The body's file was the daemon's, outside the worktree, and is gone once the stage ended.
     expect(file.startsWith(a.worktree)).toBe(false);
     expect(existsSync(file)).toBe(false);
-    const body = gh.bodies()[1] ?? "";
+    const body = gh.bodies()[2] ?? "";
     expect(body.startsWith(`${sectionOf(newestBlock(a.worktree))}\n`)).toBe(true);
     expect(newestBlock(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-2\nmodel: fake\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n```");
     expect(c.workItem(a.id)?.pullRequest).toEqual({ number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: NOW, failure: null, base: "main", draft: false });
@@ -191,7 +192,7 @@ describe("the pull request stage of a work item's chain", () => {
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
-    const first = gh.bodies()[1] ?? "";
+    const first = gh.bodies()[2] ?? "";
     const firstBlock = newestBlock(a.worktree);
     const firstBack = first.slice(first.indexOf(`${BACK_OPEN}\n`), first.indexOf(`${BACK_CLOSE}\n`) + BACK_CLOSE.length);
     expect(firstBack).toContain("\n### Round 1, on `");
@@ -314,7 +315,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ checks: "none", head: head(a.worktree), pushed: head(a.worktree) });
     gh.answer("view", viewed(head(a.worktree), "COMPLETED", "SUCCESS"));
     await c.until(() => (c.workItem(a.id)?.pullRequest?.checks === "passed" ? true : undefined));
-    expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view", "pr view"]);
+    expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view", "pr view"]);
   });
 
   it("keeps the pull request the stage stored while a read of the watch asked gh, and the stage's short wait before the next read, where that read ends after the stage", async () => {
@@ -432,10 +433,10 @@ describe("the pull request stage of a work item's chain", () => {
       commitAll(a.worktree, "feat: change the greeting");
       const chain = await again(stood.c, a.id, "stopped");
       const calls = stood.gh.calls();
-      expect(calls.slice(0, 3).map((call) => call[1]), ends).toEqual(["list", "create", "view"]);
+      expect(calls.slice(0, 4).map((call) => call[1]), ends).toEqual(["list", "list", "create", "view"]);
       // Each later call is a turn's read of the stored pull request.
-      expect(calls.length, ends).toBeGreaterThan(3);
-      expect(new Set(calls.slice(3).map((call) => call.slice(0, 3).join(" "))), ends).toEqual(new Set([`pr view ${PULL_REQUEST_URL}`]));
+      expect(calls.length, ends).toBeGreaterThan(4);
+      expect(new Set(calls.slice(4).map((call) => call.slice(0, 3).join(" "))), ends).toEqual(new Set([`pr view ${PULL_REQUEST_URL}`]));
       expect(branchesOf(stood.remote), ends).toEqual([`${a.branch} ${pushed}`]);
       expect(stood.c.workItem(a.id)?.pullRequest, ends).toMatchObject({ pushed });
       expect(chain.stages.filter(({ kind }) => kind === "pull-request"), ends).toHaveLength(1);
@@ -458,7 +459,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(kinds(chain)).toEqual([["pull-request", "failed"], ["pull-request", "finished"]]);
     expect(chain.says).toBe("Pull request #1 is open.");
     expect(create.c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
-    expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "create", "list", "create", "view"]);
+    expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "list", "list", "create", "view"]);
   });
 
   it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
@@ -985,6 +986,6 @@ describe("the pull request stage of a work item's chain", () => {
     const a = made.workItems[0]!;
     expect(await late.startChain(a.id)).toBe("done");
     expect((await late.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
-    expect(made.gh.calls().map((call) => call[1])).toEqual(["list", "create", "view"]);
+    expect(made.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "view"]);
   });
 });
