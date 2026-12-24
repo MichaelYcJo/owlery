@@ -114,6 +114,8 @@ export class ChainStartSubject {
   private readonly cut: ReadonlySet<number>;
   // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
   private readonly withoutFolder: readonly number[];
+  // The requests whose turn waits in the queue of changes and has not begun (`startRequest`).
+  private readonly turnsQueued = new Set<number>();
   private readonly store: ChainStartUses["store"];
   private readonly ledger: ChainStartUses["ledger"];
   private readonly chains: ChainStartUses["chains"];
@@ -537,7 +539,7 @@ export class ChainStartSubject {
    * chain `stopped` as `request-hold.ts#turnStopped` gives it. The others
    * start in each case. Where the batch still holds them, it starts nothing
    * and writes again each chain `request-hold.ts#heldAgain` gives, with the
-   * sentence `batchHeld` now gives it. A chain in any other state is left as it is,
+   * hold's sentence as the batch this turn read gives it (`request-hold.ts#holdSays`). A chain in any other state is left as it is,
    * so a second call starts nothing a first one started. It runs after the
    * answers of `daemon-word.ts#WordSubject.answerBatch` are written, the first time a run of a chain of
    * a work item of the request passes the request's hold (`daemon-chain-run.ts#ChainRunSubject.runChain`),
@@ -545,10 +547,16 @@ export class ChainStartSubject {
    * (`daemon-archive.ts#ArchiveSubject.archiveWorkItem`) or deleted (`daemon-work-items.ts#WorkItemsSubject.deleteOne`),
    * at the daemon's start (`branchesReadAtStart`), and at each pass while a chain of the request rests on the
    * hold (`daemon-reads.ts#ReadsSubject.readCommits`), which meets a folder that came back and a batch a branch gives.
+   * A call while a turn of the request waits in the queue queues no other,
+   * since that turn reads everything after the call.
    * Nothing starts after the daemon's close (`daemon.ts#Daemon.queueChange`).
    */
   startRequest(request: number): void {
+    if (this.turnsQueued.has(request)) return;
+    this.turnsQueued.add(request);
     void this.queueChange(async () => {
+      // Before the first read, so a call made from here on queues a turn of its own.
+      this.turnsQueued.delete(request);
       const batch = requestBatch(
         this.store
           .workItems()
@@ -559,7 +567,8 @@ export class ChainStartSubject {
       const resting = (id: number) => restingOnHold(this.store.workItem(id)?.item.chain);
       if (turnHolds(batch)) {
         for (const { id } of batch.workItems) {
-          const again = heldAgain(resting(id), () => this.batchHeld(id));
+          // Each pass takes this turn while the request waits for the person, so the others are those of the batch the turn read, and it reads each record once however many chains rest.
+          const again = heldAgain(resting(id), () => holdSays(requestBatch(batch.workItems.filter((other) => other.id !== id), request), (other) => this.store.workItem(other)?.item.title ?? String(other)));
           if (again !== null) this.chainSet(id, again);
         }
         return;

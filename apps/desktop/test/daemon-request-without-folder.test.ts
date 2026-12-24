@@ -6,7 +6,8 @@
 // the branch says so, its archive, its delete and its folder's return end the
 // wait, and no chain starts in the folder that is gone: one that waited there
 // goes on once the folder is back. The turn a request takes at the daemon's
-// start with its folders standing stands here too. Every
+// start with its folders standing, and what a turn reads while the request
+// waits, stand here too. Every
 // daemon runs on the fake adapter, on a temporary repository with git real, and
 // no case starts an agent. The answers of such a request's batch are
 // `daemon-branch-record.test.ts`'s, what the hold decides from what is read is
@@ -14,7 +15,7 @@
 // `chain-start-stopped.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { READING_SAYS } from "../src/daemon/chain/says";
 import { withDecision, withNoBatch } from "../src/daemon/decision-record-text";
@@ -219,6 +220,30 @@ describe("a request with a work item whose folder a person removed by hand", () 
     expect(waits).toMatchObject({ state: "rested", waits: "request" });
     renameSync(aside, git_);
     await s.ranRound(c, s.b.id);
+  });
+});
+
+describe("a request whose folders all stand and that waits for a batch", () => {
+  it("has a turn read each work item's record once, though two chains rest on the hold and one takes a new sentence, and calls made while the queue is held take one turn once it goes on", async () => {
+    const s = await request(NO_BATCH);
+    const { d } = await s.start(NO_PASS);
+    await d["readingCommits"];
+    const { chainStart } = d["parts"];
+    for (const { id } of [s.a, s.b]) chainStart.chainSet(id, { ...RESTS, says: "An earlier sentence." } as Chain);
+    let go = (): void => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    void d["queueChange"](() => held);
+    const reads = vi.spyOn(chainStart, "batchItemOf");
+    for (let call = 0; call < 3; call += 1) d["startRequest"](1);
+    go();
+    await d["changing"];
+    expect(reads.mock.calls.map(([{ item }]) => item.id)).toEqual([s.a.id, s.b.id]);
+    // The one with no batch holds the other, and nothing of the other holds it, so its sentence stays.
+    expect([s.stored(s.a.id)?.says, s.stored(s.b.id)?.says]).toEqual([HELD, "An earlier sentence."]);
+    // A call after the turn takes a turn again.
+    d["startRequest"](1);
+    await d["changing"];
+    expect(reads).toHaveBeenCalledTimes(4);
   });
 });
 
