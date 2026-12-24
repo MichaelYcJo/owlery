@@ -1,16 +1,18 @@
 // layer: daemon
 // A judgment of the route the orchestrator made and no commit holds, because
 // the daemon ended before its commit or a git hook refused it (#1941): the
-// chain's next run commits it as it stands and asks nothing again, and over a
-// person's edit of the routing it stops before it starts a session. One case
+// chain's next run commits it as it stands and asks nothing again, and over
+// a person's edit of the routing it stops before it starts a session. In a
+// pane, the chain command's `owed` names such a judgment, its `route`
+// commits it with no file, and `owed` refuses over a person's edit. One case
 // ends a daemon in a process of its own with `SIGKILL` while a hook holds
-// the commit (`killed-commit.ts`). The others that cut one have the hook copy
-// the daemon's store at the commit and refuse it, close the daemon and put
-// that store back, which with the files the refusal leaves is what such an
-// end leaves. Which text is Owlery's stands in `route-left.test.ts`, and the
-// commit itself in `stages-before-build.test.ts`. Every session runs on the
-// fake adapter, and no case starts an agent.
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+// the commit (`killed-commit.ts`). The others that cut one have the hook
+// copy the daemon's store at the commit and refuse it, close the daemon and
+// put that store back, which with the files the refusal leaves is what such
+// an end leaves. Which text is Owlery's stands in `route-left.test.ts`, and
+// the commit itself in `stages-before-build.test.ts`. Every session runs on
+// the fake adapter, and no case starts an agent.
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
@@ -19,6 +21,10 @@ import { routingText } from "../src/daemon/chain/routing";
 import { PARKED_SAYS, reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { issueRecordText } from "../src/daemon/issue-record";
+import { USAGE } from "../src/daemon/chain-command-here";
+import { ANSWER_NOT_USED_SAYS, LEFT_ROUTE_SAYS } from "../src/daemon/chain-command-stages";
+import { DIRECTORY as PANE_DIRECTORY } from "./chain-command-cases";
+import { commandOn, commandWorld } from "./chain-command-run";
 import { judgesRoute, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -168,5 +174,62 @@ describe("a person's edit of the routing no commit holds, where the chain owes t
     await c.chain(id, "rested");
     // The judgment the person committed names the commit it read, so the order owes no second one.
     expect([orchestrators(), judgments(worktree), atHead(worktree, ROUTING)]).toEqual([1, 0, byHand]);
+  });
+});
+
+describe("a judgment of the route in a pane, where the worktree's routing holds what no commit does", () => {
+  /** The repository a pane's session built its branch in, built once for the file. */
+  const paneWork = world(() => commandWorld());
+  const PANE_ROUTING = `${PANE_DIRECTORY}/routing.md`;
+  /** The command in a work item whose route was left to the orchestrator and declared, with the folder `owed` writes prompts into. */
+  const pane = async () => {
+    const on = await commandOn(cleanups, { world: paneWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
+    await on.said(["start"]);
+    const routing = join(on.repo, PANE_ROUTING);
+    const prompts = join(on.runDir, "chain");
+    const answered = (route: string): string => on.answer(`${route}.md`, `\`\`\`aicd\nroute: ${route}\ngrounds: One file's greeting changes.\n\`\`\`\n`);
+    /** Hands `route` the judgment `inspection`, whose commit a hook refuses, removes the prompts and gives the routing left. */
+    const refused = async (): Promise<string> => {
+      const before = head(on.repo);
+      refuseOnce(on.repo, ROUTE_SUBJECT);
+      const end = await on.run(["route", answered("inspection")]);
+      expect([end.code, end.err.includes("the hook refuses"), head(on.repo)]).toEqual([1, true, before]);
+      rmSync(prompts, { recursive: true, force: true });
+      return readFileSync(routing, "utf8");
+    };
+    return { ...on, routing, prompts, answered, refused };
+  };
+
+  it("is named by `owed` with no prompt once a hook refused its commit, and `route` commits it as it stands with no file, or in place of a file it says was not used; with none left, `route` with no file is refused (S8)", async () => {
+    const on = await pane();
+    expect(await on.run(["route"])).toEqual({ code: 1, out: "", err: `\`route\` takes the file that holds the role's answer.\n${USAGE}` });
+    const routing = await on.refused();
+    expect(await on.said(["owed"])).toEqual({ step: "route", built: true, left: "inspection", says: LEFT_ROUTE_SAYS });
+    expect(existsSync(on.prompts)).toBe(false);
+    expect(await on.said(["route"])).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: routeJudgedSays("inspection", true, false) });
+    expect([atHead(on.repo, PANE_ROUTING), judgments(on.repo), status(on.repo)]).toEqual([routing, 1, []]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate" });
+
+    const handed = await pane();
+    const kept = await handed.refused();
+    expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}` });
+    expect([atHead(handed.repo, PANE_ROUTING), judgments(handed.repo), status(handed.repo)]).toEqual([kept, 1, []]);
+  });
+
+  it("is a person's where they edited it or the routing alone: `owed` refuses with the sentence the daemon's chain stops with, writes no prompt and leaves the edit, and hands the prompt once the edit is taken back (S14)", async () => {
+    const on = await pane();
+    const declared = readFileSync(on.routing, "utf8");
+    const refusesOver = async (text: string): Promise<void> => {
+      const byHand = text.replace("| Merge | the person |", "| Merge | Owlery |");
+      expect(byHand).not.toBe(text);
+      writeFileSync(on.routing, byHand);
+      const before = head(on.repo);
+      expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The chain stopped: ${PANE_ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it.\n` });
+      expect([existsSync(on.prompts), head(on.repo), readFileSync(on.routing, "utf8")]).toEqual([false, before, byHand]);
+    };
+    await refusesOver(declared);
+    writeFileSync(on.routing, declared);
+    expect(existsSync((await on.said(["owed"])).prompt ?? "")).toBe(true);
+    await refusesOver(await on.refused());
   });
 });

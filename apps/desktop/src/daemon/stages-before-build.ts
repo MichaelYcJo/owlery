@@ -301,8 +301,9 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's, whoever changed it, since
- * the daemon's chain commits a judgment left there before it asks for
- * another (`commitLeftRoute`): the person steps in by an
+ * the daemon's chain, before it asks for another, and the chain command's
+ * `route`, before it reads an answer, commit a judgment left there
+ * (`commitLeftRoute`): the person steps in by an
  * edit of the routing (`docs/aicd.md` *A work item's route*), and an edit
  * not committed yet is the person's word on its way. It compares the two
  * again in the worktree's turn, before it writes, so an edit saved while
@@ -436,7 +437,8 @@ export async function leftRoute(place: Pick<Place, "worktree" | "directory">, st
  * and gives the route it names and whether the commit wrote the route
  * question of the batch, as `recordRouteJudgment` does of a new one. It
  * gives null, with nothing committed, where none is left. Its caller asks it
- * where the records owe the step `route`, before the orchestrator is asked.
+ * where the records owe the step `route`, before the orchestrator is asked,
+ * or, in a pane, before its answer is read (`chain-command-stages.ts#route`).
  *
  * The routing is not written. The same commit carries what the end of the
  * run before kept out of the record of decisions: the questions of the
