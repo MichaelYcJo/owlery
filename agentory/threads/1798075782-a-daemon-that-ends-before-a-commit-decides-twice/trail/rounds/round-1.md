@@ -98,7 +98,7 @@ known", and in `changelog.md` *What this does not cover*:
 ```
 
 ```aicd
-verdict: fixed 2d203d523
+verdict: fixed a155d57d3
 answer: the grounds of a settlement, a weighing and a ruling open with the blob of the text they were made on, and a search takes only a decision on the text at the head; the filing step is matched by its `how:` line too.
 ```
 
