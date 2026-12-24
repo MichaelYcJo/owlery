@@ -12,7 +12,7 @@
 // sentence and keeps the pull request as it was, stands in
 // `chain-pull-request.test.ts`, and the calls of gh one by one in
 // `pull-request.test.ts`.
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
@@ -20,7 +20,7 @@ import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
 import type { SentBranch } from "../src/daemon/merged-meanwhile";
-import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
+import { clearedBody, followCleared, sendHead } from "../src/daemon/pull-request-send";
 import { commitInspection } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { PULL_REQUEST_URL, bareRemote, ghStandIn } from "./chain-run";
@@ -414,5 +414,25 @@ describe("the sending of a cleared head", () => {
     on.gh.answer("create", {});
     on.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) });
     expect(await on.send()).toBe("gh pr view printed no pull request Owlery reads");
+  });
+});
+
+describe("the rewrite of a followed pull request's body", () => {
+  it("goes by the list of the first of the branch's names that holds the pull request followed, asks for no name after it, and goes by the first name's list where none holds it (#1899, round 1 finding 3)", async () => {
+    const on = await cleared();
+    const pull = (number: number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: on.main, body: "", isCrossRepository: false });
+    const gh = join(on.base, "gh-by-head");
+    const calls = join(on.base, "listed-heads");
+    // Each list holds two of the repository's, so no body is written.
+    for (const [first, second, gives, asked] of [
+      [[2, 3], [1, 4], BRANCH, `person-named\n${BRANCH}\n`],
+      [[1, 3], [2, 4], "person-named", "person-named\n"],
+      [[2, 3], [], "person-named", `person-named\n${BRANCH}\n`],
+    ] as const) {
+      writeFileSync(calls, "");
+      standIn(gh, `echo "$4" >> '${calls}'; case "$4" in person-named) echo '${JSON.stringify(first.map(pull))}' ;; *) echo '${JSON.stringify(second.map(pull))}' ;; esac`);
+      expect(await followCleared({ cli: { ...on.cli, gh: [gh] }, worktree: on.repo, branches: ["person-named", BRANCH], url: pull(1).url, head: head(on.repo), bodyFile: join(on.base, "body.md"), body: () => Promise.reject(new Error("no body is owed")) })).toEqual({ listed: 2, branch: gives });
+      expect(readFileSync(calls, "utf8")).toBe(asked);
+    }
   });
 });

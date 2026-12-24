@@ -197,7 +197,9 @@ describe("a pull request a person opened and merged while the daemon looked for 
     const branch = branchOf(a);
     const at = head(a.worktree);
     await stood.d.close();
-    git(a.worktree, "push", "--quiet", "--set-upstream", "origin", "HEAD~1:refs/heads/person-named");
+    git(a.worktree, "push", "--quiet", "origin", "HEAD~1:refs/heads/person-named");
+    git(a.worktree, "config", `branch.${branch}.remote`, "origin");
+    git(a.worktree, "config", `branch.${branch}.merge`, "refs/heads/person-named");
     const own = { number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false, headRefOid: at, body: "" };
     // A gh that lists open pull requests by their head branch, those of the branch's own name from a file the case writes, fails each list of merged ones, and leaves every other call to the stand-in.
     const byHead = join(stood.made.base, "gh-by-head");
@@ -209,6 +211,7 @@ describe("a pull request a person opened and merged while the daemon looked for 
     await c.message("ready");
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toContain("Owlery could not tell whether a pull request of the branch merged already");
+    expect(git(a.worktree, "config", `branch.${branch}.merge`).trim()).toBe("refs/heads/person-named");
     writeFileSync(answer, JSON.stringify([own, { ...own, number: 2, url: "https://github.com/owner/project/pull/2" }]));
     gh.answer("view", viewed(1, "OPEN", at));
     gh.answer("list", { out: JSON.stringify([own]) });
