@@ -477,6 +477,27 @@ describe("the check of the records (H3 of #1148)", () => {
     expect(gate(copy, ["--decide", "--base", RELEASE], copy.env)).toMatchObject({ status: 0, stdout: "suite\n", pnpm: [] });
   });
 
+  it("runs against the release branch where it and origin/main leave HEAD as many commits, so the check its workflow names judges and not the released one (H3)", async () => {
+    const copy = await checked("import sys\nprint('the released check')\nsys.exit(1)\n");
+    const cut = git(copy.repo, "rev-parse", RELEASE).trim();
+    git(copy.repo, "update-ref", "refs/remotes/origin/main", cut);
+    git(copy.repo, "checkout", "--quiet", "-b", "moving", RELEASE);
+    write(copy.repo, ".github/workflows/owlery-inspection.yml", workflowText("9.9.10"));
+    commitAll(copy.repo, "chore: the version moves on the release branch");
+    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, "HEAD");
+    git(copy.repo, "checkout", "--quiet", "topic");
+    const owlery = join(copy.base, "github", "owlery.git");
+    write(owlery, "pr-check/skills/code-review/scripts/chain_check.py", "print('the newer check')\n");
+    commitAll(owlery, "the newer check");
+    git(owlery, "tag", "v9.9.10");
+    const counts = ["origin/main", RELEASE].map((ref) => git(copy.repo, "rev-list", "--count", `${ref}..HEAD`).trim());
+    expect(counts).toEqual(["1", "1"]);
+    const ran = gate(copy, [], copy.env);
+    expect(ran.stdout).toContain(` against ${RELEASE} at ${git(copy.repo, "rev-parse", RELEASE).trim().slice(0, 12)}, as a ready pull request.\n`);
+    expect(ran.stdout).toContain("\nthe newer check\n");
+    expect([ran.status, ran.pnpm]).toEqual([0, EVERY]);
+  });
+
   it("goes on to its course, with the exit code the course gives, where the check refuses nothing, where its address does not answer and where it stopped at an error, each said in one line (S11)", async () => {
     const passing = await checked("print('passed')\n");
     const course = `The change since ${RELEASE} at ${git(passing.repo, "rev-parse", RELEASE).trim().slice(0, 12)} holds apps/desktop/src/x.ts, which is no document${FIRST}${NO_RECORD}`;

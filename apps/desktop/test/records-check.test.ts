@@ -8,7 +8,7 @@
 // reaches the network. A case whose fact is not what the check refuses puts a
 // check of its own at the version's tag, which says what it was handed.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -238,20 +238,23 @@ describe("the records check", () => {
     expect(existsSync(join(made.repo, "agentory", "README.md"))).toBe(true);
   });
 
-  it("ends by the signal that cuts it short, with the check's process ended and its folder gone (S9)", async () => {
+  it("ends by the signal that cuts it short, a request to end or a quit, with the check's process ended and its folder gone (S9)", async () => {
     const made = await built.copy(cleanups);
     const noted = join(made.base, "pid");
     tagged(made, "9.9.9", `import os, time\nopen(${JSON.stringify(`${noted}.part`)}, "w").write(str(os.getpid()))\nos.rename(${JSON.stringify(`${noted}.part`)}, ${JSON.stringify(noted)})\ntime.sleep(60)\n`);
     const before = standing(made);
-    const child = spawn(process.execPath, [COMMAND, "origin/main"], { cwd: made.repo, env: environment(made), stdio: "ignore" });
-    const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on("close", (_code, signal) => resolve(signal)));
-    await until(() => existsSync(noted) || undefined, "the check to start");
-    const pid = Number(readFileSync(noted, "utf8"));
-    expect(standing(made).left).not.toBe("");
-    child.kill("SIGTERM");
-    expect(await ended).toBe("SIGTERM");
-    await until(() => !runs(pid) || undefined, "the check's process to end");
-    expect(standing(made)).toEqual(before);
+    for (const signal of ["SIGTERM", "SIGQUIT"] as const) {
+      const child = spawn(process.execPath, [COMMAND, "origin/main"], { cwd: made.repo, env: environment(made), stdio: "ignore" });
+      const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on("close", (_code, by) => resolve(by)));
+      await until(() => existsSync(noted) || undefined, "the check to start");
+      const pid = Number(readFileSync(noted, "utf8"));
+      expect(standing(made).left).not.toBe("");
+      child.kill(signal);
+      expect(await ended).toBe(signal);
+      await until(() => !runs(pid) || undefined, "the check's process to end");
+      expect(standing(made), signal).toEqual(before);
+      rmSync(noted);
+    }
   });
 });
 
@@ -297,7 +300,7 @@ describe("a records check that could not run (S8)", () => {
     refused(made, `No workflow stands at ${WORKFLOW} in the merge of HEAD and origin/main, so no copy of the check is named.`);
   });
 
-  it("names the address that does not answer, and one that takes the call and never answers it, at the bound of the call", async () => {
+  it("names the address that does not answer, and one that takes the call and never answers it, at the bound of the call, and goes on past an origin that never answers", async () => {
     const made = await built.copy(cleanups);
     refused(made, /^The check's copy could not be taken from https:\/\/github\.com\/MichaelYcJo\/owlery\.git: fatal: /u, undefined, environment(made, {}, `file://${join(made.base, "nowhere")}/`));
     // The system takes the connection for the listening socket, and nothing here ever answers it.
@@ -306,6 +309,13 @@ describe("a records check that could not run (S8)", () => {
     cleanups.push(() => new Promise<void>((resolve) => void silent.close(() => resolve())));
     const at = `http://127.0.0.1:${String((silent.address() as AddressInfo).port)}/`;
     refused(made, "The check's copy could not be taken from https://github.com/MichaelYcJo/owlery.git: it did not answer in 2 s.", undefined, environment(made, { RECORDS_CHECK_BOUND_MS: "2000" }, at));
+    // The question put to the base's remote is a call of its own, with a bound of its own.
+    tagged(made, "9.9.9", telling("the check of the tag"));
+    git(made.repo, "remote", "set-url", "origin", `${at}origin.git`);
+    const unasked = check(made, undefined, environment(made, { RECORDS_CHECK_BOUND_MS: "2000" }));
+    expect(unasked.stdout).toContain("The run may differ from the job's: origin did not answer whether origin/main is behind it.\n");
+    expect(unasked.stdout).toContain("\nthe check of the tag\n");
+    expect(unasked.status).toBe(0);
   });
 
   it("names a PATH with no python3, and one whose python3 is too old", async () => {

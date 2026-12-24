@@ -5,7 +5,7 @@ Issue #1148: the check of a work item's records on its pull request in Owlery's 
 ## What changes
 
 - **A command runs the pull request's check on this machine.** At the top of Owlery's repository, `node scripts/records-check.mjs <base>` takes the copy of the check that the pull request would take, has it judge the commit checked out as a ready pull request into `<base>`, and prints each refusal. It exits 0 where the pull request's check would pass, 1 where it would refuse, and 2 where the check could not run. It says where its run differs from the pull request's, such as a base behind its remote or records that are not committed, and it leaves nothing in the worktree.
-- **The broad gate stops at such a refusal.** `node scripts/gate.mjs` runs that check against the nearest of `origin/main` and the release branches, before the typecheck and the tests. A refusal ends the gate with 1. Where the check could not run, as with no network, the gate says so in one line and goes on.
+- **The broad gate stops at such a refusal.** `node scripts/gate.mjs` runs that check against the nearest of `origin/main` and the release branches, a release branch where the two are equally near, before the typecheck and the tests. A refusal ends the gate with 1. Where the check could not run, as with no network, the gate says so in one line and goes on.
 - **A direct run of `chain_check.py` leaves no `__pycache__` folder beside it**, unless `PYTHONPYCACHEPREFIX` names a folder for Python's bytecode.
 
 ## What to know
@@ -18,4 +18,4 @@ Issue #1148: the check of a work item's records on its pull request in Owlery's 
 
 | Date | Change | Why | Source |
 |---|---|---|---|
-| 2026-12-24 | Before the orchestrator opens a work item's pull request, and before each push to its open and ready one, it runs `node scripts/records-check.mjs` against the branch the work item merges into, and goes on at exit 0 alone. | The plugin's preflight passed records that the pull request's check then refused. | Issue #1148, commit 17a6dd0b5 |
+| 2026-12-24 | Before the orchestrator opens a work item's pull request, and before the push after which it waits on the checks to merge it, it runs `node scripts/records-check.mjs` against the branch the work item merges into, with the pull request's body in `--body <file>`, and opens the pull request or waits on its checks at exit 0 alone. The push of a step that still owes a round or an inspection does not wait for it. | The plugin's preflight passed records that the pull request's check then refused. | Issue #1148, commit 17a6dd0b5 |

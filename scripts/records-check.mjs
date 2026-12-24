@@ -24,9 +24,10 @@
 //
 // A run writes no ref, no stash entry and no worktree entry, and leaves the
 // worktree as it was. Its folder stands under the system's temporary folder
-// and goes when the run ends, at a signal that can be caught too. The module
-// imports Node's own modules alone, since `scripts/gate.mjs` loads its modules
-// in a job that installs nothing (apps/desktop/test/records-check.test.ts).
+// and goes when the run ends, at an interrupt, a quit, a hang-up and a request
+// to end too. The module imports Node's own modules alone, since
+// `scripts/gate.mjs` loads its modules in a job that installs nothing
+// (apps/desktop/test/records-check.test.ts).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -163,7 +164,7 @@ export async function recordsCheck(top, base, { inspecting = false, body = null 
       say(`The run's folder could not be removed: ${/** @type {Error} */ (error).message}.`);
     }
   };
-  const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+  const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"]);
   const cut = (/** @type {NodeJS.Signals} */ signal) => {
     stop();
     clear();
