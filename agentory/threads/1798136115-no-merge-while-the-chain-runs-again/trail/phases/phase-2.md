@@ -14,8 +14,8 @@
 | Scenario 32, as built | 8 s before the second change | green |
 | Scenario 32, the plan's order with short waits | a `git commit` of the first change held until the second is stored and the hook is gone | red on the first change's rows |
 | Scenario 32, as built, with short waits | the same `git commit` held until the second change is stored | green |
-| Moved head, old order | 1.5 s between letting git go and the commit (F5) | red: "Pull request #1 is open." and no stop |
-| Moved head, old order | one more read of `routing.md` (F5) | red, the same way |
+| Moved head, old order | 1.5 s between letting git go and the commit (F5) | red: the stage opened the pull request, and the wait for the stopped chain ran out |
+| Moved head, old order | one more read of `routing.md` (F5) | red: the wait for the stopped chain ran out |
 | Moved head, as #1984 left it | both: the further read, and 1.5 s between the commit and letting git go | green |
 
 **Seen red.** Two breaks at 7370bfc5b, each with its own case: the hook of the case "merges nothing from the person's change away from the merge on" in `apps/desktop/test/chain-pull-request.test.ts` lets every commit through, and `apps/desktop/src/daemon/daemon-pull-request.ts#runPullRequest` no longer compares the head.
