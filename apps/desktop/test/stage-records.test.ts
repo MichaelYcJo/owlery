@@ -442,7 +442,7 @@ describe("the part of the branch the inspector is handed (#516)", () => {
       return toInspection(repo, main);
     });
     expect(on.step).toMatchObject({ run: 2, owed: [] });
-    expect(on.target).toBe(`${on.gate} against main`);
+    expect(on.target).toBe(`${on.gate} against main@${git(on.repo, "rev-parse", "main").trim()}`);
     const prompt = promptText(on.prompt);
     expect(prompt).toContain(`\n- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${cleared}\`, and a commit after it lapsed that inspection\n`);
     // Git lists the paths in their order, and `agentory/` comes before `later.txt`.
@@ -455,7 +455,7 @@ describe("the part of the branch the inspector is handed (#516)", () => {
     expect(on.mayResume).toBeNull();
     await on.verdict();
     expect(inspectionAt(on.repo)).toContain(`\n## Run 2\n`);
-    expect(inspectionAt(on.repo)).toContain(`\ntarget: ${on.gate} against main\nVerdict: cleared\n`);
+    expect(inspectionAt(on.repo)).toContain(`\ntarget: ${on.gate} against main@${git(on.repo, "rev-parse", "main").trim()}\nVerdict: cleared\n`);
   });
 
   it("hands the inspector the whole branch since its base where the commit the newest inspection names is no ancestor of the gate's commit: a rebase onto a base that gained a commit leaves the cleared commit off the branch", async () => {

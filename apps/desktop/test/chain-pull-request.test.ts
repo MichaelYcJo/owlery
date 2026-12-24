@@ -128,7 +128,7 @@ describe("the pull request stage of a work item's chain", () => {
     const gate = commitAll(a.worktree, "chore: record review round 1");
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
-    expect(targets).toEqual([`${gate} against release/x`]);
+    expect(targets).toEqual([`${gate} against release/x@${git(a.worktree, "rev-parse", "release/x").trim()}`]);
     const create = gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
   });
