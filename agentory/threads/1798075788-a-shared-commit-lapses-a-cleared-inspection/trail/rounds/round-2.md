@@ -27,6 +27,11 @@ The behaviour is right as it stands: the daemon's other reads of commits run und
   // Asked under the daemon's own environment, which holds the person's `safe.directory`: a refusal here would read as two names that share nothing. No setting of a merge and no attributes file changes which commits git prints, and one that does, as `core.useReplaceRefs`, changes the daemon's other reads of commits alike.
 ```
 
+```aicd
+verdict: fixed 8a1929395
+answer: the comment names what changes the answer and what does not.
+```
+
 ## Confirmations
 
 ```aicd
