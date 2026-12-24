@@ -6,8 +6,10 @@
 // round's settlement, the weighing of its open `should` findings, the
 // orchestrator's fold and its ruling on a stage's questions, with the role a ruling's prompt names and the round its stage
 // is listed at. Each case calls a function with the values the chain's run
-// holds once the session's answer is read, and starts no process. The
-// daemon's writes, commits and take-backs in their order, a hook that
+// holds once the session's answer is read, and starts no process. One case
+// has `src/daemon/record-judgment.ts` make a judgment's writes with
+// stand-ins for the daemon's acts, where a step is not written. The
+// daemon's writes and commits in their order, a hook that
 // refuses a commit among them, stand in `chain-judgments.test.ts`,
 // `chain-handover.test.ts` and `chain-inspection.test.ts`.
 import { join } from "node:path";
@@ -15,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import type { Ruling } from "../src/daemon/chain/judgments";
 import { followUpStep } from "../src/daemon/chain/settlement";
 import { withStep } from "../src/daemon/decision-record-text";
+import { type JudgmentActs, recordJudgment } from "../src/daemon/record-judgment";
 import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
 
 const DIRECTORY = "/worktrees/judged/agentory/threads/1796778497-judged";
@@ -133,6 +136,17 @@ describe("a settlement whose blocks the record holds from an earlier run (#1807)
     const { writes: fresh, ...as } = settlementRecord(given);
     expect(rest).toEqual(as);
     expect(writes).toEqual([{ ...fresh[0], found: 7 }, { ...fresh[1], found: 1 }]);
+  });
+});
+
+describe("a settlement whose step was not written (`record-judgment.ts#recordJudgment`)", () => {
+  it("takes the decision written before it out of the record again, stops with the step's sentence and commits nothing (#1942 S12)", async () => {
+    const settled = [{ finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." }];
+    const judgment = settlementRecord({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings: [{ number: 2, heading: "### 2. The farewell misses its comma" }], branch: "judged", blob: BLOB });
+    const did: unknown[] = [];
+    const acts = { decided: () => ({ id: 7 }), record: { leftStep: () => undefined, withdrawn: (id: number, written: unknown) => void did.push([id, written]) }, chainCommit: async () => void did.push("commit") } as unknown as JudgmentActs;
+    await expect(recordJudgment(acts, { id: 1 } as Parameters<typeof recordJudgment>[1], DIRECTORY, judgment)).rejects.toThrow("the step that files the follow-up issues was not written into the work item's record of decisions");
+    expect(did).toEqual([[1, { decisions: [7], steps: [] }]]);
   });
 });
 
