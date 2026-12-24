@@ -16,7 +16,7 @@
 import { describe, expect, it } from "vitest";
 import { frameFoot } from "../src/daemon/chain/record-names";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
-import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import { type BesideItem, type BesideReads, batchAtFrame, frameMarkOf, workItemsBeside } from "../src/daemon/stages-before-build";
 import { NAME, TODAY } from "./chain-work-item";
 
@@ -54,6 +54,17 @@ describe("the batch a frame leaves", () => {
     expect(labels("inspection-alone")).toEqual([["Inspection only"]]);
     // The Owl Chain's skeleton offers more routes than the inspection alone, so the skeleton is what the question's options stand on.
     expect(labels()).not.toEqual([["Inspection only"]]);
+  });
+
+  it("asks the route a second time in no batch of a frame that runs again, and adds nothing to a batch where no frame or another stage was taken back, to one of no question and for a reframe (S9 of #1940)", () => {
+    const left = routingText(NAME, "owlery/cleared-work", TODAY, null, { route: "left", destination: "stop", answered: TODAY }, 52).replace("| Planning | the session |", "| Planning | framer |");
+    const routing = judgedRoutingText(left, { route: "inspection", grounds: "One file's greeting changes.", look: null }, null, TODAY);
+    const asks = (question: string): string => `# Questions for the planner: cleared work\n\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n| Q1 | ${question} | a person | (a) Yes. | (a) | open |\n`;
+    const first = batchAtFrame("", asks("Does it end?"), routing) ?? "";
+    const again = { kind: "local", decided: "The frame stage runs again whole, since its first answer was not committed.", grounds: "It was refused again.", by: "owlery" } as const;
+    const taken = withDecision(first, again);
+    expect(readDecisionRecord(batchAtFrame(taken, asks("Is it blue?"), routing) ?? "").questions.map(({ asks: each, sets }) => sets ?? each)).toEqual(["Does it end?", "route", "Is it blue?"]);
+    expect([batchAtFrame(taken, asks("Does it end?"), routing), batchAtFrame(first, asks("Is it blue?"), routing), batchAtFrame(taken, asks("Is it blue?"), routing, undefined, 1), batchAtFrame(withDecision(withNoBatch("", "None."), again), asks("Is it blue?"), routing), batchAtFrame(withDecision(first, { ...again, decided: "The build of phase 1 runs again whole, since its first answer was not committed." }), asks("Is it blue?"), routing)]).toEqual([null, null, null, null, null]);
   });
 });
 

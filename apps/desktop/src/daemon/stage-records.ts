@@ -31,7 +31,7 @@ import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { BUILT_BY_TRAILERS_READ, GATE_FAILURES_FOLDER, GATE_SUBJECT, VERDICT_SUBJECT, failureFile, failureSubject } from "./chain/record-names";
 import { type ChainBase, batchesSince } from "./chain/standing";
-import { ChainStop } from "./chain/says";
+import { ChainStop, withheldSays } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
 import type { Carried, Standing, Step } from "./chain/step";
@@ -48,6 +48,7 @@ import { GATE_FILE, INSPECTION_FILE, type Verdict, baseWord, gateText, holdsNote
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { commitNamed, commitsOutside, diffBetween, fileAt, heldCommit, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
@@ -348,7 +349,9 @@ async function memoRowsUnread(worktree: string, standing: Standing, inspected: s
  *
  * Where `offersUndecided` is false, which the daemon's chain gives past the
  * ceiling of rulings, a verdict that reads `undecided` is refused the same
- * way, and nothing is written. It gives the verdict the section stands as.
+ * way, and nothing is written. The commit the daemon keeps names, as what
+ * follows it, the sentence a `withheld` verdict stops the chain with. It
+ * gives the verdict the section stands as.
  */
 export async function recordVerdict(
   place: Place,
@@ -395,6 +398,6 @@ export async function recordVerdict(
   const newest = readInspection(written).verdicts.at(-1);
   if (newest === undefined) throw new ChainStop("the section appended to the inspection holds no verdict");
   if (given.offersUndecided === false && newest.is === "undecided") throw new ChainStop("its verdict is `undecided`, and this inspection offered `cleared` and `withheld` alone, since the ceiling of rulings is past");
-  await commitRecords(place, [file], VERDICT_SUBJECT, { write: () => writeRecordFile(worktree, file, written), refused: given.refused }, inTurn);
+  await commitRecords(place, [file], VERDICT_SUBJECT, { texts: [[file, written]], then: keptThen("inspection", step.round, [], newest.is === "withheld" ? withheldSays(newest.says ?? "") : null), refused: given.refused }, inTurn);
   return newest;
 }

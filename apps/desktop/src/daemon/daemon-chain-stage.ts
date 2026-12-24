@@ -45,6 +45,7 @@ import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
+import { type CommitKeeper, commitKeeper } from "./stage-commit-kept";
 import { type BaseReads, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
@@ -54,12 +55,13 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { type Hold, type HeldAccount, type PastHold, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
-/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and, from the round records, the decision that the rounds are not converging, the `follow-up` of a settlement and the weighing of a round whose `should` findings leave nothing to judge (`daemon-chain-run.ts`). */
+/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree or on a stage whose first answer was not committed (`cut-commit.ts`), and, from the round records, the decision that the rounds are not converging, the `follow-up` of a settlement and the weighing of a round whose `should` findings leave nothing to judge (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
 
 /** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainStageOptions {
   now?: () => number;
+  runDir?: string;
   roleAdapter: Pick<RoleAdapter, "features">;
 }
 
@@ -183,7 +185,10 @@ export class ChainStageSubject {
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
    * changed or removed between the session's start and its end, or a commit
    * the session made adds or changes one, that the base's `Committed env
-   * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`). It
+   * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`);
+   * and what keeps the stage's commit in the run folder until it stands
+   * (`stage-commit-kept.ts#commitKeeper`), which a stage whose commit the
+   * chain's next run can finish hands to it (`stage-commit.ts#Place.keep`). It
    * takes and commits what the stage left, and what it gives is what this
    * gives. An answer whose `leaves:` block the reader refuses fails the stage,
    * as `after` throwing does. The stage is `finished` where it
@@ -238,7 +243,7 @@ export class ChainStageSubject {
    * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`), and a
    * session that goes on and fails fails the stage as any other does.
    */
-  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
+  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null, keep: CommitKeeper) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
     await this.pullRequest.mergedMeanwhile.atTurn(workItemId, "stage");
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(workItemId);
@@ -315,7 +320,8 @@ export class ChainStageSubject {
         const change = stageChange(leftStepsOf(session.info.answer), role.role, local, () => {
           marked = true;
         });
-        left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change) };
+        const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
+        left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change, keep) };
       } catch (error) {
         if (this.closed) throw error;
         failure = afterFailure(error);

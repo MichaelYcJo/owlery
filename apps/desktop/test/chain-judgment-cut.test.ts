@@ -7,8 +7,8 @@
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
-// process of its own with `SIGKILL` while a git hook holds the commit
-// (`killed-commit.ts`). The others copy the work item's directory in the
+// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a git
+// hook holds the commit. The others copy the work item's directory in the
 // hook, as the daemon left it when it asked git for the commit, let the
 // hook refuse, close the daemon, and put that copy back, which is the tree
 // such an end leaves. Each then starts another daemon on the same run
@@ -26,8 +26,8 @@ import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from ".
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
+import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
-import { killedInCommit } from "./killed-commit";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -211,7 +211,7 @@ describe("a settlement cut between its write and its commit", () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roundsCeiling: 1 });
     await stood.d.close();
     const { worktree, id } = stood.workItems[0]!;
-    await killedInCommit(cleanups, stood, SUBJECT, "settlement");
+    await killedAt(cleanups, stood, { worktree, subject: SUBJECT, roles: "settles" });
     expect([judgments(worktree), closesAt(worktree).map(([, verdict]) => verdict)]).toEqual([[], [null, null, null]]);
     expect(readDecisionRecord(inWorktree(worktree)).decisions).toHaveLength(1);
 

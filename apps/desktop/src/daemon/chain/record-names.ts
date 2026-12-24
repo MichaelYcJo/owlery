@@ -159,6 +159,9 @@ export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build
 /** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
 export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
 
+/** The subject of the commit of the decision that says why a stage runs again whose first answer was not committed (`cut-commit.ts#finishCut`). */
+export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
+
 /**
  * Whether a commit's subject is one that Owlery's commits of a work item's
  * records carry: the subjects above, and those the modules that commit a
@@ -178,7 +181,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * that commit where it changed a record the build does not write.
  */
 export function isRecordSubject(subject: string): boolean {
-  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT].includes(subject)) return true;
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, CUT_STAGE_SUBJECT].includes(subject)) return true;
   return [
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,
