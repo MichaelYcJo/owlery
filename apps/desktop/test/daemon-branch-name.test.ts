@@ -151,6 +151,7 @@ describe("the commit of a renamed branch's new name", () => {
     await rename(c, a.id);
     held.release();
     await committed(a.worktree, ["chore: record the person's reversal of decision 1", RENAMED_ROUTING_SUBJECT]);
+    expect([newest(a.worktree).paths, git(a.worktree, "show", "--name-only", "--format=", "HEAD~1").trim()]).toEqual([[ROUTING], RECORD]);
   });
 
   it("is not owed where the rename could not write the routing, whose file and whose text at the head then both name the old branch, and is owed once a person writes the row", async () => {
