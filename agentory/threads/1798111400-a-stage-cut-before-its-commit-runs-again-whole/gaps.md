@@ -4,7 +4,7 @@
 
 ```aicd
 unverified: 1
-item: The suite, the repository-wide lint and the typecheck of the gate, the test files outside the 137 the phase ran that read its paths among them.
+item: The suite, the repository-wide lint and the typecheck of the gate, the test files that read the change's paths and that no phase ran among them.
 answerer: the broad run
 state: open
 ```
