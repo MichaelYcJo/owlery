@@ -8,6 +8,6 @@
 
 ## Not done
 
-The history in which the branch took back the common commit before its inspection, and the base then gained that commit, lapses in neither reader (`trail/phases/phase-1.md` *A history the frame does not list, which stands*). The conditions on the paths are out of `frame/design.md` *Scope*, so the build adds none for it.
+The history in which the branch took back the common commit before its inspection, and the base then gained that commit, lapses in neither reader (`trail/phases/phase-1.md` *A history the frame does not list, which stands*). The conditions on the paths are out of `frame/design.md` *Scope*, so the build adds none for it, and #1948 holds it.
 
 The inspection prompt's sentences on what the branch changed of the check still say "since the commit it last shared with its base" where there is more than one (`apps/desktop/src/daemon/chain/test-runner-lines.ts`). No answer of a reader stands on them.

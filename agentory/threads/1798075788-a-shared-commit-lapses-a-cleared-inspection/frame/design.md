@@ -21,7 +21,7 @@ Out:
 
 - A base that takes squash merges alone. The other branch's commit does not enter it, so the squash commit is a change of the base, and a path it moved is read as one.
 - The other readers of one shared commit: round 1's diff, the config changes the inspection's prompt names, where a build's phases start, and the check's list of the paths a pull request changes. None of them is read to lapse an inspection. The report names them for an issue.
-- Which paths lapse an inspection. The conditions on the paths stay as they are, and what they are compared with changes.
+- Which paths lapse an inspection. The conditions on the paths stay as they are, and what they are compared with changes. A history they miss stands in #1948: the branch reverted the common commit before its inspection, and the base gained that commit after it.
 - The reading of a merge's resolution, which reads the merge commit alone.
 
 ## User scenarios & acceptance *(mandatory)*
@@ -42,10 +42,10 @@ In each row, two work item branches hold one commit, the first one reaches the b
 | L6 the shared commits conflict with each other | Given a file at which git's merge of the shared commits conflicts, when the base resolved it otherwise and the head's merge keeps its own side, then both readers say it lapsed at that file | a case |
 | L7 a check's name came with the merge | Given two shared commits and a branch that changed a workflow, when a merge after the cleared commit brings a name in `Test runner`, then the daemon says it lapsed. Where the cleared commit already held the merge that brought the name, that name does not lapse it | a case for each, in both orders |
 | N1 more than two shared commits | Given a branch that holds a commit of two other branches, both merged by a merge commit, then S2 and L1 hold | a case |
-| N2 git cannot merge the shared commits | Given a git whose `merge-tree --write-tree` fails, as one older than 2.38, and two shared commits, then each path at which the cleared commit and the head differ lapses the inspection, the closing records aside, as where the two share no commit today | a case with a git that refuses the command |
+| N2 git cannot merge the shared commits | Given a git whose `merge-tree --write-tree` fails, as one older than 2.38, and two shared commits, then each path at which the cleared commit and the head differ lapses the inspection, the closing records aside, as where the two share no commit today. Where the cleared commit and the head share different commits with the base, each path a merge may have left without the base's content lapses it too, so a merge with `-s ours` does not stand | a case with a git that refuses the command |
 | N3 one shared commit | Given a branch and a base with one shared commit, then the answers are those of today | the cases that stand in `apps/desktop/test/commit-reads.test.ts` and `apps/desktop/test/pr-check-gate.test.ts`, unchanged |
 
-At a file where the shared commits conflict, the shared state holds git's conflict marks. A merge that dropped nothing there can still lapse the inspection, as it does today (`frame/grounding.md` F5). The frame keeps that side of the error: it costs a new inspection.
+At a file where the shared commits conflict, the shared state holds git's conflict marks, or one side whole where the file is binary or one side deleted it. So both readers take each path git names in conflict as one the base moved, whatever git wrote there. A merge that dropped nothing there can still lapse the inspection, as it does today (`frame/grounding.md` F5). The frame keeps that side of the error: it costs a new inspection.
 
 ## User flow
 
@@ -55,7 +55,7 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The shared state of two names.** The shared commits are what `git merge-base --all <one> <other>` prints. With none, or where git names no commit, there is no shared state. With one, it is that commit. With more, taken in the order of their ids, it is the result of `git merge-tree --write-tree` of the first two, then of that result and the next, each result standing as a commit whose parents are the two it merged, so git finds their own shared commits. A run that exits 1, which is a conflict, gives the tree git wrote. A run that exits otherwise gives no shared state. The daemon runs the merge with no global and no system configuration of git, as it reads a merge's resolution. The reading writes objects, and no ref, no index and no file of a worktree | the daemon and the check, which have to give one answer; phase 2's cases |
+| H1 | **The shared state of two names.** The shared commits are what `git merge-base --all <one> <other>` prints. With none, or where git names no commit, there is no shared state. With one, it is that commit. With more, taken in the order of their ids, it is the result of `git merge-tree --write-tree` of the first two, then of that result and the next, each result standing as a commit whose parents are the two it merged, so git finds their own shared commits. A run that exits 1, which is a conflict, gives the tree git wrote and the paths git names in conflict. A run that exits otherwise gives no shared state. Where there is no shared state, or it conflicts at `agentory/config.json`, the daemon reads the name in `Test runner` at the base itself. The daemon runs the merge with no global and no system configuration of git, as it reads a merge's resolution. The reading writes objects, and no ref, no index and no file of a worktree | the daemon and the check, which have to give one answer; phase 2's cases |
 
 ## Rule changes
 
@@ -79,5 +79,7 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 
 - **Read the shared state once for a stage and hand it to every reader of the stage.** #1653 holds the same for the shared commit, in its third part.
 - **Give the prompts the shared state too.** Round 1's diff and the config changes the inspection's prompt names can show the base's work as the branch's where there is more than one shared commit. No open issue was found that holds it, and the report gives its text.
+
+Amended 2026-12-24 by the orchestrator after phase 1 (`trail/phases/phase-1.md` *Departures from the frame, for the framer and the round*): N2, the paragraph under the scenarios, H1 and *Scope* *Out*.
 
 Framed 2026-12-24 by framer, before the build.
