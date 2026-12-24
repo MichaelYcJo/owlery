@@ -140,8 +140,11 @@ describe("a rename git ends by itself", () => {
   it("puts the branch back where the config is locked too, which has git's own rename exit with an error once it moved the branch", async () => {
     const { repo, commit, refused, stands, worktree, locks } = await renaming();
     locks(worktree, "HEAD");
+    git(repo, "config", `branch.${NEW}.merge`, "refs/heads/elsewhere");
     locks(repo, "config");
-    expect(await refused()).toContain(`Owlery put the branch back under its name ${OLD}.`);
+    // A lock that stands through all of it keeps every section where it was.
+    expect(await refused()).toMatch(new RegExp(`Owlery put the branch back under its name ${OLD}\\.$`, "u"));
+    expect(git(repo, "config", "--get", `branch.${NEW}.merge`).trim()).toBe("refs/heads/elsewhere");
     expect(stands()).toEqual(whole(OLD, commit));
   });
 
@@ -151,7 +154,7 @@ describe("a rename git ends by itself", () => {
     // What the removal of a branch beside a held lock leaves of one that bore the new name.
     git(repo, "config", `branch.${NEW}.merge`, "refs/heads/elsewhere");
     locks(worktree, "HEAD");
-    expect(await refused()).toContain(`Owlery put the branch back under its name ${OLD}.`);
+    expect(await refused()).toMatch(new RegExp(`Owlery put the branch back under its name ${OLD}\\.$`, "u"));
     expect(git(repo, "config", "--get-regexp", "owlery").trim().split("\n").sort()).toEqual([`branch.${OLD}.description the branch's`, `branch.${NEW}.merge refs/heads/elsewhere`]);
   });
 
@@ -448,7 +451,7 @@ describe("a rename a hook of the repository holds until the limit ends git", () 
     process.env.GIT_DEFAULT_REF_FORMAT = format;
     const { repo, worktree, commit, stands, beforeMoveTo } = await renaming();
     expect(git(repo, "rev-parse", "--show-ref-format").trim()).toBe(format);
-    const [old, next] = [`owlery/"50%"&'s-첫`, `owlery/"60%"&'s-é`];
+    const [old, next] = [`owlery/"50%"&'s-ü`, `owlery/"60%"&'s-é`];
     await renameBranch(repo, OLD, old);
     git(repo, "config", "i18n.logOutputEncoding", "ISO-8859-1");
     const { ended } = hangingHook(cleanups, repo, at("preparing", "HEAD"));
