@@ -36,13 +36,14 @@ const CHANGE: RouteChange = { grounds: "One file of copy.", at: NOW };
 const namesNoRoute = (route: unknown): string => `${JSON.stringify(route)} names no route of a work item, so the route was not changed.`;
 
 /** What a change's decision reads, as the subject would read it, with each read it asks for noted in `read` by its name. */
-const changeReads = (read: string[], given: { item?: Partial<RoutedItem> | null; onOwlChain?: boolean; directories?: string[]; questions?: string; text?: string | null } = {}): ChangeReads<ChangedHeld> => {
+const changeReads = (read: string[], given: { item?: Partial<RoutedItem> | null; onOwlChain?: boolean; directories?: string[]; questions?: string; text?: string | null; goneByHand?: boolean } = {}): ChangeReads<ChangedHeld> => {
   const directories = given.directories ?? [DIRECTORY];
   return {
     workItem: (id) => {
       read.push("workItem");
       return given.item === null || id !== ITEM.id ? undefined : { item: { ...ITEM, ...given.item }, repository: { folder: "/repo" } };
     },
+    goneByHand: () => (read.push("goneByHand"), given.goneByHand ?? false),
     onOwlChain: () => (read.push("onOwlChain"), given.onOwlChain ?? true),
     directories: () => (read.push("directories"), directories),
     directory: () => (read.push("directory"), directories.length === 1 ? directories[0]! : null),
@@ -79,12 +80,18 @@ describe("whether the person's change of the route in the work item's view is ta
     }
   });
 
+  it("refuses a work item whose folder is gone by hand with the folder's name, before it reads the repository (#1922, C1)", () => {
+    const read: string[] = [];
+    expect(changeTaken(message(INSPECTION), changeReads(read, { goneByHand: true }))).toEqual({ refused: `Nothing was written into the work item, since its folder ${WORKTREE} is gone. Once its worktree stands there again on its branch, send again what was not written.` });
+    expect(read).toEqual(["workItem", "goneByHand"]);
+  });
+
   it("refuses a repository off the Owl Chain, and a work item whose pull request merged, before it reads the worktree's records", () => {
     const off: string[] = [];
     expect(changeTaken(message(INSPECTION), changeReads(off, { onOwlChain: false }))).toEqual({ refused: "The repository is not on the Owl Chain, so the work item has no route to change." });
     const merged: string[] = [];
     expect(changeTaken(message(INSPECTION), changeReads(merged, { item: { pullRequest: { state: "merged", number: 4 } } }))).toEqual({ refused: "The work item's pull request #4 merged, so no step of its route is left to run." });
-    expect([off, merged]).toEqual([["workItem", "onOwlChain"], ["workItem", "onOwlChain"]]);
+    expect([off, merged]).toEqual([["workItem", "goneByHand", "onOwlChain"], ["workItem", "goneByHand", "onOwlChain"]]);
     expect(changeTaken(message(INSPECTION), changeReads([], { item: { pullRequest: { state: "open", number: 4 } } }))).toMatchObject({ route: INSPECTION });
   });
 
@@ -94,14 +101,14 @@ describe("whether the person's change of the route in the work item's view is ta
     const earlier = join(WORKTREE, "agentory", "threads", "1795000000-earlier");
     const two: string[] = [];
     expect(changeTaken(message(INSPECTION), changeReads(two, { directories: [earlier, DIRECTORY] }))).toEqual({ refused: `Two directories of the worktree's records name the branch ${BRANCH}: agentory/threads/1795000000-earlier and ${PLACE}. Owlery cannot tell which is the work item's, so it does not change its route.` });
-    expect([direct, two]).toEqual([["workItem", "onOwlChain", "directories"], ["workItem", "onOwlChain", "directories"]]);
+    expect([direct, two]).toEqual([["workItem", "goneByHand", "onOwlChain", "directories"], ["workItem", "goneByHand", "onOwlChain", "directories"]]);
   });
 
   it("refuses where the record holds an open question of the batch that sets the route, which the person answers there, before it reads the routing, and takes the change once that question stands answered", () => {
     const question = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
     const read: string[] = [];
     expect(changeTaken(message(INSPECTION), changeReads(read, { questions: withBatchQuestion("", question) }))).toEqual({ refused: "The work item's batch asks its route. Answer it there." });
-    expect(read).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
+    expect(read).toEqual(["workItem", "goneByHand", "onOwlChain", "directories", "directory", "record"]);
     // A question of the batch that sets something else is no refusal.
     expect(changeTaken(message(INSPECTION), changeReads([], { questions: withBatchQuestion("", { ...question, sets: null }) }))).toMatchObject({ route: INSPECTION });
     // The batch's answer took the question, so the person's change of the view is the next word on the route.
@@ -135,7 +142,7 @@ describe("whether the person's change of the route in the work item's view is ta
   it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone, and takes the same route with another destination", () => {
     const none: string[] = [];
     expect(changeTaken(message({ route: "whole", destination: "pull-request" }), changeReads(none, { directories: [] }))).toEqual({ refused: 'The work item\'s route is already "Whole Owl Chain" and "Open the pull request".' });
-    expect(none).toEqual(["workItem", "onOwlChain", "directories", "directory", "record"]);
+    expect(none).toEqual(["workItem", "goneByHand", "onOwlChain", "directories", "directory", "record"]);
     expect(changeTaken(message({ route: "direct", destination: null }), changeReads([], { directories: [], item: { route: { route: "direct", destination: null, answeredAt: 0 } } }))).toEqual({ refused: 'The work item\'s route is already "Direct, no records".' });
     expect(changeTaken(message(INSPECTION), changeReads([], { directories: [] }))).toMatchObject({ route: INSPECTION });
     expect(changeTaken(message(INSPECTION), changeReads([], { directories: [], item: { route: null } }))).toMatchObject({ route: INSPECTION });
@@ -146,7 +153,7 @@ describe("whether the person's change of the route in the work item's view is ta
     const read: string[] = [];
     const taken = changeTaken(message(INSPECTION, "  One file of copy.\n "), changeReads(read));
     expect(taken).toEqual({ held: { item: ITEM, repository: { folder: "/repo" } }, route: INSPECTION, said: "One file of copy." });
-    expect(read).toEqual(["workItem", "onOwlChain", "directories", "directory", "record", `fileText ${FILE}`, "now"]);
+    expect(read).toEqual(["workItem", "goneByHand", "onOwlChain", "directories", "directory", "record", `fileText ${FILE}`, "now"]);
   });
 });
 

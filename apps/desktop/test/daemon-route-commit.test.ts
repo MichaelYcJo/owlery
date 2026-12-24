@@ -20,6 +20,7 @@ import { world } from "./worlds";
 import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
 import { cleanups, withStoredWorkItems, storedWorlds, logged } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
+import { STANDS_READ } from "./daemon-record-cases";
 import { standIn } from "./stand-ins";
 import { pause, STATE_MS, until } from "./waits";
 
@@ -162,6 +163,46 @@ describe("the commit of the person's change of the route in the work item's view
     held.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     await routeRests(c, a.id, null);
+  });
+
+  it("is refused for a work item whose folder a person removed by hand, with a sentence that names the folder, the stored route as it stood, no folder made and no commit, and the same change is taken and committed once the worktree stands there again (#1922, C1)", async () => {
+    const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Routed"]), QUICK);
+    const a = workItems[0]!;
+    declared(made, a);
+    const before = [git(made.repo, "for-each-ref"), storedItems(runDir)];
+    rmSync(a.worktree, { recursive: true });
+    c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
+    expect(await c.message("error", (m) => m.requestId === 1)).toMatchObject({ message: `Nothing was written into the work item, since its folder ${a.worktree} is gone. Once its worktree stands there again on its branch, send again what was not written.` });
+    expect([git(made.repo, "for-each-ref"), storedItems(runDir), existsSync(a.worktree)]).toEqual([...before, false]);
+    git(made.repo, "worktree", "prune");
+    git(made.repo, "worktree", "add", "--quiet", a.worktree, branchOf(a));
+    await change(c, 2, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
+  });
+
+  it.each([
+    ["git is asked where the worktree stands", STANDS_READ],
+    ["git commits the change", '[ "$1" = commit ]'],
+  ])("waits with no failed try where the folder goes while %s, and is committed once the worktree stands there again (#1922, C2)", async (_when, held_at) => {
+    const { c, d, made, runDir, workItems } = await withStoredWorkItems(stored(["Routed"]), QUICK);
+    const a = workItems[0]!;
+    declared(made, a);
+    const before = commitsIn(a.worktree);
+    const log = logged();
+    const held = heldGit(cleanups, made.base, held_at);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (held.waiting() ? true : undefined));
+    const under = d["wordCommits"].get(a.worktree);
+    rmSync(a.worktree, { recursive: true });
+    held.release();
+    await under;
+    await until(() => (d["routeRunning"].has(a.id) ? undefined : true), "the try to end");
+    expect([log.filter((line) => line.includes("route")), d["routeTries"].size, storedItems(runDir)[0]?.routeChange === null, existsSync(a.worktree)]).toEqual([[], 0, false, false]);
+    expect(lastOf(c, a.id)?.routeOwed).toBeNull();
+    git(made.repo, "worktree", "prune");
+    git(made.repo, "worktree", "add", "--quiet", a.worktree, branchOf(a));
+    await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
+    expect(commitsIn(a.worktree)).toBe(before + 1);
   });
 
   it("starts no try of the pass while the try made at the change is held in its commit, so where that try fails the next one waits the first wait and not its double (#987 R1, R2)", async () => {

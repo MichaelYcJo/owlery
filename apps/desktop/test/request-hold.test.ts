@@ -13,8 +13,10 @@
 import { describe, expect, it } from "vitest";
 import { type BatchItem, requestBatch } from "../src/shared/batch";
 import type { Chain } from "../src/shared/protocol-chain";
+import { NOTHING_RECORDED } from "../src/daemon/chain-records";
+import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { batchOwed, heldAgain, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "../src/daemon/request-hold";
+import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "../src/daemon/request-hold";
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const REQUEST = 4;
@@ -143,6 +145,17 @@ describe("who leaves a request", () => {
     expect(leavesAtStart(held({ chain: null }), reads(false, true, false))).toBe(false);
     expect(leavesAtStart(held({ request: null }), reads(false, true, false))).toBe(false);
     expect(read).toEqual([]);
+  });
+
+  it("reads from what the lists carry of a record the questions the reader gives of its text, each but its line, so an open one of the batch and an open one that parks stay apart (#1922, H2)", () => {
+    const record = readDecisionRecord(withAnswer(withQuestion(withBatchQuestion(withBatchQuestion("", ROUTE), { ...PARK, by: undefined }), PARK), 1, "Whole Owl Chain"));
+    const listed = recordSent({ record, issue: null, routeUnread: [], recorded: NOTHING_RECORDED, since: new Map() }).questions;
+    expect(record.questions.map(({ asked, state }) => [asked, state.is])).toEqual([["batch", "answered"], ["batch", "open"], ["park", "open"]]);
+    expect(heldRecord(listed)).toEqual({ questions: record.questions.map(({ line: _line, ...question }) => question) });
+  });
+
+  it("needs a word of the person's in a work item that holds no batch or an open question of it, and none in one whose batch is answered or asked nothing (#1922, Q3 and Q4)", () => {
+    expect([item(2, "framing"), item(2, "open"), item(2, "answered"), { ...item(2, "framing"), noBatch: "The framer left no question." }].map(needsWord)).toEqual([true, true, false, false]);
   });
 
   it("owes a work item its batch before a stage that builds where it names a request and holds no batch, and reads its batch only where it names one", () => {

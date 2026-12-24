@@ -62,6 +62,8 @@ export interface ArchiveUses {
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
   record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord" | "goneByHand" | "readFromBranch">;
+  /** Judges the work items that had no folder at the daemon's start, once their records were read (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). */
+  branchesReadAtStart: () => void;
   turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -90,6 +92,7 @@ export class ArchiveSubject {
   private readonly workItems: ArchiveUses["workItems"];
   private readonly panes: ArchiveUses["panes"];
   private readonly record: ArchiveUses["record"];
+  private readonly branchesReadAtStart: ArchiveUses["branchesReadAtStart"];
   private readonly turns: ArchiveUses["turns"];
   private readonly send: ArchiveUses["send"];
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
@@ -109,6 +112,7 @@ export class ArchiveSubject {
     this.workItems = uses.workItems;
     this.panes = uses.panes;
     this.record = uses.record;
+    this.branchesReadAtStart = uses.branchesReadAtStart;
     this.turns = uses.turns;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
@@ -185,7 +189,9 @@ export class ArchiveSubject {
    * (`start-reads.ts#readAtStart`), and the records of the archived work items
    * whose folder stands or whose store stands are read once the stores are
    * known (`daemon-record.ts#RecordSubject.readArchived`),
-   * so the first lists a client is sent carry them. The removals the read leaves to
+   * so the first lists a client is sent carry them. Then the requests of the
+   * work items that had no folder are judged
+   * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The removals the read leaves to
    * the daemon, which have no bound, are queued behind it, so the daemon
    * listens once the stores are owned and before those removals end, and a
    * creation, an archive, a restore or a delete queued after waits for them.
@@ -232,6 +238,7 @@ export class ArchiveSubject {
     }
     for (const [at, files] of committed.entries()) if (files !== null) this.record.readFromBranch(gone[at]!.held, files);
     this.record.readArchived();
+    this.branchesReadAtStart();
     // Each work item a store belongs to is listed with its folder removed and its store's records from now on.
     if (owned.length > 0) this.broadcastInbox();
   }

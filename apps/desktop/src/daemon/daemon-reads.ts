@@ -103,6 +103,8 @@ export interface ReadsUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
+  startRequest: (request: number) => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
@@ -131,6 +133,7 @@ export class ReadsSubject {
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
   private readonly workItems: ReadsUses["workItems"];
+  private readonly startRequest: ReadsUses["startRequest"];
   private readonly lateReversals: ReadsUses["lateReversals"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
@@ -150,6 +153,7 @@ export class ReadsSubject {
     this.isClosed = uses.isClosed;
     this.record = uses.record;
     this.workItems = uses.workItems;
+    this.startRequest = uses.startRequest;
     this.lateReversals = uses.lateReversals;
     this.repositories = uses.repositories;
     this.word = uses.word;
@@ -236,6 +240,9 @@ export class ReadsSubject {
     const each = async (held: Held): Promise<boolean> => {
       // The record of a work item whose folder is gone by hand goes first: it finds the directory the facts of the head are read by.
       const fromBranch = await this.readFromBranch(held, reads.get(held));
+      // The person's answers were the word a chain of the request waited for, and nothing else starts it once the branch says that they stand.
+      const request = fromBranch ? (this.store.workItem(held.item.id)?.item.request ?? null) : null;
+      if (request !== null) this.startRequest(request);
       return (await this.readBranch(held, reads.get(held))) || fromBranch;
     };
     const moved = [...recorded, ...(await Promise.all(open.map(each)))];

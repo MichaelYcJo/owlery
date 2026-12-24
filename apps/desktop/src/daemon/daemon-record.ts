@@ -118,6 +118,11 @@ export class RecordSubject {
     return this.storedRecord(item.id) === undefined && !existsSync(item.worktree);
   }
 
+  /** What the daemon holds of the records of a work item whose folder is gone by hand, or undefined where the folder is not. */
+  heldWithoutFolder(held: Held): RecordRead | undefined {
+    return this.goneByHand(held) ? (this.recordsRead.get(held.item.id) ?? NO_RECORD) : undefined;
+  }
+
   /** The branch asked for the records of a work item whose folder is gone by hand, or null where the folder is not and where no branch answers for it (`branch-record.ts#branchToAsk`). */
   private branchAsked(held: Held): BranchAsked | null {
     return this.goneByHand(held) ? branchToAsk(held, this.store.workItems()) : null;

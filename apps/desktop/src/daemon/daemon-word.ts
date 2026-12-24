@@ -19,8 +19,9 @@ import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText } from "./daemon-text";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
-import { type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, withReversal, withStepTaken } from "./decision-record-text";
+import { holdsWords, type OwedWords, owedWords, readDecisionRecord, withReversal, withStepTaken } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
+import { type BatchRecord, needsWord } from "./request-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
@@ -104,8 +105,8 @@ export interface WordUses {
   works: (workItemId: number) => boolean;
   /** The stage a pane's session runs in the work item, or null. */
   paneStageOf: (item: Held["item"]) => PaneStage | null;
-  /** A work item as its request's batch reads it, from the record in its worktree, with that record. */
-  batchItemOf: (held: Held) => BatchItem & { record: DecisionRecord | null };
+  /** A work item as its request's batch reads it, with its record (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`). */
+  batchItemOf: (held: Held) => BatchItem & { record: BatchRecord | null };
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
   /** Whether a store of an archive that removed the work item's folder stands (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
@@ -376,8 +377,8 @@ export class WordSubject {
 
   /**
    * Answers the batch of a request at once (`ClientMessage` `answerBatch`).
-   * It reads the store's work items of the request, and the record of each in
-   * its worktree (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`), for
+   * It reads the store's work items of the request, and the record of each
+   * (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`), for
    * `word-taken.ts#batchGiven` and `word-taken.ts#batchTaken`, which check the
    * message and every answer against those records. Then, for each work item
    * that takes an answer, in the order of the request's work items, it asks
@@ -393,9 +394,10 @@ export class WordSubject {
    * answer that names a work item whose folder an archive removed
    * (`FOLDER_REMOVED_SAYS`) or that an archive is under way for
    * (`WordUses.archivingSays`), before the request is read or while git
-   * answered, for a request with a work item that is not archived and whose
-   * folder is gone by hand (`word-taken.ts#folderGoneSays`), before its
-   * records are read, and for an answer to one whose folder went while git
+   * answered, for a request with a work item that is not archived, whose
+   * folder is gone by hand and which the batch needs a word in, as the daemon
+   * holds its record (`request-hold.ts#needsWord`, `word-taken.ts#folderGoneSays`),
+   * before the answers are checked, and for an answer to one whose folder went while git
    * answered, and each refusal of `personWrote` before it writes. Its checks and its writes
    * do not hold the worktrees between them, so a word another client writes
    * into one of them in that time is checked again at the write
@@ -414,9 +416,9 @@ export class WordSubject {
       if (this.folderRemoved(workItemId)) throw new Error(FOLDER_REMOVED_SAYS);
     }
     const members = this.store.workItems().filter(({ item }) => item.request === request);
-    // A work item whose folder is gone by hand holds no batch in its worktree, so its request would be refused as still being framed, which names nothing the person can do.
+    // A word the batch needs in a work item whose folder is gone by hand cannot be written, and the refusal of a request still being framed names nothing the person can do.
     for (const held of members) {
-      const refused = held.item.archivedAt === null && this.goneByHand(held) ? this.folderTakesNoWord(held) : null;
+      const refused = held.item.archivedAt === null && this.goneByHand(held) && needsWord(this.batchItemOf(held)) ? this.folderTakesNoWord(held) : null;
       if (refused !== null) throw new Error(refused);
     }
     const taken = batchTaken(

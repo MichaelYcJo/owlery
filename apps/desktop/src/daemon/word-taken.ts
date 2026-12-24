@@ -16,7 +16,8 @@ import type { StageRange } from "../shared/stage-ranges";
 import { type BatchItem, type RequestBatch, requestBatch } from "../shared/batch";
 import { type BatchRoute, rerouted, routeChoiceOf } from "./chain/routing";
 import { cutText, joinedWithAnd } from "./daemon-text";
-import { type DecisionRecord, readDecisionRecord, withAnswer } from "./decision-record-text";
+import type { BatchRecord } from "./request-hold";
+import { readDecisionRecord, withAnswer } from "./decision-record-text";
 import { chosenModels, routeRows, withModels } from "./routing-declaration";
 import { modelFor } from "./stage-models";
 import type { Stage } from "./workflow";
@@ -106,8 +107,8 @@ export function batchGiven(message: { request: unknown; answers: unknown }): Ref
   return { request, given: given as BatchAnswer[] };
 }
 
-/** A work item of the request as the batch reads it (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`), with the record of its worktree. */
-export type BatchRead = BatchItem & { title: string; record: Pick<DecisionRecord, "questions"> | null };
+/** A work item of the request as the batch reads it (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`), with its record. */
+export type BatchRead = BatchItem & { title: string; record: BatchRecord | null };
 
 /** The answers each work item of a request takes, by the work item's id and then by the question's: each trimmed and cut at the length the lists carry. */
 export type BatchSaid = Map<number, Map<number, string>>;
@@ -124,7 +125,7 @@ export type BatchSaid = Map<number, Map<number, string>>;
  * the order the message gives them; and an open question of the batch left
  * without an answer, in the order of the batch's work items. `members` are
  * the work items the store holds for the request, and `batchItemOf` reads
- * one's record from its worktree.
+ * one's record.
  */
 export function batchTaken<H>(request: number, given: readonly BatchAnswer[], members: readonly H[], batchItemOf: (held: H) => BatchRead): Refused | { batch: RequestBatch<BatchRead & { held: H }>; said: BatchSaid } {
   if (members.length === 0) return { refused: `no request ${String(request)}` };
@@ -182,7 +183,7 @@ export interface ModelAnswered {
  * came first, so the batch's later answer would be committed under it, out of
  * their order.
  */
-export function batchItemTaken<I extends { routeChange: unknown }>(id: number, record: Pick<DecisionRecord, "questions"> | null, own: ReadonlyMap<number, string>, why: string | null, reads: ItemReads<I>): Refused | { directory: string; route: string | null; models: ModelAnswered[] } {
+export function batchItemTaken<I extends { routeChange: unknown }>(id: number, record: BatchRecord | null, own: ReadonlyMap<number, string>, why: string | null, reads: ItemReads<I>): Refused | { directory: string; route: string | null; models: ModelAnswered[] } {
   if (why !== null) return { refused: noCommitSays(why) };
   const directory = reads.directory();
   if (directory === null) return { refused: `Work item ${String(id)} has no record of decisions.` };

@@ -42,6 +42,7 @@ export function wireWord(root: Wiring): void {
     works: (workItemId) => parts.workItems.works(workItemId),
     paneStageOf: (item) => parts.workItems.paneStageOf(item),
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
+    goneByHand: (held) => parts.record.goneByHand(held),
     mergeBase: (repo, asked, naming) => parts.repositories.mergeBase(repo, asked, naming),
     commitBounds: root.commitBounds,
     workflowNow: () => bundleWorkflow(options.bundleDir),
