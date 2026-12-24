@@ -80,8 +80,10 @@ describe("the branch of a first commit that git did not finish making", () => {
     standIn(join(hooks, "reference-transaction"), `if [ "$1" = preparing ]; then case "$(cat)" in *" ref:refs/heads/${MADE} HEAD") git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m meanwhile ;; esac; fi\nexit 0`);
     standIn(join(hooks, "post-checkout"), 'echo "refused by the hook" >&2\nexit 3');
     commitFile(worktree, "first.txt");
-    expect(await listed(c, ({ branchUnfinished }) => typeof branchUnfinished === "string")).toMatchObject({ branch: MADE, branchUnfinished: "refused by the hook." });
-    expect(git(made.repo, "log", "-1", "--format=%s", MADE).trim()).toBe("meanwhile");
+    const branched = await listed(c, ({ branch }) => branch !== null);
+    const [tip, subject] = git(made.repo, "log", "-1", "--format=%H %s", MADE).trim().split(" ");
+    expect([branched.branch, subject]).toEqual([MADE, "meanwhile"]);
+    expect(await listed(c, ({ branchHead }) => branchHead === tip)).toMatchObject({ branch: MADE, branchUnfinished: "refused by the hook." });
   });
 
   it("is owed where git was ended with the worktree not on it: the lists say why, git is asked no more at that commit, nothing is owed once the worktree stands at another, and a commit after it has the branch made (D4)", async () => {
@@ -102,6 +104,17 @@ describe("the branch of a first commit that git did not finish making", () => {
     const next = commitFile(worktree, "next.txt");
     expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, ownsBranch: true, branchOwed: null });
     expect(git(made.repo, "rev-parse", MADE).trim()).toBe(next);
+  });
+
+  it("is owed no more, and nothing of the ended try is said, once a rename made it at the commit git was ended at (D4)", async () => {
+    const { c, made, worktree } = await daemonWithoutBranch(noBranch, { gitLimitMs: SHORT_LIMIT_MS, commitPollMs: 20 });
+    hangingHook(cleanups, made.repo, AT_HEAD);
+    commitFile(worktree, "first.txt");
+    await listed(c, ({ branchOwed }) => typeof branchOwed === "string");
+    rmSync(join(made.repo, ".git", "hooks", "reference-transaction"));
+    c.send({ type: "renameWorkItem", requestId: 1, id: 1, title: "No branch yet", branch: true });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    expect(await listed(c, ({ branch }) => branch !== null)).toMatchObject({ branch: MADE, branchOwed: null, branchUnfinished: null });
   });
 
   it("is not owed where git refused by itself: the next read tries again (D4)", async () => {
