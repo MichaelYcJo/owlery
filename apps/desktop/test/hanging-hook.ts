@@ -22,7 +22,7 @@ export const notEnded = (command: string): string => `git ${command} did not end
 export const NOT_ENDED = notEnded("branch");
 
 /** The programs of one file that hung: `hung` gives the process of each, and `ended` waits until none of them runs and gives how many hung, since the system can still name a process that was ended a moment ago. */
-export interface Hanging {
+interface Hanging {
   hung: () => number[];
   ended: () => Promise<number>;
 }
