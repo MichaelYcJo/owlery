@@ -414,12 +414,18 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await letGo();
     await read();
     expect(await marked()).toEqual([false, true]);
-    // A read of the file that was asked before the act takes no mark away where it is answered after the act: the list's read that follows the act still waits.
+    // A control that was answered once keeps the mark of its next press over a read while that act is on its way. A read of the file that was asked before the act's answer takes no mark away after it either: the list's read that follows the act still waits.
+    await hold("changeIndex");
+    await enter("q.txt");
+    await heldBack(1);
+    await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
+    await read();
+    expect(await marked()).toEqual([true, true]);
     await hold("readDiffFile");
     await app.evaluate(`document.querySelector("#changes .changes-bar button").click()`);
-    await heldBack(1);
+    await heldBack(2);
     await hold();
-    await enter("q.txt");
+    await app.evaluate(`window.__tap.held.shift()()`);
     await heldBack(2);
     await letOneGo(1);
     expect(await marked()).toEqual([true, true]);
