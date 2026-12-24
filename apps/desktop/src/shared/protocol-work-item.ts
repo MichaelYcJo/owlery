@@ -73,7 +73,7 @@ export interface WorkItemLoss {
   /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree and of the store `archive`, each by its own path, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
+  /** The untracked files of the worktree and of the store `archive`, each by its own path, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back and at a record a stage wrote again, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
   untracked: string[];
   untrackedCount: number;
   /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
@@ -86,6 +86,9 @@ export interface WorkItemLoss {
   /** A text that differs wherever anything above differs, the entries a list leaves out among it. A delete carries the stamp of the loss the person read. */
   stamp: string;
 }
+
+/** The sentence that says a work item's branch was made though git did not end well, with git's words, closed as a sentence, as `WorkItem.branchUnfinished` holds them. */
+export const madeButSays = (branch: string, words: string): string => `The branch ${branch} was made, but git did not say that it finished: ${words}`;
 
 /** Whether a delete would lose work: the loss names a commit, a tracked file with a change, an untracked file, or a text of a copy kept of a merge that was taken back or a folder of one that cannot be read, which are among the untracked files. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
 export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
@@ -288,6 +291,10 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   routeOwed?: WordOwed | null;
+  /** Why the work item's branch was not made at the first commit in its worktree, where git was ended while it made it and the worktree's `HEAD` still stands at that commit: what Owlery says of that last try, without a period at its end. The daemon then tries again once `HEAD` stands at another commit, and at a rename that makes the branch. Null where nothing is owed: where the work item has a branch, where `HEAD` moved and where it is archived. The daemon keeps it in memory, so a look keeps none and a daemon that starts again tries once more. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  branchOwed?: string | null;
+  /** What git had not finished where it made the work item's branch at the first commit in its worktree and did not end well, as where a `post-checkout` hook that does not end was ended with it: git's words, or that it was ended, closed as a sentence (`madeButSays`). Null where git finished, once the branch left the commit the worktree's `HEAD` stood at then, and where the work item is archived. The daemon keeps it in memory, so a look keeps none and a daemon that starts again sends null. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  branchUnfinished?: string | null;
   /** How many line comments the work item holds pending (`protocol-line-comments.ts#LineComment`), in every `ready` and `inbox`. A daemon of an earlier build sends no such field, and a client reads its absence as 0. */
   lineComments?: number;
   /** The path from the worktree's top of the file whose unsaved edit the daemon keeps for the work item (`protocol-unsaved-edits.ts#UnsavedEdit`), or null where it keeps none, in every `ready` and `inbox`. The daemon sends every client the lists where it changes, and not at a hand-over that leaves it as it was. A look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */

@@ -1,8 +1,8 @@
 // The commit of the person's words, and of the branch's new name in the work
 // item's `routing.md`, decided from what the word's subject
 // (`daemon-word.ts#WordSubject.commitOwed`) reads: whether the name is owed,
-// what the commit's turn does before what is owed is read and after it, and
-// what the commit writes once git has said whether the routing is owed: its
+// what the commit's turn does before what is owed is read and after it, what
+// the chain's turn does with the name, and what the commit writes once git has said whether the routing is owed: its
 // paths, its subject and its trailer. Each function takes what the subject read, and each read it takes
 // later as a function it calls at the point and in the order the subject read
 // it before the decisions stood here. None of them writes, commits, starts a
@@ -51,8 +51,9 @@ export function wordTurnOpens<H extends { item: { archivedAt: number | null } }>
  * where nothing is owed, where the work item has no directory of its own and
  * where it has no branch yet, which has no directory either
  * (`decision-record.ts#workItemDirectory`); `held` where its chain runs or a
- * session of it works (`word-tries.ts#tryHeld`), so what is owed waits for a
- * session; and `due` otherwise, with the reading, the directory and the
+ * session of it works (`word-tries.ts#tryHeld`), so what is owed waits: a
+ * running chain commits the name itself at the top of its turn (`nameTurn`),
+ * and its next stage's commit carries the record; and `due` otherwise, with the reading, the directory and the
  * branch. What runs is read only where something is owed and the work item
  * has a directory and a branch.
  */
@@ -63,6 +64,20 @@ export function wordTurn<R extends { words: OwedWords }>(read: R | null, branch:
   if (read === null || directory === null || branch === null) return { is: "none" };
   if (tryHeld("words", runs())) return { is: "held" };
   return { is: "due", read, directory, branch };
+}
+
+/** What the chain does at the top of its turn with the branch's new name: it goes on where none waits, reads its turn again where a session of the work item works, which it then waits for, or commits the directory's `routing.md` alone. */
+export type NameTurn = { is: "goes on" } | { is: "turns" } | { is: "due"; directory: string; branch: string };
+
+/** What the chain does at the top of its turn with the branch's new name (`NameTurn`), from whether the name is owed, the work item's branch, the directory of its own, and what runs in it, read only where a name is owed. The chain's own run holds nothing here, since the chain is what asks. */
+export function nameTurn(owed: boolean, branch: string | null, directory: string | null, runs: () => WhatRuns): NameTurn {
+  if (!owed || directory === null || branch === null) return { is: "goes on" };
+  return tryHeld("words", { ...runs(), chain: false }) ? { is: "turns" } : { is: "due", directory, branch };
+}
+
+/** Why the chain stops where the commit of the branch's new name failed, from the worktree, the work item's directory and what git said. */
+export function nameRefusedSays(worktree: string, directory: string, said: string): string {
+  return `the branch's new name in ${relative(worktree, join(directory, ROUTING_FILE))} was not committed: ${said}`;
 }
 
 /** What the commit of what the work item owes writes, once git has said whether the routing is owed (`daemon-word.ts#WordSubject.routingOwed`). */

@@ -17,12 +17,13 @@ not judged (`carried_by`). The arms are ten:
                 commit with no such trailer is not judged
   declaration   the file parses as a routing declaration; one the pull
                 request removed is accepted where its work item's directory
-                stood at the merge base and is gone whole, which reads as a
-                settle (`retired`), and none is judged where the tree the
-                check reads has no top-level entry at the root's name, the
-                merge base's where that tree has no root (`root_name`), which
-                the pull request moving the root to local mode leaves; that
-                tree is HEAD, and the working tree under `--worktree`
+                stood where the branch and its base went apart
+                (`forked_from`) and is gone whole, which reads as a settle
+                (`retired`), and none is judged where the tree the check
+                reads has no top-level entry at the root's name, that
+                commit's where the tree has no root (`root_name`), which the
+                pull request moving the root to local mode leaves; that tree
+                is HEAD, and the working tree under `--worktree`
   frame         `Planning | framer`: `frame/design.md` and `frame/plan.md`
                 are committed, `frame/design.md` ends with the framer's mark,
                 and every `Reframed` line under it names the framer
@@ -114,9 +115,11 @@ not judged (`carried_by`). The arms are ten:
                 own directory, at no path outside the closing records that
                 the base never moved did HEAD take the pull request's
                 change back, or took one it made at the cleared commit back
-                to the base's content, and no merge after it is one whose
-                resolution cannot be read (`lib/merge_resolution.py`), so a merge of
-                the base whose resolution git made keeps it
+                to the base's content, no merge after it is one whose
+                resolution cannot be read (`lib/merge_resolution.py`), and at
+                no path did HEAD take back work the base gained after it
+                (`lib/base_gained.py`), so a merge of the base whose
+                resolution git made keeps it where it brings no such work
                 (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
@@ -231,6 +234,11 @@ if __name__ == "__main__":
         _stream = getattr(sys, _name, None)
         if hasattr(_stream, "reconfigure"):
             _stream.reconfigure(encoding="utf-8", errors=_errors)
+    # A direct run writes no bytecode beside its sources, which stand in a
+    # person's worktree. Python writes it where `PYTHONPYCACHEPREFIX` names a
+    # folder for it, as the suite's cases do.
+    if sys.pycache_prefix is None:
+        sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "..", "..", "..", "lib")
@@ -398,6 +406,8 @@ try:
     MERGE_RESOLUTION = sibling.load("lib/merge_resolution.py")
     # `lib/shared_state.py`, the reading of what two names last shared.
     SHARED_STATE = sibling.load("lib/shared_state.py")
+    # `lib/base_gained.py`, the reading of a lapse at work the base gained.
+    BASE_GAINED = sibling.load("lib/base_gained.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -486,27 +496,28 @@ NO_BLOB = re.compile(r"^0+$")
 def changed(root, base):
     """`(paths, moved)` this pull request adds, changes or deletes, or None.
 
-    Every path the diff `base...HEAD` names, read with `--no-renames`: the
-    check reads declarations, not file identity, so a deleted declaration
-    is never paired away with a similar added one. `moved` is both names of
+    Every path that differs between HEAD and the state it last shared with
+    BASE (`forked_from`), read with `--no-renames`: the check reads
+    declarations, not file identity, so a deleted declaration is never
+    paired away with a similar added one. A path at which the commits the
+    two share conflict is among them, whether or not it differs, since git's
+    merge of them says nothing of what they shared there. `moved` is both names of
     every exact move — a deleted file whose bytes an added file of the same
     name carries — which is what moving the records root does to every
     declaration at once. Under `WORKTREE` the diff is against the working
     tree and untracked files count as added."""
+    fork, conflicts = forked_from(root, base)
+    if fork is None:
+        return None
     if WORKTREE:
-        fork = git(root, "merge-base", base, "HEAD")
-        if fork is None:
-            return None
-        out = git(
-            root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", fork.strip()
-        )
+        out = git(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", fork)
         untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z")
         if out is None or untracked is None:
             return None
         out += "".join(f":0 0 0 0 A\0{p}\0" for p in untracked.split("\0") if p)
     else:
         out = git(
-            root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", f"{base}...HEAD"
+            root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", fork, "HEAD"
         )
     if out is None:
         return None
@@ -532,6 +543,7 @@ def changed(root, base):
             blob = hashed.strip() if hashed else blob
         if blob in same_name:
             moved.update((path, same_name[blob]))
+    paths.extend(path for path in conflicts if path not in paths)
     return paths, moved
 
 
@@ -1286,9 +1298,30 @@ def dropped_unmerged(root, before, after):
     return [path for path in still if path in based]
 
 
-def since_cleared(root, sha, item, base):
+def since_cleared(root, sha, item, base, against):
     """None where the inspection of `sha` holds at HEAD for `item/`; else why
-    not.
+    not: what `moved_since` answers, and where that is None, `("dropped",
+    sha, path)` for the first path `lib/base_gained.py` gives, at which HEAD
+    took back work BASE gained after the inspection. AGAINST is the word the
+    verdict's `target:` line holds after `against`; where it names no commit
+    BASE still holds, `moved_since` alone answers. Owlery's daemon reads the
+    same paths and merges (`commit-reads.ts#pathsSinceCleared`)."""
+    found = moved_since(root, sha, item, base)
+    if found is not None:
+        return found
+    commit = BASE_GAINED.recorded(root, against, base)
+    if commit is None:
+        return None
+    full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}").strip()
+    for path in BASE_GAINED.read(root, full, commit, base, item):
+        return ("dropped", full, path)
+    return None
+
+
+def moved_since(root, sha, item, base):
+    """None where neither the content at HEAD that moved since `sha` nor the
+    base's content HEAD does not hold lapses the inspection of `sha` for
+    `item/`; else which does.
 
     The inspection lapses at a merge after `sha` whose resolution cannot be
     read (`lib/merge_resolution.py`), which counts as one that changed a
@@ -1319,8 +1352,7 @@ def since_cleared(root, sha, item, base):
     (`follows`). A path at which git's own merge of the shared commits
     conflicts is read as one whose content on the base moved, where HEAD and
     `sha` share different commits with the base, since the state's content
-    there is none the two shared. Owlery's daemon reads the same paths and merges
-    (`commit-reads.ts#pathsSinceCleared`). `base` is the
+    there is none the two shared. `base` is the
     check's baseline, a ref the checkout resolves; where git names no commit
     HEAD or `sha` shares with it, or cannot merge the ones either shares,
     every path but a closing record at which the trees of `sha` and HEAD
@@ -2397,8 +2429,9 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     merge's resolution changed it, or on the base outside the work item's
     records, or one the base never moved that HEAD took back, or one whose
     inspected change a later commit or resolution took back to the base's
-    content, outside the closing records, or a merge whose resolution cannot be read followed it
-    (`since_cleared`), a verdict other than `cleared`, or
+    content, outside the closing records, or one after which the base gained
+    work that HEAD took back, or one that a merge whose resolution cannot be
+    read followed (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""
@@ -2420,9 +2453,10 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     if not verdicts:
         return [(rel, 0, NO_VERDICT_BLOCK)]
     newest = verdicts[-1]
-    sha = newest.fields[FIELDS.TARGET].match["commit"]
+    target = newest.fields[FIELDS.TARGET].match
+    sha = target["commit"]
     cleared = FIELDS.verdict_word(newest) == FIELDS.CLEARED
-    found = since_cleared(root, sha, item, base)
+    found = since_cleared(root, sha, item, base, target["base"])
     if found is not None:
         problems.append((rel, 0, since_cleared_reason(found, cleared)))
         if behind is not None:
@@ -2729,8 +2763,8 @@ def root_name(routing, root, fork):
     tree is HEAD, and the working tree under `WORKTREE`, as
     `read_record` reads it.
 
-    Where that tree has no marked root, the name is the one the merge base
-    FORK gives, so a pull request that deletes only the marker keeps its
+    Where that tree has no marked root, the name is the one FORK, the
+    commit `forked_from` gives, holds, so a pull request that deletes only the marker keeps its
     declarations judged, and one that deletes the root is read under the
     name the root had. Where neither has one, or FORK is None, it is
     `lib/optin.py#HOME`: a committed `agentory/` with no marker is still read
@@ -2930,41 +2964,47 @@ def resolves(root, ref):
     return commit_of(root, ref) is not None
 
 
-def merge_base(root, ref):
-    """The last commit `ref` and `HEAD` agreed on, or None.
+def forked_from(root, ref):
+    """`(commit, conflicts)`: the commit that holds what `ref` and `HEAD`
+    last shared, or None, and the paths at which the commits they share
+    conflict.
 
-    `main` asks `settled` at this commit, and not at `ref`. The ref it
+    It is the state `lib/shared_state.py` reads: the one newest commit both
+    hold, or git's own merge of them where there is more than one, as where
+    another work item's branch that this one holds a commit of reached the
+    base after this one merged the base. Where git makes no merge of them, it
+    is the one commit `git merge-base` prints, and what only another shared
+    commit holds then reads as this branch's. `changed` reads the pull
+    request's paths from it.
+
+    `judge` asks `settled` at this commit, and not at `ref`. The ref it
     passes is the branch the pull request merges into, and that branch
     MOVES: the moment one work item squashes into it, every sibling branch
     cut before that squash has the squashed item's files at the ref and never
     had them at all.
 
-    On a branch checkout the merge base is the fork point. In CI, whose
+    On a branch checkout the commit is the fork point. In CI, whose
     checkout of a pull request is the head already merged into the base, it is
     the base's tip. Either way a directory present there and absent here was
     removed by THIS branch, and one that arrived on the base after the branch
     was cut is not this branch's business.
 
-    None for two states: unrelated histories (exit 1, empty output) and a
+    No commit for two states: unrelated histories (exit 1, empty output) and a
     `HEAD` that names no commit (exit 128). A shallow clone whose base ref
     resolves while their common ancestor sits beyond the graft lands in the
     first."""
-    r = subprocess.run(
-        ["git", "-C", root, "merge-base", ref, "HEAD"],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip() or None
+    shared = SHARED_STATE.read(root, "HEAD", ref)
+    if shared.state is not None:
+        return shared.state, shared.conflicts
+    said = git(root, "merge-base", ref, "HEAD")
+    return (said or "").strip() or None, ()
 
 
 def settled(root, ref, directories):
     """The DIRECTORIES that stood at REF, each a settle where it is gone whole.
 
-    **The one predicate**, which `retired` asks of the merge base `main`
-    computes, handing it only directories absent on its head side. Its rule
+    **The one predicate**, which `retired` asks of the commit `forked_from`
+    gives, handing it only directories absent on its head side. Its rule
     is `docs/checks/the-fold.md` *The fold, and what tells it from a
     deletion*. A directory is settled when it held a
     file at REF. What its record held there and what the policy root holds
@@ -3000,7 +3040,7 @@ def tree_at(root, ref, directory):
 
 def retired(reader, root, fork, records):
     """The work item directories of the removed declarations that read as a
-    settle: each stood at the merge base and is gone whole, asked of the one
+    settle: each stood at FORK, the commit `forked_from` gives, and is gone whole, asked of the one
     predicate, `settled`. RECORDS maps each declaration
     to its text at HEAD; a directory the disk still holds is a deletion of
     part of it, and never reaches the predicate."""
@@ -3128,7 +3168,7 @@ def judge(args):
         print(f"chain-check: cannot diff against {args.baseline}", file=sys.stderr)
         return COULD_NOT_RUN
     paths, moved = diff
-    fork = merge_base(root, args.baseline)
+    fork, _ = forked_from(root, args.baseline)
     home = root_name(routing, root, fork)
     work_items = f"{home}/{routing.optin.WORK_ITEMS}"
     branch = pull_request_branch(routing, root)
@@ -3367,8 +3407,8 @@ COULD_NOT_RUN_TITLE = "The inspection check could not run"
 NOT_JUDGED_TITLE = "Not judged: no work item is declared"
 CLEARED_TITLE = "Cleared at {commits}"
 OWL_CHAIN_CLEARED_TITLE = "Cleared by the Owl Chain at {commits}"
-LAPSED_TITLE = "Inspection lapsed: a commit landed after {commits}"
-OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: a commit landed after {commits}"
+LAPSED_TITLE = "Inspection lapsed: the branch or its base changed after {commits}"
+OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: the branch or its base changed after {commits}"
 NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
 # The titles of a pull request whose base's list of accepted inspectors does
 # not read, and of one whose judged verdict block names a module that list

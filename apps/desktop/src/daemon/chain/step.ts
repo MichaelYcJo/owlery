@@ -13,7 +13,9 @@
 // decisions and questions, the branch's own commits after the last round's
 // target and the route its routing names at the head, and `stepOwed` says
 // from those values alone which stage is next. So a chain that failed, was
-// stopped or was cut by the daemon's end starts again from the records
+// stopped or was cut by the daemon's end starts again from the records,
+// after it finished the commit of a stage's record that the end cut, where
+// the daemon kept one (`cut-commit.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 //
 // Once the rounds settle the chain owes the checks of the work item's
@@ -32,7 +34,8 @@
 // verdict block of the work item's inspection clears that commit, or a
 // commit before it whose inspection holds at the head, as after a merge of
 // the base whose resolution git made, unless that merge brought the name of
-// a check whose steps the branch changed. The step `cleared` then
+// a check whose steps the branch changed, or the base gained work that commit
+// had taken back. The step `cleared` then
 // owes the pull request stage where the work item's routing sends it to a
 // pull request and the pull request the daemon stores does not carry the
 // branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
@@ -213,7 +216,7 @@ export interface Standing {
   clearedCommit: string | null;
   /** The commit, whole, that the newest of those verdict blocks names, whatever its verdict reads. Null where no verdict stands and where the repository holds no commit of that name. */
   verdictCommit: string | null;
-  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, each merge after it whose resolution cannot be read, and each path the branch changed that may hold the steps of a check the base came to name in `Test runner` since that commit (`standing.ts#standingOf`), so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` and `testRunner` are both null. */
+  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base` and the commit of it the block names): its paths, the closing records among them, each merge after it whose resolution cannot be read, and each path the branch changed that may hold the steps of a check the base came to name in `Test runner` since that commit (`standing.ts#standingOf`), so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` and `testRunner` are both null. */
   sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
@@ -454,14 +457,16 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRu
  *   merge's resolution does where it moves a path the pull request still
  *   changes, or takes the pull request's change back at a path the base
  *   never moved, or, at a path the base moved, takes back to the base's
- *   content a change the inspected commit made, or as a merge of the base
+ *   content a change the inspected commit made, or as the base does where
+ *   it gains work the inspected commit had taken back, or as a merge of it
  *   does that brings another name in `Test runner` to a branch that changes
  *   a workflow or an action. The inspection, on that
  *   commit, naming the findings owed a confirmation.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
  *   merge of the base whose resolution git made owes the gate again where
  *   it brought a path of the gate's input and the base names no check in
- *   `Test runner`, and no inspection but the one such a name owes.
+ *   `Test runner`, and no inspection but the one such a name owes, or the
+ *   one owed where it brought work the inspected commit had taken back.
  *
  * So no inspection is asked for a commit at which the newest run of a check
  * the order owes does not hold, and none while a decision stands `reversed` or a commit is

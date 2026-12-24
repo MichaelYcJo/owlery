@@ -92,7 +92,7 @@ describe("the test of a merge on real git", () => {
     expect(standing(w.repo)).toEqual(before);
   });
 
-  it("gives no answer, with git's first line, from a git that knows no --write-tree, and with the bound it ran past from one that does not end, which it ends (A5)", async () => {
+  it("gives no answer, with git's first line, from a git that knows no --write-tree, with the bound it ran past from one that does not end, which it ends, and with why no git started (A5)", async () => {
     const w = await merging.copy(cleanups);
     const old = join(w.base, "old");
     standIn(join(w.base, "git"), "exec sleep 5");
@@ -105,6 +105,8 @@ describe("the test of a merge on real git", () => {
       expect(Date.now() - started).toBeLessThan(4000);
       writeFileSync(join(w.base, "git.body"), readFileSync(`${old}.body`, "utf8"));
       expect(await testMerge(w.repo, w.work, w.clean)).toEqual({ merges: null, why: "error: unknown option `write-tree'" });
+      // A folder that is gone starts no git.
+      expect(await testMerge(join(w.base, "gone"), w.work, w.clean)).toEqual({ merges: null, why: "spawn git ENOENT" });
     } finally {
       process.env.PATH = path;
     }

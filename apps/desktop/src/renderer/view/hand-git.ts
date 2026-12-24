@@ -52,8 +52,8 @@ export function pushedSays(pushed: { remote: string; branch: string; commit: str
   return `${said} The check \`inspection\` of pull request #${String(workItem.pullRequest.number)} fails at ${short} until a new inspection clears it.`;
 }
 
-/** What the place of the way back says while the work item's inspection is lapsed, or null while it is not: that a commit after the cleared one lapsed it. */
+/** What the place of the way back says while the work item's inspection is lapsed, or null while it is not: which cleared commit's inspection lapsed. It names no commit that lapsed it, since the base can lapse one with no commit after it. */
 export function wayBackSays(inspection: Inspection | null | undefined): string | null {
   if (inspection?.state !== "lapsed") return null;
-  return `A commit after the cleared commit ${shortCommit(inspection.commit)} lapsed the inspection.`;
+  return `The inspection that cleared ${shortCommit(inspection.commit)} lapsed.`;
 }

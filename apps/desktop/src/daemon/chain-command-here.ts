@@ -75,7 +75,7 @@ export const USAGE = [
   "  choose-route [--answer <label>]...                    the work item's route, or the question that asks it",
   "  models                                                each stage's model in force, and the ledger's record of the models",
   "  start [--base <base>] [--automation <yes or no>] [--models <row>]  declare the work item's routing",
-  "  route <answer-file> [--base <base>]                   record the orchestrator's judgment of the route",
+  "  route [<answer-file>] [--base <base>]                 record the orchestrator's judgment of the route",
   "  round <answer-file> [--base <base>]                   record a proofer's answer",
   "  fix-pass <answer-file> --by <session> [--persons-word <round>]  record a fix pass's closes from its answer",
   "  comments <answer-file> --by <session>                 record the pass of a batch of line comments from its answer",

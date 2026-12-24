@@ -24,6 +24,7 @@ import { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { ReleaseProposalSubject } from "./daemon-release-proposal";
 import { ReadsSubject } from "./daemon-reads";
 import { LedgerExportSubject } from "./daemon-ledger-export";
+import { dropKeptCommit } from "./stage-commit-kept";
 import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 
 /** Builds the work items and the repositories, in the order the root built them. */
@@ -37,10 +38,13 @@ export function wireWorkItems(root: Wiring): void {
     headless: root.headless,
     archiving: root.archiving,
     deleting: root.deleting,
+    removing: root.removing,
     renaming: root.renaming,
     commitCounts: root.commitCounts,
     aheadCounts: root.aheadCounts,
     branches: root.branches,
+    branchOwed: root.branchOwed,
+    ending: root.ending,
     recordsRead: root.recordsRead,
     times: parts.times,
     chains: root.chains,
@@ -57,7 +61,7 @@ export function wireWorkItems(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId)),
     comments: parts.comments,
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
@@ -83,6 +87,7 @@ export function wireWorkItems(root: Wiring): void {
     turns: parts.turns,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    ending: root.ending,
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     readyPorts: () => parts.ready.readyPorts(),
@@ -100,6 +105,7 @@ export function wireWorkItems(root: Wiring): void {
     branches: root.branches,
     archiving: root.archiving,
     deleting: root.deleting,
+    removing: root.removing,
     accountsSubject: parts.accountsSubject,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
@@ -125,6 +131,7 @@ export function wireWorkItems(root: Wiring): void {
     branches: root.branches,
     fetches: parts.fetches,
     ending: root.ending,
+    closes: root.closes,
     machine: parts.machine,
     panes: parts.panes,
     record: parts.record,
@@ -133,7 +140,7 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,
     readBranch: (held) => parts.reads.readBranch(held),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), setCopiesAside(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
     commandEnvironment: () => parts.pullRequest.commandEnvironment(),
     githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),
@@ -158,6 +165,8 @@ export function wireWorkItems(root: Wiring): void {
     commitCounts: root.commitCounts,
     aheadCounts: root.aheadCounts,
     branches: root.branches,
+    branchOwed: root.branchOwed,
+    ending: root.ending,
     branchReads: root.branchReads,
     ledger: parts.ledger,
     outcomes: parts.outcomes,

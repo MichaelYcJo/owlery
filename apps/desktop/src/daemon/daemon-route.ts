@@ -19,10 +19,11 @@ import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { BatchItem } from "../shared/batch";
 import { dayOf } from "./chain/routing";
+import type { CommitBounds } from "./bounded-git";
 import type { RecordSubject } from "./daemon-record";
 import type { WordSubject } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
-import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, recordDirectories, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { BatchRecord } from "./request-hold";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
@@ -38,10 +39,10 @@ import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
 import { type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
-import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
-import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed } from "./route-change";
+import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
 /** The options of the daemon the route reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -109,6 +110,15 @@ export interface RouteUses {
   /** The acts of the person's word the route calls. */
   armWordPass: WordSubject["armWordPass"];
   inWorktree: WordSubject["inWorktree"];
+}
+
+/** The text of the file, or null where none stands or it cannot be read. */
+function textOrNone(file: string): string | null {
+  try {
+    return repositoryFileText(file);
+  } catch {
+    return null;
+  }
 }
 
 export class RouteSubject {
@@ -349,9 +359,13 @@ export class RouteSubject {
    * under the daemon's bounds of a commit; where it declares, it declares the
    * directory (`stages-before-build.ts#declaredDirectory`); and the direct
    * route writes nothing. Where the commit fails, the close's end of it among
-   * the causes, the worktree's `routing.md` is written back as it stood
-   * before the write, or taken out with the directory the declaration made,
-   * and with no other, so the worktree holds no routing that no commit holds;
+   * the causes, the change alone is taken back out of the worktree's
+   * `routing.md`, with a branch's new name a rename wrote there meanwhile kept,
+   * and a file edited otherwise meanwhile left as it stands
+   * (`route-change.ts#takenBack`), or the file is taken out with the directory
+   * the declaration made, and with no other. So the worktree holds no change
+   * of the route that no commit holds but in a file edited meanwhile, which the
+   * next try writes the change over;
    * the try then fails with git's reason, and the next is due after the
    * growing wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, and the log says why
    * where the reason is another than the last failed try's. A commit the
@@ -390,7 +404,7 @@ export class RouteSubject {
     const failed = (said: string): false => {
       const tried = this.routeTries.get(id);
       if (said !== tried?.said) console.error(`the person's change of work item ${String(id)}'s route was not committed: ${said}`);
-      this.routeTries.set(id, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: this.routingTextOf(held) ?? "", head: this.branches.get(id)?.head ?? null }));
+      this.routeTries.set(id, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: this.routingTextOf(this.store.workItem(id) ?? held) ?? "", head: this.branches.get(id)?.head ?? null }));
       return false;
     };
     const why = await whyNoCommit(worktree, branch);
@@ -404,16 +418,20 @@ export class RouteSubject {
         try {
           await commitPaths(worktree, branch, [plan.path], plan.subject, [plan.trailer], this.commitBounds());
         } catch (error) {
-          // The worktree holds no routing that no commit holds, so no stage meets the change before its commit.
-          if (plan.before !== null) writeRecordFile(worktree, plan.file, plan.before);
+          // The change leaves the file again, so no stage meets it before its commit.
+          const back = plan.before === null ? null : takenBack(plan.before, plan.text, textOrNone(plan.file));
+          if (back !== null) writeRecordFile(worktree, plan.file, back);
           throw error;
         }
       } else if (plan.is === "declare") {
+        const stood = new Set(recordDirectories(worktree));
         try {
           await declaredDirectory(worktree, branch, (this.options.now ?? Date.now)(), undefined, null, this.commitBounds(), plan.answer, new Map(), plan.grounds);
         } catch (error) {
-          // No directory named the branch before the declaration, so each that names it now is the declaration's, and holds its routing alone, which no commit holds.
-          for (const made of workItemDirectories(worktree, branch)) {
+          // No directory named the branch before the declaration, so each that names it now is the declaration's, and holds its routing alone, which no commit holds. A rename of the branch meanwhile wrote the new name into it, and stored that name in the same turn of the thread. A directory that named that name before the declaration is another's.
+          const now = this.store.workItem(id)?.item.branch ?? branch;
+          const renamed = now === branch ? [] : workItemDirectories(worktree, now).filter((directory) => !stood.has(directory));
+          for (const made of [...workItemDirectories(worktree, branch), ...renamed]) {
             rmSync(join(made, ROUTING_FILE), { force: true });
             if (readdirSync(made).length === 0) rmdirSync(made);
           }
@@ -441,11 +459,7 @@ export class RouteSubject {
   /** The text of the `routing.md` of the work item's directory as its worktree holds it, or null where it has no directory of its own, no routing, or one that cannot be read. */
   routingTextOf({ item }: Held): string | null {
     const directory = workItemDirectory(item.worktree, item.branch);
-    try {
-      return directory === null ? null : repositoryFileText(join(directory, ROUTING_FILE));
-    } catch {
-      return null;
-    }
+    return directory === null ? null : textOrNone(join(directory, ROUTING_FILE));
   }
 
   /** Has the pass's try of the work item's change of the route made (`countedTry`), which the pass asks for only where none is queued or runs for it (`daemon-word.ts#WordSubject.passWords`): it takes the worktree's turn before a try of the record's words the same turn of the pass asks for. */

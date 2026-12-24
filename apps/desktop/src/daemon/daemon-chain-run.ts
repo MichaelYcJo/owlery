@@ -4,8 +4,7 @@
 // judgments, weighings, settlements and rulings, and the inspection. One stage's session and its
 // commit stand in `daemon-chain-stage.ts`, the broad gate in
 // `daemon-gate.ts`, and what each judgment writes into the record of
-// decisions, its commit and what a failed commit takes back in
-// `judgment-records.ts`, the act that records one in `record-judgment.ts`, and
+// decisions and its commit in `judgment-records.ts`, the act that records one in `record-judgment.ts`, and
 // the search for one an earlier run left uncommitted in `judgment-left.ts`,
 // and for a ruling in `chain/inspector-ruling.ts`. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it reads that other subjects share and the acts of
@@ -14,6 +13,7 @@
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
+import type { CommitBounds } from "./bounded-git";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage, recordComments } from "./comment-stages";
 import { type Ask, passFails, undecidedAsk } from "./chain/answers";
@@ -30,6 +30,8 @@ import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighi
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, blobIdAt, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { type CutActs, finishCut } from "./cut-commit";
+import { type LeftGitActs, leftGitEnds } from "./left-git";
 import { chainBranch } from "./daemon-chain-branch";
 import { type Alone, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -60,8 +62,8 @@ import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { takenBackFolder } from "./taken-back-copies";
-import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
-import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { commitLeftRoute, commitRouteOwes, declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
+import { standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -93,7 +95,7 @@ export interface ChainRunUses {
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
   route: Pick<RouteSubject, "commitRouteChange" | "routeModelsOf">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep" | "withdrawn">;
-  word: Pick<WordSubject, "inWorktree">;
+  word: Pick<WordSubject, "inWorktree" | "commitName">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
   pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
@@ -148,6 +150,8 @@ export class ChainRunSubject {
   private readonly prerequisites: ChainRunUses["prerequisites"];
   // What a judgment is recorded with (`record-judgment.ts`).
   private readonly acts: JudgmentActs;
+  // What a git an earlier daemon left is waited for with (`left-git.ts`), and a stage's commit the daemon kept is finished with (`cut-commit.ts`).
+  private readonly cutActs: CutActs & LeftGitActs;
 
   constructor(private readonly options: ChainRunOptions, uses: ChainRunUses) {
     this.store = uses.store;
@@ -182,6 +186,13 @@ export class ChainRunSubject {
     this.releases = uses.releases;
     this.prerequisites = uses.prerequisites;
     this.acts = { decided: this.decided, record: this.record, chainCommit: this.chainCommit };
+    this.cutActs = { runDir: this.options.runDir, now: () => (this.options.now ?? Date.now)(), closed: this.isClosed, whyNoRun: (id) => this.workItems.whyNoRun(id), commitBounds: this.commitBounds, placeOf: this.placeOf, turnOf: this.turnOf, chainOf: (id) => this.store.workItem(id)?.item.chain, chainSet: (id, chain) => this.chainStart.chainSet(id, chain), readsRecord: (held) => this.readsRecord(held), ruling: (held, directory, inside, { asked, round, questions }) => this.runRuling(held, directory, inside, asked, round, questions) };
+  }
+
+  /** Reads the reversals a pass's commit took in into the daemon's own copy of the record. */
+  private readsRecord(held: Held): void {
+    this.record.readRecord(held);
+    this.record.flushTimes();
   }
 
   /** Whether the daemon closed (`ChainRunUses.isClosed`). */
@@ -221,8 +232,11 @@ export class ChainRunSubject {
    * takes each read and each act, keeps its own state and orders them as
    * follows. At the top of each turn it reads the pull request the work item stores from GitHub, as each
    * stage does before it starts where an earlier one of its turn ran
-   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then commits the person's change of the route in
+   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then waits, before any commit of the turn, for a git an earlier daemon
+   * left that holds the worktree's index (`left-git.ts#leftGitEnds`), for as long as one commit may take. It then finishes the commit of a stage's record that the daemon's end cut or that was refused once, where the daemon kept one
+   * (`cut-commit.ts#finishCut`), with no session but the ruling on the questions that stage asked, and reads the records again. One it cannot finish it takes back, and commits the decision that says why, before the stage runs again. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
+   * and the branch's new name that none holds yet (`daemon-word.ts#WordSubject.commitName`), whose refusal stops the chain,
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
    * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`), or the pass on a failure of a check it owes in its place (`runFailurePass`), and the inspection
@@ -234,8 +248,11 @@ export class ChainRunSubject {
    * (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), and rests with that stage's sentence once it ended
    * well. These two rests, at the end of the route, alone set `Chain.atEnd`.
    * Where the records owe the step `route`, it runs the orchestrator's
-   * judgment of the route (`runRoute`) and goes on with the step the judged
-   * rows owe. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
+   * judgment of the route (`runRoute`), or commits the one an earlier run left
+   * in the worktree and starts no session for it
+   * (`stages-before-build.ts#commitLeftRoute`), and goes on with the step the judged
+   * rows owe. Where another commit took such a judgment to the head, the turn commits what it still owes the record of decisions
+   * (`stages-before-build.ts#commitRouteOwes`) before it acts on the step, and reads the records again. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
    * the judgment's commit wrote the route question of the batch, whether or not
    * the branch holds a build, and `rested` with it where the judgment was
    * made with nothing built and the routing names no framer: where it names
@@ -326,7 +343,8 @@ export class ChainRunSubject {
    * (`daemon-usage-hold.ts#UsageHoldSubject`). A
    * daemon that closes ends the run at its next step and stores nothing, so
    * the chain stays stored `running`, which the next daemon reads as stopped
-   * and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
+   * and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`),
+   * and a stage's commit the close cut stays kept for that start.
    * A chain that rests or stops asks for the read of its branch
    * (`daemon-reads.ts#ReadsSubject.readBranchNow`), so the inspection its stages committed reaches the window
    * without a wait of one interval.
@@ -368,8 +386,19 @@ export class ChainRunSubject {
           });
           continue;
         }
+        // The git a daemon that ended left holds the index until its hook ends, and every commit below would be refused, so the turn waits for it and then opens again (`left-git.ts#leftGitEnds`).
+        if (await leftGitEnds(opened.held, this.cutActs)) continue;
+        // A stage's commit the daemon's end cut, or that was refused once, is finished before anything else of the work item is committed or read, and the records are then read again (`cut-commit.ts#finishCut`).
+        if (await finishCut(opened.held, this.cutActs)) {
+          first = false;
+          continue;
+        }
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
         await this.route.commitRouteChange(opened.held, true);
+        // Then the branch's new name no commit holds, so no stage and no pull request starts at a head whose routing names the old branch.
+        const named = await this.word.commitName(workItemId);
+        if (named.is === "stops") throw new ChainStop(named.says);
+        if (named.is === "turns") continue;
         const stood = await turnStands(workItemId, { closed: () => this.closed, workItem: (id) => this.store.workItem(id), stands: standsAt, whyNoCommit: whyNoCommitFrom });
         if (stood.is === "ends") return;
         if (stood.is === "stops") throw new ChainStop(stood.says);
@@ -387,13 +416,16 @@ export class ChainRunSubject {
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
+        // What a judgment at the head still owes the record comes before the act of any step, the batch's write that says no judgment was owed among them.
+        if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, held.item.request !== null, this.turnOf(held.item))) continue;
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
         const act = await stepAct(read, { alone, released, request: held.item.request, takes }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
         // The base the start named is the first step's to take, and no later step's.
         takes = null;
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
-          const judged = await this.runRoute(held, directory, standing, base);
+          // A judgment an earlier run wrote and did not commit is committed in place of a new one, and a person's change of the routing no commit holds stops the chain before a session starts.
+          const judged = (await commitLeftRoute(this.placeOf(held.item, directory), standing, skeleton, this.turnOf(held.item))) ?? (await this.runRoute(held, directory, standing, base));
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request; with nothing built and no framer, the chain waits for the build (`chain-turn.ts#judgedAct`).
           const after = judgedAct(judged, act.step.built, standing.planning, alone === "route");
           if (after.is === "rests") return rest(after.state, after.says, after.marks);
@@ -451,7 +483,7 @@ export class ChainRunSubject {
           const place = this.placeOf(held.item, directory);
           const round = commentsRound(standing);
           const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round), (check, batch) => this.pullRequest.handedFailure(held.item.id, check, batch));
-          const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
+          const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left, keep) => recordComments({ ...place, left, keep }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
         } else {
           const stages = this.store.workItem(workItemId)?.item.chain?.stages ?? [];
@@ -539,7 +571,7 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const round = failurePassRound(standing);
     const { prompt, committed } = await failureStage(place, standing, owed.failure, owed.ran, base, this.listing(), failedPass(item.chain?.stages ?? [], round));
-    const { asks } = await this.runStage(item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, (answer, refused, named, left) => recordFailure({ ...place, left }, standing, owed.failure, { committed, answer, ran: owed.ran, builtBy: named?.id ?? null, refused }, this.turnOf(item)), failurePassSays(owed.failure));
+    const { asks } = await this.runStage(item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, (answer, refused, named, left, keep) => recordFailure({ ...place, left, keep }, standing, owed.failure, { committed, answer, ran: owed.ran, builtBy: named?.id ?? null, refused }, this.turnOf(item)), failurePassSays(owed.failure));
     if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
   }
 
@@ -561,7 +593,7 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
-    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), null, skeleton));
   }
 
   /**
@@ -583,7 +615,7 @@ export class ChainRunSubject {
   private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
     const prompt = await buildStage(place, standing, step, base, this.listing());
-    const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left) => recordBuild({ ...place, left }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
+    const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left, keep) => recordBuild({ ...place, left, keep }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
   }
 
@@ -605,7 +637,7 @@ export class ChainRunSubject {
   private async runRound({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
     const prompt = await roundStage(place, standing, step, base);
-    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left) => recordRound({ ...place, left }, standing, step, answer, refused, this.turnOf(item)), undefined, roundMayResume(step, standing, prompt));
+    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left, keep) => recordRound({ ...place, left, keep }, standing, step, answer, refused, this.turnOf(item)), undefined, roundMayResume(step, standing, prompt));
   }
 
   /**
@@ -640,14 +672,12 @@ export class ChainRunSubject {
     const { item } = held;
     const place = this.placeOf(item, directory);
     const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing(), failedPass(item.chain?.stages ?? [], step.round));
-    return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named, left) => {
+    return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named, left, keep) => {
       // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
-      const applied = (): void => {
-        this.record.readRecord(held);
-        this.record.flushTimes();
-      };
-      const { asks, open } = await recordFixPass({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused, applied }, this.turnOf(item));
-      const fails = passFails(open, asks, second);
+      const applied = (): void => this.readsRecord(held);
+      const failing = (open: readonly number[], asks: readonly Ask[]): string | null => passFails(open, asks, second);
+      const { asks, open } = await recordFixPass({ ...place, left, keep }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused, applied, fails: failing }, this.turnOf(item));
+      const fails = failing(open, asks);
       if (fails !== null) throw new ChainStop(fails);
       return asks;
     });
@@ -713,9 +743,9 @@ export class ChainRunSubject {
    * `judgment-records.ts#unconvergedRecord` gives them (`record-judgment.ts#recordJudgment`):
    * the sentence the orchestrator's `no` writes, so the gate reads it back
    * as that `no` and owes the settlement, made by `owlery`, with each such
-   * chain as its grounds. It starts no session and lists no stage. A commit
-   * that fails takes the decision out of the record again, so the next start
-   * counts the chains again and writes it once.
+   * chain as its grounds. It starts no session and lists no stage. Where
+   * the commit fails the decision stays in the record, so the next start
+   * reads it there, writes no second one and owes the settlement.
    */
   private async recordUnconverged({ item }: Held, directory: string, standing: Standing, round: number): Promise<void> {
     await recordJudgment(this.acts, item, directory, unconvergedRecord(directory, round, standing.atThird));
@@ -824,7 +854,7 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const prompt = await reframeStage(place, standing, fold);
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
-    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), fold.round, skeleton));
+    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), fold.round, skeleton));
   }
 
   /**
@@ -841,9 +871,9 @@ export class ChainRunSubject {
    * subject of a judgment during the build of the phase, after the round, or
    * on the inspector's question. No ruling stops the chain: it goes on to
    * the step its records owe. The question of an inspector's `undecided`
-   * verdict is ruled on here as a round's and a fix pass's are, and its
-   * writes alone are taken back where the commit fails, since that question
-   * stays owed its ruling and is asked again. An answer
+   * verdict is ruled on here as a round's and a fix pass's are, and it
+   * alone stays owed its ruling where the commit fails: the next run then
+   * commits the ruling the record holds (`runInspection`). An answer
    * that does not rule on each question once fails the stage, and nothing is
    * recorded. The stage is stored as a `ruling`, apart from the stages stored
    * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
@@ -876,13 +906,14 @@ export class ChainRunSubject {
    * nor, with the ruling below, where the memo the head holds has an open row
    * the inspection cannot clear (`memo-hold.ts#inspectionRowsStop`),
    * whose prompt names its run, the `target:`
-   * line its verdict carries, `<inspected commit> against <base>`
-   * (`chain/step.ts#Standing.inspected`), the records
+   * line its verdict carries, `<inspected commit> against <base>`, `<base>`
+   * the base's name with the commit it named (`chain/step.ts#Standing.inspected`,
+   * `inspection-records.ts#baseWord`), the records
    * to read, what no round read and the gate's notes where each stands
    * (`stage-records.ts#inspectionStage`), and the paths the branch changed
    * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
-   * which a later commit lapsed, and otherwise since the branch left its base.
+   * where that inspection lapsed, and otherwise since the branch left its base.
    * A session that goes on from the newest inspection is handed what changed
    * since the commit that one read, whatever its verdict.
    * Its answer is its run's section of the inspection. The daemon takes the
@@ -922,7 +953,7 @@ export class ChainRunSubject {
    * (`chain/step.ts#inspectionBefore`), which runs before another inspection,
    * so a chain cut between the verdict and its ruling comes to the ruling at
    * its next start. Where the worktree's record of decisions holds the ruling,
-   * which a daemon that ended before its commit leaves
+   * which a daemon that ended before its commit, or a commit that failed, leaves
    * (`record-judgment.ts#rulingFound`), it is committed as it stands and no
    * session starts; otherwise the orchestrator is asked (`runRuling`). Once the inspection holds more `undecided`
    * verdicts than the ceiling of rulings, the ruling may also carry the
@@ -946,10 +977,10 @@ export class ChainRunSubject {
     }
     await this.inspectorUnchanged(item.worktree, directory, standing.head, base);
     const { prompt, target, mayResume } = await inspectionStage(place, standing, step, base, at.carried);
-    const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
+    const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left, keep) => {
       const version = this.options.version;
       if (version === undefined) throw new ChainStop("this daemon was given no version of Owlery, and a verdict names the version of the rules it was inspected under");
-      return recordVerdict({ ...place, left }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused, offersUndecided: at.carried === null }, this.turnOf(item));
+      return recordVerdict({ ...place, left, keep }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused, offersUndecided: at.carried === null }, this.turnOf(item));
     }, undefined, mayResume);
     return verdict.is === "withheld" ? withheldSays(verdict.says ?? "") : null;
   }

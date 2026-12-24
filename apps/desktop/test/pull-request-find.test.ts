@@ -1,13 +1,16 @@
 // layer: logic
-// The look for a work item's open pull request among its repository's open
-// pull requests (`src/daemon/pull-request-find.ts`): which work items are
-// looked for, whether a branch was pushed and under which name, what a list
-// of `gh` reads as, which listed pull request belongs to a work item, and how
+// The look for a work item's pull request among its repository's open ones and
+// then its newest merged ones (`src/daemon/pull-request-find.ts`): which work
+// items are looked for, whether a branch was pushed and under which name, what
+// a list of `gh` reads as, which listed pull request belongs to a work item,
+// for which work items the merged ones are asked, and how
 // often a repository is looked in. Each case gives the look what git and `gh`
 // would answer, notes each read it asks for, and starts no command. The look
 // run through a daemon, with git, a bare remote and a stand-in for `gh`,
-// stands in `daemon-pull-request.test.ts`.
+// stands in `daemon-pull-request.test.ts`, and in
+// `look-merged-by-hand.test.ts` for a merged one.
 import { describe, expect, it, vi } from "vitest";
+import type { LookedBranch } from "../src/daemon/merged-of-branch";
 import type { RecordPlace } from "../src/daemon/record-source";
 import type { Held } from "../src/daemon/repositories";
 import { type BranchRefs, type FindUses, LIST_ARGS, type LookedItem, LISTED_AT_MOST, PullRequestFind, archivedLookedFor, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
@@ -43,7 +46,7 @@ describe("which work items are looked for", () => {
 const RECORDED: ReadonlySet<string> = new Set([BRANCH]);
 
 describe("whether a work item's branch was pushed", () => {
-  const refs = (lines: string[], remotes = ["origin"], recorded = RECORDED, recordedOwn: ReadonlySet<string> = new Set()): BranchRefs => ({ remotes, lines, recorded, recordedOwn });
+  const refs = (lines: string[], remotes = ["origin"], recorded = RECORDED, recordedOwn: ReadonlySet<string> = new Set()): BranchRefs => ({ remotes, lines, recorded, recordedOwn, pruned: new Map() });
 
   it("names the branch as its upstream's ref on a remote names it, which may differ from the local name", () => {
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/feat/login`]), null)).toEqual(["feat/login"]);
@@ -82,7 +85,7 @@ describe("whether a work item's branch was pushed", () => {
 });
 
 describe("which branch of a remote the upstream of a work item's branch names for a push of it", () => {
-  const refs = (lines: string[], remotes = ["origin", "fork"], recorded = RECORDED, recordedOwn: ReadonlySet<string> = new Set()): BranchRefs => ({ remotes, lines, recorded, recordedOwn });
+  const refs = (lines: string[], remotes = ["origin", "fork"], recorded = RECORDED, recordedOwn: ReadonlySet<string> = new Set()): BranchRefs => ({ remotes, lines, recorded, recordedOwn, pruned: new Map() });
 
   it("goes to the branch the upstream names where `branchRefs` read the work item's records on it, and to the local name where the upstream is the local name, on the remote pushed to or another", () => {
     expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`]), "main")).toBe("person-named");
@@ -101,7 +104,7 @@ describe("which branch of a remote the upstream of a work item's branch names fo
 
 describe("an upstream of another name, taken only where its remote-tracking branch on the remote pushed to holds the work item's records (#1473, round 3)", () => {
   const tracksRelease = `refs/heads/${BRANCH}\torigin\trefs/heads/release`;
-  const refs = (recorded: readonly string[], lines = [tracksRelease]): BranchRefs => ({ remotes: ["origin", "fork"], lines, recorded: new Set(recorded), recordedOwn: new Set() });
+  const refs = (recorded: readonly string[], lines = [tracksRelease]): BranchRefs => ({ remotes: ["origin", "fork"], lines, recorded: new Set(recorded), recordedOwn: new Set(), pruned: new Map() });
 
   it("takes the upstream where `branchRefs` read the work item's records on its remote-tracking branch, as a person's push of the branch under another name leaves it", () => {
     expect([pushedAs(BRANCH, refs([BRANCH]), "main"), pushedTo(BRANCH, refs([BRANCH]), "main")]).toEqual([["release"], "release"]);
@@ -156,22 +159,29 @@ describe("which listed pull request belongs to a work item", () => {
 describe("the look of a repository", () => {
   const REPO = "/repositories/project";
   const held = (id: number, item: Partial<Held["item"]> = {}, folder = REPO): Held => ({ repository: { folder }, item: { ...LOOKED, id, branch: `owlery/${String(id)}`, ...item } }) as unknown as Held;
-  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`), recorded: new Set(), recordedOwn: new Set() });
+  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`), recorded: new Set(), recordedOwn: new Set(), pruned: new Map() });
   const listing = (...heads: string[]): string => JSON.stringify(heads.map((head, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName: head, isCrossRepository: false })));
 
   /** A look over the work items given, with each read and act it asks for noted in `asked`. */
-  const look = (items: Held[], given: { places?: Readonly<Record<number, RecordPlace>>; pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number; waited?: readonly number[] } = {}) => {
+  const look = (items: Held[], given: { places?: Readonly<Record<number, RecordPlace>>; pushed?: readonly string[]; refs?: BranchRefs; listed?: string; listFails?: boolean; restMs?: number; waited?: readonly number[]; chains?: ReadonlySet<number>; closed?: () => boolean; own?: (ask: LookedBranch) => Promise<string | null>; mergedFails?: boolean; adoptMerged?: FindUses["adoptMerged"] } = {}) => {
     const asked: string[] = [];
     const directories: (string | null)[] = [];
     const uses: FindUses = {
       workItems: () => items,
-      chainRuns: () => false,
+      chainRuns: (id) => given.chains?.has(id) ?? false,
       waitedFor: () => new Set(given.waited ?? []),
       restMs: () => given.restMs ?? 60_000,
       placeOf: ({ item }) => given.places?.[item.id] ?? null,
       refs: (folder, items) => (directories.push(...items.map(({ directory }) => directory)), asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
       list: (folder) => (asked.push(`list ${folder}`), given.listFails === true ? Promise.reject(new Error("gh pr list exited with code 1: HTTP 502")) : Promise.resolve(given.listed ?? "[]")),
       adopt: (each, url) => (asked.push(`adopt ${String(each.item.id)} ${url}`), Promise.resolve(true)),
+      merged: (folder) => {
+        asked.push(`merged ${folder}`);
+        if (given.mergedFails === true) return Promise.reject(new Error("gh pr list exited with code 1: HTTP 502"));
+        return Promise.resolve((ask) => (asked.push(`own ${[ask.branch, ...ask.names, ...(ask.pruned === null ? [] : [`${ask.pruned.name} by ${ask.pruned.directory}`])].join(" ")}`), given.own?.(ask) ?? Promise.resolve(null)));
+      },
+      adoptMerged: given.adoptMerged ?? ((each, url, stands) => (asked.push(`store ${String(each.item.id)} ${url} ${String(stands())}`), Promise.resolve(true))),
+      isClosed: given.closed ?? (() => false),
     };
     return { find: new PullRequestFind(uses), asked, directories };
   };
@@ -194,7 +204,7 @@ describe("the look of a repository", () => {
 
   it("asks for each branch's upstream with the directory of the work item's records in its place, in the worktree or, where that is gone, in the repository's folder by the branch, and with none where no place gives one, and adopts the pull request of a branch whose folder is gone that was pushed under another name (#1922, R7)", async () => {
     const places = { 1: { folder: "/worktrees/1", directory: "/worktrees/1/agentory/threads/1-work" }, 2: { folder: REPO, directory: `${REPO}/agentory/threads/2-work` } };
-    const elsewhere: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/2\torigin\trefs/heads/elsewhere"], recorded: new Set(["owlery/2"]), recordedOwn: new Set() };
+    const elsewhere: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/2\torigin\trefs/heads/elsewhere"], recorded: new Set(["owlery/2"]), recordedOwn: new Set(), pruned: new Map() };
     const { find, asked, directories } = look([held(1), held(2), held(3)], { places, refs: elsewhere, listed: listing("elsewhere") });
     expect(await find.look()).toBe(true);
     expect(directories).toEqual(["agentory/threads/1-work", "agentory/threads/2-work", null]);
@@ -212,7 +222,7 @@ describe("the look of a repository", () => {
   });
 
   it("adopts the pull request of the upstream's name, and the one of the branch's own name where none stands on the upstream's, where the remote holds the branch under both (#1899, round 1 finding 3)", async () => {
-    const both: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/person-named", "refs/remotes/origin/owlery/1\t\t"], recorded: new Set(["owlery/1"]), recordedOwn: new Set(["owlery/1"]) };
+    const both: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/person-named", "refs/remotes/origin/owlery/1\t\t"], recorded: new Set(["owlery/1"]), recordedOwn: new Set(["owlery/1"]), pruned: new Map() };
     for (const [heads, number] of [[["owlery/1", "person-named"], 2], [["other", "owlery/1"], 2], [["owlery/1"], 1]] as const) {
       const { find, asked } = look([held(1)], { refs: both, listed: listing(...heads) });
       expect(await find.look()).toBe(true);
@@ -221,7 +231,7 @@ describe("the look of a repository", () => {
   });
 
   it("reads no branch as pushed by an upstream that is its work item's base, so it lists nothing and adopts no pull request whose head is the base (P3)", async () => {
-    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"], recorded: new Set(["owlery/1"]), recordedOwn: new Set() };
+    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"], recorded: new Set(["owlery/1"]), recordedOwn: new Set(), pruned: new Map() };
     const { find, asked } = look([held(1, { baseBranch: "origin/release/v0.8.0" })], { refs: tracksBase, listed: listing("release/v0.8.0") });
     expect(await find.look()).toBe(false);
     expect(asked).toEqual([`refs ${REPO} owlery/1`]);
@@ -257,6 +267,87 @@ describe("the look of a repository", () => {
       const twice = look([held(1)], { pushed: ["owlery/1"], listed: listing("owlery/1", "owlery/1") });
       expect(await twice.find.look()).toBe(false);
       expect(twice.asked).toEqual([`refs ${REPO} owlery/1`, `list ${REPO}`]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  const MERGED_URL = "https://github.com/owner/project/pull/7";
+
+  it("asks for merged pull requests once, after the open ones, for each work item none of whose names an open one of the repository bears, by its names and a pruned upstream's with the directory of its records, and stores the one told; and asks for none where each has an open one (#1943, S1, S3, S6, S8)", async () => {
+    const places = Object.fromEntries([1, 2, 3, 4, 5].map((id) => [id, { folder: REPO, directory: `${REPO}/agentory/threads/${String(id)}-work` }]));
+    // 1 has an open one, 2 a fork's alone, 3 was pushed and has none, 4 has two open ones, 5 was never pushed but for its pruned upstream, 6 never left the Mac.
+    const refs: BranchRefs = { ...pushed(["owlery/1", "owlery/2", "owlery/3", "owlery/4"]), pruned: new Map([["owlery/3", "shared"], ["owlery/5", "person-named"]]) };
+    const open = JSON.stringify([["owlery/1", false], ["owlery/2", true], ["owlery/4", false], ["owlery/4", false]].map(([headRefName, isCrossRepository], index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName, isCrossRepository })));
+    const { find, asked } = look([1, 2, 3, 4, 5, 6].map((id) => held(id, { baseCommit: "c0", createdAt: 5, baseBranch: "main" })), { places, refs, listed: open, own: (ask) => Promise.resolve(ask.branch === "owlery/3" ? MERGED_URL : null) });
+    expect(await find.look()).toBe(true);
+    expect(asked.slice(1)).toEqual([`list ${REPO}`, "adopt 1 https://github.com/owner/project/pull/1", `merged ${REPO}`, "own owlery/2 owlery/2", "own owlery/3 owlery/3 shared by agentory/threads/3-work", "own owlery/5 person-named by agentory/threads/5-work", `store 3 ${MERGED_URL} true`]);
+    // An open pull request of the pruned name comes first too, and the look then lists no merged ones.
+    const none = look([held(1), held(5)], { places, refs, listed: listing("owlery/1", "person-named") });
+    await none.find.look();
+    expect(none.asked.slice(1)).toEqual([`list ${REPO}`, "adopt 1 https://github.com/owner/project/pull/1"]);
+  });
+
+  it("gives what tells a branch's own merged work the commit the work item starts from, when it was made, its base and the directory of its records, and answers that it stored one only where it did (#1943)", async () => {
+    const asks: LookedBranch[] = [];
+    const own = (ask: LookedBranch) => (asks.push(ask), Promise.resolve(MERGED_URL));
+    const places = { 1: { folder: REPO, directory: `${REPO}/agentory/threads/1-work` } };
+    const { find } = look([held(1, { baseCommit: "c0", createdAt: 5, baseBranch: "origin/main" })], { places, pushed: ["owlery/1"], own, adoptMerged: () => Promise.resolve(false) });
+    expect(await find.look()).toBe(false);
+    expect(asks).toEqual([{ branch: "owlery/1", names: ["owlery/1"], pruned: null, start: "c0", made: 5, baseBranch: "origin/main", directory: "agentory/threads/1-work" }]);
+  });
+
+  it("stores no merged pull request for a work item that, by the time GitHub answered, was archived, deleted, started its chain or stores another pull request, nor where the daemon closed, at which it logs nothing and lists no merged ones; and tells the store so while it reads (#1943, S9)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const other = { url: "https://github.com/owner/project/pull/2", state: "closed" } as Held["item"]["pullRequest"];
+      const on = { items: [] as Held[], chains: new Set<number>(), closed: false };
+      const acts: Record<string, () => void> = {
+        nothing: () => undefined,
+        archived: () => void (on.items[0]!.item.archivedAt = 3),
+        deleted: () => void on.items.splice(0),
+        "its chain": () => void on.chains.add(1),
+        "another pull request": () => void (on.items[0]!.item.pullRequest = other),
+        closed: () => void (on.closed = true),
+      };
+      for (const [name, act] of Object.entries(acts)) {
+        for (const during of ["the test", "the read"]) {
+          Object.assign(on, { items: [held(1, { pullRequest: { url: "https://github.com/owner/project/pull/1", state: "closed" } as Held["item"]["pullRequest"] })], chains: new Set(), closed: false });
+          const stores: boolean[] = [];
+          const { find } = look(on.items, {
+            pushed: ["owlery/1"],
+            chains: on.chains,
+            closed: () => on.closed,
+            own: () => (during === "the test" ? act() : undefined, Promise.resolve(MERGED_URL)),
+            adoptMerged: (_held, _url, stands) => (act(), stores.push(stands()), Promise.resolve(stands())),
+          });
+          expect(await find.look(), `${name} during ${during}`).toBe(name === "nothing");
+          expect(stores, `${name} during ${during}`).toEqual(name === "nothing" ? [true] : during === "the test" ? [] : [false]);
+        }
+      }
+      const closing = { now: false };
+      const failing = look([held(1)], { pushed: ["owlery/1"], closed: () => closing.now, own: () => ((closing.now = true), Promise.reject(new Error("the signal SIGTERM ended gh pr view"))) });
+      expect([await failing.find.look(), error.mock.calls]).toEqual([false, []]);
+      const closed = look([held(1)], { pushed: ["owlery/1"], closed: () => true });
+      await closed.find.look();
+      expect(closed.asked).toEqual([`refs ${REPO} owlery/1`, `list ${REPO}`]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("keeps the open pull request it adopted where the list of merged ones fails, and the merge it stored for one work item where the test of another fails, logs each, and asks again after the rest wait (#1943, S10)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const failing = look([held(1), held(2)], { pushed: ["owlery/1", "owlery/2"], listed: listing("owlery/1"), mergedFails: true, restMs: 0 });
+      expect(await failing.find.look()).toBe(true);
+      expect(error.mock.calls).toEqual([[`the merged pull requests of ${REPO} were not looked for: gh pr list exited with code 1: HTTP 502`]]);
+      await failing.find.look();
+      expect(failing.asked.filter((each) => each.startsWith("merged"))).toHaveLength(2);
+      const one = look([held(1), held(2)], { pushed: ["owlery/1", "owlery/2"], own: ({ branch }) => (branch === "owlery/1" ? Promise.reject(new Error("fatal: bad object")) : Promise.resolve(MERGED_URL)) });
+      expect(await one.find.look()).toBe(true);
+      expect(error).toHaveBeenLastCalledWith("the merged pull request of work item 1 was not looked for: fatal: bad object");
+      expect(one.asked.at(-1)).toBe(`store 2 ${MERGED_URL} true`);
     } finally {
       error.mockRestore();
     }

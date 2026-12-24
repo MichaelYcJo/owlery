@@ -2,7 +2,7 @@
 result differs from git's own merge of its two parents, or why that cannot
 be read.
 
-`skills/code-review/scripts/chain_check.py#since_cleared` reads this
+`skills/code-review/scripts/chain_check.py#moved_since` reads this
 module's answer for each merge commit after a cleared inspection's commit,
 and Owlery's daemon reads the same answer for the same commit
 (`apps/desktop/src/daemon/merge-resolution.ts`).

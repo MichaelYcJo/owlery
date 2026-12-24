@@ -5,8 +5,9 @@ The shared commits of two names are what `git merge-base --all` prints for
 them. There is more than one where neither holds the other, as where another
 work item's branch that holds a commit of this one reached the base by a
 merge commit after this branch had merged the base.
-`skills/code-review/scripts/chain_check.py#since_cleared` compares a cleared
-inspection's commit and HEAD with this module's answer, and Owlery's daemon
+`skills/code-review/scripts/chain_check.py#moved_since` compares a cleared
+inspection's commit and HEAD with this module's answer, as `base_gained.py`
+does with the answers for two commits of the base, and Owlery's daemon
 reads the same answer for the same two names
 (`apps/desktop/src/daemon/shared-state.ts`).
 

@@ -175,6 +175,11 @@ describe("the reads of an archived work item's pull request that a resting chain
       expect(item.pullRequest).toMatchObject({ number: 2, url: OTHER_URL, state: "open", head: LATER, pushed: "", checks: "failed" });
       expect([item.pullRequest?.failedChecks, (reads.next() ?? 0) > Date.now()]).toEqual([undefined, true]);
     }
+    // One the look found merged is stored so, and read no more (#1943).
+    const merged = reading(null);
+    merged.gh.answer("view", viewed("MERGED", { number: 2, url: OTHER_URL }));
+    expect([await merged.reads.adopt(merged.held, OTHER_URL), merged.reads.next()]).toEqual([true, null]);
+    expect(merged.item.pullRequest).toMatchObject({ number: 2, state: "merged", mergeCommit: MERGE, pushed: "" });
     for (const leave of [(at: ReturnType<typeof reading>) => void (at.item.archivedAt = null), (at: ReturnType<typeof reading>) => void (at.on.waited = false)]) {
       const at = reading(null);
       leave(at);

@@ -110,7 +110,7 @@ export interface ChainStartUses {
 }
 
 export class ChainStartSubject {
-  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each goes on from its records once the root has built every subject (`resumeCuts`).
+  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each finishes the commit of a stage's record the end cut, where one is kept, and goes on from its records once the root has built every subject (`resumeCuts`).
   private readonly cut: ReadonlySet<number>;
   // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
   private readonly withoutFolder: readonly number[];
@@ -151,8 +151,9 @@ export class ChainStartSubject {
     // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
     // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
     // reads it in the request it left. A work item whose chain the load read `running`, which the load reads as `stopped`
-    // (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and `resumeCut` starts it again, and leaves the
-    // request through `chainSet` where that start is refused. One whose folder does not stand is judged after the start's reads
+    // (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and `resumeCut` starts it again, and where
+    // that start is refused leaves the request through `chainSet` where the chain is stored `stopped`, and keeps it where its open
+    // questions rest it `parked`. One whose folder does not stand is judged after the start's reads
     // (`branchesReadAtStart`), since nothing says yet whether it holds its batch.
     this.cut = new Set(this.store.cutAtLoad());
     const withoutFolder: number[] = [];
@@ -200,14 +201,14 @@ export class ChainStartSubject {
 
   /** Starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
   resumeCuts(): void {
-    // Each chain the daemon's end cut goes on from its records, through the queue of changes, so nothing starts after a close.
+    // Each chain the daemon's end cut goes on from its records, after it finished the commit of a stage's record that the end cut, through the queue of changes, so nothing starts after a close.
     for (const id of this.cut) void this.queueChange(() => this.resumeCut(id));
   }
 
   /** Starts a work item's chain (`daemon.ts#Daemon.startChain`). */
   startChain(workItemId: number, byPerson: boolean): Promise<void> {
     return this.queueChange(async () => {
-      // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted.
+      // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted, nor in one whose repository is being removed.
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
       const held = this.store.workItem(workItemId);
@@ -393,9 +394,10 @@ export class ChainStartSubject {
    * records owe another step, as a picked branch's own routing can, it rests
    * with `chain/says.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as
    * a start does. Where the start
-   * is refused (`whyNoChain`) or the stage fails, the routing keeps the
-   * whole Owl Chain's rows and the block with no judgment, the step stays
-   * owed at the chain's next start, and the chain is `stopped` with a
+   * is refused (`whyNoChain`) or the stage fails, the branch's routing keeps
+   * the whole Owl Chain's rows and the block with no judgment, the step stays
+   * owed at the chain's next start, which commits a judgment whose commit
+   * failed in place of asking again, and the chain is `stopped` with a
    * sentence that says why. Nothing else of the work item is stopped.
    */
   judgeRoute(workItemId: number): void {
@@ -508,11 +510,11 @@ export class ChainStartSubject {
    * begins no read that merges for a work item already archived, though one
    * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that was archived meanwhile, is being
-   * deleted or lost its folder (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base
-   * and takes no step of the queue of changes, which a step that clones or
-   * sets up a repository holds for minutes. It returns once the chain is stored
-   * `running`, and the bring-up reads how the run ended from the stored chain
-   * (`base-bring-up.ts#turnFreed`).
+   * deleted, lost its folder or is in a repository being removed
+   * (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
+   * takes no step of the queue of changes, which a step that clones or sets up
+   * a repository holds for minutes. It returns once the chain is stored
+   * `running`, and the bring-up reads how the run ended from the stored chain (`base-bring-up.ts#turnFreed`).
    */
   async startBringUp(workItemId: number, base: TakenBase): Promise<void> {
     const held = this.store.workItem(workItemId);
@@ -615,12 +617,15 @@ export class ChainStartSubject {
    * stage's entry meanwhile (`ledger.ts#Ledger.addLater`);
    * and the stage keeps neither its process id nor its session
    * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
-   * its run reads the step owed from the records. A chain that no longer
+   * its run finishes the commit of that stage's record where the end cut it
+   * there (`cut-commit.ts#finishCut`), and reads the step owed from the records. A chain that no longer
    * reads `stopped`, and a work item nothing runs in
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived
    * one, are left as they are. Where the start is refused as any start is
-   * (`whyNoChain`), the chain is `stopped` as
-   * `chain-restart.ts#restartStopped` gives it, and a later start runs it.
+   * (`whyNoChain`), the chain is stored as
+   * `chain-restart.ts#restartStopped` gives it: `parked` where the work
+   * item's open questions refuse the start, so the answers start it, and
+   * otherwise `stopped`, which a later start runs.
    */
   private async resumeCut(workItemId: number): Promise<void> {
     const held = this.store.workItem(workItemId);
@@ -639,8 +644,8 @@ export class ChainStartSubject {
     try {
       await this.beginChain(workItemId, held.item.worktree, false, null, null, true);
     } catch (error) {
-      const stopped = restartStopped(this.store.workItem(workItemId)?.item.chain, "cut", error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
-      if (stopped !== null) this.chainSet(workItemId, stopped);
+      const rests = restartStopped(this.store.workItem(workItemId)?.item.chain, "cut", error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
+      if (rests !== null) this.chainSet(workItemId, rests);
     }
     this.broadcastInbox();
   }
@@ -795,8 +800,9 @@ export class ChainStartSubject {
    * `request-hold.ts#batchOwed` decides it: the work item was handed over in a
    * request, and its record, as its worktree holds it, holds no batch, so its
    * records owed none of the steps whose commits write one, as after a
-   * person's edit took the routing's `route` block out before the judgment,
-   * or on a picked branch whose routing holds a `route` block judged before.
+   * person's edit took the routing's `route` block out before the judgment.
+   * A record whose judgment of the route stands at the head without the batch
+   * it owed has it written before this is asked (`stages-before-build.ts#commitRouteOwes`).
    */
   batchOwedBeforeBuild(held: Held): boolean {
     return batchOwed(held.item, () => holdsBatch(this.batchItemOf(held)));

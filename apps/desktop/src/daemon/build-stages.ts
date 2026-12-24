@@ -23,21 +23,21 @@ import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, closingRecord, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
-import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
-import { withClosed } from "./plan-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, heavyInputsOf, testsReadingOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
-import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
 import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
-import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { branchedAt, commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { git, gitIn } from "./worktree-git";
 
 /**
@@ -73,24 +73,26 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
  * shared commit where the line holds none. Once the branch has merged its
  * base, the commit it last shared with the base is the base's merged tip,
  * so the first parent is what keeps the paths that merge brought among
- * those read. A merge on that line is one commit, so a merge of the base is
- * read as a commit after the stage it follows. The base is read as the
+ * those read. It is given where the two share more than one commit too, since
+ * the heavy runs ask what this tree was not run with, and not whose work it
+ * is. A merge on that line is one commit,
+ * so a merge of the base is read as a commit after the stage it follows. The base is read as the
  * chain reads the branch against it, by `base.reads`, and not by the name
  * round 1's record gives (`Standing.base`), which names no commit once that
  * branch is gone. It throws a `ChainStop` where git names no commit the
  * head shares with it, so the stage starts no session.
  */
 export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
-  const fork = await sharedCommit(worktree, standing.head, base.reads);
+  const fork = await branchedAt(worktree, standing.head, base.reads);
   if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
-  const line = await lineSubjects(worktree, fork, standing.head);
+  const line = await lineSubjects(worktree, fork.commit, standing.head);
   for (const { commit, subject } of line) {
     const stage = stageRecorded(subject);
     if (stage !== null) return { commit, stage };
   }
   const oldest = line.at(-1);
   const left = oldest === undefined ? null : await commitNamed(worktree, `${oldest.commit}^`);
-  return { commit: left ?? fork, stage: null };
+  return { commit: left ?? fork.commit, stage: null };
 }
 
 /**
@@ -191,8 +193,8 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * phase. Where no phase before it is so closed, the start is the newest commit
  * on that line after the base that changed `frame/plan.md` and no path outside
  * the work item's `frame/` folder, a fold's or a person's commit of the
- * plan, and `fork`, the commit the head the stage started from last shared
- * with the base (`forkOf`), where none did, whatever commit that changes a path
+ * plan, and `fork`, where the head the stage started from and the base went
+ * apart (`forkOf`), where none did, whatever commit that changes a path
  * outside the work item's directory stands before it: a merge of the base,
  * or a person's commit of code, before the plan's last commit is no build.
  * A commit that changed the plan beside code or another record, such as the
@@ -239,33 +241,34 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
 }
 
 /**
- * The commit the head a build stage started from (`standing.head`) last
- * shared with the chain's base (`commit-reads.ts#sharedCommit`), which the
+ * The commit at which the head a build stage started from (`standing.head`)
+ * and the chain's base went apart (`commit-reads.ts#branchedAt`), which the
  * stage's prompt and its record commit read alike: where they read the
  * closing memo, before the line from it to the worktree's head
  * (`stage-commit.ts#memoStops`), and the start of a phase with no closed
  * phase before it and no commit of the plan alone (`phaseCommits`). The base
  * the standing gives is a branch's name in the daemon's chain, whose tip can
- * hold a commit the branch never merged, and the shared commit is one the
- * branch holds, by its whole hash. Where git names none, it is the base as
- * the standing gives it.
+ * hold a commit the branch never merged, and this commit holds nothing but
+ * what the branch and the base both hold, by its whole hash: the commit they
+ * last shared, or git's merge of them where they share more than one and git
+ * makes it. Where git names none, it is the base as the standing gives it.
  */
 async function forkOf(worktree: string, standing: Standing): Promise<string> {
-  return (await sharedCommit(worktree, standing.head, standing.base)) ?? standing.base;
+  return (await branchedAt(worktree, standing.head, standing.base))?.commit ?? standing.base;
 }
 
 /**
  * A build stage's prompt (`chain/prompts.ts#buildPrompt`): the phase and the
  * plan's phases, the commit the phase starts after, which is the commit the
  * Status cell of the nearest phase before it that a commit closed names, and
- * the commit the stage's head last shared with the chain's base (`forkOf`)
- * for a phase with none before it, the records that stand, each
+ * the commit at which the stage's head and the chain's base went apart
+ * (`forkOf`) for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
  * phase left (`commit-reads.ts#uncommittedPaths`), why the work item's
  * closing memo would stop the phase's record commit, read at the head the
- * stage starts from, at the commit that head last shared with the chain's
- * base (`forkOf`) and at each commit on the branch's line since
+ * stage starts from, at the commit at which that head and the chain's
+ * base went apart (`forkOf`) and at each commit on the branch's line since
  * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
@@ -304,14 +307,15 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * the phase's record `trail/phases/phase-<N>.md` stands as a plain file
  * that holds the heading `## What this phase found` where a renderer shows
  * it; and the work item's closing memo reads, or no memo stands in the
- * worktree, at the head the prompt named, at the commit that head last
- * shared with the chain's base (`forkOf`) or at a commit since, and no row
+ * worktree, at the head the prompt named, at the commit at which that head
+ * and the chain's base went apart (`forkOf`) or at a commit since, and no row
  * of it stops the commit (`stage-commit.ts#memoStops`), so a memo an earlier stage of
  * the phase removed by a commit is read as removed, whatever commit of the
  * plan stands after it.
- * In the worktree's turn, before the commit, it writes the phase's
- * Status cell of `frame/plan.md` as the head's first eight characters
- * between backticks (`plan-record.ts#withClosed`), and the commit holds the
+ * In the worktree's turn, before the commit, the phase's
+ * Status cell of `frame/plan.md` is written as the first eight characters,
+ * between backticks, of the head the commit is made on
+ * (`stage-commit.ts#StageRecords.cell`), and the commit holds the
  * plan and each path of the directory no commit holds. Where one check does
  * not hold it throws a `ChainStop` whose sentence says which, nothing is
  * committed, and what the stage left stays. The check of the records runs
@@ -348,10 +352,8 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const { kinds } = walk(lines);
   if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
   const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
-  // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
-  const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, then: keptThen("build", step.phase, asks), refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 
@@ -361,7 +363,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
 /**
  * A round's prompt (`chain/prompts.ts#roundPrompt`): the round's target, the
  * paths the reviewed commits changed and their diff. Round 1 reads the branch
- * from where it left its base, and a verifying round the commits after the last
+ * from where it left its base (`commit-reads.ts#diffBetween`), and a verifying round the commits after the last
  * record's target. Where a merge stands among those commits, the paths and
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
@@ -371,8 +373,10 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * the last target or, for round 1, among those the branch holds since it
  * left its base, the prompt names each run and quotes the merge's message
  * (`droppedBy`, `chain/merge-drops-lines.ts#droppedLines`). The prompt also names each
- * file of the work item's workflow that the head changed since the commit it
- * last shared with the base (`workflow-choice.ts#workflowChanged`), the
+ * file of the work item's workflow that the head changed since it left the
+ * base (`workflow-choice.ts#workflowChanged`), each path of round 1's diff
+ * and of that workflow at which the commits the branch and its base share
+ * conflict, the
  * cleared inspection a later commit lapsed, where the head holds one
  * (`lapseOf`), the batches of the person's line comments the last round
  * record's target does not hold (`Standing.batchesAfter`), and the failure
@@ -387,11 +391,11 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   // The commits the base holds are none of the branch's own, read at the base's commit the standing was read with, and a base that names no commit leaves out none.
   const held = standing.baseHead;
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, held);
-  const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, held, merges);
+  const { paths, text, conflicts } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : { ...(await roundChanges(worktree, step.from, standing.head, held, merges)), conflicts: [] };
   // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
-  const fork = step.from === null ? await sharedCommit(worktree, standing.head, base.reads) : null;
-  const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork, standing.head, null);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
+  const fork = step.from === null ? await branchedAt(worktree, standing.head, base.reads) : null;
+  const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork.commit, standing.head, null);
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
 }
 
 /**
@@ -446,7 +450,7 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the round, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the round read another tree than its target`);
   await noChangeOutside(worktree, directory);
-  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { write: () => writeRecordFile(worktree, file, record), refused }, inTurn);
+  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused, then: keptThen("round", step.round, asks) }, inTurn);
   return asks;
 }
 
@@ -535,14 +539,17 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * commit (`stage-commit.ts#memoStops`). The daemon's chain reads the order
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
- * nothing is written or committed. Where the record's commit does not land
+ * nothing is written or committed. Where the record's commit is refused
  * after Owlery wrote its text, git or a hook refusing it among the causes,
- * it writes `committed` back over the worktree's record, as
- * `fixPassStage` does before a pass, and throws a `ChainStop` that gives
- * git's first words, says that the record stands as committed again, or
- * names it where it could not be written back with why, and says that the
- * pass hands back its closes again: in the daemon's chain the next pass, and
- * in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
+ * and the daemon's chain keeps that commit, everything Owlery wrote stays in
+ * the worktree, and it throws the `stage-commit.ts#CommitKept` that says the
+ * chain's next start makes the commit again. Where none is kept, as in a
+ * pane and where the run folder took no file, it writes `committed` back over
+ * the worktree's record, as `fixPassStage` does before a pass, and throws a
+ * `ChainStop` that gives git's first words, says that the record stands as
+ * committed again, or names it where it could not be written back with why,
+ * and says that the pass hands back its closes again: in the daemon's chain
+ * the next pass, and in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
  * `AICD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
@@ -550,12 +557,14 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * are written, before the commit. It gives the questions the answer asks
  * (`chain/answers.ts#asksOf`) and the numbers of the findings the pass left
  * open, which the caller decides on: the record is committed either way.
+ * `fails` gives that decision, the sentence the caller fails the pass with or
+ * null, which the kept commit names as what follows it.
  */
 export async function recordFixPass(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "fix-pass" }>,
-  given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals; applied?: () => void },
+  given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals; applied?: () => void; fails?: (open: readonly number[], asks: readonly Ask[]) => string | null },
   inTurn: InTurn = AT_ONCE,
 ): Promise<{ asks: Ask[]; open: number[] }> {
   const { worktree, directory } = place;
@@ -568,20 +577,17 @@ export async function recordFixPass(
   const { text, closes, open } = passedRecord({ committed: given.committed, left: repositoryFileText(file), path: relative(worktree, file), answer: given.answer }, ROUND_PASS);
   await fixedCommitsHeld(worktree, closes, head, target);
   // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
-  const write = (): void => {
-    writeRecordFile(worktree, file, text);
-    if (step.reversals.length === 0) return;
-    writeRecord(worktree, directory, (text) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), text));
-    given.applied?.();
-  };
+  const reversed = step.reversals.length === 0 ? {} : { change: (record: string) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), record), written: given.applied };
+  const then = keptThen("fix-pass", step.round, asks, given.fails?.(open, asks) ?? null);
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, then, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
-      if (!(error instanceof ChainStop)) throw error;
-      // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.
+      // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
+      if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
+      // The worktree's round record is Owlery's alone to write, so where no commit of it is kept, as in a pane, its text the commit did not land is taken back.
       let stands = `${ROUND_PASS.record} at ${path} stands as committed again`;
       try {
         writeRecordFile(worktree, file, given.committed);

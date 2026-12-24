@@ -13,15 +13,14 @@
 // is refused, since `git add` of it would resolve the conflict. No lock of
 // git's is removed: where another git holds the index, the act fails with
 // git's words.
-import { execFile } from "node:child_process";
 import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DiffHunk, DiffLine } from "../shared/protocol-diff";
 import { ACT_SOURCE, type IndexAct } from "../shared/protocol-hand-git";
+import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
 import { DIFF_FILE_BYTES, DIFF_OPTIONS, sourceFile } from "./diff-reads";
 import { readDiff } from "./diff-text";
-import { type CommitBounds, commitRunner } from "./worktree-stands";
 
 /** The mark git prints before a line of each kind. */
 const MARKS: Readonly<Record<DiffLine["kind"], string>> = { context: " ", added: "+", removed: "-" };
@@ -72,7 +71,7 @@ function printedFiles(printed: string): PrintedFile[] {
 /** Runs a git that reads, with paths read as they are, and gives what it printed, or null past `bound` bytes. It throws git's words where git failed. */
 function gitRead(worktree: string, args: string[], bound = 1024 * 1024): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
       if ((error as { code?: unknown } | null)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") resolve(null);
       else if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -83,7 +82,7 @@ function gitRead(worktree: string, args: string[], bound = 1024 * 1024): Promise
 /** Whether the repository's ignore rules name the path, tracked or not, as `git check-ignore --no-index` reads them. It throws git's words where git fails other than by naming nothing. */
 function ignored(worktree: string, path: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["check-ignore", "--no-index", "--quiet", "--", path], { cwd: worktree }, (error, _stdout, stderr) => {
+    execGit(["check-ignore", "--no-index", "--quiet", "--", path], { cwd: worktree, encoding: "utf8" }, (error, _stdout, stderr) => {
       // Exit code 1: the rules name no path given.
       if (error === null) resolve(true);
       else if (error.code === 1) resolve(false);
@@ -113,7 +112,7 @@ function sourceDiff(worktree: string, act: IndexAct, path: string): Promise<stri
  * gives; for a whole file, only where the source still holds the path. An
  * untracked file's one hunk, which git prints for no file of the index, is
  * staged by adding the file. The commands that write the index run under
- * `bounds`, as `worktree-stands.ts#commitRunner` states.
+ * `bounds`, as `bounded-git.ts#commitRunner` states.
  *
  * It throws a sentence, with the index as it stood, for a stage of a path the
  * ignore rules name, for an unmerged path, for a repository inside the

@@ -157,10 +157,11 @@ export function inspectionWith(before: string | null, workItem: string, run: num
  * run on the commit of round 1's record against `base`, and an inspection of that
  * commit. Gives the cleared commit. `inspection: false` leaves the inspection out,
  * `verdict` is the verdict's word, `target` the commit the verdict
- * names, the cleared commit where none is given, and `route` the person's
- * answer the routing is written with, none where none is given.
+ * names, the cleared commit where none is given, `against` the word its
+ * target line names the base by, "main" where none is given, and `route` the
+ * person's answer the routing is written with, none where none is given.
  */
-export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer }): string {
+export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; against?: string; route?: RouteAnswer }): string {
   const directory = `agentory/threads/${given.workItem}`;
   write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY, null, given.route ?? null));
   const routed = commitAll(folder, "chore: declare the work item's routing");
@@ -169,7 +170,7 @@ export function commitInspection(folder: string, given: { workItem: string; bran
   write(folder, `${directory}/trail/gate.md`, gateText(null, given.workItem, { head: gate, base: given.base }));
   commitAll(folder, "chore: record the broad gate's run");
   if (given.inspection !== false) {
-    write(folder, `${directory}/inspection.md`, inspectionWith(null, given.workItem, 1, `${given.target ?? gate} against main`, given.verdict));
+    write(folder, `${directory}/inspection.md`, inspectionWith(null, given.workItem, 1, `${given.target ?? gate} against ${given.against ?? "main"}`, given.verdict));
     commitAll(folder, "chore: record the inspector's verdict");
   }
   return gate;
@@ -310,16 +311,16 @@ export function commitGateRun(folder: string, given: { workItem: string; base: s
 
 /**
  * Commits in a folder on the work item's branch the inspector's next run of
- * the inspection on the commit `at` against `main`, the head where none is given, as the daemon writes it, under
+ * the inspection on the commit `at` against `main`, the head where none is given, or against the word `against`, as the daemon writes it, under
  * the verdict's subject: its verdict `cleared` where none is given, and a
  * `confirms:` line for each finding given. Gives the commit the run names.
  */
-export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string }): string {
+export function commitVerdict(folder: string, given: { workItem: string; verdict?: string; confirms?: readonly string[]; at?: string; against?: string }): string {
   const file = `agentory/threads/${given.workItem}/inspection.md`;
   const at = given.at ?? git(folder, "rev-parse", "HEAD").trim();
   const before = git(folder, "ls-files", "--", file).trim() === "" ? null : readFileSync(join(folder, file), "utf8");
   const run = (before?.match(/^## Run \d+$/gmu)?.length ?? 0) + 1;
-  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against main`, given.verdict, given.confirms));
+  write(folder, file, inspectionWith(before, given.workItem, run, `${at} against ${given.against ?? "main"}`, given.verdict, given.confirms));
   commitAll(folder, "chore: record the inspector's verdict");
   return at;
 }
@@ -416,6 +417,8 @@ export interface Roles {
   proofer?: (given: { round: number; heading: string; target: string }, prompt: string) => string;
   /** The crafter's work in the worktree, which may give the crafter's answer. Absent, it commits a fix, and its answer closes each open finding (`fixes`). */
   crafter?: CrafterWork;
+  /** The framer's work in the worktree, which may give what its answer ends with. Absent, it writes nothing. */
+  framer?: CrafterWork;
   /** What the crafter's answer opens with, before what its work gave, such as a question. Absent, that the pass is done. */
   crafterSays?: (prompt: string) => string;
   /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open `should` a weighing names is weighed `fix`, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
@@ -499,6 +502,9 @@ export function judges(prompt: string): string {
   return Array.from({ length: questions }, (_, index) => rulingBlock(index + 1, "answered", `The frame answers question ${String(index + 1)}.`, "Read in `frame/design.md`.")).join("\n");
 }
 
+/** An orchestrator that judges a route left to it as `route`, with how to look at the change where that is `direct`, and answers every other prompt as `judges` does. */
+export const judgesRoute = (route: "whole" | "inspection" | "review" | "direct") => (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `I read the issue and the diff.\n\n\`\`\`iadd\nroute: ${route}\ngrounds: One file's greeting changes.\n${route === "direct" ? "look: Open `feature.txt` and read the greeting.\n" : ""}\`\`\`\n` : judges(prompt));
+
 /** The answer of the proofer that does its part: round 1 holds finding 1, and each later round confirms finding 1 of the round before it. */
 export function proofs(given: { round: number; heading: string; target: string }): string {
   return given.round === 1 ? roundRecord(given.heading, given.target, [1]) : roundRecord(given.heading, given.target, [], [`round-${String(given.round - 1)}#1`]);
@@ -513,6 +519,11 @@ export function settlesRoundOne(): Roles {
     proofer: (given) => (given.round === 1 ? linedRecord(given.heading, given.target, [1, 2, 3], { should: [3] }) : roundRecord(given.heading, given.target, [], given.round === 2 ? ["round-1#2"] : [])),
     orchestrator: (prompt) => (givenSettlement(prompt) === null ? judges(prompt) : `${settlementBlock(1, "defer", "No policy settles it.")}\n${settlementBlock(2, "reject", "The line ends as it should.")}`),
   };
+}
+
+/** Roles whose round 1 finds nothing and whose answer leaves one step for the person, above the record. */
+export function leavesInRoundOne(): Roles {
+  return { proofer: (given) => `${given.round === 1 ? `${leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.")}\n` : ""}${clean(given)}` };
 }
 
 /** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
@@ -532,7 +543,7 @@ export function workedAnswers(): { keep: (prompt: string, said: string | undefin
   };
 }
 
-/** A fake adapter whose proofer, crafter, orchestrator and inspector act as the roles given, with every other option of the fake adapter. */
+/** A fake adapter whose framer, proofer, crafter, orchestrator and inspector act as the roles given, with every other option of the fake adapter. */
 export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): RoleAdapter {
   const answers = workedAnswers();
   return fakeAdapter({
@@ -544,6 +555,7 @@ export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): Role
     },
     work: async (cwd, prompt, role) => {
       if (role?.role === "crafter") answers.keep(prompt, await (given.crafter ?? fixes)(cwd, prompt));
+      else if (role?.role === "framer") answers.keep(prompt, await given.framer?.(cwd, prompt));
     },
     ...options,
   });

@@ -27,7 +27,7 @@ import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
 import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client, logged } from "./daemon-run";
 import { NOW, URL, VIEWED, create, picking } from "./creation-issues-cases";
-import { hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
+import { gitThat, NOT_ENDED, REMOVES_A_BRANCH, SHORT_LIMIT_MS } from "./hanging-hook";
 import { until } from "./waits";
 
 describe("a work item made from an issue", () => {
@@ -62,15 +62,15 @@ describe("a work item made from an issue", () => {
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
   });
 
-  it("ends at its close a creation's read of its issue under way, through the close's signal, makes no work item and leaves the read's gh running nowhere", async () => {
-    const { repo, gh, d, c } = await picking();
+  it("ends as its close begins a creation's read of its issue under way, before the wait the close gives the making of a worktree, makes no work item and leaves the read's gh running nowhere", async () => {
+    const { repo, gh, d, c } = await picking(true, { commitCloseWaitMs: 60_000 });
     // The read of the issue stands until a signal ends it, as a gh that waits on the network does.
     gh.answer("view", { out: JSON.stringify(VIEWED), hold: true });
     c.send(create(repo, 1));
     await until(() => (gh.held().length === 1 ? true : undefined), "the held read of the issue", { read: () => gh.held() });
     const before = Date.now();
     await d.close();
-    // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
+    // The close ends the read well inside the 5 s the app gives a daemon to stop, and neither at gh's own limit nor at the end of its wait, a minute here.
     const took = Date.now() - before;
     recordReading("the milliseconds the daemon's close took with a read of the issue held", took);
     expect(took).toBeLessThan(5000);
@@ -330,10 +330,71 @@ describe("a work item made from an issue", () => {
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
   });
 
-  it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
-    const { repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
+  it("leaves the branch where a commit that is not Owlery's landed on it before git refused the switch, and names it with that commit", async () => {
+    const { repo, root, c } = await picking();
+    const branch = "owlery/start-from-an-issue";
+    // The hook puts a commit of its own on the new branch as the switch points HEAD at it, and refuses that.
+    standIn(join(repo, ".git", "hooks", "reference-transaction"), `case "$1 $(cat)" in "preparing "*" ref:refs/heads/${branch} HEAD") git -c core.hooksPath=/dev/null update-ref refs/heads/${branch} "$(git commit-tree -p refs/heads/${branch} -m taken 'refs/heads/${branch}^{tree}')"; echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+    c.send(create(repo, 1));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(git(repo, "log", "--format=%s", `main..${branch}`).trim()).toBe("taken");
+    expect(message).toContain(` A branch ${branch} stands at the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make it at.`);
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+  });
+
+  it("leaves the branch where a hook committed on it and then refused, and names that commit", async () => {
+    const { repo, root, c } = await picking();
+    const branch = "owlery/start-from-an-issue";
+    standIn(join(repo, ".git", "hooks", "post-checkout"), '[ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ] && exit 0\ngit -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken\necho "refused by the hook" >&2\nexit 3');
+    c.send(create(repo, 1));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(git(repo, "log", "--format=%s", `main..${branch}`).trim()).toBe("taken");
+    expect(message).toBe(`refused by the hook. The branch ${branch} was not removed: it holds the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make.`);
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+  });
+
+  it("undoes a creation from an issue on a branch that follows a remote's: the branch goes with the remote's own commits on it, and stays with a commit a hook made on it, which the answer names", async () => {
+    const { base, repo, c } = await picking();
+    git(repo, "clone", "--quiet", "--bare", repo, join(base, "origin.git"));
+    git(repo, "remote", "add", "origin", join(base, "origin.git"));
+    git(repo, "push", "--quiet", "origin", `${git(repo, "commit-tree", "-p", "main", "-m", "theirs", "main^{tree}").trim()}:refs/heads/remote-only`);
+    git(repo, "fetch", "--quiet", "origin");
     standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
-    const { ended } = hangingHook(cleanups, repo, `[ "$1" = committed ] && case "$refs" in *" 0000000000000000000000000000000000000000 refs/heads/owlery/start-from-an-issue") true ;; *) false ;; esac`);
+    c.send(create(repo, 1, { base: "main", branch: "origin/remote-only" }));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toMatch(/lint refused the commit$/u);
+    expect(git(repo, "branch", "--list", "remote-only").trim()).toBe("");
+    // The hook passes, so the creation goes on until the commit is refused.
+    standIn(join(repo, ".git", "hooks", "post-checkout"), "git -c core.hooksPath=/dev/null commit --quiet --allow-empty -m taken");
+    c.send(create(repo, 2, { base: "main", branch: "origin/remote-only" }));
+    const { message } = await c.message("error", (m) => m.requestId === 2);
+    expect(git(repo, "log", "--format=%s", "origin/remote-only..remote-only").trim()).toBe("taken");
+    expect(message).toContain(`lint refused the commit. The branch remote-only was not removed: it holds the commit ${git(repo, "rev-parse", "remote-only").trim()}, which Owlery did not make.`);
+  });
+
+  it("logs nothing of the branch of an undone creation that a hook removed before", async () => {
+    const { repo, root, c } = await picking();
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'git -c core.hooksPath=/dev/null update-ref -d refs/heads/owlery/start-from-an-issue\necho "lint refused the commit" >&2\nexit 1');
+    const said = logged();
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
+    expect([said, existsSync(join(root, "project", "start-from-an-issue"))]).toEqual([[], false]);
+  });
+
+  it("removes no branch of an undone creation where git cannot say what commits it holds, and logs that", async () => {
+    const { base, repo, c } = await picking();
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
+    gitThat(cleanups, base, '[ "$1" = rev-list ]', "refuse");
+    const said = logged();
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
+    expect(said).toEqual(["the creation from issue #7 was not undone: kept by the stand-in"]);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("owlery/start-from-an-issue");
+  });
+
+  it("logs what git left where the removal of an undone creation's branch did not end, and answers with why the creation failed", async () => {
+    const { base, repo, c } = await picking(true, { configLimitMs: SHORT_LIMIT_MS });
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
+    const { ended } = gitThat(cleanups, base, REMOVES_A_BRANCH, "hang");
     const said = logged();
     c.send(create(repo, 1));
     expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("lint refused the commit");
@@ -430,6 +491,20 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect(git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree "))).toHaveLength(1);
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
+  it("leaves the branch of an undone hand-over that holds a commit a hook made beside the issue's, and names that commit with the issue it failed at", async () => {
+    const { repo, gh, c } = await picking();
+    gh.answer("view-8", { out: JSON.stringify(SECOND) });
+    const branch = "owlery/start-from-an-issue";
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'if git diff --cached --name-only | grep -q hand-over-a-second-issue; then echo "lint refused the second" >&2; exit 1; fi\nexit 0');
+    standIn(join(repo, ".git", "hooks", "post-commit"), "git -c core.hooksPath=/dev/null update-ref HEAD \"$(git commit-tree -p HEAD -m taken 'HEAD^{tree}')\"");
+    c.send(create(repo, 1, { issues: [7, 8] }));
+    const { message } = await c.message("error", (m) => m.requestId === 1);
+    expect(message).toMatch(/^Issue #8 could not be handed over, so no work item was created: [^]*lint refused the second/u);
+    expect(git(repo, "branch", "--list", "--format=%(refname:short)", "owlery/*").trim()).toBe(branch);
+    expect(git(repo, "log", "-1", "--format=%s", branch).trim()).toBe("taken");
+    expect(message).toContain(` The branch ${branch} was not removed: it holds the commit ${git(repo, "rev-parse", branch).trim()}, which Owlery did not make.`);
   });
 
   it("writes issue.md and the record of its batch, and no routing, into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {

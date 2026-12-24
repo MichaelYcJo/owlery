@@ -25,6 +25,7 @@ import type { PaneStage } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { batchesOwed } from "./chain/standing";
+import type { CommitBounds } from "./bounded-git";
 import { checksHandedIn } from "./check-failures";
 import { type BatchComment, type HandedCheck, type HandedComment, batchRecordText, lineWritten, locatable } from "./comment-batch";
 import { type CommentRef, handTakes, handedIn } from "./comment-events";
@@ -36,7 +37,7 @@ import type { LineCommentStore } from "./line-comments";
 import type { Held, RepositoryStore } from "./repositories";
 import type { CommentText } from "./pull-request-comments";
 import type { WorkflowReader } from "./workflow-choice";
-import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { commitPaths, whyNoCommit } from "./worktree-stands";
 
 /** The state of the daemon the line comments read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface LineCommentsUses {
@@ -60,7 +61,7 @@ export interface LineCommentsUses {
   broadcastInbox: () => void;
   /** Sends every client a message. */
   broadcast: (message: ServerMessage) => void;
-  /** Why nothing can run in the work item, as an archive or a delete under way, or null. */
+  /** Why nothing can run in the work item, as an archive or a delete under way or a removal of its repository, or null. */
   whyNoRun: (workItemId: number) => string | null;
   /** Whether a live pane or a headless session of the work item is working. */
   works: (workItemId: number) => boolean;
@@ -382,7 +383,7 @@ export class LineCommentsSubject {
     };
   }
 
-  /** What runs in the work item as the daemon holds it without git, each where `comment-send.ts#runsSays` asks for it: an archive or a delete under way, the chain running or waiting before a stage, a session of the work item working, and a pane of it running a stage or its worktree's broad gate. */
+  /** What runs in the work item as the daemon holds it without git, each where `comment-send.ts#runsSays` asks for it: an archive or a delete under way or a removal of its repository, the chain running or waiting before a stage, a session of the work item working, and a pane of it running a stage or its worktree's broad gate. */
   private runsReads({ item }: Held): RunsReads {
     return { whyNoRun: () => this.uses.whyNoRun(item.id), chainRuns: () => this.uses.chains.has(item.id), works: () => this.uses.works(item.id), paneStage: () => this.uses.paneStageOf(item) };
   }

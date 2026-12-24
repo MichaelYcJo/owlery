@@ -17,6 +17,7 @@ import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { heldGit } from "./chain-run";
 import { type Client, cleanups, client, daemon, logged, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { DEFAULT, newest, QUICK, RECORD, rests, reversal, WHO, WORKING } from "./daemon-word-cases";
+import { hangingHook } from "./hanging-hook";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -156,25 +157,26 @@ describe("the commit of a renamed branch's new name", () => {
     expect([newest(a.worktree).paths, git(a.worktree, "show", "--name-only", "--format=", "HEAD~1").trim()]).toEqual([[ROUTING], RECORD]);
   });
 
-  it("is not owed where the rename could not write the routing, whose file and whose text at the head then both name the old branch, and is owed once a person writes the row", async () => {
-    const { c, d, a, directory } = await standing(READS);
-    const said = logged();
-    // The daemon writes a record through a new file beside it, which the folder's mode refuses.
-    chmodSync(directory, 0o555);
+  it("is not owed where the row could not be written once the branch had its name: the rename stands, `done` says what git left and which file still names the old branch, why, and which row to write, and once the person wrote the row the pass commits it (#1936, N7)", async () => {
+    const { c, made, a, directory } = await standing(READS);
+    const routing = join(directory, "routing.md");
+    const old = readFileSync(routing, "utf8");
+    // The daemon writes a record through a new file beside it, which the folder's mode refuses once git has renamed the branch.
+    hangingHook(cleanups, made.repo, "false", `[ "$1" != committed ] || chmod 555 '${directory}'`);
     cleanups.push(() => chmodSync(directory, 0o755));
-    await rename(c, a.id);
-    expect(said).toEqual([expect.stringMatching(/^the renamed branch was not written into the work item's routing: /)]);
-    const old = readFileSync(join(directory, "routing.md"), "utf8");
-    expect(old).toContain(`| Branch | ${a.branch} |`);
-    // One read of the lists runs at a time, so the second to begin after the rename says that the first has ended.
-    for (const read of ["a read after the rename", "the read after it"]) {
-      const before = d["parts"].reads["commitsReadAt"];
-      await until(() => (d["parts"].reads["commitsReadAt"] === before ? undefined : true), read);
-    }
+    const lock = join(made.repo, ".git", "config.lock");
+    writeFileSync(lock, "");
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
+    const { said = "" } = await c.message("done", (m) => m.requestId === 1);
+    rmSync(lock);
+    expect(said).toMatch(/^The branch is now owlery\/second-name, but git did not say that it moved the branch's settings .+ The branch is now owlery\/second-name, but agentory\/threads\/1-item\/routing\.md still names owlery\/first-name: EACCES: .+\. Owlery finds the work item's records again once you write the row `\| Branch \| owlery\/second-name \|` there\.$/su);
+    expect(readFileSync(routing, "utf8")).toBe(old);
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === a.id && item.branch === NEW));
     await rests(c, a.id, null);
     expect(subjects(a.worktree)).toEqual([]);
+    rmSync(join(made.repo, ".git", "hooks", "reference-transaction"));
     chmodSync(directory, 0o755);
-    writeFileSync(join(directory, "routing.md"), old.replace(`| Branch | ${a.branch} |`, `| Branch | ${NEW} |`));
+    writeFileSync(routing, old.replace(`| Branch | ${a.branch} |`, `| Branch | ${NEW} |`));
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
   });
 

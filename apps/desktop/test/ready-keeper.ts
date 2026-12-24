@@ -95,6 +95,8 @@ export function keeperCases() {
     // The daemon's queue of changes, one step after another, with the count of the steps queued, which a case reads where it holds the queue; a step whose turn comes once a case has closed it starts nothing, as after the daemon's close.
     const queue = { steps: 0, tail: Promise.resolve(), closed: false };
     const counted = { times: 0 };
+    // What the daemon's close ends the making of a worktree with.
+    const ending = new AbortController();
     const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))], listAwaited: () => list.awaited } as unknown as ReadyUses["store"];
     // What each send of the lists carried of the repository's ready worktree, from the keeper made last, and what the file held as it was sent.
     const lists: (ReadyWorktree | null)[] = [];
@@ -112,6 +114,7 @@ export function keeperCases() {
         counted.times += 1;
       },
       chosenBase: () => null,
+      ending,
       queueChange: (step) => {
         queue.steps += 1;
         const run = queue.tail.then(() => (queue.closed ? undefined : step()));
@@ -131,7 +134,7 @@ export function keeperCases() {
       cleanups.push(() => keeper.close());
       return keeper;
     };
-    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
+    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, ending, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
   }
 
   /** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */

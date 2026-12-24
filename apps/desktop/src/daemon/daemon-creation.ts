@@ -15,6 +15,9 @@ import type { Release } from "../shared/protocol-release";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
+import type { CommitBounds } from "./bounded-git";
+import { commitAt, makeBranch } from "./branch-making";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -32,29 +35,52 @@ import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
+import { closed, git, withoutHooks } from "./worktree-git";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
-import type { CommitBounds } from "./worktree-stands";
-import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
+import { type Worktree, branchName, createWorktree, planWorktree, worktreesRoot } from "./worktrees";
 
 /**
  * Removes what a creation from issue `number` made, once a later step of it
  * failed: the worktree, with every file the creation wrote there, and then
  * `owned`, the branch the creation made, where it made one, since git deletes
- * no branch a worktree has checked out. An undo that fails is logged, as is
- * what git left of the branch's removal, and the failure that called it is what the creation answers.
+ * no branch a worktree has checked out. No hook of the repository runs for either.
+ *
+ * `owned` stays where it holds a commit that no other ref holds and that does
+ * not carry the trailer of the issue's commit (`stages-before-build.ts#recordIssue`):
+ * a hook of the repository can have made one. The undo then gives a sentence,
+ * with a space before it, that names the branch and the newest such commit,
+ * and logs it as well, since no window hears an answer the daemon's close cut
+ * off. It gives an empty text otherwise.
+ *
+ * An undo that fails is logged, as is what git left of the branch's removal,
+ * and the failure that called it is what the creation answers. Where git
+ * cannot say what the branch holds, that is such a failure, and the branch
+ * stays.
  */
-async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<void> {
+async function undoCreation(place: Worktree, owned: string | null, number: number, configLimitMs?: number): Promise<string> {
   try {
     await removeWorktree(place.repo, place.worktree, true);
-    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs);
+    if (owned !== null && (await commitAt(place.repo, owned)) !== null) {
+      const [other] = (await git(place.repo, ["rev-list", "--max-count=1", "--invert-grep", `--grep=^${ROUTING_TRAILER}: `, `refs/heads/${owned}`, "--not", `--exclude=refs/heads/${owned}`, "--all"])).split("\n");
+      if (other !== undefined && other !== "") {
+        const left = ` The branch ${owned} was not removed: it holds the commit ${other}, which Owlery did not make.`;
+        console.error(`the creation from issue #${String(number)} was undone but for its branch.${left}`);
+        return left;
+      }
+    }
+    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, { env: await withoutHooks(place.repo) });
     if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
   }
+  return "";
 }
+
+/** What a creation that failed answers: its failure, and after it what its undo left (`undoCreation`), where it left something. */
+const refusedWith = (error: unknown, left: string): unknown => (left === "" ? error : new Error(`${closed(error instanceof Error ? error.message : String(error))}${left}`));
 
 /** The workflow a new worktree with no branch chooses at the commit it was checked out at (`inspection-state.ts#workflowNamedAt`), and null where git could not say, which the log then says. */
 async function workflowOfNew(id: number, place: Worktree): Promise<WorkItemWorkflow | null> {
@@ -101,8 +127,10 @@ export interface CreationUses {
   branches: Map<number, BranchReading>;
   /** The fetches of the bases work items start from. */
   fetches: BaseFetches;
-  /** Fired once the daemon's close has waited for the commits under way. */
+  /** Fired once the daemon's close has waited for the acts it gives time, the making of a worktree among them. */
   ending: { readonly signal: AbortSignal };
+  /** Settled as the daemon's close begins. */
+  closes: Promise<void>;
   /** The acts of other subjects a creation calls, by the name the root holds each subject under. */
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
   panes: Pick<PanesSubject, "startSetup" | "startSession">;
@@ -117,7 +145,7 @@ export interface CreationUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch, and says whether anything the lists carry changed. */
   readBranch: (held: Held) => Promise<boolean>;
-  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, and the texts of its failed checks. The copies of what was written in the merges of an earlier work item of the id are a person's, so they are set aside (`taken-back-copies.ts#setCopiesAside`). */
+  /** Removes what the daemon keeps of a work item in its run folder: what its broad gate printed, the texts of its failed checks, and the commit of a stage's record it keeps until that stands (`stage-commit-kept.ts`). The copies kept of texts of an earlier work item of the id are a person's, so they are set aside (`taken-back-copies.ts#setCopiesAside`). */
   dropKept: (workItemId: number) => void;
   /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
   dropPaneRecords: (ids: ReadonlySet<number>) => void;
@@ -145,6 +173,8 @@ export interface CreationUses {
 }
 
 export class CreationSubject {
+  // Fired as the daemon's close begins: it ends the read of a creation's issue at once, before the wait the close gives the making of a worktree.
+  private readonly closing = new AbortController();
   private readonly store: CreationUses["store"];
   private readonly times: CreationUses["times"];
   private readonly commitCounts: CreationUses["commitCounts"];
@@ -183,6 +213,7 @@ export class CreationSubject {
     this.branches = uses.branches;
     this.fetches = uses.fetches;
     this.ending = uses.ending;
+    void uses.closes.then(() => this.closing.abort());
     this.machine = uses.machine;
     this.panes = uses.panes;
     this.record = uses.record;
@@ -228,7 +259,7 @@ export class CreationSubject {
         const chosen = await this.portsFor();
         // A creation that names no branch takes the ready worktree where it is still what this creation would make, with the command this creation was shown.
         const take = async (repo: string, commit: string, folder: string): Promise<boolean> => (took.taken = await this.ready.take(repo, commit, folder, shownCommand(message))) !== null;
-        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, take });
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, ended: this.ending.signal, take });
         // A taken worktree keeps the block its setup ran with, where it holds one.
         const ports = took.taken?.ports ?? chosen;
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
@@ -409,14 +440,16 @@ export class CreationSubject {
    * so a creation the close ended leaves nothing made (`daemon.ts#Daemon.close`).
    */
   private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
-    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
+    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.closing.signal }, number);
   }
 
   /**
    * The steps a creation from an issue takes once its worktree stands, before
    * anything else of the work item: it makes the work item's branch where
    * none was picked, named by `worktrees.ts#branchName` from the title and
-   * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
+   * made by `branch-making.ts#makeBranch`, which the daemon's close ends, so
+   * the work item owns it, and a making git did not end well fails the
+   * creation though the branch stands; it refuses
    * a worktree that holds no records root, with a sentence that names the
    * base or the picked branch (`creation-checks.ts#noRecordsPlaceSays`); and it writes and commits the issue's record
    * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
@@ -429,7 +462,10 @@ export class CreationSubject {
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
-   * branch the person picked that was theirs stays.
+   * branch the person picked that was theirs stays, and so does one the
+   * failed making of the branch left, since it is not the creation's. A
+   * branch that holds a commit `undoCreation` reads as another's stays too,
+   * and what is thrown names it. What the undo could not remove, the log says.
    */
   private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false, release: Release | null = null): Promise<Worktree> {
     let made: string | null = null;
@@ -437,9 +473,10 @@ export class CreationSubject {
       let { branch } = place;
       if (branch === null) {
         branch = await branchName(place.repo, title, place.worktree);
-        // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
+        // A making that throws took back what was its own to remove (`branch-making.ts#makeBranch`), so only a branch it gave is the creation's to undo.
+        const unfinished = await makeBranch(place.worktree, branch, this.ending.signal);
         made = branch;
-        await makeBranch(place.worktree, branch);
+        if (unfinished !== null) throw new Error(unfinished);
       }
       if (rootOf(place.worktree) === null) throw new Error(noRecordsPlaceSays(place));
       const now = (this.options.now ?? Date.now)();
@@ -448,8 +485,7 @@ export class CreationSubject {
       await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver, release === null ? null : routingSays(release, issue.number));
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
-      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number, this.options.configLimitMs);
-      throw error;
+      throw refusedWith(error, await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number, this.options.configLimitMs));
     }
   }
 
@@ -462,7 +498,7 @@ export class CreationSubject {
    * names: every worktree and its records' commit (`recordPicked`) before
    * any setup copies a path or runs a command. Where a step fails before the
    * first setup, it removes every worktree and every branch the creation
-   * made, keeps no work item, and throws a sentence that names the issue it
+   * made, except a branch `undoCreation` leaves and names and what it could not remove, which the log says, keeps no work item, and throws a sentence that names the issue it
    * failed at. Each routing names the framer and the crafter. Each work
    * item is then stored under one request, its setup runs as one creation's
    * does, and no pane of the creation's kind starts: the work is handed
@@ -521,14 +557,15 @@ export class CreationSubject {
       for (const issue of picked) {
         // Each block is chosen before its worktree is made, apart from the blocks this request chose already.
         const ports = await this.portsFor(places.map((chosen) => chosen.ports));
-        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs }));
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches, configLimitMs: this.options.configLimitMs, ended: this.ending.signal }));
         const title = issue.title.trim() || basename(made.worktree);
         places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true, given.release)), title, number: issue.number, ports });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
-      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number, this.options.configLimitMs);
-      throw error;
+      let left = "";
+      for (const { place, number } of places.reverse()) left += await undoCreation(place, place.ownsBranch ? place.branch : null, number, this.options.configLimitMs);
+      throw refusedWith(error, left);
     }
     const request = this.store.newRequest();
     const stored: Held[] = [];

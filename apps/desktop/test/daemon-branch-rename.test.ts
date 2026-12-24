@@ -1,18 +1,23 @@
 // layer: daemon
-// What a running daemon answers where git does not end a rename or a removal
-// of a work item's branch well: a client sends the window's own messages, on
-// real git with a real `config.lock` and a real hook that does not end. What
+// What a running daemon answers where a work item's records cannot take the
+// new name of its branch, and where git does not end a rename or a removal
+// of the branch well, and what it leaves of either at its close: a client
+// sends the window's own messages, on real git with a real `config.lock` and
+// a real hook that does not end. What
 // the branch is called in each state git can leave is
-// `branch-rename.test.ts`'s, and what a removal leaves
-// `worktree-loss.test.ts`'s. No case starts a pane or an agent.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// `branch-rename.test.ts`'s, what a removal leaves
+// `worktree-loss.test.ts`'s, and what refuses a rename for its records, and
+// how a file that could not be written after it is named,
+// `renamed-routing.test.ts`'s. No case starts a pane or an agent.
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Client } from "./daemon-run";
-import { cleanups, client, NONE_RUNNING, withDirectory } from "./daemon-run";
+import { cleanups, client, daemon, logged, NONE_RUNNING, withDirectory } from "./daemon-run";
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
 import { commitFile, git } from "./repositories";
+import { until } from "./waits";
 
 const OLD = "owlery/first-name";
 const NEW = "owlery/second-name";
@@ -25,6 +30,80 @@ async function answered(c: Client, message: { requestId: number } & Record<strin
   c.send(message as Parameters<Client["send"]>[0]);
   return c.until(() => c.messages.flatMap((m) => ((m.type === "done" || m.type === "error") && m.requestId === message.requestId ? [m] : []))[0]);
 }
+
+/** Commits the work item's directory, whose routing names its branch. */
+function committedDirectory(workItem: { worktree: string; branch: string | null }): string {
+  const directory = withDirectory(workItem);
+  git(workItem.worktree, "add", "agentory");
+  git(workItem.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+  return directory;
+}
+
+/** Asks for the plan of the rename to "Second name" and gives why it is blocked. */
+async function blockedPlan(c: Client, id: number, requestId: number): Promise<string | null> {
+  c.send({ type: "planRename", requestId, id, title: "Second name" });
+  const plan = await c.message("renamePlan", (m) => m.requestId === requestId);
+  expect(plan.branch).toBe(NEW);
+  return plan.blocked;
+}
+
+describe("a rename of a work item's branch whose records cannot take the new name", () => {
+  const rename = (requestId: number, id: number) => ({ type: "renameWorkItem", requestId, id, title: "Second name", branch: true });
+
+  it("is refused where the `routing.md` cannot be written, naming the file and why, with the branch, the row, the title and the lists as they stood, and is carried out once it can (#1936, N1)", async () => {
+    const made = repository();
+    const { c, url, workItem } = await withWorkItem(made, {}, null);
+    const directory = committedDirectory(workItem);
+    const stood = readFileSync(join(directory, "routing.md"), "utf8");
+    // The daemon writes a record through a new file beside it, which the folder's mode refuses.
+    chmodSync(directory, 0o555);
+    cleanups.push(() => chmodSync(directory, 0o755));
+    expect(await answered(c, rename(1, workItem.id))).toEqual({ type: "error", requestId: 1, message: expect.stringMatching(/ cannot be written into agentory\/threads\/1-item\/routing\.md: EACCES: /u) });
+    expect([branches(made.repo), readFileSync(join(directory, "routing.md"), "utf8"), git(workItem.worktree, "status", "--porcelain")]).toEqual([[OLD], stood, ""]);
+    expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ title: "First name", branch: OLD }]);
+    chmodSync(directory, 0o755);
+    expect(await answered(c, rename(2, workItem.id))).toEqual({ type: "done", requestId: 2 });
+    expect([branches(made.repo), readFileSync(join(directory, "routing.md"), "utf8")]).toEqual([[NEW], stood.replace(OLD, NEW)]);
+  });
+
+  it("is refused, and its plan blocked with the same sentence, where the folder is gone, and is carried out once the worktree stands there again (N3)", async () => {
+    const made = repository();
+    const { c, workItem } = await withWorkItem(made, {}, null);
+    const directory = committedDirectory(workItem);
+    rmSync(workItem.worktree, { recursive: true });
+    const message = await blockedPlan(c, workItem.id, 1);
+    expect(message).toContain(`the worktree's folder ${workItem.worktree} is gone.`);
+    expect(await answered(c, rename(2, workItem.id))).toEqual({ type: "error", requestId: 2, message });
+    expect(branches(made.repo)).toEqual([OLD]);
+    git(made.repo, "worktree", "prune");
+    git(made.repo, "worktree", "add", "--quiet", workItem.worktree, OLD);
+    expect(await blockedPlan(c, workItem.id, 3)).toBeNull();
+    expect(await answered(c, rename(4, workItem.id))).toEqual({ type: "done", requestId: 4 });
+    expect([branches(made.repo), readFileSync(join(directory, "routing.md"), "utf8")]).toEqual([[NEW], expect.stringContaining(`| Branch | ${NEW} |`)]);
+  });
+
+  it("is refused, and its plan blocked with the same sentence, where the worktree stands on another branch (N4), while a rename of the name alone is taken", async () => {
+    const made = repository();
+    const { c, workItem } = await withWorkItem(made, {}, null);
+    committedDirectory(workItem);
+    git(workItem.worktree, "checkout", "--quiet", "-b", "other", "main");
+    const message = await blockedPlan(c, workItem.id, 1);
+    expect(message).toContain("the work item's records in agentory/threads/1-item name it");
+    expect(await answered(c, rename(2, workItem.id))).toEqual({ type: "error", requestId: 2, message });
+    expect(branches(made.repo)).toEqual([OLD]);
+    expect(await answered(c, { ...rename(3, workItem.id), branch: false })).toEqual({ type: "done", requestId: 3 });
+    expect(branches(made.repo)).toEqual([OLD]);
+  });
+
+  it.each([["standing", false], ["gone", true]])("is carried out where no directory names the branch, with the folder %s (N6)", async (_folder, gone) => {
+    const made = repository();
+    const { c, workItem } = await withWorkItem(made, {}, null);
+    if (gone) rmSync(workItem.worktree, { recursive: true });
+    expect(await blockedPlan(c, workItem.id, 1)).toBeNull();
+    expect(await answered(c, rename(2, workItem.id))).toEqual({ type: "done", requestId: 2 });
+    expect(branches(made.repo)).toEqual([NEW]);
+  });
+});
 
 describe("a rename of a work item's branch that git does not end well", () => {
   it("is carried out where another process holds the lock of the config: the lists and the routing name the new branch, and `done` says what git left (A1)", async () => {
@@ -48,9 +127,11 @@ describe("a rename of a work item's branch that git does not end well", () => {
     expect((await (await client(url)).message("ready")).workItems).toMatchObject([{ title: "Third name", branch: "owlery/third-name" }]);
   });
 
-  it("is refused where a hook of the repository does not end once git took the old name away: the branch and its commit are put back, the lists keep the name, and a creation queued behind it runs (A5, A8)", async () => {
+  it("is refused where a hook of the repository does not end once git took the old name away: the branch and its commit are put back, the lists and the `routing.md` keep the name, and a creation queued behind it runs (A5, A8; #1936, N8)", async () => {
     const made = repository();
     const { c, workItem } = await withWorkItem(made, { configLimitMs: SHORT_LIMIT_MS }, null);
+    const directory = committedDirectory(workItem);
+    const stood = readFileSync(join(directory, "routing.md"), "utf8");
     const commit = commitFile(workItem.worktree, "work.txt");
     const { ended } = hangingHook(cleanups, made.repo, at("committed", `refs/heads/${OLD}`));
     const renaming = answered(c, { type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
@@ -61,6 +142,7 @@ describe("a rename of a work item's branch that git does not end well", () => {
     const listed = await c.message("inbox", (m) => m.workItems.length === 2);
     expect(listed.workItems.find(({ id }) => id === workItem.id)).toMatchObject({ title: "First name", branch: OLD });
     expect([branches(made.repo), git(made.repo, "rev-parse", OLD).trim(), git(workItem.worktree, "status", "--porcelain")]).toEqual([[OLD], commit, ""]);
+    expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood);
     expect(await ended()).toBe(1);
   });
 });
@@ -98,5 +180,63 @@ describe("a delete of a work item whose branch's removal does not end", () => {
     hangingHook(cleanups, made.repo, `${at("committed", `refs/heads/${OLD}`)} || { ${at("preparing", "refs/heads/owlery/later")}; }`);
     expect(await answered(c, { type: "removeRepository", requestId: 1, id: workItem.repoId, workItems: [workItem.id, later.id], running: NONE_RUNNING, delete: { stamps, force: true } })).toEqual({ type: "error", requestId: 1, message: `First name: The branch ${OLD} is gone, but git did not say that it finished: ${NOT_ENDED}. Later: ${NOT_ENDED}` });
     expect(branches(made.repo)).toEqual(["owlery/later"]);
+  });
+});
+
+describe("a rename and a delete under way at the daemon's close", () => {
+  /** A daemon started again on the run folder, as a client of it reads its lists. */
+  const again = async (runDir: string, root: string) => {
+    const c = await client((await daemon({ runDir, worktreesRoot: root, wordPassMs: 20, commitPollMs: 20 })).url);
+    return { c, workItems: (await c.message("ready")).workItems };
+  };
+
+  for (const [name, when, stands] of [
+    ["the old name is put back where git left neither", at("committed", `refs/heads/${OLD}`), OLD],
+    ["the new name stays where the worktree is on it", at("committed", `ref:refs/heads/${NEW} HEAD`), NEW],
+  ] as const) {
+    it(`ends a rename whose hook does not end, and git, the store and the routing name one branch: ${name} (E2)`, async () => {
+      const said = logged();
+      const made = repository();
+      const { c, daemon: d, runDir, workItem } = await withWorkItem(made, { commitCloseWaitMs: 100 }, null);
+      const { worktree } = workItem;
+      const directory = withDirectory(workItem);
+      git(worktree, "add", "agentory");
+      git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+      const commit = git(worktree, "rev-parse", "HEAD").trim();
+      const hook = hangingHook(cleanups, made.repo, `[ ! -e '${join(made.repo, ".git", "hung-hooks.txt")}' ] && ${when}`);
+      c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
+      await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs");
+      await d.close();
+      expect([branches(made.repo), git(made.repo, "rev-parse", stands).trim(), git(worktree, "symbolic-ref", "--short", "HEAD").trim(), await hook.ended()]).toEqual([[stands], commit, stands, 1]);
+      expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain(`| Branch | ${stands} |`);
+      expect(said.filter((line) => line.startsWith(`work item ${String(workItem.id)}, at the daemon's close: `))).toEqual([expect.stringContaining("git branch was ended as Owlery's daemon closed.")]);
+      const next = await again(runDir, made.root);
+      expect(next.workItems).toMatchObject([{ branch: stands, title: stands === NEW ? "Second name" : "First name" }]);
+      if (stands === OLD) return;
+      // The next daemon commits the row the close left written.
+      await until(() => (git(worktree, "show", "HEAD:agentory/threads/1-item/routing.md").includes(`| Branch | ${NEW} |`) ? true : undefined), "the commit of the branch's new name");
+    });
+  }
+
+  it("ends a delete's removal of the branch whose hook does not end: the work item leaves the store where the branch is gone, and otherwise stays with its branch whole and without its folder until a later delete (E4)", async () => {
+    for (const gone of [true, false]) {
+      const said = logged();
+      const made = repository();
+      const { c, daemon: d, runDir, workItem } = await withWorkItem(made, { commitCloseWaitMs: 100 }, null);
+      const commit = commitFile(workItem.worktree, "work.txt");
+      const hook = hangingHook(cleanups, made.repo, at(gone ? "committed" : "preparing", `refs/heads/${OLD}`));
+      c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: (await lossOf(c, workItem.id)).stamp, force: true, running: NONE_RUNNING });
+      await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs");
+      await d.close();
+      expect([existsSync(workItem.worktree), branches(made.repo), await hook.ended()]).toEqual([false, gone ? [] : [OLD], 1]);
+      expect(said).toContainEqual(expect.stringMatching(new RegExp(`^work item ${String(workItem.id)}, at the daemon's close: .*git branch was ended as Owlery's daemon closed`, "u")));
+      rmSync(join(made.repo, ".git", "hooks", "reference-transaction"));
+      const next = await again(runDir, made.root);
+      expect(next.workItems.map(({ branch }) => branch)).toEqual(gone ? [] : [OLD]);
+      if (gone) continue;
+      expect(git(made.repo, "rev-parse", OLD).trim()).toBe(commit);
+      expect(await answered(next.c, { type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: (await lossOf(next.c, workItem.id)).stamp, force: true, running: NONE_RUNNING })).toEqual({ type: "done", requestId: 2 });
+      expect(branches(made.repo)).toEqual([]);
+    }
   });
 });

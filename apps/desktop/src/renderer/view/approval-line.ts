@@ -167,7 +167,7 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * but waiting, with "Check failed" and the check's sentence under the line,
  * where GitHub's check `inspection` failed at that head of an open pull request
  * (`inspection-apart.ts#inspectionApart`), and waiting, with "Inspection lapsed" and the inspection's sentence under the line, where
- * a later commit lapsed it. It reads the work item alone, so no pane's agent
+ * it lapsed. It reads the work item alone, so no pane's agent
  * state, no hook and no session changes it.
  */
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {

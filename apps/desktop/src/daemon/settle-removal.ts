@@ -20,12 +20,13 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
+import { type CommitBounds, commitRunner } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { git } from "./records-place";
 import { declaredBranch } from "./routing-declaration";
 import { readCommit } from "./settle";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
-import { type CommitBounds, commitRunner, underWay } from "./worktree-stands";
+import { underWay } from "./worktree-stands";
 
 /** The subject of the settle's commit. */
 export const SETTLE_SUBJECT = "chore: settle the released work records";
@@ -224,7 +225,7 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
  * a file git ignores there stays; then those paths alone are committed on the
  * checkout's branch, with `SETTLE_SUBJECT` and `SETTLE_TRAILER`, the person's
  * git identity and the repository's hooks, under `bounds` as
- * `worktree-stands.ts#commitRunner` states, and nothing is pushed. Where the
+ * `bounded-git.ts#commitRunner` states, and nothing is pushed. Where the
  * removal or the commit fails or is ended, each path is taken back into the
  * index and the working tree as the planned commit holds it, and the error
  * holds git's words, a hook's output among them. A commit ended in a hook

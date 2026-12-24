@@ -1,0 +1,279 @@
+// The start of a git under a limit, for the gits of the daemon's process
+// which can start a program of the person's repository: a hook, a clean
+// filter, a merge driver or a file system monitor. A push
+// (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
+// (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
+// program for as long as it runs, so what waits for git needs an end of its
+// own. `execGit` runs one git and gives what `execFile` gives of it.
+// `commitRunner` runs the commands of one act under one limit and the
+// caller's signal, and says whether git was ended.
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import type { Readable, Writable } from "node:stream";
+
+/** How long, in milliseconds, one git of the daemon's may run where its caller names no other limit. A checkout of a large repository, and a hook that prepares a worktree, take minutes. */
+export const GIT_LIMIT_MS = 10 * 60_000;
+
+/** How long, in milliseconds, the `git add` and the `git commit` of one commit of Owlery's may run together before the one under way is ended. */
+export const COMMIT_LIMIT_MS = 5 * 60_000;
+
+/** How long, in milliseconds, after the SIGTERM that ends a git its group is sent SIGKILL, where git has not exited by then, the pipe it printed to is still open, or a process of its group still runs. A caller can give git itself longer (`CommitBounds.graceMs`), and what git started and left has this long after git's exit then. */
+export const COMMIT_END_GRACE_MS = 2000;
+
+/** How much of what a git of `commitRunner` printed is kept. */
+const COMMIT_PRINTED_CHARS = 64 * 1024;
+
+/** How many bytes git may print to an `execGit` that names no count: what `execFile` allows. */
+const PRINTED_BYTES = 1024 * 1024;
+
+/** How often, in milliseconds, an ended git's group is asked for a process that still runs, once git's pipe closed. */
+const GROUP_POLL_MS = 25;
+
+/** The limit this process gives a git whose caller names none. */
+let limitOfProcess = GIT_LIMIT_MS;
+
+/** How long, in milliseconds, one git of this process may run where its caller names no other limit. */
+export const gitLimitMs = (): number => limitOfProcess;
+
+/** Sets what `gitLimitMs` gives, or `GIT_LIMIT_MS` again where none is given. A daemon sets it as it is made (`daemon.ts#DaemonOptions.gitLimitMs`), so of two daemons in one process the later one's holds. */
+export function setGitLimit(limitMs = GIT_LIMIT_MS): void {
+  limitOfProcess = limitMs;
+}
+
+/** The bounds of the git of one act, a commit among them: how long its commands may run together, `COMMIT_LIMIT_MS` where none is given; a signal that ends it, and what a git that signal ended is told with; how long an ended git may take to exit; and the environment its git runs with, the daemon's own where none is given. */
+export interface CommitBounds {
+  limitMs?: number;
+  ended?: AbortSignal;
+  /** What says, from a git's arguments, that `ended` ended it or kept it from its start; that the commit was ended where none is given. */
+  aborted?: (args: readonly string[]) => string;
+  /** How long an ended git may take to exit before it is killed, `COMMIT_END_GRACE_MS` where none is given: a git that takes back the files it wrote needs longer. */
+  graceMs?: number;
+  /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
+  env?: Record<string, string>;
+}
+
+/** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
+export interface BoundedGit {
+  code: number | null;
+  said: string;
+  ended: string | null;
+}
+
+/** The command a git was asked for, without the options before it, as a person reads it: `git worktree remove` for `-c a=b worktree remove --force`. */
+export function commandOf(args: readonly string[]): string {
+  let at = 0;
+  // `-c` and `-C` take the next argument as their value.
+  while (args[at]?.startsWith("-") === true) at += args[at] === "-c" || args[at] === "-C" ? 2 : 1;
+  const command = args[at] ?? "";
+  return `git ${command === "worktree" ? `${command} ${args[at + 1] ?? ""}` : command}`.trimEnd();
+}
+
+/** The sentence, without its period, that says a git was ended at its limit. */
+const overdue = (args: readonly string[], limitMs: number): string => `${commandOf(args)} did not end in ${String(limitMs / 1000)} seconds and was ended`;
+
+/** The sentence, without its period, that says a git the daemon's close ended was ended, for the `aborted` of an act that is no commit. */
+export const endedAtClose = (args: readonly string[]): string => `${commandOf(args)} was ended as Owlery's daemon closed`;
+
+/** How `start` runs one git: `waitMs` is how long it may run and `overdue` what says that it was ended then, `aborted` what says that `ended` ended it, and `graceMs` how long an ended git may take to exit. Past `keep` bytes of an output, `whole` ends git, and otherwise what follows is dropped. */
+interface Start {
+  cwd: string;
+  input?: string;
+  env?: NodeJS.ProcessEnv;
+  waitMs: number;
+  overdue: string;
+  ended?: AbortSignal;
+  aborted: string;
+  graceMs: number;
+  keep: number;
+  whole: boolean;
+}
+
+/** How one git ended: what it printed; its exit code, or the signal that ended it; why it was ended, and whether it had exited by itself before that; and the error of a git that did not start or that printed more than `keep` bytes, or null. */
+interface Over {
+  stdout: Buffer;
+  stderr: Buffer;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  ended: string | null;
+  exitedFirst: boolean;
+  error: Error | null;
+}
+
+/**
+ * Starts one git as the leader of a process group of its own, with no input
+ * but the text `input` where one is given, so what the repository runs for
+ * it is in that group and reads the end of its input at once. Where its time
+ * passes or `ended` fires while it runs, the group is sent SIGTERM, and
+ * `graceMs` later SIGKILL where git has not exited. Where it has, the
+ * SIGKILL comes `COMMIT_END_GRACE_MS` after the exit, or at `graceMs` where
+ * that is sooner, where the pipe git printed to is still open or a process of
+ * the group still runs. The first signal is never SIGKILL, since a git killed by it in the middle of a
+ * commit leaves `index.lock`, and every later git that writes the index
+ * fails until a person removes it. The SIGKILL follows, since a hook that
+ * ignores SIGTERM outlives git. An ended git is over once it has exited and
+ * the SIGKILL was sent, since a process that left git's group, such as one in
+ * a session of its own, can hold the pipe open past both signals. A git that
+ * is not ended is over when the pipe closes, which is when all it printed
+ * has arrived. `done` is called once.
+ */
+function start(args: readonly string[], options: Start, done: (over: Over) => void): void {
+  const { input, ended } = options;
+  const child = spawn("git", args, { cwd: options.cwd, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.env === undefined ? {} : { env: options.env }) }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  // A git that exits before it read all of its input closes the pipe, and its exit code says why.
+  child.stdin?.on("error", () => undefined);
+  child.stdin?.end(input);
+  let why: string | null = null;
+  let error: Error | null = null;
+  let code: number | null = null;
+  let by: NodeJS.Signals | null = null;
+  let ending = false;
+  let exited = false;
+  let exitedFirst = false;
+  let killed = false;
+  let settled = false;
+  let grace: NodeJS.Timeout | undefined;
+  let killAt = 0;
+  /** Sends the group a signal, or none where 0 is given, and gives whether a process of it took it. */
+  const signal = (name: NodeJS.Signals | 0): boolean => {
+    if (child.pid === undefined) return false;
+    try {
+      // The negative id names the group git leads. While a process of the group runs, the id names no other group.
+      return process.kill(-child.pid, name);
+    } catch {
+      // The group is gone already.
+      return false;
+    }
+  };
+  const settle = (): void => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    clearTimeout(grace);
+    ended?.removeEventListener("abort", onEnded);
+    done({ stdout: Buffer.concat(stdout.chunks), stderr: Buffer.concat(stderr.chunks), code, signal: by, ended: why, exitedFirst, error });
+  };
+  /** Sets the time the ended group is sent SIGKILL: in `waitMs`, and no later than `killAt`. */
+  const killIn = (waitMs: number): void => {
+    clearTimeout(grace);
+    grace = setTimeout(() => {
+      killed = true;
+      signal("SIGKILL");
+      // Git has exited where only what it started holds the pipe, and that may be a process outside the group.
+      if (exited) settle();
+    }, Math.max(0, Math.min(waitMs, killAt - Date.now())));
+  };
+  const end = (): void => {
+    if (settled || ending) return;
+    ending = true;
+    exitedFirst = exited;
+    signal("SIGTERM");
+    killAt = Date.now() + options.graceMs;
+    killIn(exited ? COMMIT_END_GRACE_MS : options.graceMs);
+  };
+  const endAs = (reason: string): void => {
+    if (settled || ending) return;
+    why = reason;
+    end();
+  };
+  const kept = (name: "stdout" | "stderr"): { chunks: Buffer[]; bytes: number } => {
+    const held: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
+    // A git that did not start for want of a file descriptor has no pipes, and its `error` event says why.
+    (child[name] as Readable | undefined)?.on("data", (chunk: Buffer) => {
+      if (held.bytes >= options.keep && !options.whole) return;
+      const room = options.keep - held.bytes;
+      held.bytes += chunk.length;
+      if (!options.whole || chunk.length <= room) held.chunks.push(chunk);
+      else if (error === null) {
+        held.chunks.push(chunk.subarray(0, room));
+        error = Object.assign(new RangeError(`${name} maxBuffer length exceeded`), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+        end();
+      }
+    });
+    return held;
+  };
+  const stdout = kept("stdout");
+  const stderr = kept("stderr");
+  const timer = setTimeout(() => endAs(options.overdue), Math.max(0, options.waitMs));
+  const onEnded = (): void => endAs(options.aborted);
+  ended?.addEventListener("abort", onEnded, { once: true });
+  child.on("error", (failed) => {
+    error = failed;
+    settle();
+  });
+  child.on("exit", (exitCode, exitSignal) => {
+    exited = true;
+    code = exitCode;
+    by = exitSignal;
+    if (killed) settle();
+    else if (ending) killIn(COMMIT_END_GRACE_MS);
+  });
+  const closed = (): void => {
+    if (settled) return;
+    // A process of an ended git's group that holds no pipe is still to end, by the SIGTERM or by the SIGKILL.
+    if (ending && !killed && signal(0)) setTimeout(closed, GROUP_POLL_MS);
+    else settle();
+  };
+  child.on("close", closed);
+}
+
+/**
+ * A runner of the git commands of one act under its bounds, which
+ * starts each git in the folder given and gives what `BoundedGit` states.
+ * The limit is counted from the call that makes the runner, so the commands
+ * it runs share it. Each git is started and ended as `start` states, where
+ * the limit passes or `ended` fires while it runs. A git whose turn comes
+ * after `ended` fired is not started, and one whose turn comes after the
+ * limit is ended as it starts.
+ */
+export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string) => Promise<BoundedGit> {
+  const limitMs = bounds.limitMs ?? COMMIT_LIMIT_MS;
+  const until = Date.now() + limitMs;
+  const { ended, env, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
+  return (cwd, args, input) =>
+    new Promise((resolve) => {
+      if (ended?.aborted) {
+        resolve({ code: null, said: "", ended: aborted(args) });
+        return;
+      }
+      start(args, { cwd, input, env, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false }, (over) => {
+        const stderr = over.error?.message ?? over.stderr.toString("utf8");
+        resolve({ code: over.code, said: `${stderr}${over.stdout.toString("utf8")}`.trim(), ended: over.ended });
+      });
+    });
+}
+
+/** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, and `limitMs`, `gitLimitMs` where none is given. */
+interface ExecOptions {
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  maxBuffer?: number;
+  input?: string;
+  limitMs?: number;
+}
+
+/** Why a git of `execGit` failed: its message, and its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes. */
+type ExecError = Error & { code: number | string | null };
+
+/**
+ * Runs one git in a folder under a limit, and gives `done` what `execFile`
+ * gives its callback: null or why git failed, and what it printed. Git runs
+ * as `start` states, so git and what it started are ended at the limit.
+ * A git ended so gives no output, and the sentence that names the command
+ * and the limit both as its error's message and as what it wrote to its
+ * error output, so a caller that reads either says it. A git that had exited
+ * by itself by then, where a program it started still held its pipe, gives
+ * what it gave.
+ */
+export function execGit(args: readonly string[], options: ExecOptions & { encoding: "utf8" }, done: (error: ExecError | null, stdout: string, stderr: string) => void): void;
+export function execGit(args: readonly string[], options: ExecOptions & { encoding: "buffer" }, done: (error: ExecError | null, stdout: Buffer, stderr: Buffer) => void): void;
+export function execGit(args: readonly string[], options: ExecOptions & { encoding: "utf8" | "buffer" }, done: ((error: ExecError | null, stdout: string, stderr: string) => void) | ((error: ExecError | null, stdout: Buffer, stderr: Buffer) => void)): void {
+  const limitMs = options.limitMs ?? gitLimitMs();
+  const give = (error: ExecError | null, stdout: Buffer, stderr: Buffer): void => {
+    if (options.encoding === "buffer") (done as (error: ExecError | null, stdout: Buffer, stderr: Buffer) => void)(error, stdout, stderr);
+    else (done as (error: ExecError | null, stdout: string, stderr: string) => void)(error, stdout.toString("utf8"), stderr.toString("utf8"));
+  };
+  start(args, { cwd: options.cwd, input: options.input, env: options.env, waitMs: limitMs, overdue: overdue(args, limitMs), aborted: "", graceMs: COMMIT_END_GRACE_MS, keep: options.maxBuffer ?? PRINTED_BYTES, whole: true }, ({ stdout, stderr, code, ended, exitedFirst, error }) => {
+    if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
+    if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
+    give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
+  });
+}

@@ -521,7 +521,9 @@ inspection*), except a commit touching only the closing records,
 `pr.<lang>.md` directly in the work item's directory, and a merge of the
 base whose resolution git made, which owes no new run unless it brings the
 name of a check in `Test runner` to a branch that changes a workflow or an
-action. A merge's resolution
+action. Work of the base that the inspected commit had taken back owes the
+run too, as soon as the base gains it and before the branch merges it, and
+your prompt names each path of it. A merge's resolution
 is what its commit changed against git's own merge of its two parents, so a
 merge that a person resolved by hand, and one whose resolution cannot be
 read, owe the run like any other commit. Where
@@ -566,9 +568,11 @@ block's `target:`, a round read the repair, and the run audits as a first
 run does, at steps 1 to 3.
 
 **A run that follows a lapsed inspection is handed the part that changed.** Where
-your prompt names the inspection this run follows, a commit after that inspection's
-commit lapsed it, and the paths and the diff your prompt carries are what
-changed since that commit. Read the earlier run's section as that run's
+your prompt names the inspection this run follows, that inspection lapsed, and
+the paths and the diff your prompt carries are what changed since the commit it
+cleared. Where it lapsed with the base, your prompt names the paths and carries
+their diff apart, and you read each as a change the pull request makes to its
+base. Read the earlier run's section as that run's
 claim, and check against the tree the claims of the records written after
 that inspection, the part that changed, and the changed paths that the rule
 *A check on GitHub that your prompt names answers for the suite in the gate's

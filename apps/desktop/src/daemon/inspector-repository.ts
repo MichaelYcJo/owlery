@@ -120,15 +120,17 @@ export function moduleChangedPaths(paths: readonly string[], name: string): stri
 }
 
 /**
- * Each path of the module `name` that differs between `head` and the commit
+ * Each path of the module `name` that differs between `head` and the state
  * it last shared with `base`, a name git reads as a commit
- * (`commit-reads.ts#pathsSinceFork`), in git's order. A path that a merge of
- * the base alone brought is none of them, since the merge moves the commit
- * the two last shared. It throws git's words where git cannot read a commit.
+ * (`commit-reads.ts#pathsSinceFork`), in git's order, and each at which the
+ * commits they share conflict, since `head` then holds a party's resolution
+ * there. A path that a merge of the base alone brought is none of them, since
+ * the merge moves the state the two last shared, and neither is one that a
+ * commit they share brought. It throws git's words where git cannot read a commit.
  */
 export async function moduleChanged(worktree: string, name: string, head: string, base: string): Promise<string[]> {
   if (name === OWL_CHAIN) return [];
-  return moduleChangedPaths(await pathsSinceFork(worktree, base, head), name);
+  return moduleChangedPaths((await pathsSinceFork(worktree, base, head)).paths, name);
 }
 
 /** The sentence that refuses the broad gate's step and the inspection's where the branch changed the module `name` at `paths`. */

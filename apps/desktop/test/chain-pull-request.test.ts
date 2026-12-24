@@ -128,7 +128,7 @@ describe("the pull request stage of a work item's chain", () => {
     const gate = commitAll(a.worktree, "chore: record review round 1");
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
-    expect(targets).toEqual([`${gate} against release/x`]);
+    expect(targets).toEqual([`${gate} against release/x@${git(a.worktree, "rev-parse", "release/x").trim()}`]);
     const create = gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
   });
@@ -148,7 +148,7 @@ describe("the pull request stage of a work item's chain", () => {
     const calls = gh.calls();
     expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body,isCrossRepository"]);
-    expect(calls[1]).toEqual(["pr", "list", "--head", a.branch, "--state", "merged", "--json", "number,url,isCrossRepository,headRefOid,commits,mergeCommit,mergedAt"]);
+    expect(calls[1]).toEqual(["pr", "list", "--head", a.branch, "--state", "merged", "--json", "number,url,isCrossRepository,baseRefName,headRefOid,commits,mergeCommit,mergedAt"]);
     const file = calls[2]?.[calls[2].indexOf("--body-file") + 1] ?? "";
     expect(calls[2]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
     expect(calls[3]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt"]);
@@ -223,7 +223,7 @@ describe("the pull request stage of a work item's chain", () => {
     // The new back holds the round run after the first inspection.
     expect(back).toContain("\n### Round 2, on `");
     expect(back).not.toBe(firstBack);
-    expect(newestBlock(a.worktree)).toContain(`target: ${cleared} against main\n`);
+    expect(newestBlock(a.worktree)).toContain(`target: ${cleared} against main@${git(a.worktree, "rev-parse", "main").trim()}\n`);
     expect(newestBlock(a.worktree)).not.toBe(firstBlock);
     expect(first).not.toBe(body);
     expect(branchesOf(remote)).toEqual([`${a.branch} ${at}`]);
@@ -465,15 +465,15 @@ describe("the pull request stage of a work item's chain", () => {
   it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
-    // The order reads routing.md at each step, and at the commit that holds the verdict it reads it first for the step `cleared` and the pull request stage second: that second read waits until the case has committed.
-    const seen = join(stood.made.base, "routing-read");
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && case "$2" in *routing.md) git cat-file -e "\${2%%:*}:${INSPECTION}" 2>/dev/null && if [ -e '${seen}' ]; then true; else touch '${seen}'; false; fi ;; *) false ;; esac`);
+    // The stage reads the worktree's head once it stands in the store and after the order has read the records, so that read of the head, and no count of the reads before it, waits until the case has committed (issue #705).
+    const store = join(stood.runDir, "repositories.json");
+    const held = heldGit(cleanups, stood.made.base, `[ "$*" = 'rev-parse --verify HEAD^{commit}' ] && grep -q '"kind": *"pull-request"' '${store}'`);
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (held.waiting() ? true : undefined));
     const cleared = head(a.worktree);
     write(a.worktree, "late.txt", "A commit that lands while the stage reads.\n");
-    held.release();
     const moved = commitAll(a.worktree, "feat: land late");
+    held.release();
     const chain = await stood.c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The pull request stage failed: the worktree's head moved from ${cleared.slice(0, 7)} to ${moved.slice(0, 7)} while Owlery read the records.`);
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);

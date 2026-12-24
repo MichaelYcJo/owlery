@@ -28,6 +28,7 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { IndexAct } from "../shared/protocol-hand-git";
+import { COMMIT_LIMIT_MS, type CommitBounds } from "./bounded-git";
 import { ACT_WORDS, type HandAct, actTurn, commitMessageTaken, indexRequestTaken, saveTurn, whyNoCommitSays } from "./hand-git-act";
 import { commitStaged } from "./hand-commit";
 import type { GitHubCli } from "./github";
@@ -36,7 +37,7 @@ import { saveFile, saveTaken } from "./hand-save";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WhatRuns } from "./word-tries";
-import { COMMIT_LIMIT_MS, type CommitBounds, whyNoCommit } from "./worktree-stands";
+import { whyNoCommit } from "./worktree-stands";
 
 /** The state of the daemon the person's git acts read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface HandGitUses {

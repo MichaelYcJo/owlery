@@ -96,7 +96,7 @@ describe("the press of the way back to a cleared inspection", () => {
     expect(round).toContain(`\n- The inspection this round follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${cleared}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:\n  - \`${hand}\` feat: say more twice\n`);
     // The gate ran on round 2's record commit, and the verdict names it.
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(givenInspection(started[1]?.prompt ?? "")).toMatchObject({ run: 2, target: `${gate} against main` });
+    expect(givenInspection(started[1]?.prompt ?? "")).toMatchObject({ run: 2, target: `${gate} against main@${git(a.worktree, "rev-parse", "main").trim()}` });
     expect(await c.until(() => (c.workItem(a.id)?.inspection?.commit === gate ? c.workItem(a.id)?.inspection : undefined))).toEqual({ state: "cleared", commit: gate, why: null });
     expect(await c.until(() => (c.workItem(a.id)?.state?.is === "cleared" ? true : undefined))).toBe(true);
   });

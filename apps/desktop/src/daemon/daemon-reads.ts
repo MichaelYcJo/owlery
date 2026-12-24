@@ -15,7 +15,8 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
-import type { CameBack, Changes, CommitMark, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
+import { type CameBack, type Changes, type CommitMark, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
+import { type BranchOwed, BranchNotMade, makeBranch } from "./branch-making";
 import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
@@ -41,7 +42,8 @@ import { restingOnHold } from "./request-hold";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
-import { branchName, headStands, makeBranch } from "./worktrees";
+import { closed } from "./worktree-git";
+import { branchName, headStands } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
 interface BranchReadOf {
@@ -84,6 +86,10 @@ export interface ReadsUses {
   aheadCounts: Map<number, { ahead: number; behind: number } | null>;
   /** What was last read of each work item's branch, by the work item's id. */
   branches: Map<number, BranchReading>;
+  /** What git did not finish of the making of each work item's branch at its first commit, by the work item's id. */
+  branchOwed: Map<number, BranchOwed>;
+  /** Fired once the daemon's close has waited: it ends the making of a branch as it ends a commit (`daemon.ts#Daemon.close`). */
+  ending: { readonly signal: AbortSignal };
   /** The reads of one work item's branch under way that a chain's end asked for, which the daemon's close waits for. */
   branchReads: Set<Promise<void>>;
   /** The cost ledger, whose entries of a work item that cleared the record of the work items that cleared takes its rounds from. */
@@ -126,6 +132,8 @@ export class ReadsSubject {
   private readonly commitCounts: ReadsUses["commitCounts"];
   private readonly aheadCounts: ReadsUses["aheadCounts"];
   private readonly branches: ReadsUses["branches"];
+  private readonly branchOwed: ReadsUses["branchOwed"];
+  private readonly ending: ReadsUses["ending"];
   private readonly branchReads: ReadsUses["branchReads"];
   private readonly ledger: ReadsUses["ledger"];
   private readonly outcomes: ReadsUses["outcomes"];
@@ -150,6 +158,8 @@ export class ReadsSubject {
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
     this.branches = uses.branches;
+    this.branchOwed = uses.branchOwed;
+    this.ending = uses.ending;
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
@@ -281,7 +291,10 @@ export class ReadsSubject {
    * was made by none, as after the branch of a work item whose folder is gone
    * by hand was read, or a folder that was gone stands again, and so is the base's hotfix prefix
    * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
-   * distance from the base changed while the head stayed (`changesOf`). Where the head moved, the count of every commit
+   * distance from the base changed while the head stayed (`changesOf`), and an
+   * inspection that stands there, with the marks and what came back, where the
+   * count ahead did, since the base gained commits of the branch then and the
+   * inspection can lapse at them (`base-gained.ts`). Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
    * them, so no client is sent the count of one head beside the facts of
    * another. The inspection is kept in memory alone, and the copy a
@@ -321,7 +334,7 @@ export class ReadsSubject {
     // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
-    if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
+    if (branch === null && head !== null && this.takesBranch(item.id, await headStands(item.worktree, baseCommit))) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const held = this.branches.get(item.id);
     // Where the records are is asked once for all that is read by it, so no two facts of one reading are read by two directories.
@@ -339,20 +352,20 @@ export class ReadsSubject {
       else this.branches.set(item.id, reading);
       return true;
     };
-    // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read.
+    // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read. An inspection can lapse at such a move too (`base-gained.ts`), so where the count ahead changed it is read again with what is read by it.
     if (change.head.kind === "same" || change.head.kind === "count") {
-      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch)]) : null;
-      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1] }) && (change.distance || change.head.kind === "count");
+      const inspected = held !== undefined && place !== null && held.inspection !== null && distance?.ahead !== this.aheadCounts.get(item.id)?.ahead ? this.inspectedOf(item, held.head, place) : null;
+      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected]) : null;
+      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], ...based[2] }) && (change.distance || change.head.kind === "count");
     }
     // A branch that is gone takes what was read of it with it.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const inspected = this.inspectionOf(item, moved, place);
-    const [commits, changes, inspection, marks, cameBack, { route, reviewed, roles, skeleton, workflow }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read, place)), inspected.then((read) => this.cameBackOf(item, moved, read, place)), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.builtOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch)]);
+    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.builtOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
-    if (!take({ head: moved, commits, changes, inspection, marks, cameBack, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
-    if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
+    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);
     return true;
   }
 
@@ -382,21 +395,33 @@ export class ReadsSubject {
     }
   }
 
+  /** Whether what the worktree of a work item with no branch holds for one (`worktrees.ts#headStands`) is to be made its branch now: a branch its `HEAD` names, and a commit other than the one git was last ended at while it made the branch there. */
+  private takesBranch(workItemId: number, stands: Awaited<ReturnType<typeof headStands>>): stands is NonNullable<typeof stands> {
+    return stands !== null && ("branch" in stands || this.branchOwed.get(workItemId)?.commit !== stands.commit);
+  }
+
   /**
    * Gives a work item with no branch yet the branch its worktree holds for
    * one (`worktrees.ts#headStands`), on `daemon.ts#Daemon.changing`, behind the
    * creations, the renames of a branch and the deletes, so a rename and a
    * read never both make one: the branch the worktree's `HEAD` names, taken
    * up as one Owlery did not make, and otherwise a branch Owlery makes at the
-   * commit made there (`worktrees.ts#makeBranch`), named from the work item's
+   * commit made there (`branch-making.ts#makeBranch`), named from the work item's
    * title as `worktrees.ts#branchName` names it, with the worktree then on
    * it. What the worktree holds is read again in that turn, and nothing is
    * done where the daemon has closed, or the work item is gone, is archived,
    * since the branch of no archived work item is read, or has a branch by then, as
    * a rename that waited ahead of the turn gives it.
-   * Where git refuses, for a rebase under way or any other reason, nothing
-   * is stored, the log says why, and the next read tries again. Every client
-   * is told of the branch.
+   * Where git did not end well and the worktree is on the branch it made, the
+   * work item has the branch, and the log and the lists say what git did not
+   * finish (`WorkItem.branchUnfinished`). Where
+   * git refuses, for a rebase under way or any other reason, nothing
+   * is stored, the log says why, and the next read tries again. Where git was
+   * ended, no read tries again while the worktree's `HEAD` stands at that
+   * commit, since each try can hold the queue for the whole limit, and the
+   * lists say why the branch was not made (`WorkItem.branchOwed`). The
+   * daemon's close ends the making. Every client is told of the branch, and
+   * of a making that was ended.
    */
   private branchUp(workItemId: number): void {
     const up = async (): Promise<void> => {
@@ -405,16 +430,36 @@ export class ReadsSubject {
         if (this.closed || !held || held.item.archivedAt !== null || held.item.branch !== null) return;
         const { worktree, title } = held.item;
         const stands = await headStands(worktree, held.item.baseCommit);
-        if (stands === null) return;
+        if (!this.takesBranch(workItemId, stands)) return;
         const taken = "branch" in stands;
         const branch = taken ? stands.branch : await branchName(held.repository.folder, title, worktree);
-        if (!taken) await makeBranch(worktree, branch);
+        if ("commit" in stands) {
+          const words = await makeBranch(worktree, branch, this.ending.signal).catch((error: unknown) => {
+            if (error instanceof BranchNotMade && error.ended) {
+              this.branchOwed.set(workItemId, { made: false, commit: stands.commit, said: error.message.replace(/\.$/u, "") });
+              this.broadcastInbox();
+            }
+            throw error;
+          });
+          if (words !== null) {
+            // A commit made in the worktree while git switched is on the branch too, so `HEAD` is read again.
+            this.branchOwed.set(workItemId, { made: true, commit: await worktreeHead(worktree).catch(() => stands.commit), said: closed(words) });
+            console.error(`the branch of work item ${String(workItemId)}: ${madeButSays(branch, closed(words))}`);
+          }
+        }
         if (this.store.setWorkItem(workItemId, { branch, ownsBranch: !taken })) this.broadcastInbox();
       } catch (error) {
         console.error(`the branch of work item ${String(workItemId)} was not made: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
     void this.queueChange(up);
+  }
+
+  /** The inspection a head of the work item's branch holds (`inspectionOf`), with what is read by it at that head: the commits its records name (`marksOf`) and what came back on its way back (`cameBackOf`). */
+  private async inspectedOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<Pick<BranchReading, "inspection" | "marks" | "cameBack">> {
+    const inspection = await this.inspectionOf(item, head, place);
+    const [marks, cameBack] = await Promise.all([this.marksOf(item, head, inspection, place), this.cameBackOf(item, head, inspection, place)]);
+    return { inspection, marks, cameBack };
   }
 
   /** The inspection a head of the work item's branch holds, read in `place`, or, where the caller gives none, in the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`), its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */

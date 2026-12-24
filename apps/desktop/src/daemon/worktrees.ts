@@ -1,12 +1,13 @@
 // The git side of a work item: its branch and its worktree, a separate folder
-// checked out from the same repository. Git runs with execFile or spawn and
-// arguments, never through a shell, because titles and folders come from the
-// person.
+// checked out from the same repository. Git runs with arguments, never
+// through a shell, because titles and folders come from the person.
 //
-// This module holds the making of a worktree, with the bases a creation
-// chooses among, and the naming and the making of its branch. The git it
-// runs, with the read of a local branch several subjects share, stands in
-// `worktree-git.ts`; the repository of a folder in `worktree-repository.ts`;
+// This module holds the worktree a creation makes, with the bases it
+// chooses among, and the naming of its branch. The one git command that
+// makes a worktree, with what takes a half-made one back, stands in
+// `worktree-making.ts`, and the making of a work item's branch, with what
+// takes a half-made one back, in `branch-making.ts`. How this module runs git, with the read of a local
+// branch several subjects share, stands in `worktree-git.ts`; the repository of a folder in `worktree-repository.ts`;
 // the bases' refs and their fetch in `worktree-bases.ts`; what a branch
 // holds since its base in `branch-since-base.ts`; the rename of a branch in
 // `branch-rename.ts`; what a delete would lose,
@@ -17,13 +18,15 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { generateName } from "../shared/names";
-import { holdsCommit } from "./commit-reads";
+import { commitRunner, endedAtClose } from "./bounded-git";
+import { branchTakenBack, commitAt } from "./branch-making";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
-import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, branchOfHead, closed, git, withoutHooks } from "./worktree-git";
 import { listedWorktrees, removeBranch } from "./worktree-loss";
+import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT, repositoryOf } from "./worktree-repository";
-import { commitRunner, underWay } from "./worktree-stands";
+import { underWay } from "./worktree-stands";
 
 const SLUG_LENGTH = 40;
 
@@ -104,16 +107,6 @@ function folderFor(repo: string, root: string, naming: Naming): string {
   for (let n = 1; ; n++) {
     const worktree = join(parent, n === 1 ? name : `${name}-${n}`);
     if (!existsSync(worktree) && !(naming.taken?.(worktree) ?? false)) return worktree;
-  }
-}
-
-/** The name of the branch HEAD is on in the folder, or null where it is on none. */
-async function branchOfHead(folder: string): Promise<string | null> {
-  try {
-    const ref = (await git(folder, ["symbolic-ref", "--quiet", "HEAD"])).trim();
-    return ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null;
-  } catch {
-    return null;
   }
 }
 
@@ -253,24 +246,39 @@ async function pickedBranch(repo: string, name: string, fetches?: BaseFetches): 
  * Makes the local branch `local` at the remote's branch `tracks`, a ref by
  * its full name, and writes that branch as its upstream, by two commands of
  * one turn of the repository's `config` (`config-turns.ts#inConfigTurn`),
- * which share `limitMs`. Where git makes no branch, or was ended before it
- * exited 0, it throws git's words, or that git was ended and whether the
- * branch stands, and removes nothing: another process may have made it.
- * Where the upstream is not written, it removes the branch it made and throws
- * git's words. Where the removal did not end well, it adds why, and whether
- * the branch still stands.
+ * which share `limitMs` and which `ended`, the signal of the daemon's close,
+ * ends. Where git refuses to make the branch, it throws git's words and
+ * removes nothing: another process may have made one of the name. Where git
+ * was ended before it exited 0, it throws that, and a branch of the name that
+ * stands at the commit of `tracks` with no worktree on it is taken away again
+ * first (`branch-making.ts#branchTakenBack`). Where the upstream is
+ * not written, it removes the branch it made, with the hooks off, and throws
+ * git's words. The signal does not end that removal. Where the branch stands
+ * at another commit by then, or git cannot say at which, the branch stays,
+ * and the error names that commit or gives git's words. Where the removal did
+ * not end well, it adds why, and whether the branch still stands. It gives
+ * the commit it made the branch at.
  */
-async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number): Promise<void> {
-  await inConfigTurn(
+async function trackingBranch(repo: string, local: string, tracks: string, limitMs: number, ended?: AbortSignal): Promise<string> {
+  return inConfigTurn(
     repo,
     async (run) => {
-      const made = await run(repo, ["branch", "--quiet", "--no-track", local, tracks]);
-      if (made.code !== 0) throw new Error(made.ended === null ? made.said || "git branch failed" : `${made.ended}.${(await branchExists(repo, local)) ? ` The branch ${local} stands, with no upstream.` : ""}`);
+      const from = (await git(repo, ["rev-parse", "--verify", tracks])).trim();
+      const made = await run(repo, ["branch", "--quiet", "--no-track", local, from]);
+      if (made.code !== 0) {
+        const left = made.ended === null ? "" : await branchTakenBack(repo, local, (commit) => commit === from);
+        // No window hears the answer once the daemon's close ended git.
+        if (left !== "" && ended?.aborted === true) console.error(`${closed(made.ended ?? "")}${left}`);
+        throw new Error(made.ended === null ? made.said || "git branch failed" : left === "" ? made.ended : `${closed(made.ended)}${left}`);
+      }
       const set = await run(repo, ["branch", "--quiet", `--set-upstream-to=${tracks}`, local]);
-      if (set.code === 0) return;
-      const removed = await commitRunner({ limitMs })(repo, ["branch", "--quiet", "-D", local]);
+      if (set.code === 0) return from;
       // Git's hints name the branch that is removed here.
       const words = set.ended ?? (set.said.split("\n").filter((line) => !line.startsWith("hint:")).join("\n") || "git branch --set-upstream-to failed");
+      // A hook can have put a commit on the branch since it was made, so where it stands is read before it is removed.
+      const kept = await commitAt(repo, local).then((at) => (at === null || at === from ? null : `it stands at the commit ${at}, which Owlery did not make it at`), (error: unknown) => (error instanceof Error ? error.message : String(error)));
+      if (kept !== null) throw new Error(`${words}\nThe branch ${local} was not removed again: ${kept}`);
+      const removed = await commitRunner({ limitMs, env: await withoutHooks(repo) })(repo, ["branch", "--quiet", "-D", local]);
       if (removed.code === 0) throw new Error(words);
       const why = removed.ended ?? removed.said;
       // Git can end with an error, or be ended, after it took the branch away, so what stands says which it is.
@@ -279,6 +287,7 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
       throw new Error(`${words}\n${stands ? `The branch ${local} was not removed again: ${why}` : `The branch ${local} is gone, but git did not say that it finished: ${why}`}`);
     },
     limitMs,
+    { ended, aborted: endedAtClose },
   );
 }
 
@@ -297,7 +306,7 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
  *
  * Where no `branch` is sent, the worktree stands detached at the base, and
  * the repository gains no branch: the work item's branch is made later, at
- * its first commit or a rename (`makeBranch`). Where `branch` names one of
+ * its first commit or a rename (`branch-making.ts#makeBranch`). Where `branch` names one of
  * the repository's branches, the worktree has it checked out, as
  * `pickedBranch` states, and only a local branch made to track a remote's
  * is Owlery's.
@@ -312,9 +321,15 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
  * that is none of the repository's, and a `branch` that `pickedBranch`
  * refuses, are refused before anything is created. The branch made to track a
  * remote's is made as `trackingBranch` states, under `configLimitMs`, and git
- * is asked to remove it where it makes no worktree on it.
+ * is asked to remove it, with the hooks off, where it makes no worktree on
+ * it and says that the branch still stands at the commit it was made at.
+ *
+ * Git makes the worktree as `worktree-making.ts#addWorktree` states: one it
+ * did not finish making, ended by its limit or by `ended`, the signal of the
+ * daemon's close, or refused by a hook, is taken back, and the creation is
+ * refused with git's words.
  */
-export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; configLimitMs?: number; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
+export async function createWorktree(options: Naming & { folder: string; root: string; base?: string; branch?: string; chosenBase?: ChosenBase; fetches?: BaseFetches; configLimitMs?: number; ended?: AbortSignal; take?: (repo: string, commit: string, folder: string) => Promise<boolean> }): Promise<Worktree> {
   const repo = await repositoryOf(options.folder);
   const baseBranch = options.base ?? (await basesOf(repo, options.chosenBase)).defaultBase;
   let start = "HEAD";
@@ -332,18 +347,26 @@ export async function createWorktree(options: Naming & { folder: string; root: s
       const commit = (await git(repo, ["rev-parse", "--verify", `${start}^{commit}`])).trim();
       if (await options.take(repo, commit, worktree)) return { repo, branch: null, ownsBranch: false, worktree, baseCommit: commit, baseBranch };
     }
-    await git(repo, ["worktree", "add", "--quiet", "--detach", worktree, start]);
+    await addWorktree(repo, worktree, ["--detach"], start, options.ended);
     const baseCommit = (await git(worktree, ["rev-parse", "--verify", "HEAD"])).trim();
     return { repo, branch: null, ownsBranch: false, worktree, baseCommit, baseBranch };
   }
   const { local, tracks } = picked;
-  if (tracks !== null) await trackingBranch(repo, local, tracks, options.configLimitMs ?? CONFIG_LIMIT_MS);
+  const made = tracks === null ? null : await trackingBranch(repo, local, tracks, options.configLimitMs ?? CONFIG_LIMIT_MS, options.ended);
   try {
     // A name a local branch bears is checked out as that branch, never read as another ref.
-    await git(repo, ["worktree", "add", "--quiet", worktree, local]);
+    await addWorktree(repo, worktree, [], local, options.ended);
   } catch (error) {
-    // The branch made for this creation goes with it. Why one was not removed is the log's, and the creation answers with why git made no worktree.
-    if (tracks !== null) await removeBranch(repo, local, options.configLimitMs).then((said) => said !== null && console.error(said), (undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));
+    // The branch made for this creation goes with it, but not a commit that landed on it since, and it stays where git cannot say its commit. Why it was not removed is the log's, and the creation answers with why git made no worktree.
+    if (made !== null) {
+      const undone = async (): Promise<void> => {
+        const at = await commitAt(repo, local);
+        if (at !== null && at !== made) throw new Error(`it stands at the commit ${at}, which Owlery did not make it at`);
+        const said = await removeBranch(repo, local, options.configLimitMs, { env: await withoutHooks(repo) });
+        if (said !== null) console.error(said);
+      };
+      await undone().catch((undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));
+    }
     throw error;
   }
   const tip = (await git(repo, ["rev-parse", "--verify", `refs/heads/${local}`])).trim();
@@ -437,34 +460,6 @@ export async function headStands(worktree: string, baseCommit: string | null): P
     return unheld === "" || unheld === baseCommit ? null : { commit: unheld };
   } catch {
     return null;
-  }
-}
-
-/**
- * Makes the branch `name` at the commit the worktree's `HEAD` is detached at,
- * and puts the worktree on it, with `git switch --quiet -c` in the worktree:
- * one command, which git refuses where a rebase, a merge, a cherry-pick, a
- * revert or a `git am` is under way, and where a branch bears the name. It
- * throws git's words then, and nothing is made. The worktree's files are
- * untouched. Git's switch reads `HEAD`, makes the branch at it, and points
- * `HEAD` at the branch without checking that `HEAD` still names the commit
- * it read, so a commit made in the worktree in between is left off the
- * branch, its files standing as changes staged on it, as git 2.54 does.
- * `HEAD@{1}`, where `HEAD`'s reflog says it stood before the switch, then
- * names that commit, so the branch is moved on to it where it descends from
- * the commit the branch was made at and the branch still stands there. Where
- * git keeps no reflog of `HEAD`, the branch stays where the switch made it.
- */
-export async function makeBranch(worktree: string, name: string): Promise<void> {
-  await git(worktree, ["switch", "--quiet", "-c", name]);
-  const ref = `refs/heads/${name}`;
-  try {
-    const [made, before] = (await Promise.all([git(worktree, ["rev-parse", "--verify", ref]), git(worktree, ["rev-parse", "--verify", "HEAD@{1}"])])).map((line) => line.trim());
-    if (made === undefined || before === undefined || before === made || !(await holdsCommit(worktree, before, made))) return;
-    // The old value is checked, so a commit made on the branch since moves nothing back.
-    await git(worktree, ["update-ref", "-m", "owlery: take the commit made while the branch was made", ref, before, made]);
-  } catch {
-    // The branch stands, and the worktree is on it.
   }
 }
 

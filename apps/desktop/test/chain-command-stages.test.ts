@@ -84,8 +84,8 @@ describe("the chain command", () => {
 
     const inspection = await on.said(["owed"]);
     // The inspector's stage names its model in the Owl Chain's inspector module, which the session starts the subagent on.
-    expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main`, agent: "owlery:inspector", model: "opus", from: "workflow" });
-    expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main`, owed: [] });
+    expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main@${on.main}`, agent: "owlery:inspector", model: "opus", from: "workflow" });
+    expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main@${on.main}`, owed: [] });
     expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head });
 
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
@@ -108,7 +108,7 @@ describe("the chain command", () => {
     write(on.repo, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
     const noted = commitAll(on.repo, "docs: note the work");
     const owed = await on.said(["owed"]);
-    expect(owed).toMatchObject({ step: "inspection", round: 1, run: 2, commit: noted, target: `${noted} against main` });
+    expect(owed).toMatchObject({ step: "inspection", round: 1, run: 2, commit: noted, target: `${noted} against main@${on.main}` });
     expect(read(owed.prompt)).toContain(`- The broad gate's newest run passed on \`${gate.head ?? ""}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
     expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
   });
@@ -269,7 +269,7 @@ describe("the chain command", () => {
     expect(body).toBe(join(on.runDir, "chain", "1795388700-greet", "pull-request-body.md"));
     const text = read(body);
     expect(text.startsWith(`${SECTION_OPEN}\n## Inspection\n`)).toBe(true);
-    expect(text).toContain(`target: ${cleared} against main`);
+    expect(text).toContain(`target: ${cleared} against main@${on.main}`);
     expect(text).toContain(`${BACK_OPEN}\n## Inspection sheet`);
     expect(text).toContain("ran outside Owlery's daemon");
   });

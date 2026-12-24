@@ -8,12 +8,12 @@
 // here. Whether a work item's branch can be renamed is
 // `worktrees.ts#planBranchRename`'s.
 import { existsSync, readFileSync } from "node:fs";
+import { commitRunner, endedAtClose } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
-import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, closed, git, gitIn, withoutHooks } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
-import { commitRunner } from "./worktree-stands";
 
 /** Where a rename stands: the commit each of the two names is at, or null where no branch bears it, and the folders of the worktrees whose `HEAD` names each. */
 interface Standing {
@@ -48,20 +48,7 @@ function newestIn(log: string | null): string | null {
   }
 }
 
-/** The environment of a git that runs none of the repository's hooks: those of its hooks folder, and those its configuration names, which git 2.54 and later run beside them. */
-async function withoutHooks(repo: string): Promise<Record<string, string>> {
-  const named = (await git(repo, ["config", "--null", "--name-only", "--get-regexp", "^hook\\..*\\.event$"]).catch(() => "")).split("\0").filter((key) => key !== "");
-  const set: [string, string][] = [["core.hooksPath", "/dev/null"], ...named.map((key): [string, string] => [`${key.slice(0, -".event".length)}.enabled`, "false"])];
-  const given = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
-  const env = { ...process.env, GIT_CONFIG_COUNT: String(given + set.length) } as Record<string, string>;
-  set.forEach(([key, value], index) => Object.assign(env, { [`GIT_CONFIG_KEY_${String(given + index)}`]: key, [`GIT_CONFIG_VALUE_${String(given + index)}`]: value }));
-  return env;
-}
-
 const REFLOG = "owlery: put back a rename git did not finish";
-
-/** Git's words, or why git was ended, closed as a sentence. */
-const closed = (words: string): string => (/[.!?]$/u.test(words) ? words : `${words}.`);
 
 /** Whether a commit holds another: it is that commit, or descends from it. */
 const holds = async (repo: string, holder: string, held: string): Promise<boolean> => holder === held || (await holdsCommit(repo, holder, held));
@@ -133,7 +120,9 @@ async function putBack(repo: string, from: string, to: string, at: string, made:
  * `limitMs`, in the turn of the repository's `config`
  * (`config-turns.ts#inConfigTurn`), and answers by what stands after it. A
  * worktree that had the branch checked out then stands on the new name, and
- * its folder is untouched.
+ * its folder is untouched. `ended`, the signal of the daemon's close, ends
+ * that `git branch -m` as the limit does, and a rename whose turn comes after
+ * it changes nothing. What puts the old name back after it is not ended so.
  *
  * Where git exited 0, it returns null, or, where a branch of the old name
  * stands again, as after a commit made in the worktree while neither name
@@ -158,7 +147,7 @@ async function putBack(repo: string, from: string, to: string, at: string, made:
  * the old name cannot be put back, or stands at a commit that does not hold
  * the branch's, the error names the branch's commit.
  */
-export async function renameBranch(repo: string, from: string, to: string, limitMs = CONFIG_LIMIT_MS): Promise<string | null> {
+export async function renameBranch(repo: string, from: string, to: string, limitMs = CONFIG_LIMIT_MS, ended?: AbortSignal): Promise<string | null> {
   return inConfigTurn(
     repo,
     async (run) => {
@@ -169,8 +158,8 @@ export async function renameBranch(repo: string, from: string, to: string, limit
           return { folder, log, was: newestIn(log) };
         }),
       );
-      const ended = await run(repo, ["branch", "-m", from, to]);
-      const words = ended.code === 0 ? null : (ended.ended ?? (ended.said || "git branch -m failed"));
+      const moved = await run(repo, ["branch", "-m", from, to]);
+      const words = moved.code === 0 ? null : (moved.ended ?? (moved.said || "git branch -m failed"));
       let after: Standing;
       let made: string | null = null;
       // What the branch's name does not hold, where git took a commit that a worktree put in the place of the one read.
@@ -220,5 +209,6 @@ export async function renameBranch(repo: string, from: string, to: string, limit
       throw new Error(`${closed(words)} ${back}${off}`);
     },
     limitMs,
+    { ended, aborted: endedAtClose },
   );
 }

@@ -5,8 +5,9 @@
 // reached the base by a merge commit after this branch had merged the base.
 // The pull request check reads the same answer for the same two names
 // (`pr-check/lib/shared_state.py`), and the reading of a lapsed inspection
-// (`commit-reads.ts#pathsSinceCleared`) and the reading of the check that runs
-// the suite (`test-runner-changes.ts`) compare with it.
+// (`commit-reads.ts#pathsSinceCleared`), its part on the work the base gained
+// (`base-gained.ts`) and the reading of the check that runs the suite
+// (`test-runner-changes.ts`) compare with it.
 //
 // With more than one shared commit the state is git's own merge of them, made
 // under the environment a merge's resolution is read under
@@ -15,7 +16,7 @@
 // into the repository, and no ref, no index and no file of a worktree. Its
 // commits hold one author and one date, so the same shared commits give the
 // same id at every reading.
-import { execFile } from "node:child_process";
+import { execGit } from "./bounded-git";
 import { RESOLUTION_ENV } from "./merge-resolution";
 import { TREE_ID } from "./merge-tree";
 import { BRANCH_OUTPUT_BYTES, gitIn } from "./worktree-git";
@@ -53,7 +54,7 @@ const MERGE_ENV = {
 /** Runs git in the worktree under `MERGE_ENV`, and gives its exit code, or null where it did not exit with one, and what it printed. */
 function run(worktree: string, args: readonly string[]): Promise<{ code: number | null; printed: string }> {
   return new Promise((done) => {
-    execFile("git", args, { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...MERGE_ENV } }, (error, stdout) => {
+    execGit(args, { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...MERGE_ENV } }, (error, stdout) => {
       done({ code: error === null ? 0 : typeof error.code === "number" ? error.code : null, printed: stdout });
     });
   });

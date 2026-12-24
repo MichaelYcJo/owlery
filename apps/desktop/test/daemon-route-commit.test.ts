@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
+import { withBranch } from "../src/daemon/routing-declaration";
 import { branchOf, git } from "./repositories";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { world } from "./worlds";
@@ -36,6 +37,12 @@ function heldHook(made: { base: string; repo: string }, exit: 0 | 1): { arrived:
   const release = (commit: number): void => writeFileSync(go(commit), "");
   cleanups.push(() => [1, 2, 3].forEach(release));
   return { arrived: () => readFileSync(notes, "utf8").split("\n").length - 1, release };
+}
+
+/** Renames the work item to "Second name" with its branch, and waits for its `done`, which says nothing. */
+async function renamed(c: Awaited<ReturnType<typeof withStoredWorkItems>>["c"], requestId: number, id: number): Promise<void> {
+  c.send({ type: "renameWorkItem", requestId, id, title: "Second name", branch: true });
+  expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId))).toEqual({ type: "done", requestId });
 }
 
 describe("the commit of the person's change of the route in the work item's view", () => {
@@ -145,6 +152,49 @@ describe("the commit of the person's change of the route in the work item's view
     const [path] = newest(a.worktree).paths;
     expect(git(a.worktree, "show", `HEAD:${path ?? ""}`)).toContain("| Review | straight to the PR |\n");
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("keeps the branch's new name a rename wrote while the change's commit was held, and takes back the change alone, where the hook then refuses, and later commits hold both (#1936, W1)", async () => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
+    const a = workItems[0]!;
+    const { place, routing } = declared(made, a);
+    const stood = readFileSync(routing, "utf8");
+    const hook = heldHook(made, 1);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await renamed(c, 2, a.id);
+    hook.release(1);
+    // The rename's own try stands next in the worktree's turn, so its commit is at the hook once the change's has failed and was taken back.
+    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    expect(readFileSync(routing, "utf8")).toBe(withBranch(stood, "owlery/second-name"));
+    rmSync(join(made.repo, ".git", "hooks", "pre-commit"));
+    await c.until(() => (git(a.worktree, "log", "--format=%s").includes(CHANGED) ? true : undefined));
+    await routeRests(c, a.id, null);
+    const text = git(a.worktree, "show", `HEAD:${place}/routing.md`);
+    expect([text.includes("| Branch | owlery/second-name |\n"), text.includes("| Review | straight to the PR |\n"), text.split("Changed ").length - 1, status(a.worktree)]).toEqual([true, true, 1, []]);
+  });
+
+  it.each([
+    ["and none stands beside it", null],
+    ["and leaves another directory that named the new branch before", "1-earlier"],
+  ])("takes out the directory the change declared where a rename gave it the branch's new name while its commit was held and the hook then refuses, %s (#1936, W3)", async (_beside, earlier) => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
+    const a = workItems[0]!;
+    const threads = join(a.worktree, "agentory", "threads");
+    if (earlier !== null) {
+      mkdirSync(join(threads, earlier), { recursive: true });
+      writeFileSync(join(threads, earlier, "routing.md"), routingText(earlier, "owlery/second-name", DAY, null, null));
+    }
+    onOwlChain(made, [a.worktree]);
+    const hook = heldHook(made, 1);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    expect(readdirSync(threads).filter((name) => name !== earlier)).toEqual([expect.stringMatching(/^\d+-undeclared$/u)]);
+    await renamed(c, 2, a.id);
+    hook.release(1);
+    // The change's next try writes before it commits: a directory named after the new branch, or the one that named it before.
+    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    expect(readdirSync(threads)).toEqual([earlier ?? expect.stringMatching(/^\d+-second-name$/u)]);
   });
 
   it("says a change waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `routeOwed` null, and the commit is made once it is let go", async () => {

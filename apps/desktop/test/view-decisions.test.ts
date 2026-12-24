@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import type { Look } from "../src/shared/protocol";
@@ -118,16 +118,18 @@ describe("the decisions made without asking", () => {
     expect(late()).toEqual([[4, null], [3, null], [2, null], [1, null]]);
   });
 
-  it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words (#55, Scope item 10, scenario 9)", () => {
+  it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words, a local one with no such line as an answer that was not committed (#55, Scope item 10, scenario 9)", () => {
     const decisions = [
       decision(1, { kind: "chosen", says: "Keep the key optional.", heavy: "A record format.", since: NOW }),
       decision(2, { kind: "scope", says: "Leave the phone out.", since: NOW }),
       decision(3, { kind: "local", says: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", since: NOW }),
       decision(4, { kind: "chosen", says: "Start from main.", since: NOW }),
+      decision(5, { kind: "local", says: "Review round 1 runs again whole, since its first answer was not committed.", by: "owlery", since: NOW }),
     ];
     expect(decisionLines({ ...LOGIN, decisions }, NOW).map(({ id, kind, heavy }) => [id, kind, heavy])).toEqual([
       [3, "Changed on the machine", "Heavy: An edit of `.env` is marked heavy by the owner's rule of 2026-11-29."],
       [1, "Chosen, easiest to undo", "Heavy: A record format."],
+      [5, "Answer not committed", ""],
       [4, "Chosen, easiest to undo", ""],
       [2, "Scope chosen", ""],
     ]);
@@ -228,5 +230,17 @@ describe("the person's change of the route that no commit holds", () => {
     // A word of the person's that waits says nothing of the route, and the change of the route says nothing of a word.
     expect(routeOwedSays({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
     expect(wordOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
+  });
+});
+
+describe("a branch git did not finish making", () => {
+  it("says why the branch was not made at the first commit and when Owlery tries again, and nothing where none is owed or a daemon of an earlier build sends no such field (G1)", () => {
+    expect(branchOwedSays({ ...LOGIN, branch: null, branchOwed: "git switch did not end in 600 seconds and was ended" })).toBe("The work item's branch was not made: git switch did not end in 600 seconds and was ended. Owlery tries again at the next commit and when you rename the work item with its branch.");
+    expect([branchOwedSays({ ...LOGIN, branchOwed: null }), branchOwedSays(LOGIN)]).toEqual([null, null]);
+  });
+
+  it("says that the branch was made and what git had not finished, and nothing where git finished (H1)", () => {
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: "git switch did not end in 600 seconds and was ended." })).toBe("The branch owlery/login was made, but git did not say that it finished: git switch did not end in 600 seconds and was ended.");
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchOwed: null, branchUnfinished: null })).toBeNull();
   });
 });

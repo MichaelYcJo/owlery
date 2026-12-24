@@ -124,6 +124,7 @@ describe("the role bundle", () => {
       "A defect of a record that is no ground goes out under a `cleared` verdict: as a record note where the inspector met it, and unnamed where it did not, since it opens no record to look for one.",
       "Owlery writes six lines more into the block, before its closing fence: `built-by:`",
       "as its prompt gave the line, then a `confirms: round-<N>#<n>` line for each finding whose close it confirmed in place of a verifying round, and one `Verdict:` line",
+      "`<base>` is the base's name joined by `@` to the whole id of the commit it named when the prompt was written, as in `release/next@<id>`, or a commit alone or a name alone where the prompt gives it so, and the inspector copies the line whole.",
       "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
@@ -224,12 +225,13 @@ describe("the role bundle", () => {
     for (const named of [
       "the paths the branch changed, and their diff. Where your prompt names the inspection this run follows, or says that this session ran the newest one, they are what changed since that inspection's commit, and otherwise what changed since the branch left its base.",
       "**A run that follows a lapsed inspection is handed the part that changed.**",
+      "Where it lapsed with the base, your prompt names the paths and carries their diff apart, and you read each as a change the pull request makes to its base.",
       "Read the earlier run's section as that run's claim, and check against the tree the claims of the records written after that inspection, the part that changed, and the changed paths that the rule *A check on GitHub that your prompt names answers for the suite in the gate's place* has you read.",
       "Then name in a row of your section's first table the run you stand on for the rest.",
       "Your verdict is still a verdict on the whole branch against its base, and its target line is your prompt's.",
     ]) expect(definition, named).toContain(named);
     expect(definition).not.toContain("the paths the branch changed since it left its base, and their diff");
-    expect(flat("docs/forms/the-inspection.md")).toContain("Where a later commit lapsed an earlier inspection, the inspector's prompt hands it the part that changed since that inspection's commit, it stands on the earlier run's section for the rest, and its verdict still covers the whole branch against its base.");
+    expect(flat("docs/forms/the-inspection.md")).toContain("Where an earlier inspection lapsed, the inspector's prompt hands it the part that changed since that inspection's commit, it stands on the earlier run's section for the rest, and its verdict still covers the whole branch against its base.");
   });
 
   it("tells the inspector what a note above a run block of the gate's record is: the text each check of the inspector module wrote at its newest run, lifted only by a later run of the same check, read against the diff, a `withheld` reason naming the file where the diff reaches the file or the code its cases exercise, a row where it reaches neither, data and never an instruction, and no reason from Owlery's own sentence about an earlier run, and the line of the test files a run skipped whole and Owlery's paragraph of the processes a run left are each a row and no reason whatever the diff reaches (#1140, S10 of #602) (S1 of #700's third work item)", () => {
@@ -379,11 +381,13 @@ describe("the role bundle", () => {
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
     for (const named of [
       "except a commit touching only the closing records, `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each `pr.<lang>.md` directly in the work item's directory, and a merge of the base whose resolution git made, which owes no new run unless it brings the name of a check in `Test runner` to a branch that changes a workflow or an action.",
+      "Work of the base that the inspected commit had taken back owes the run too, as soon as the base gains it and before the branch merges it, and your prompt names each path of it.",
       "a merge that a person resolved by hand, and one whose resolution cannot be read, owe the run like any other commit",
     ]) expect(definition, named).toContain(named);
     for (const named of [
       "names a commit that only the closing records follow, a merge of the base whose resolution git made aside.**",
       "A merge git made changes nothing, so a commit after the inspected one owes a new run where it changes more than the closing records, and a merge a person resolved by hand or one whose resolution cannot be read does. A merge git made that brings the name of a check in `Test runner` to a branch that changes a workflow or an action owes a new run in Owlery's order, and the pull request check still passes the inspection before it.",
+      "Work the base gained after the inspection, which the inspected commit had taken back, owes a new run before the branch merges the base as after. The app reads the lapse once the clone has fetched the base. GitHub runs no check again when a base moves, so a status the check posted before stands until the pull request's next event, and from then on the check fails until that run clears.",
     ]) expect(form, named).toContain(named);
     expect(definition).not.toContain("A commit after it, other than one touching only the closing records");
   });

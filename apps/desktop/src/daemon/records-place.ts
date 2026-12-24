@@ -5,18 +5,17 @@
 // to the app's version once the person read it (docs/architecture.md,
 // "Records are committed to the repository"). Git runs with arguments,
 // never through a shell: the setup's `git add` and `git commit` through
-// `worktree-stands.ts#commitRunner`, under its limit, and every other git with
-// execFile.
-import { execFile } from "node:child_process";
+// `bounded-git.ts#commitRunner`, under its limit, and every other git with
+// `bounded-git.ts#execGit`.
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, ROOT_MARKERS, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
+import { commitRunner, execGit } from "./bounded-git";
 import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
 import { FIRST_AICD_VERSION } from "./chain/record-names";
 import { repositoryFileText } from "./repository-file";
-import { commitRunner } from "./worktree-stands";
 
 /** The subject of the commit a setup makes. */
 export const SUBJECT = "chore: add the place for work records and the pull request check";
@@ -73,10 +72,11 @@ const INTEGRATION_BRANCH = "release/next";
  * `pr-check/` with `--post`. The job checks out the pull request's head
  * commit, the one the script posts on, and never the merge of it into the base
  * that GitHub prepares, so a change the base gained and the branch has not
- * merged lapses neither the gate's run nor the inspection. The job's id,
- * `records`, is one check's name on GitHub, and the script posts its verdict
- * as the commit status `inspection`, with the run's token, which the job's
- * permissions let write a commit status. A status stands under no workflow
+ * merged lapses neither the gate's run nor, unless the inspected commit had
+ * taken that change back, the inspection. The job's id, `records`, is one
+ * check's name on GitHub, and the script posts its verdict as the commit
+ * status `inspection`, with the run's token, which the job's permissions let
+ * write a commit status. A status stands under no workflow
  * run, so a run that a later event of the pull request cancels hides no
  * verdict. The permissions also let the job write a check, which the check of
  * an earlier release posts its verdict as.
@@ -471,7 +471,7 @@ export function proposedBroadGate(folder: string): string | null {
 /** Runs git in a folder, and gives its exit code with what it printed. It rejects only where git could not be started. */
 export function git(cwd: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execGit(args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error && typeof error.code !== "number") reject(error);
       else resolve({ code: error ? (error.code as number) : 0, stdout, stderr });
     });
@@ -742,7 +742,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
  * holds git's words, a hook's output among them.
  *
  * The `git add` and the `git commit` run together under `limitMs`,
- * `COMMIT_LIMIT_MS` where none is given, as `worktree-stands.ts#commitRunner`
+ * `COMMIT_LIMIT_MS` where none is given, as `bounded-git.ts#commitRunner`
  * states. The one under way at the limit is ended, and the setup fails as
  * above with the sentence that it did not end in the limit and was ended. A
  * `git commit` ended after it made the commit, in a hook that runs after it

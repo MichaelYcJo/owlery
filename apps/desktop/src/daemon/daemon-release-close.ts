@@ -357,7 +357,7 @@ export class ReleaseCloseSubject {
     // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close, unless the release's hold leaves it out, as one the person merged just then.
     const pulls = await readPullRequestsInto(cli, asRead.branch);
     const tip = await fetchTip(git, asRead.remote, asRead.branch);
-    // The watch follows an open pull request alone, and its look lists open ones alone, so one stored closed that was opened again and merged between two looks is read by neither. The store takes that merge from the list, so the work item's own line and view say it too, also for work the hold leaves out below.
+    // The watch follows an open pull request alone, and the look for a repository's pull requests runs at most once each rest wait, so one stored closed that was opened again and merged since the last look still stands closed here. The store takes that merge from the list, so the work item's own line and view say it too, also for work the hold leaves out below.
     let taken = false;
     for (const { item } of this.workItemsOf(asRead)) {
       const pull = item.pullRequest;

@@ -1,7 +1,8 @@
 // The chain command's subcommands of the stages: `owed`, which prints the
 // step the records owe and hands the pane's session the stage's prompt and
-// its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
-// a role's answer as the stage's record; `gate`, which runs the check of the
+// its role's rules, or names a judgment of the route an earlier run left
+// uncommitted; `route`, `round`, `fix-pass` and `inspect`, which commit
+// a role's answer as the stage's record, `route` such a judgment in its place; `gate`, which runs the check of the
 // work item's inspector module the records owe, the broad gate or another,
 // in its turn on the machine and records a pass; and `body`, which writes
 // the pull request body's sections from the records and counts its
@@ -47,10 +48,10 @@ import { type OpenStage, openStagesOf, stagesOpen } from "./judged-models";
 import { BROAD_GATE_CHECK, type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
-import { modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
+import { commitLeftRoute, leftRoute, modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { commentsRound, commentsStage } from "./comment-stages";
-import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
+import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { newestCommitOf, worktreeHead } from "./commit-reads";
@@ -143,6 +144,12 @@ export const FRAME_IN_A_PANE = {
   frame: "The routing names a framer, and the branch holds no frame and no build: the daemon's chain frames the work, and a pane hands no framer. Build in this pane and commit the build, or start the work item's chain in Owlery.",
   framed: "The frame is committed and the branch holds no build: build it in this pane and commit the build, then run `owed` again.",
 } as const;
+
+/** What `owed` prints beside a judgment of the route that an earlier run wrote into the worktree's routing and no commit holds: it wrote no prompt, and `route` with no file commits that judgment. */
+export const LEFT_ROUTE_SAYS = "The orchestrator already judged this route: the judgment stands in the work item's `routing.md`, and no commit holds it. Start no subagent, and run `route` with no file, which commits it as it stands.";
+
+/** What `route` says first where it was given a file and committed a judgment an earlier run left in place of the file's. */
+export const ANSWER_NOT_USED_SAYS = "The answer's file was not used: the work item's `routing.md` held a judgment of the route an earlier run left uncommitted, and `route` committed that one.";
 
 /** What the records owe at the two steps of the build, as a refusal names it. */
 const BUILD_OWED = { build: (phase: number) => `the build of phase ${String(phase)}, which the daemon's chain runs`, unplanned: "a frame/plan.md for the crafter the routing names to build to" } as const;
@@ -254,7 +261,12 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * fix pass, and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * work item's workflow names it and the model in force with its rung
- * (`handed`). For the step `fix-pass` it also prints `chains`: each open
+ * (`handed`). The judgment of the route is handed the same way, but where
+ * the worktree's routing holds one an earlier run left uncommitted
+ * (`stages-before-build.ts#leftRoute`): it then prints `left`, the route
+ * that one names, with `LEFT_ROUTE_SAYS`, and writes no prompt; and over a
+ * person's change of the routing no commit holds it refuses with the
+ * sentence the daemon's chain stops with, and writes none either. For the step `fix-pass` it also prints `chains`: each open
  * finding of the round at a chain's third finding, as the chain's findings
  * oldest first, each `round-<N>#<n>` and the open finding last
  * (`Standing.atThird`), and none where none is, so a pane's session reads
@@ -296,7 +308,7 @@ export async function owed(context: CommandContext, args: readonly string[]): Pr
   return printed;
 }
 
-/** What `owed` prints, and the stage it hands, or null for a step that hands none. The judgment of the route, a round, a fix pass and an inspection have their prompt and rules file written, and the judgment of the route hands no stage the daemon is told of. */
+/** What `owed` prints, and the stage it hands, or null for a step that hands none. The judgment of the route, a round, a fix pass and an inspection have their prompt and rules file written, but for a judgment of the route an earlier run left uncommitted, and the judgment of the route hands no stage the daemon is told of. */
 async function stepHere(context: CommandContext, found: Here, options: ReadonlyMap<string, string>, word: number | null): Promise<{ printed: object; stage: { kind: "round" | "fix-pass" | "inspection"; round: number; model: string | null } | null }> {
   const none = (printed: object) => ({ printed, stage: null });
   if (found.directory === null) return none({ step: "start" });
@@ -314,6 +326,9 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") {
+    // A judgment that is made already is paid for once, and a person's change of the routing refuses the answer before a subagent works on it.
+    const left = await leftRoute(placeOf(at), standing);
+    if (left !== null) return none({ step: "route", built: step.built, left: left.judgment.route, says: LEFT_ROUTE_SAYS });
     // The base's list of accepted inspectors is read before the prompt is composed, so a list that refuses leaves no prompt behind.
     await acceptedHere(at, base);
     const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow), workflow.skeleton);
@@ -413,10 +428,17 @@ async function openHere(context: CommandContext, at: Here & { directory: string 
  * the route judged, the commit, and `chain/judgments.ts#routeJudgedSays`, which
  * says that the route is asked in the batch where the commit holds the route
  * question.
+ *
+ * Where the worktree's routing holds a judgment an earlier run left
+ * uncommitted, it commits that one as it stands
+ * (`stages-before-build.ts#commitLeftRoute`), takes no file, and prints the
+ * same of it. A file it was given then stays unread, and `says` opens with
+ * `ANSWER_NOT_USED_SAYS`. Where none is left, it refuses a call that names no
+ * file.
  */
 export async function route(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);
-  const answer = answerOf(context, positional[0], "route");
+  const [file] = positional;
   const at = declared(await here(context));
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
@@ -424,11 +446,16 @@ export async function route(context: CommandContext, args: readonly string[]): P
   const step = owes(owed.step, "route", "route");
   try {
     const { skeleton } = owed.workflow;
-    const judged = routeJudgmentOf(answer, skeleton, await openHere(context, at, standing, owed.workflow));
-    const asked = await recordRouteJudgment(placeOf(at), standing, skeleton, judged, context.now());
+    const left = await commitLeftRoute(placeOf(at), standing, skeleton);
+    let recorded = left;
+    if (recorded === null) {
+      const judged = routeJudgmentOf(answerOf(context, file, "route"), skeleton, await openHere(context, at, standing, owed.workflow));
+      recorded = { route: judged.route, asked: await recordRouteJudgment(placeOf(at), standing, skeleton, judged, context.now()) };
+    }
+    const unused = left !== null && file !== undefined ? `${ANSWER_NOT_USED_SAYS} ` : "";
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built, asked) };
+    return { recorded: "route", route: recorded.route, commit, says: `${unused}${routeJudgedSays(recorded.route, step.built, recorded.asked)}` };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     throw new Refusal(stoppedSays("route", 0, error.message));
@@ -680,7 +707,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left, release: () => held?.release() };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), with the `target:` line `owed`'s prompt gave, also where the base gained commits since (`stage-records.ts#answeredTarget`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
   const answer = answerOf(context, positional[0], "inspect");
@@ -697,7 +724,7 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   await acceptedHere(at, base);
   try {
     const place = placeOf(at);
-    const { target } = await inspectionStage(place, standing, step, base);
+    const target = await answeredTarget(place.worktree, standing, step, answer);
     const verdict = await recordVerdict(place, standing, step, base, { answer, target, inspectedBy, model, version: context.version });
     await tell(context, { is: "stage-ended", folder: at.worktree });
     return { recorded: "inspection", run: step.run, verdict: verdict.is, says: verdict.says, ...(verdict.is === "withheld" ? { repair: WITHHELD_REPAIR } : {}), commit: step.commit };

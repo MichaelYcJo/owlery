@@ -23,7 +23,7 @@ import { KINDS, LOGIN, NOW, SEARCH, secondRow, session } from "./view-fixtures";
 
 const HEAD = "3f2a9c1e5b7d9f01a2c4e6f8091b3d5f7a9c1e3b";
 const POSTED = "https://github.com/owner/project/runs/153371347421";
-const TITLE = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+const TITLE = "Inspection of the Owl Chain lapsed: the branch or its base changed after b61c80d";
 /** The failed-check event of `inspection` at the head, its output read with the title given, at the address given. */
 const event = (title: FailedCheck["title"], link = POSTED, more: Partial<FailedCheck> = {}): FailedCheck => ({ name: "inspection", link, head: HEAD, since: 5, output: "kept", ...(title === undefined ? {} : { title }), ...more });
 /** A work item whose branch's head the daemon read cleared at HEAD, whose open pull request's head on GitHub is HEAD, and whose last read found the newest run of `inspection` failed at POSTED, with the events given. */

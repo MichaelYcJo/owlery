@@ -54,6 +54,8 @@ export interface RepositoriesUses {
   archiving: ReadonlySet<number>;
   /** The work items a delete is under way for, by their ids. */
   deleting: Set<number>;
+  /** The work items of a repository whose removal keeps them on disk and is under way, by their ids. */
+  removing: Set<number>;
   /** The drafts and the failed tags the repositories carry, and the reads they ask of the subject. */
   drafts: Pick<DraftsSubject, "shown" | "added" | "dropped">;
   /** The cases that fail on this machine the repositories carry, and the reads they ask of the subject. */
@@ -92,6 +94,7 @@ export class RepositoriesSubject {
   private readonly branches: RepositoriesUses["branches"];
   private readonly archiving: RepositoriesUses["archiving"];
   private readonly deleting: RepositoriesUses["deleting"];
+  private readonly removing: RepositoriesUses["removing"];
   private readonly accountsSubject: RepositoriesUses["accountsSubject"];
   private readonly drafts: RepositoriesUses["drafts"];
   private readonly failingCases: RepositoriesUses["failingCases"];
@@ -113,6 +116,7 @@ export class RepositoriesSubject {
     this.branches = uses.branches;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
+    this.removing = uses.removing;
     this.accountsSubject = uses.accountsSubject;
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
@@ -178,10 +182,12 @@ export class RepositoriesSubject {
     void set();
   }
 
-  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. */
+  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. */
   removeRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "removeRepository" }>): void {
     // How many of the repository's work items this removal deleted from disk before it ended, as it was asked or at a refusal.
     let deleted = 0;
+    // Whether this removal held the repository's work items, as being deleted or as being removed.
+    let begun = false;
     // The answer, with what git left of each branch's removal where it did not end well.
     const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
     const remove = async (): Promise<void> => {
@@ -195,7 +201,14 @@ export class RepositoriesSubject {
         // Every work item that leaves the lists is one the person read by name.
         if ([...ids].some((id) => !workItems.includes(id))) throw new Error("A work item was added since you looked. Read it again.");
         if (chosen === undefined) {
-          await this.endSessions(ids, running, "ended when a removal of its repository began", "A session did not end in time, so nothing was removed. Try again.");
+          // Held before the first session ends, so nothing starts in one of them while the removal waits for the others to end.
+          for (const id of ids) this.removing.add(id);
+          begun = true;
+          try {
+            await this.endSessions(ids, running, "ended when a removal of its repository began", "A session did not end in time, so nothing was removed. Try again.");
+          } finally {
+            for (const id of ids) this.removing.delete(id);
+          }
           // Nothing on disk is touched: the repository, each worktree's folder, each branch, the store of each archive that removed a work item's folder, and the copies of what was written in a merge that was taken back stay. Such a store keeps its folder's path from every creation, after a start too, whose log names it as one of no work item the daemon lists.
           this.dropWorkItems(ids);
         } else {
@@ -207,6 +220,7 @@ export class RepositoriesSubject {
           // Every running session is one the person was told of, before the first delete ends any.
           this.runningTold(ids, running);
           for (const id of ids) this.deleting.add(id);
+          begun = true;
           const said: string[] = [];
           try {
             // One after another, each as a delete of its own. The first that is refused or fails ends the removal, and the ones before it are gone.
@@ -240,11 +254,9 @@ export class RepositoriesSubject {
         this.checkIdle();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-        // The work items deleted before the refusal are gone, and every client's lists say so.
-        if (deleted > 0) {
-          this.broadcastInbox();
-          this.checkIdle();
-        }
+        // Every client's lists say which work items were deleted before the refusal, and offer the resume of the others' ended panes again.
+        if (begun) this.broadcastInbox();
+        if (deleted > 0) this.checkIdle();
       }
     };
     void this.queueChange(remove);

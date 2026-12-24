@@ -149,7 +149,7 @@ describe("the broad gate as the daemon runs it", () => {
     expect(readdirSync(parent)).toEqual([]);
   });
 
-  it("keeps nothing an earlier work item's gate printed, nor the texts of its failed checks, under an id that is given to a new work item, and sets aside the copies of what was written in its merges (#1875's A11)", async () => {
+  it("keeps nothing an earlier work item's gate printed, nor the texts of its failed checks, nor a stage's commit, under an id that is given to a new work item, and sets aside the copies of what was written in its merges (#1875's A11)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const runDir = join(made.base, "run");
@@ -157,6 +157,8 @@ describe("the broad gate as the daemon runs it", () => {
     writeFileSync(join(runDir, "gate-output", "1.txt"), "printed for a work item the daemon no longer lists\n");
     mkdirSync(join(runDir, "check-output", "1"), { recursive: true });
     writeFileSync(join(runDir, "check-output", "1", "kept.txt"), "what GitHub gave of a failed check of a work item the daemon no longer lists\n");
+    mkdirSync(join(runDir, "stage-commits"));
+    writeFileSync(join(runDir, "stage-commits", "1.json"), "a stage's commit of a work item the daemon no longer lists\n");
     mkdirSync(join(runDir, "taken-back", "1", "1"), { recursive: true });
     const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles(), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir, worktreesRoot: made.root, now: () => NOW });
     const port = await d.listen(0);
@@ -168,6 +170,7 @@ describe("the broad gate as the daemon runs it", () => {
     expect(await output(c, 1, 2)).toBe("error: Owlery keeps no output of a broad gate of work item 1.");
     expect(existsSync(join(runDir, "gate-output", "1.txt"))).toBe(false);
     expect(existsSync(join(runDir, "check-output", "1"))).toBe(false);
+    expect(readdirSync(join(runDir, "stage-commits"))).toEqual([]);
     expect(readdirSync(join(runDir, "taken-back"))).toEqual(["1-earlier-1"]);
   });
 

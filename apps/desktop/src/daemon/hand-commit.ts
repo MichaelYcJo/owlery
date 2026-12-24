@@ -7,9 +7,8 @@
 // (`daemon-hand-git.ts`), so a hook finds the programs a terminal finds. No
 // option skips a hook or a signature, no trailer is added, and no lock of
 // git's is removed.
-import { execFile } from "node:child_process";
+import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
 import { ignoredAmong } from "./commit-reads";
-import { type CommitBounds, commitRunner } from "./worktree-stands";
 
 /** What a refusal of the commit opens with. */
 const NOT_COMMITTED = "Nothing was committed";
@@ -17,7 +16,7 @@ const NOT_COMMITTED = "Nothing was committed";
 /** Runs a git that reads, with the environment given, and gives its exit code and what it printed. */
 function gitRead(worktree: string, args: string[], env: Record<string, string> | undefined): Promise<{ code: number; printed: string; said: string }> {
   return new Promise((resolve) => {
-    execFile("git", args, { cwd: worktree, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...(env === undefined ? {} : { env }) }, (error, stdout, stderr) => {
+    execGit(args, { cwd: worktree, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...(env === undefined ? {} : { env }) }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : -1;
       resolve({ code, printed: stdout, said: stderr.trim() || (error?.message ?? "") });
     });
@@ -37,7 +36,7 @@ async function headOf(worktree: string, env: Record<string, string> | undefined)
  * applies, and gives the new commit, whole. The caller has read that the
  * worktree stands on the work item's branch with nothing under way
  * (`worktree-stands.ts#whyNoCommit`). Git runs under `bounds`, as
- * `worktree-stands.ts#commitRunner` states, with `bounds.env` as its
+ * `bounded-git.ts#commitRunner` states, with `bounds.env` as its
  * environment.
  *
  * It throws a sentence, with nothing committed and the index as it stood,

@@ -7,7 +7,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { COMMIT_END_GRACE_MS, commitPaths, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
+import { COMMIT_END_GRACE_MS } from "../src/daemon/bounded-git";
+import { commitPaths, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
 import { createWorktree } from "../src/daemon/worktrees";
 import { recordReading } from "./recorded-times";
 import { git, runs, traced } from "./repositories";
