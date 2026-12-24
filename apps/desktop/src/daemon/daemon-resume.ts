@@ -47,6 +47,8 @@ export interface ResumeUses {
   accounts: AccountStore;
   /** The panes, by their ids. */
   sessions: ReadonlyMap<number, Session>;
+  /** The work items an archive is under way for, by their ids. */
+  archiving: ReadonlySet<number>;
   /** The acts of the accounts the resume calls. */
   accountsSubject: Pick<AccountsSubject<Session>, "accountFor" | "accountNamed" | "furnish" | "conversationsOf" | "foldersOf">;
   /** The acts of the panes the resume calls. */
@@ -145,6 +147,7 @@ export class ResumeSubject {
   offerOf(session: Session): PaneResume | null {
     return resumeOffer(session, this.options.paneKinds, {
       workItem: (workItemId) => this.uses.store.workItem(workItemId)?.item,
+      archiving: (workItemId) => this.uses.archiving.has(workItemId),
       folderStands: existsSync,
       place: this.places.get(session.info.id),
       working: () => (session.record === undefined ? undefined : this.uses.records.record(session.record))?.working === true,

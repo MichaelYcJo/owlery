@@ -18,7 +18,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { MachineReader } from "../src/daemon/machine";
 import { git, temporaryRepository } from "./repositories";
-import { ASLEEP, FIRST_BLOCK, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
+import { ASLEEP, FIRST_BLOCK, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, listsRead } from "./daemon-run";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -276,9 +276,11 @@ describe("repositories", () => {
     const made = repository();
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Made before");
     const { url } = await daemon({ runDir, worktreesRoot: made.root });
-    const ready = await (await client(url)).message("ready");
-    expect(ready.repositories).toEqual([{ id: 1, folder: made.repo, name: "project", ...PLAIN }]);
-    expect(ready.workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET, ports: FIRST_BLOCK }]);
+    const c = await client(url);
+    await c.message("ready");
+    const lists = await listsRead(c);
+    expect(lists.repositories).toEqual([{ id: 1, folder: made.repo, name: "project", ...PLAIN }]);
+    expect(lists.workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET, ports: FIRST_BLOCK }]);
     // The block the start gave the work item is kept in the store's own file, and the file the earlier build wrote stays as it was.
     expect(readdirSync(runDir).sort()).toEqual(["repositories.json", "work-items.json"]);
   });

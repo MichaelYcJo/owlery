@@ -38,7 +38,7 @@ export interface PaneKindInfo {
   resumes?: boolean;
 }
 
-/** Why a pane whose process ended offers no resume: its work item's worktree folder is gone, the branch its work item names is gone, the agent no longer keeps its conversation, or its work item is archived. */
+/** Why a pane whose process ended offers no resume: its work item's worktree folder is gone, the branch its work item names is gone, the agent no longer keeps its conversation, or its work item is archived or an archive is under way for it. */
 export type ResumeRefusal = "folder-gone" | "branch-gone" | "conversation-gone" | "archived";
 
 /** What a pane whose process ended offers: a resume, with whether a turn was under way at the pane's end and is cut, or why it offers none. */

@@ -5,7 +5,7 @@
 // kind that resumes, the resume and each refusal of it, and the records'
 // lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7),
 // across an archive that removes the work item's folder and its restore
-// (#60) among them.
+// (#60), and an archive refused after it ended the pane (#1788), among them.
 // Each refusal of a resume, a bring-in and a change of account before its
 // place is read, and each arm of the checks the live listing stands between,
 // is a call of `src/daemon/conversation-start.ts` in
@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunningConversation } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
 import type { Daemon } from "../src/daemon/daemon";
 import { CUT_TURN_LINE } from "../src/daemon/daemon-resume";
 import { HookServer } from "../src/daemon/hooks";
@@ -25,7 +26,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
-import { cleanups, client, logged } from "./daemon-run";
+import { cleanups, client, logged, settled } from "./daemon-run";
 import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
@@ -451,6 +452,30 @@ describe("a Claude Code pane after its daemon", () => {
     expect(existsSync(made.worktree)).toBe(true);
     expect((await until(second.c, relisted?.id ?? -1, (session) => session.resume?.can === true)).resume).toEqual({ can: true, cut: true });
     expect(recordsIn(at.runDir).map((record) => record.workItemId)).toEqual([made.workItemId]);
+  });
+
+  it("lists a pane an archive ended as archived while the archive is under way, and offers its resume again in lists sent after the refusal where the archive is then refused (#1788)", async () => {
+    const at = place();
+    // Each pane writes a file as it ends, so the archive reads another folder after the panes' end than the person read, and is refused.
+    const staying = stayingShell("printf late > late.txt");
+    const { d, c } = await resuming(at, staying.shell);
+    const made = await claudePane(c, at.made, 1);
+    await staying.launches(made.pane.id, 1);
+    await staying.launches(made.shell, 1);
+    d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    c.send({ type: "planArchive", requestId: 3, id: made.workItemId });
+    const plan = await c.message("archivePlan", (m) => m.requestId === 3);
+    c.send({ type: "archiveWorkItem", requestId: 4, id: made.workItemId, running: { panes: [made.pane.id, made.shell], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: ARCHIVE_CHANGED });
+    const refused = c.messages.findIndex((m) => m.type === "error" && m.requestId === 4);
+    /** What each lists sent from message `from` to before message `to` offer on the pane, of those that list it ended. */
+    const offers = (from: number, to?: number) => c.messages.slice(from, to).flatMap((m) => (m.type === "inbox" ? m.sessions.filter((session) => session.id === made.pane.id && !session.alive).map((session) => session.resume) : []));
+    const before = offers(0, refused);
+    expect(before.length).toBeGreaterThan(0);
+    for (const offer of before) expect(offer).toEqual({ can: false, why: "archived" });
+    // The daemon sends the refusal and its lists together, so they are the next message. Other lists can follow, as those of the read of the pane's branch, and the answer to what the client sends next comes after the refusal's.
+    await settled(c);
+    expect(offers(refused, refused + 2)).toEqual([{ can: true, cut: true }]);
   });
 
   it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {

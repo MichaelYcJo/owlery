@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
-import { type Client, cleanups, client, daemon, heldGit } from "./daemon-run";
+import { type Client, cleanups, client, daemon, heldGit, listsRead } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
@@ -56,8 +56,8 @@ async function standing() {
   const copied = await diffs.copy(cleanups);
   const { daemon: d, url } = await daemon({ runDir: copied.runDir, worktreesRoot: copied.root, commitPollMs: 20 });
   const c = await client(url);
-  const ready = await c.message("ready");
-  return { ...copied, d, c, ready, url };
+  await c.message("ready");
+  return { ...copied, d, c, url };
 }
 
 let nextRequest = 100;
@@ -80,13 +80,13 @@ async function pathsOf(c: Client, source: unknown, workItemId: unknown = 1): Pro
 
 describe("the reads of the Changes tab", () => {
   it("answers each source's files over the socket: the branch's since the commit it last shares with its base, as the view's list names them, the staged change alone, the unstaged change with the untracked file, and no ignored file (scenarios 3 and 5)", async () => {
-    const { c, ready, repo, worktree } = await standing();
+    const { c, repo, worktree } = await standing();
     const branch: DiffSource = { kind: "branch" };
     const answer = await asked(c, "diffFiles", { type: "readDiffFiles", workItemId: 1, source: branch });
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(answer).toEqual({ type: "diffFiles", requestId: expect.any(Number), workItemId: 1, source: branch, sides: { from: { commit: git(repo, "rev-parse", "main").trim() }, to: { commit: head } }, files: [{ path: ".gitignore", status: "added", binary: false, added: 1, removed: 0 }, { path: "own.txt", status: "added", binary: false, added: 1, removed: 0 }, { path: "tracked.txt", status: "added", binary: false, added: 1, removed: 0 }], turn: null });
     // The view's list of the branch's changed files names the same files, and not the base's own.
-    const listed = (ready.workItems[0]?.changes?.list ?? []).map(({ path }) => path);
+    const listed = ((await listsRead(c)).workItems[0]?.changes?.list ?? []).map(({ path }) => path);
     expect(listed).toEqual([".gitignore", "own.txt", "tracked.txt"]);
     expect(await pathsOf(c, { kind: "staged" })).toEqual(["modified tracked.txt"]);
     expect(await pathsOf(c, { kind: "unstaged" })).toEqual(["added new.txt", "modified own.txt"]);
