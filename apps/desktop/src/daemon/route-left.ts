@@ -38,6 +38,12 @@ export type RoutingLeft = { is: "same" } | { is: "judgment"; judgment: LeftRoute
  * the lines the judgment added in the `Models` row, which names none of
  * their stages at the head. Every other text that differs from the head's
  * is a person's change, a worktree that holds no routing among them.
+ *
+ * Those values are read back from the worktree's own text, the route from
+ * its two rows, since the block does not name it. So a person's edit of such
+ * a value alone in a judgment left there, to one the writer could have
+ * written, as of the two rows to another route or of the grounds, reads as
+ * the judgment Owlery left, with the person's value.
  */
 export function routingLeft(head: string, worktree: string | null): RoutingLeft {
   if (worktree === head) return { is: "same" };

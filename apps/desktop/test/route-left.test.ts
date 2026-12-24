@@ -104,6 +104,20 @@ describe("the worktree's routing beside the head's", () => {
     expect(routingLeft(left, HEAD)).toEqual(EDIT);
   });
 
+  it("still reads as a judgment Owlery left where a person changed one of its values alone, the route in its two rows, the grounds, the day or the commit it read, with the person's value: the text is one Owlery could have written, and the block does not name the route (S4)", () => {
+    const left = judged(HEAD, "direct");
+    const rerouting = edited(left, "| Inspection | none |", "| Inspection | the inspector |");
+    expect(rerouting).toBe(judged(HEAD, "inspection"));
+    const judgment = { route: "direct", grounds: GROUNDS, read: READ };
+    const values: [string, string, object][] = [
+      ["the route", rerouting, { ...judgment, route: "inspection" }],
+      ["the grounds", edited(left, `grounds: ${GROUNDS}`, "grounds: The person's."), { ...judgment, grounds: "The person's." }],
+      ["the day", edited(left, `judged: ${DAY}`, "judged: 2026-12-25"), judgment],
+      ["the commit read", edited(left, `read: ${READ}`, "read: nothing built"), { ...judgment, read: null }],
+    ];
+    for (const [name, text, read] of values) expect(routingLeft(HEAD, text), name).toEqual({ is: "judgment", judgment: read });
+  });
+
   it("is a person's edit where a line of a model names no stage or no model Owlery asks or applies, where the row lost the model a line applies, and where a line applies one to a stage the head's row names", () => {
     const applies = "applies: fix-pass sonnet in place of haiku: The fixes are small.";
     const recommends = "recommends: round opus: The rounds weigh a contract.";
