@@ -39,7 +39,7 @@ Read on 2026-12-24, in the other items' worktrees, where each frame was an uncom
 | #1938, #1948 | `apps/desktop/src/daemon/build-stages.ts`, in which #1938 changes where a phase's commits start, and `apps/desktop/src/daemon/stage-records.ts`, in which #1948 changes the inspection's target | #1938 | It changes what the recorder reads, and this work what the recorder hands to the commit, so the later one only merges text. Its frame states the same order. |
 | #1952, #1961 | The delete of a work item in `apps/desktop/src/daemon/daemon-work-items.ts`, where S15 adds one removal | #1952 | One line of this work follows whatever stands there, and #1952's frame states the same order. |
 
-#1943 with #1953 changes other paragraphs of the same section of `docs/architecture.md` at most, and either may merge first. #1935 with #269 merges after this work: its first pull request changes how the daemon starts and ends git, `stage-commit.ts` and `daemon-work-items.ts` among the files it meets, and its phase 4 the daemon's queue of changes. #1645 meets none of these files or rules. #1148 adds a check to the broad gate that reads this work's records, shares no file with it, and has its own frame merge it first.
+#1943 with #1953 changes other paragraphs of the same section of `docs/architecture.md` at most, and either may merge first. #1935 with #269 merges after this work: its first pull request changes how the daemon starts and ends git, `stage-commit.ts` among the files both change, and its phase 4 changes the daemon's queue of changes. #1645 meets none of these files or rules. #1148 adds a check to the broad gate that reads this work's records, shares no file with it, and has its own frame merge it first.
 
 ## Operational impact
 
