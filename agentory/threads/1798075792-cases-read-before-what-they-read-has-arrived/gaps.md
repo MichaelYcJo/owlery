@@ -9,4 +9,4 @@
 
 ## Not done
 
-The offer during a delete of the work item, or a removal of its repository, stays as it was, as `frame/design.md` *Scope*, Out, item 1 says.
+The offer during a delete of the work item, or a removal of its repository, stays as it was, as `frame/design.md` *Scope*, Out, item 1 says. #1952 holds it.
