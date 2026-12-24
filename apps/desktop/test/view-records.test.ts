@@ -34,6 +34,15 @@ describe("the dialog of the records place", () => {
     expect(words.cancel).toBe("Not now");
   });
 
+  it("says that it reads until the first plan or its refusal, and not while a plan of an earlier command is shown (S8 of #1645)", () => {
+    expect(recordsDialog(PROJECT, null, "", null).reading).toBe("Reading the records place…");
+    const whole = kept(PLAN, ...PLAN.files.map((file) => file.path));
+    const migration = { from: "seal", moves: [], removes: [] };
+    // One plan of each kind the dialog says: a setup, one of an earlier command, a repository that holds every part, a move of the records and a refusal.
+    const read = [recordsDialog(PROJECT, PLAN, "pnpm test", "pnpm test"), recordsDialog(PROJECT, PLAN, "pnpm tes", "pnpm test"), recordsDialog(PROJECT, whole, "", ""), recordsDialog(PROJECT, { ...PLAN, migration }, "", ""), recordsDialog(PROJECT, { error: "no repository 1" }, "", "")];
+    expect(read.map((words) => words.reading)).toEqual(["", "", "", "", ""]);
+  });
+
   it("says the scope and offers no commit until the daemon has answered, while the plan is of another command than the field holds, and while the command of a new config.json is empty", () => {
     const waiting = recordsDialog(PROJECT, null, "", null);
     expect([waiting.scope, waiting.commit, waiting.files, waiting.submit]).toEqual([OUT_OF_SCOPE, "", [], { shown: true, enabled: false, label: "Set up and commit" }]);

@@ -213,7 +213,7 @@ export class MergePullRequestSubject {
       await turn.ready;
       // The base is the last read of GitHub in the turn, since `--match-head-commit` pins the head and nothing pins the base, and another base can be given to the pull request while an earlier merge into this one takes its turn.
       const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), read.url, base);
-      // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
+      // A press the person sent before an archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
       this.runnable(workItemId);
       if (!again.stands) throw new Refused(again.why);
       try {
@@ -240,7 +240,7 @@ export class MergePullRequestSubject {
     return { merged, under };
   }
 
-  /** The work item, where a press can run in it now: listed, not archived, not being deleted, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
+  /** The work item, where a press can run in it now: listed, not archived, not being deleted, in a repository not being removed, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
   private runnable(workItemId: number): Held & { item: { branch: string } } {
     const gone = this.uses.workItems.whyNoRun(workItemId);
     if (gone !== null) throw new Refused(`Owlery does not merge the pull request: ${gone}.`);

@@ -4,9 +4,9 @@
 // orchestrator's judgments. What `recordRound` and `recordFixPass` refuse
 // of a round or a pass stands in `build-stages.test.ts`, how the standing
 // reads a settlement, the chains and a verdict in `chain-standing.test.ts`,
-// and what each judgment writes into the record of decisions, the subject of
-// its commit and what a failed commit takes back in
-// `judgment-records.test.ts`. Every session runs on the fake adapter, on a
+// and what each judgment writes into the record of decisions and the subject
+// of its commit in `judgment-records.test.ts`. What a person writes on a
+// judgment whose commit then fails stands in `chain-judgment-cut.test.ts`. Every session runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -547,7 +547,7 @@ describe("a decision whose commit failed", () => {
       return chain !== undefined && chain !== null && chain.state !== "running" ? chain : undefined;
     });
 
-  it("is taken out of the record of decisions with the stage's failure, so the settlement the next start asks again leaves one decision, and a stale `heavy:` line reaches no pull request (#538 round 1, finding 1)", async () => {
+  it("stays in the record of decisions where it is a settlement, and the next start commits it with its `heavy:` line and the close it gives, and asks no second one (#1942 S11)", async () => {
     let answers = 0;
     const orchestrator = (prompt: string): string => (prompt.startsWith("The settlement after") ? settlementBlock(1, (answers += 1) === 1 ? "defer" : "reject", `Answer ${String(answers)}.`) : judges(prompt));
     const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], [`round-${String(given.round - 1)}#1`]));
@@ -557,12 +557,15 @@ describe("a decision whose commit failed", () => {
     refuseOnce(a.worktree, "chore: record the orchestrator's judgment after round 2");
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toContain("was written and not committed");
-    expect(existsSync(join(a.worktree, DIRECTORY, "decisions.md")) ? readDecisionRecord(readFileSync(join(a.worktree, DIRECTORY, "decisions.md"), "utf8")).decisions : []).toEqual([]);
+    const HEAVY = "Finding round-2#1 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.";
+    const settled = [[1, "Round 2's open findings are settled: round-2#1 defer.", HEAVY]];
+    expect(readDecisionRecord(readFileSync(join(a.worktree, DIRECTORY, "decisions.md"), "utf8")).decisions.map(({ id, decided, heavy }) => [id, decided, heavy])).toEqual(settled);
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     await rested(c, a.id);
-    expect(recordAtHead(a.worktree).decisions.map(({ id, decided, heavy }) => [id, decided, heavy])).toEqual([[1, "Round 2's open findings are settled: round-2#1 reject.", null]]);
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-2.md`)).toContain("verdict: rejected");
+    expect(recordAtHead(a.worktree).decisions.map(({ id, decided, heavy }) => [id, decided, heavy])).toEqual(settled);
+    expect(answers).toBe(1);
+    expect(round(2, git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-2.md`)).findings.map(({ close }) => [close?.verdict, close?.home])).toEqual([["deferred", "decision 1"]]);
   });
 
   it("stays in the record where it is the ruling on a proofer's question, which the order asks no more, so the next commit carries it once (#538 round 1, finding 1)", async () => {
@@ -586,11 +589,11 @@ describe("a decision whose commit failed", () => {
     ]);
   });
 
-  it("is taken out of the record likewise where it is the ruling on an inspector's question, so the question the next start rules on again holds one decision and one carried question (#538 round 1, finding 1)", async () => {
+  it("stays in the record where it is the ruling on an inspector's question, and the next start commits it and rules on that question no second time, so each question holds one decision and one is carried (#1942 S11)", async () => {
     const question = (run: number): string => `Does run ${String(run)} read the frame as the build does?`;
     const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, given.run <= 3 ? `undecided question: ${question(given.run)}` : "cleared");
     const orchestrator = (prompt: string): string => (prompt.includes("step or defer>") ? deferBlock(1, "Neither the frame nor a policy says.") : judges(prompt));
-    const { adapter } = noted(roles({ proofer: clean, inspector, orchestrator }));
+    const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: adapter });
     const a = workItems[0]!;
     refuseOnce(a.worktree, "chore: record the orchestrator's ruling on the inspector's question");
@@ -601,6 +604,8 @@ describe("a decision whose commit failed", () => {
     await rested(c, a.id);
     expect(recordAtHead(a.worktree).decisions.map(({ id, kind }) => [id, kind])).toHaveLength(3);
     expect(recordAtHead(a.worktree).decisions.filter(({ decided }) => decided.startsWith("The inspector's question is carried to the person: "))).toHaveLength(1);
+    // One session for each of the three questions, the one whose ruling's commit failed among them.
+    expect(started.filter(({ role }) => role?.role === "orchestrator")).toHaveLength(3);
   });
 });
 
@@ -716,7 +721,7 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     expect(started[1]?.prompt).toContain("The work item's route takes no inspection, so no inspector confirms a small fix, and every fix owes a review round.");
   });
 
-  it("records nothing of an answer it refuses and stops with the sentence, takes the decision and the step back out where their commit fails, and weighs again at the next start (S7)", async () => {
+  it("records nothing of an answer it refuses and stops with the sentence, keeps the decision and the step where their commit fails, and commits them at the next start with no second weighing (S7, #1942 S11)", async () => {
     let answers = 0;
     const orchestrator = (prompt: string): string => (givenWeighing(prompt) === null ? judges(prompt) : settlementBlock(1, (answers += 1) === 1 ? "defer" : "follow-up"));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: finds([1], [1]), orchestrator }) });
@@ -729,12 +734,14 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toContain("was written and not committed");
-    expect([inWorktree().decisions, inWorktree().steps]).toEqual([[], []]);
+    const written = inWorktree();
+    expect([written.decisions.length, written.steps.length]).toEqual([1, 1]);
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
     const record = recordAtHead(a.worktree);
-    expect([record.decisions.length, record.steps.length, closesAt(a.worktree)]).toEqual([1, 1, [[1, "deferred", `decision ${String(record.decisions[0]?.id)}`]]]);
+    expect([record.decisions, record.steps]).toEqual([written.decisions, written.steps]);
+    expect([answers, closesAt(a.worktree)]).toEqual([2, [[1, "deferred", `decision ${String(record.decisions[0]?.id)}`]]]);
   });
 });
 
@@ -818,7 +825,7 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     expect(round(2, readFileSync(recordAt(a.worktree, 2), "utf8")).findings.map(({ close }) => close?.home ?? null)).toEqual(["decision 1"]);
   });
 
-  it("settles the round at the next start without asking a judgment where the chain stopped after Owlery's decision was committed, and counts again where its commit failed, so the record holds one such decision (scenario 13)", async () => {
+  it("settles the round at the next start without asking a judgment where the chain stopped after Owlery's decision was committed, and where its commit failed goes on from the decision in the worktree, so the record holds one such decision (scenario 13, #1942 S11)", async () => {
     let settlements = 0;
     const orchestrator = (prompt: string): string => (prompt.startsWith("The settlement after") && (settlements += 1) === 1 ? settlementBlock(1, "keep") : judges(prompt));
     const after = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noted(roles({ proofer: reopening, orchestrator })).adapter });
@@ -838,7 +845,7 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     refuseOnce(b.worktree, "chore: record the orchestrator's judgment after round 3");
     expect(await cut.c.startChain(b.id)).toBe("done");
     expect((await cut.c.chain(b.id, "stopped")).says).toContain("was written and not committed");
-    expect(readDecisionRecord(readFileSync(join(b.worktree, DECISIONS), "utf8")).decisions.map(({ decided }) => decided)).not.toContain(UNCONVERGED);
+    expect(readDecisionRecord(readFileSync(join(b.worktree, DECISIONS), "utf8")).decisions.map(({ decided }) => decided)).toContain(UNCONVERGED);
     cut.c.messages.length = 0;
     expect(await cut.c.startChain(b.id)).toBe("done");
     await rested(cut.c, b.id);

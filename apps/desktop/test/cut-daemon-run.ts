@@ -12,6 +12,9 @@ import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
+/** What the roles of the daemon's process answer (`cut-judgment-daemon.ts`). */
+export type CutRoles = "settles" | "leaves" | "judges";
+
 /** Whether a process of that id runs. */
 function runs(pid: number): boolean {
   try {
@@ -44,7 +47,7 @@ export function holdsCommitOf(worktree: string, subject: string): { held: () => 
  * hook outlive it, and then has the hook refuse the commit, so the worktree
  * stands as the daemon left it, with no commit.
  */
-export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: "settles" | "leaves" }): Promise<void> {
+export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: CutRoles }): Promise<void> {
   const hook = holdsCommitOf(at.worktree, at.subject);
   const script = join(stood.made.base, "cut-judgment-daemon.js");
   await build({ entryPoints: [ownPath("apps/desktop/test/cut-judgment-daemon.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });

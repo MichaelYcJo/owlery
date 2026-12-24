@@ -235,8 +235,9 @@ export class RecordSubject {
 
   /**
    * Takes out of the work item's record the decisions and steps of those ids,
-   * which a stage wrote and whose commit then failed, so the stage asked
-   * again writes them once (`withoutBlock`). It commits nothing, and leaves
+   * which a judgment wrote before a step of it that was not written
+   * (`record-judgment.ts#recordJudgment`), so the judgment asked again writes
+   * them once (`withoutBlock`). It commits nothing, and leaves
    * every other block as it stands. A block the record no longer holds, and
    * a record that cannot be written, are logged and left.
    */
