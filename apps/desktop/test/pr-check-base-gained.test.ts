@@ -65,7 +65,7 @@ const moduleAt = (repo: string, commit: string): void => {
 const held = world((): Made => {
   const made = rootedBuild();
   const { repo } = made;
-  for (const path of ["whole.txt", "places.txt", "kept.txt", "refined.txt", "beside.txt", "part.txt", "cut.txt", "removed.txt", "gone.txt", "gone-too.txt", "mode.txt"]) write(repo, path, nine("one", "nine"));
+  for (const path of ["whole.txt", "places.txt", "kept.txt", "refined.txt", "beside.txt", "part.txt", "cut.txt", "removed.txt", "gone.txt", "gone-too.txt", "remade.txt", "mode.txt"]) write(repo, path, nine("one", "nine"));
   write(repo, "restored.txt", nine("one\nguard 1\nguard 2", "nine"));
   for (const path of ["one.bin", "two.bin"]) write(repo, path, "\0start");
   linkTo(repo, "whole.txt");
@@ -83,7 +83,7 @@ const held = world((): Made => {
     write(repo, "restored.txt", nine("one", "nine"));
     write(repo, "added.txt", nine("one, added", "nine"));
     write(repo, "added-too.txt", nine("one, added", "nine"));
-    for (const path of ["gone.txt", "gone-too.txt"]) rmSync(join(repo, path));
+    for (const path of ["gone.txt", "gone-too.txt", "remade.txt"]) rmSync(join(repo, path));
     chmodSync(join(repo, "mode.txt"), 0o755);
     for (const path of ["one.bin", "two.bin"]) write(repo, path, "\0by the other work");
     linkTo(repo, "kept.txt");
@@ -143,13 +143,15 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     expect(await readAt(made)).toEqual([`${path}: base`]);
   }, 60_000);
 
-  it("stands where the branch wrote the other work's lines anew, took its lines out and wrote one of its own there, took out a part of the lines it added, restored a part of the lines it deleted, deleted a line or a file it edited, edited a file it added, wrote a binary file, a link and a submodule both changed, removed a file of its own records, or touched none of it, before the branch merges the base and after, and lapses at each text file both changed where git fails the merge of a file (S10, S14)", async () => {
+  it("stands where the branch wrote the other work's lines anew, took its lines out and wrote one of its own there, took out a part of the lines it added, restored a part of the lines it deleted, deleted a line or a file it edited, restored a file it deleted with other lines and another mode, edited a file it added, wrote a binary file, a link and a submodule both changed, removed a file of its own records, or touched none of it, before the branch merges the base and after, and lapses at each text file both changed where git fails the merge of a file (S10, S14)", async () => {
     const made = await cleared((repo) => {
       write(repo, "refined.txt", nine("one, by the other work, and refined", "nine, by the branch"));
       write(repo, "beside.txt", nine("one\nthe branch's own line", "nine"));
       for (const path of ["part.txt", "restored.txt"]) write(repo, path, nine("one\nguard 1", "nine"));
       write(repo, "cut.txt", nine("one", "nine").replace("one\n", ""));
       rmSync(join(repo, "removed.txt"));
+      write(repo, "remade.txt", nine("one, and edited", "nine"));
+      chmodSync(join(repo, "remade.txt"), 0o755);
       write(repo, "added-too.txt", nine("one, added", "nine, by the branch"));
       write(repo, "two.bin", "\0by the branch");
       linkTo(repo, "refined.txt");
@@ -159,7 +161,7 @@ describe("a cleared inspection whose base gains work the branch had taken back",
     baseTakesOther(made.repo);
     expect(await readAt(made)).toEqual([]);
     await under(made, '[ "$a" = "merge-file" ] && exit 1', async () => {
-      expect(await lapsedAt(made)).toEqual(["added-too.txt", "beside.txt", "cut.txt", "part.txt", "refined.txt", "removed.txt", "restored.txt"].map((path) => `${path}: base`));
+      expect(await lapsedAt(made)).toEqual(["added-too.txt", "beside.txt", "cut.txt", "part.txt", "refined.txt", "remade.txt", "removed.txt", "restored.txt"].map((path) => `${path}: base`));
     });
     merge(made.repo, "main");
     expect(await lapsedAt(made)).toEqual([]);
