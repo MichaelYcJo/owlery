@@ -34,6 +34,12 @@ changelog.md, at the end of the second item:
 One edit does not stop it: where the uncommitted file already held the orchestrator's judgment and you changed only its `Review` and `Inspection` rows to another route, Owlery commits the file with your route.
 ```
 
+```aicd
+verdict: fixed b7a4911d8
+answer: The texts state the exception, and the block's form is unchanged. The wording is wider than the one proposed: the day, the commit read, the grounds and the models are read back from the uncommitted file as the route is, so an edit of the grounds alone is committed too. Both editions of the rule, the changelog's second item, the doc comment of `routingLeft`, and S4, H1 and the two `add` items of `frame/design.md` say so. The new case in `route-left.test.ts` changes the route, the grounds, the day and the commit read each alone, and expects a judgment with the person's value. It failed with the route written into the grounds by `judgedRoutingText`, which is what a block that names the route would do. The finding's search, run again over the tree, still prints both editions, the changelog, S4 and the two `add` items, which now hold the exception beside the matched words. It also prints this record, and `docs/design.ko.md:541`, which is about comments on a pull request.
+location: `docs/architecture.md:550`, `docs/architecture.ko.md:550`, `agentory/threads/1798111402-a-judgments-commit-that-is-cut-or-refused/changelog.md:6`, `agentory/threads/1798111402-a-judgments-commit-that-is-cut-or-refused/frame/design.md`, `apps/desktop/src/daemon/route-left.ts:42`, `apps/desktop/test/route-left.test.ts:107`
+```
+
 ### 2. Where another commit takes a cut judgment to the branch before its questions were written, the route is never asked and the record says that no judgment was owed
 
 ```aicd
@@ -58,6 +64,11 @@ routeAsks cannot be called as it is: it gives nothing once standing.left.judged 
 This leaves the look step of a judged direct unrestored.
 ```
 
+```aicd
+verdict: deferred #1959
+answer: Not fixed here. The loss needs another commit to take the judgment to the branch between the two writes, and the base has it too. The commit of a branch's new name in #1959 is such a commit, so the second phase of #1959 meets the same tree and writes the missing questions and the look step there, as `frame/plan.md` *Judgments of the run* states.
+```
+
 ### 3. No case fails when the daemon's commit of a left judgment stops waiting for the worktree's turn
 
 ```aicd
@@ -78,6 +89,12 @@ branch's head where it stood and the file as the person left it.
 See it red with `, this.turnOf(held.item)` taken out of the call. The start itself takes the turn
 (daemon-chain-start.ts#beginChain), so the push has to be asked for after the chain reads `running`, for which
 the chain may need a wait of its own before the commit.
+```
+
+```aicd
+verdict: fixed 0f2983a01
+answer: A case of `chain-route-left.test.ts` holds the chain's call, with no change of the app's code. The window is held by a stand-in `git` (`heldGit` of `chain-run.ts`), which stops the chain at its read of `issue.md`, after it read the left judgment and before its commit asks for the turn. The person's push then takes the turn behind a waiting `pre-push` hook, and the chain is let go. The case expects no commit for a second while the push stands, saves an edit of the `Merge` row, ends the push, and expects the stop, the head unmoved and the file as the person left it. With `, this.turnOf(held.item)` taken out of the call it failed: a commit was made beside the push.
+location: `apps/desktop/test/chain-route-left.test.ts:154`
 ```
 
 ## Confirmations
