@@ -78,7 +78,7 @@ The work changes no flow a user follows: every press stays where it is, and the 
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다.
-  to: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다. 이렇게 찾는 작업이나 upstream이 위처럼 클론에 없는 브랜치의 이름을 아직 가리키는 작업 가운데 이 저장소의 열린 PR이 없는 작업이 있으면, 데몬은 같은 때에 `gh pr list`를 한 번 더 불러 저장소의 머지된 PR을 최근에 연 것부터 100개까지 봅니다. 그 브랜치의 이름으로 작업의 base에 머지된 PR마다 `gh`로 커밋을 읽고, 위의 기준으로 그 브랜치의 작업이 머지된 것이면 머지된 PR로 저장합니다. 사람이 두 번 찾는 사이에 PR을 열고 머지할 수 있기 때문입니다.
+  to: upstream의 이름으로 먼저 찾고, 거기서 찾지 못하면 브랜치 자신의 이름으로 찾습니다. 이렇게 찾는 작업이나 upstream이 위처럼 클론에 없는 브랜치의 이름을 아직 가리키는 작업 가운데 이 저장소의 열린 PR이 없는 작업이 있으면, 데몬은 같은 때에 `gh pr list`를 한 번 더 불러 저장소의 머지된 PR을 최근에 연 것부터 100개까지 봅니다. 그 브랜치의 이름으로 작업의 base에 머지된 PR마다 `gh`로 커밋을 읽고, 위의 기준으로 그 브랜치의 작업이 머지된 것이면 머지된 PR로 저장합니다. 사람이 두 번 찾는 사이에 PR을 열고 머지할 수 있기 때문입니다. 사람이 지운 뒤처럼 클론에 작업의 브랜치가 없으면, 데몬이 올리는 리모트에 있는 같은 이름의 원격 추적 브랜치를 그 기준의 head로 삼습니다. 그 이름의 브랜치는 다른 사람이 올린 것일 수도 있으므로, 이때는 위의 정리된 이름처럼 PR의 커밋에 이 작업의 `routing.md`가 들어 있어야 작업의 PR로 봅니다. 브랜치를 정리하는 fetch 뒤처럼 그 원격 추적 브랜치도 없거나, Owlery가 작업의 디렉터리를 모르면, 그런 작업의 머지된 PR은 찾지 못합니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -103,7 +103,7 @@ The work changes no flow a user follows: every press stays where it is, and the 
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: the upstream's is looked for first, and then the branch's own where the first gave none.
-  to: the upstream's is looked for first, and then the branch's own where the first gave none. Where one of these work items, or one whose upstream still gives the name of a branch the clone no longer holds as above, has no open pull request of this repository, the same look lists the repository's 100 newest merged pull requests with one more `gh pr list`. It reads the commits of each that bears a name of the branch and merged into the work item's base, and stores the one that is the branch's own merged work by the marks above as merged, since a person can open a pull request and merge it between two looks.
+  to: the upstream's is looked for first, and then the branch's own where the first gave none. Where one of these work items, or one whose upstream still gives the name of a branch the clone no longer holds as above, has no open pull request of this repository, the same look lists the repository's 100 newest merged pull requests with one more `gh pr list`. It reads the commits of each that bears a name of the branch and merged into the work item's base, and stores the one that is the branch's own merged work by the marks above as merged, since a person can open a pull request and merge it between two looks. Where the clone holds the work item's own branch no more, as after a person deleted it, the marks are read against the remote-tracking branch of its name on the remote the daemon pushes to. A pull request then counts only by the work item's `routing.md` in its commits, as one of a pruned name does, since another person can have pushed a branch of that name. The look finds no merged pull request of such a work item where that remote-tracking branch is gone too, as after a fetch that prunes, or where Owlery does not know the work item's directory.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges

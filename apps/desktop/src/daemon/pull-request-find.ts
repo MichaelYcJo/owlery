@@ -275,12 +275,13 @@ export interface FindUses {
   isClosed: () => boolean;
 }
 
-/** A work item as one look asks for it: the names of its branch on the remote (`pushedAs`), the name a pruned upstream gives, or null, and the address of the pull request it stored as the look began. */
+/** A work item as one look asks for it: the names of its branch on the remote (`pushedAs`), the name a pruned upstream gives, or null, the directory of its records from the repository's top, or null where none is known, and the address of the pull request it stored as the look began. */
 interface Asked {
   held: Held;
   branch: string;
   names: readonly string[];
   pruned: PrunedName | null;
+  directory: string | null;
   began: string | undefined;
 }
 
@@ -351,7 +352,7 @@ export class PullRequestFind {
         const names = pushedAs(each.branch, refs, baseBranch);
         const name = refs.pruned.get(each.branch);
         const pruned = name === undefined || directory === null ? null : { name, directory };
-        return names.length === 0 && pruned === null ? [] : [{ ...each, names, pruned }];
+        return names.length === 0 && pruned === null ? [] : [{ ...each, names, pruned, directory }];
       });
       // A branch that never left the Mac has no pull request, so no call of gh is made for it.
       if (pushed.length === 0) return false;
@@ -384,11 +385,11 @@ export class PullRequestFind {
     };
     try {
       const own = await this.uses.merged(folder);
-      const stored = await Promise.all(asked.map(async ({ held, branch, names, pruned, began }) => {
+      const stored = await Promise.all(asked.map(async ({ held, branch, names, pruned, directory, began }) => {
         const { id, baseCommit, createdAt, baseBranch } = held.item;
         const stands = (): boolean => !this.uses.isClosed() && [...this.looked().values()].flat().some(({ item }) => item.id === id && item.pullRequest?.url === began);
         try {
-          const url = await own({ branch, names, pruned, start: baseCommit, made: createdAt, baseBranch });
+          const url = await own({ branch, names, pruned, start: baseCommit, made: createdAt, baseBranch, directory });
           return url !== null && stands() && (await this.uses.adoptMerged(held, url, stands));
         } catch (error) {
           return failed(`the merged pull request of work item ${String(id)} was not looked for`, error);

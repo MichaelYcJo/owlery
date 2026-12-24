@@ -288,12 +288,13 @@ describe("the look of a repository", () => {
     expect(none.asked.slice(1)).toEqual([`list ${REPO}`, "adopt 1 https://github.com/owner/project/pull/1"]);
   });
 
-  it("gives what tells a branch's own merged work the commit the work item starts from, when it was made and its base, and answers that it stored one only where it did (#1943)", async () => {
+  it("gives what tells a branch's own merged work the commit the work item starts from, when it was made, its base and the directory of its records, and answers that it stored one only where it did (#1943)", async () => {
     const asks: LookedBranch[] = [];
     const own = (ask: LookedBranch) => (asks.push(ask), Promise.resolve(MERGED_URL));
-    const { find } = look([held(1, { baseCommit: "c0", createdAt: 5, baseBranch: "origin/main" })], { pushed: ["owlery/1"], own, adoptMerged: () => Promise.resolve(false) });
+    const places = { 1: { folder: REPO, directory: `${REPO}/agentory/threads/1-work` } };
+    const { find } = look([held(1, { baseCommit: "c0", createdAt: 5, baseBranch: "origin/main" })], { places, pushed: ["owlery/1"], own, adoptMerged: () => Promise.resolve(false) });
     expect(await find.look()).toBe(false);
-    expect(asks).toEqual([{ branch: "owlery/1", names: ["owlery/1"], pruned: null, start: "c0", made: 5, baseBranch: "origin/main" }]);
+    expect(asks).toEqual([{ branch: "owlery/1", names: ["owlery/1"], pruned: null, start: "c0", made: 5, baseBranch: "origin/main", directory: "agentory/threads/1-work" }]);
   });
 
   it("stores no merged pull request for a work item that, by the time GitHub answered, was archived, deleted, started its chain or stores another pull request, nor where the daemon closed, at which it logs nothing and lists no merged ones; and tells the store so while it reads (#1943, S9)", async () => {

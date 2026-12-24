@@ -179,10 +179,11 @@ export async function mergedOfBranch(ask: MergedAsk): Promise<ListedMerged | nul
   return null;
 }
 
-/** A work item's branch as the look asks for its merged pull request: its name in the clone, the names of it on the remote, the name a pruned upstream gives, or null (`pruned`), the commit the work item starts from, or null where none is recorded, when the work item was made (`made`), and its base as `repositories.ts#StoredWorkItem.baseBranch` holds it. */
+/** A work item's branch as the look asks for its merged pull request: its name in the clone, the names of it on the remote, the name a pruned upstream gives, or null (`pruned`), the commit the work item starts from, or null where none is recorded, when the work item was made (`made`), its base as `repositories.ts#StoredWorkItem.baseBranch` holds it, and the directory of its records from the repository's top, joined with `/`, or null where none is known. */
 export interface LookedBranch extends Pick<MergedAsk, "names" | "pruned" | "start" | "made"> {
   branch: string;
   baseBranch: string | null;
+  directory: string | null;
 }
 
 /**
@@ -196,11 +197,16 @@ export interface LookedBranch extends Pick<MergedAsk, "names" | "pruned" | "star
  * commits, until one passes `ownMerged` against the branch's head in the
  * clone; one a look read is not read again for another work item of it. The
  * base is the one GitHub names (`github.ts#pushTarget`), or the stored name
- * where the clone's remotes do not tell which one is pushed to. A branch the
- * clone holds no more has no head to tell by, so nothing is read for it. The
- * list throws, with the second half of a sentence, where it fails or does not
- * read; what it gives throws so where a read does, and git's words where git
- * fails.
+ * where the clone's remotes do not tell which one is pushed to. Where the
+ * clone holds the branch no more, as after a person deleted it, the head is
+ * that of the remote-tracking branch of its name on the remote pushed to.
+ * Another person can have pushed a branch of that name since, so each pull
+ * request then counts only by the work item's `routing.md` in its commits, as
+ * one of a pruned upstream's name does. Nothing is read where that
+ * remote-tracking branch is gone too, or the work item's directory is not
+ * known. The list throws, with the second half of a sentence, where it fails
+ * or does not read; what it gives throws so where a read does, and git's
+ * words where git fails.
  */
 export async function mergedInRepository(cli: GitHubCli): Promise<(ask: LookedBranch) => Promise<string | null>> {
   const listed = newestMerged(await ghCall(cli, "pr", "list", NEWEST_MERGED_ARGS));
@@ -210,16 +216,17 @@ export async function mergedInRepository(cli: GitHubCli): Promise<(ask: LookedBr
     reads.set(url, under);
     return under;
   };
-  return async ({ branch, names, pruned, start, made, baseBranch }) => {
+  return async ({ branch, names, pruned, start, made, baseBranch, directory: records }) => {
     const asked = [...names.map((name) => ({ name, directory: null })), ...(pruned === null ? [] : [pruned])];
     const named = asked.flatMap(({ name, directory }) => listed.filter((each) => !each.fromFork && each.headBranch === name && each.mergedAt >= made).map((each) => ({ ...each, directory })));
     if (named.length === 0) return null;
-    const head = await branchHead(cli.cwd, branch);
+    const { remote, base } = await pushTarget(cli.cwd, baseBranch).catch(() => ({ remote: null, base: baseBranch }));
+    const local = await branchHead(cli.cwd, branch);
+    const head = local ?? (remote === null || records === null ? null : await git(cli.cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`]).then((printed) => printed.trim(), () => null));
     if (head === null) return null;
-    const base = await pushTarget(cli.cwd, baseBranch).then((target) => target.base, () => baseBranch);
     for (const { url, base: into, directory } of named) {
       if (base !== null && into !== base) continue;
-      if ((await ownMerged([await read(url)], { worktree: cli.cwd, head, start, made, base }, directory)) !== null) return url;
+      if ((await ownMerged([await read(url)], { worktree: cli.cwd, head, start, made, base }, local === null ? records : directory)) !== null) return url;
     }
     return null;
   };

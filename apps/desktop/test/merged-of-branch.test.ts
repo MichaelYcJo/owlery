@@ -232,7 +232,7 @@ describe("the look's question among a repository's newest merged pull requests (
     gh.answer("view", view === null ? { err: "HTTP 502\n", exit: 1 } : { out: JSON.stringify(printed(view)) });
     const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: on.repo, limitMs: 20_000 };
     const own = await mergedInRepository(cli);
-    const ask = (given: Partial<LookedBranch> = {}): Promise<string | null> => own({ branch: "feat", names: ["feat"], pruned: null, start: on.start, made: 0, baseBranch: "main", ...given });
+    const ask = (given: Partial<LookedBranch> = {}): Promise<string | null> => own({ branch: "feat", names: ["feat"], pruned: null, start: on.start, made: 0, baseBranch: "main", directory: null, ...given });
     return { on, gh, ask };
   }
   const whole = (on: ReturnType<typeof merged>): object => ({ commits: [{ oid: on.one }], headRefOid: on.two, mergeCommit: { oid: on.merge } });
@@ -269,13 +269,46 @@ describe("the look's question among a repository's newest merged pull requests (
     expect(await ask({ baseBranch: "origin/main" })).toBe(url(5));
   });
 
-  it("asks a pull request of a pruned upstream's name for the work item's record, and tells nothing with no read for a branch the clone holds no more (S6, S7)", async () => {
+  it("asks a pull request of a pruned upstream's name for the work item's record (S6, S7)", async () => {
     const { gh, ask } = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
     expect(await ask({ names: [], pruned: { name: "feat", directory: "agentory/threads/1-work" } })).toBeNull();
     expect(gh.calls()).toHaveLength(2);
-    const gone = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
-    expect(await gone.ask({ branch: "deleted" })).toBeNull();
-    expect(gone.gh.calls()).toHaveLength(1);
+  });
+
+  it("tells, for a branch the clone holds no more, by the head of the remote-tracking branch of its name on the remote pushed to, the pull request whose commits hold the work item's `routing.md`, and none of another person's branch of that name, whose commits do not; and asks no record while the branch stands (round 1 finding 1)", async () => {
+    const directory = "agentory/threads/1-work";
+    const { on, gh, ask } = await asking((on) => {
+      git(on.repo, "switch", "--quiet", "-C", "feat", on.two);
+      mkdirSync(join(on.repo, directory), { recursive: true });
+      writeFileSync(join(on.repo, directory, "routing.md"), "# Routing\n");
+      git(on.repo, "add", directory);
+      git(on.repo, "commit", "--quiet", "-m", "docs: route the work");
+      return { list: [{ url: url(5) }], view: { ...whole(on), headRefOid: head(on.repo) } };
+    });
+    bareRemote(on.repo, on.repo);
+    git(on.repo, "push", "--quiet", "origin", "main", "feat");
+    expect(await ask({ directory: "agentory/threads/2-other" })).toBe(url(5));
+    git(on.repo, "switch", "--quiet", "--detach");
+    git(on.repo, "branch", "--quiet", "-D", "feat");
+    expect([await ask({ directory }), await ask({ directory: "agentory/threads/2-other" })]).toEqual([url(5), null]);
+    expect(gh.calls()).toEqual([LIST, read(5)]);
+  });
+
+  it("tells nothing, with no read, for a branch the clone holds no more, where the directory of its records is not known, where a fetch pruned its remote-tracking branch too, and where the clone's remotes tell none to push to (round 1 finding 1)", async () => {
+    const directory = "agentory/threads/1-work";
+    const { on, gh, ask } = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
+    const remote = bareRemote(on.repo, on.repo);
+    git(on.repo, "push", "--quiet", "origin", "main", "feat");
+    git(on.repo, "switch", "--quiet", "--detach");
+    git(on.repo, "branch", "--quiet", "-D", "feat");
+    expect(await ask()).toBeNull();
+    git(on.repo, "remote", "rename", "origin", "one");
+    git(on.repo, "remote", "add", "two", remote);
+    expect(await ask({ directory })).toBeNull();
+    git(on.repo, "remote", "remove", "two");
+    git(on.repo, "update-ref", "-d", "refs/remotes/one/feat");
+    expect(await ask({ directory })).toBeNull();
+    expect(gh.calls()).toEqual([LIST]);
   });
 
   it("throws where the read of one fails or prints none (S10)", async () => {

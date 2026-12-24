@@ -701,7 +701,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(new Set(gh.calls().slice(before).map((call) => `${call[0] ?? ""} ${call[1] ?? ""}`))).toEqual(new Set(["pr list", "pr view"]));
   });
 
-  it("starts the build that waits for an archived work item once the look finds the pull request a person opened and merged of its branch between two looks (#1943, S9)", async () => {
+  it("starts the build that waits for an archived work item once the look finds the pull request a person opened and merged of its branch between two looks, where the archive removed its folder and the person deleted its local branch (#1943, S9, round 1 finding 1)", async () => {
     const { adapter } = noted(framesAfterFirst(() => {}));
     const { c, gh, made, handMany } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
@@ -712,9 +712,10 @@ describe("a build waits for the work it is built after, and starts once that wor
     const shown = (state: string) => ({ number: 1, url: PULL_REQUEST_URL, state, isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] });
     gh.answer("view", { out: JSON.stringify(shown("CLOSED")) });
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "closed" ? true : undefined));
-    await archive(c, first, false);
+    await archive(c, first, true);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
-    // The person opens another pull request of the branch and merges it before a look lists it open.
+    // The person opens another pull request of the branch and merges it before a look lists it open, and deletes the local branch, whose remote-tracking one stands.
+    git(made.repo, "branch", "--quiet", "-D", branch!);
     git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#7)");
     const pull = merged(git(made.repo, "rev-list", "--reverse", `main~1..${at}`).trim().split("\n"), git(made.repo, "rev-parse", "HEAD").trim(), { headRefName: branch });
     gh.answer("view", { out: JSON.stringify({ ...shown("MERGED"), ...pull }) });
