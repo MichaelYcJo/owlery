@@ -1,0 +1,14 @@
+# Changelog: a decision Owlery wrote just before it ended is kept, and not made a second time
+
+Issues #1807 and #660: while a work item's chain runs, Owlery writes each decision into the work item's `decisions.md` and then commits it. Where Owlery's background process ended between the two, as in a crash, the next run made some of these decisions again. The work item then held two decisions for one question and could hold two steps that file the same follow-up issues, and a word you had already put on the first did not count for the second.
+
+- **The next run finishes the first decision.** This holds for three kinds of decision: how the open findings of a review round are settled, which open `should` findings are fixed now and which go to a follow-up issue, and the orchestrator's answer to a question of the inspector. Owlery looks for the decision in the worktree before it asks. Where it finds the decision there, it commits it, starts no session for it, and writes the step that files the follow-up issues only where the record holds none for the same findings.
+- **What you did meanwhile stays.** A decision you reversed is committed as reversed, and a step you marked taken as taken. Where the commit of a decision Owlery found there fails, the decision and your word stay in the worktree for the next run.
+- **Nothing is asked again where another commit took the decision along.** Marking a step taken, for example, commits the same file. The chain then goes on from the decision the branch holds.
+- **The grounds of an answer to an inspector's question now say which question it answers.** They open with `On the inspector's question of run 1: `, with the number of the inspection's run that asked, wherever you read them, in the window or in the pull request.
+
+## What this does not cover
+
+- **An answer to an inspector's question that an earlier version of Owlery wrote and did not commit as the answer is asked again,** since its grounds name no run. The earlier block stays in the record beside the new one, so remove it by hand where you do not want both. One that was committed as the answer, in the commit Owlery makes for it, counts as before.
+- **Owlery cannot always see that you changed an uncommitted decision by hand in the file.** Where you change what happens to a finding from one value the decision could have given to another, and neither is `defer`, as from `fix` to `reject`, the text reads as Owlery's own and Owlery goes on with your value. Where you change it to or from `defer` and leave the `heavy:` line as it was, or change it to a value the decision could not have given, Owlery asks again and leaves your text in the record. An answer to an inspector's question is taken as the file then holds it, whatever you changed, as long as the opening of its grounds and its line `by: orchestrator` stand.
+- **Decisions a branch already holds twice stay as they are.**

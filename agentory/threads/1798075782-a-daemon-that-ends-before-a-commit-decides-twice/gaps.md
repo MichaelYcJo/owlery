@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite whole, with the repository-wide lint and typecheck, over phase 1's tree | the broad run: the orchestrator, once the rounds end |
+| The desktop suite whole, with the repository-wide lint and typecheck, over the tree both phases leave | the broad run: the orchestrator, once the rounds end |
 
 ## Not done
 
