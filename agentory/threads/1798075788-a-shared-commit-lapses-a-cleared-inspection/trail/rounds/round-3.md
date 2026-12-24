@@ -28,6 +28,11 @@ The behaviour needs no change. The head stays fixed, the cleared inspection's re
   // The base's commit for each read below that takes `baseHead`: the read of the key above gave it, and git is asked for it by a process of its own only where that read did not ask the base's name, as where the caller stores another base before it or git failed. A read below that takes `against` gives git the base's name again.
 ```
 
+```aicd
+verdict: fixed 783e1e4f5
+answer: the comment names the reads that take the commit once, and those that give git the name again.
+```
+
 ## Confirmations
 
 ```aicd
