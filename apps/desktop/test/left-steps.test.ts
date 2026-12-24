@@ -8,7 +8,7 @@
 // `src/daemon/left-steps.ts`, and the two give one answer (`arms`). A mark
 // made by hand is the same bytes as one Owlery writes, so the marks here stand
 // for both. The chain the daemon runs over a step and a mark stands in
-// `chain-inspection.test.ts` and `chain-pull-request.test.ts`.
+// `chain-left-steps.test.ts`.
 import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
