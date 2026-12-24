@@ -25,6 +25,11 @@ A read that ends while the work item's chain runs stores nothing and starts no s
 작업의 체인이 도는 동안 끝난 읽기는 아무것도 저장하지 않고 이 간격도 새로 시작하지 않으므로, 데몬은 그 실행이 끝날 때 PR을 다시 읽습니다. 실행이 다음 읽기의 시각을 정했거나 더는 지켜보지 않는 PR이면 그때 읽지 않습니다.
 ```
 
+```aicd
+verdict: fixed 86dd11653
+answer: both editions name the read as a run ends.
+```
+
 ### 2. The design document's row on an ended pane names an archived work item, and not one whose archive is under way
 
 ```aicd
@@ -44,6 +49,11 @@ Where the work item's folder or branch is gone, the agent no longer keeps the co
 작업의 폴더나 브랜치가 없어졌거나, 에이전트가 그 대화를 더는 갖고 있지 않거나, 작업이 보관되었거나 보관되는 중이면, 문장이 그중 무엇인지 말하고 단추는 서지 않습니다. 보관되는 중인 작업은 보관된 작업으로 말합니다.
 ```
 
+```aicd
+verdict: fixed 86dd11653
+answer: both editions name an archive under way.
+```
+
 ### 3. The case of a refused archive fails where the read of the ended pane's place comes in right after the refusal
 
 ```aicd
@@ -61,6 +71,11 @@ The daemon sends the refusal and its lists in one turn of its loop, so the lists
     // The daemon sends the refusal and its lists together, so they are the next message. Other lists can follow, as those of the read of the pane's branch, and the answer to what the client sends next comes after the refusal's.
     await settled(c);
     expect(offers(refused, refused + 2)).toEqual([{ can: true, cut: true }]);
+```
+
+```aicd
+verdict: fixed 86dd11653
+answer: the case reads the one message after the refusal.
 ```
 
 ## Confirmations
