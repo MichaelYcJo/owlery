@@ -691,6 +691,12 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
   }
 }
 
+/** The text of the file at a path, as `fileAt` gives it, for a caller a failed read must stop: null only where the commit holds nothing at the path, and git's words thrown where git cannot read the commit. */
+export async function fileReadAt(worktree: string, commit: string, path: string): Promise<string | null> {
+  if ((await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", path], BRANCH_OUTPUT_BYTES)) === "") return null;
+  return git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+}
+
 /**
  * The first 12 characters of the id of the blob a path has in a commit, which
  * names the text that stands there and no other: two commits that hold one

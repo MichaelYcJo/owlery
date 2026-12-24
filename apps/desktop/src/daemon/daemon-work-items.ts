@@ -9,12 +9,13 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`WorkItemsUses`). What it alone reads and writes stands here. What it
 // decides of a setting and a rename from what it read stands in
-// `work-item-setting.ts`, and what it decides of a delete and of the
-// sessions a request was told of stands in `archive-delete.ts`, each of
-// which it calls where it read before.
+// `work-item-setting.ts`, what finds, checks and writes the `routing.md` that
+// takes a renamed branch's new name in `renamed-routing.ts`, and what it
+// decides of a delete and of the sessions a request was told of in
+// `archive-delete.ts`, each of which it calls where it read before.
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
@@ -30,12 +31,9 @@ import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record"
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
-import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import type { RecordTimes } from "./record-times";
-import { writeRecordFile } from "./record-writer";
+import { type Renamed, routingFound, routingRenamed, routingTried } from "./renamed-routing";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
-import { repositoryFileText } from "./repository-file";
-import { withBranch } from "./routing-declaration";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
@@ -277,13 +275,20 @@ export class WorkItemsSubject {
     }
   }
 
-  /** Answers a client's `planRename` with what a rename of the work item would make of its branch. Whether it is taken, and which of git's plans it asks for, are `work-item-setting.ts#planRenameTaken`'s. */
+  /** Answers a client's `planRename` with what a rename of the work item would make of its branch. Whether it is taken, and which of git's plans it asks for, are `work-item-setting.ts#planRenameTaken`'s. Where git's plan of a branch's rename gives no reason against it, the plan carries the one a read of the work item's records gives (`renamed-routing.ts#routingFound`). */
   planRename(socket: WebSocket, message: Extract<ClientMessage, { type: "planRename" }>): void {
     const plan = async (): Promise<void> => {
       try {
         const taken = planRenameTaken(message, (id) => this.store.workItem(id));
         if ("refused" in taken) throw new Error(taken.refused);
-        this.send(socket, { type: "renamePlan", requestId: message.requestId, ...(await planOf(taken.asked)) });
+        const { asked } = taken;
+        const planned = await planOf(asked);
+        const held = this.store.workItem(message.id);
+        if (!asked.making && planned.blocked === null && planned.branch !== null && held) {
+          const found = await routingFound(this.renamedOf(held, asked.branch), planned.branch);
+          if ("refused" in found) planned.blocked = found.refused;
+        }
+        this.send(socket, { type: "renamePlan", requestId: message.requestId, ...planned });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -292,7 +297,23 @@ export class WorkItemsSubject {
     void plan();
   }
 
-  /** Renames a work item, and its branch where asked, at a client's `renameWorkItem`, and answers it. Whether it is taken before git is asked, which plan it asks for and what git's plan gives it are `work-item-setting.ts#renameTaken`'s and `#branchPlanned`'s. */
+  /** The work item as `renamed-routing.ts` reads it for a rename of its branch from the name given. */
+  private renamedOf({ repository, item }: Held, branch: string): Renamed {
+    return { repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.folderRemovedOf(item.id) !== null };
+  }
+
+  /**
+   * Renames a work item, and its branch where asked, at a client's
+   * `renameWorkItem`, and answers it. Whether it is taken before git is asked,
+   * which plan it asks for and what git's plan gives it are
+   * `work-item-setting.ts#renameTaken`'s and `#branchPlanned`'s. A rename of a
+   * branch then finds the `routing.md` that has to take the new name, and
+   * writes that file once with the text it holds, right before git renames the
+   * branch: each refusal of the two leaves the branch, the name and the lists
+   * as they stood (`renamed-routing.ts#routingFound`, `#routingTried`). Once
+   * git renamed the branch it writes the row, and where that fails after all,
+   * `done` says so (`renamed-routing.ts#routingRenamed`).
+   */
   renameWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "renameWorkItem" }>): void {
     const rename = async (): Promise<void> => {
       // Whether this rename is the one that holds the work item's reads off. A rename of the name alone holds none, and ends no other rename's hold.
@@ -303,10 +324,10 @@ export class WorkItemsSubject {
         if ("refused" in taken) throw new Error(taken.refused);
         const { held, title, asked } = taken;
         let { branch, ownsBranch } = held.item;
-        // Whether the rename wrote the new branch into the routing of the work item's directory.
+        // Whether the new name stands in the `routing.md` of the work item's directory and owes a commit.
         let routed = false;
-        // What `branch-rename.ts#renameBranch` says of a rename that was carried out: what git left where it did not end well, and a branch of the old name that stands again.
-        let said: string | null = null;
+        // What is said of a rename that was carried out: what git left where it did not end well, and a branch of the old name that stands again (`branch-rename.ts#renameBranch`), and then a `routing.md` that still names the old branch.
+        const said: string[] = [];
         if (asked !== null) {
           // The conditions the person's dialog read are read again here, at the rename, and nothing is changed where one no longer holds or git refuses. Where git does not end well, `branch-rename.ts#renameBranch` says whether the branch bears its new name, and the rename is answered by that.
           const planned = branchPlanned(await planOf(asked));
@@ -317,11 +338,19 @@ export class WorkItemsSubject {
             branch = planned.branch;
             ownsBranch = true;
           } else {
+            const { worktree } = held.item;
+            const found = await routingFound(this.renamedOf(held, asked.branch), planned.branch);
+            if ("refused" in found) throw new Error(found.refused);
+            const refused = found.file === null ? null : routingTried(worktree, found.file, asked.branch, planned.branch);
+            if (refused !== null) throw new Error(refused);
             this.renaming.add(message.id);
             holds = true;
-            said = await renameBranch(held.repository.folder, asked.branch, planned.branch, this.options.configLimitMs);
+            const left = await renameBranch(held.repository.folder, asked.branch, planned.branch, this.options.configLimitMs);
+            if (left !== null) said.push(left);
             // The work item's directory is found by the branch its routing names, so the row follows the branch while the reads are still held off.
-            routed = this.routeRenamed(held.item.worktree, asked.branch, planned.branch);
+            const row = routingRenamed(worktree, found.file, asked.branch, planned.branch);
+            routed = row.written;
+            if (row.said !== null) said.push(row.said);
             branch = planned.branch;
           }
         }
@@ -329,7 +358,7 @@ export class WorkItemsSubject {
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
         // The routing is committed as a person's word is, and tried again as one.
         if (routed) this.word.tryWord(held);
-        this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
+        this.send(socket, { type: "done", requestId: message.requestId, ...(said.length === 0 ? {} : { said: said.join(" ") }) });
         if (changed) this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
@@ -680,31 +709,6 @@ export class WorkItemsSubject {
     let dropped = false;
     for (const [workItemId, stage] of this.paneStages) if (stage.paneId === paneId) dropped = this.paneStages.delete(workItemId) || dropped;
     return dropped;
-  }
-
-  /**
-   * Writes a renamed branch's new name into the `Branch` row of the work
-   * item's `routing.md`, through the writer of a work item's records, and
-   * says that it did: the one of the directory whose routing named the branch's
-   * old name. It says that it did not, with nothing written, where no one directory's
-   * routing named it, and where the row cannot be rewritten or the writer
-   * refuses the path, which the log then says. The branch is then renamed
-   * all the same, and the work item's records are found again once a person
-   * writes the row.
-   */
-  private routeRenamed(worktree: string, from: string, to: string): boolean {
-    const directory = workItemDirectory(worktree, from);
-    if (directory === null) return false;
-    try {
-      const file = join(directory, ROUTING_FILE);
-      const text = repositoryFileText(file);
-      if (text === null) return false;
-      writeRecordFile(worktree, file, withBranch(text, to));
-      return true;
-    } catch (error) {
-      console.error(`the renamed branch was not written into the work item's routing: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
   }
 
   /** Whether a live pane of the work item says it is working, or a headless session of it is working. */

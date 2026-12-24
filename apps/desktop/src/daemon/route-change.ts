@@ -10,7 +10,7 @@
 import { basename, join, relative } from "node:path";
 import type { WordOwed } from "../shared/protocol-work-item";
 import { ROUTE_OPTIONS, type RouteChoice, isRouteChoice } from "../shared/protocol-route";
-import { type RouteAnswer, changedInView, dayOf, viewWords } from "./chain/routing";
+import { type RouteAnswer, changedInView, dayOf, viewSaid, viewWords } from "./chain/routing";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER } from "./chain/record-names";
 import { NO_BRANCH_TO_WRITE } from "./daemon-word";
@@ -18,7 +18,7 @@ import { cutText } from "./daemon-text";
 import { ROUTING_FILE } from "./decision-record";
 import type { BatchRecord } from "./request-hold";
 import type { RouteChange, StoredRoute } from "./repositories";
-import { type RouteRows, routeRows } from "./routing-declaration";
+import { type RouteRows, declaredBranch, routeRows, withBranch } from "./routing-declaration";
 import { folderGoneSays } from "./word-taken";
 import { type WhatRuns, type WordTries, owedWaits, tryHeld } from "./word-tries";
 
@@ -204,7 +204,9 @@ export interface PlanReads {
  * change was stored makes; `write` where a directory names the branch:
  * `routing.md` written through `chain/routing.ts#changedInView` from the file
  * as the worktree holds it, so an edit of it no commit holds stays under the
- * change, with the text it held before, and committed alone with the
+ * change, with the text it held before, or as it stands where it holds
+ * the change already, as after a failed commit during which the file was
+ * edited (`takenBack`), and committed alone with the
  * subject `ROUTE_CHANGE_SUBJECT` and the trailer `AICD-Routing:` that names
  * the directory; `declare` where no directory names the branch and the route
  * makes records: the directory declared with the new answer, said given in
@@ -231,7 +233,10 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
     let text: string;
     try {
       before = reads.fileText(file);
-      text = changedInView(before ?? "", choice, change.grounds, dayOf(change.at));
+      const held = before ?? "";
+      text = changedInView(held, choice, change.grounds, dayOf(change.at));
+      // The writer adds its line at each write, so a file that holds the change with its line is not given a second one.
+      if (sameRoute(routeRows(held), routeRows(text)) && held.split(/\r?\n/u).includes(viewSaid(choice, change.grounds, dayOf(change.at)))) text = held;
     } catch (error) {
       return { is: "failed", said: cannotTakeSays(worktree, directory, error) };
     }
@@ -240,6 +245,20 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
   // Two directories that name the branch are no missing directory, and nothing of theirs is the declaration's to take back.
   if (reads.directories().length > 0) return { is: "failed", said: `two directories of the worktree's records name the branch ${branch}` };
   return { is: "declare", answer: { ...choice, answered: dayOf(change.at), in: "view" }, grounds: change.grounds };
+}
+
+/**
+ * What `routing.md` is written with where the commit of a change of the route
+ * failed, so that the change alone leaves it, from the text before the
+ * change, the text the change wrote and the text the file holds now: the
+ * text before, naming the branch the file names now, where the file is what
+ * the change wrote but for that name, which a rename can have changed; and
+ * null, for a file left as it stands, where it was edited otherwise, is gone
+ * or cannot be read.
+ */
+export function takenBack(before: string, written: string, now: string | null): string | null {
+  const branch = now === null ? null : declaredBranch(now);
+  return branch !== null && withBranch(written, branch) === now ? withBranch(before, branch) : null;
 }
 
 /** Why a pane's answer is not kept where the store refuses its choice, or where the choice names no route of a work item. */

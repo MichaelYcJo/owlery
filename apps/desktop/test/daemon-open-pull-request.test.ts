@@ -12,7 +12,7 @@
 // case starts a pane: the press refused while a pane's stage stands is in
 // `daemon-open-pull-request-pane.test.ts`. No case starts an agent, and
 // nothing reaches GitHub.
-import { readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -20,12 +20,15 @@ import { hotfixBody } from "../src/daemon/pull-request-send";
 import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { pullRequestFacts } from "../src/renderer/view/facts";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
+import { routingText } from "../src/daemon/chain/routing";
 import { gateText } from "../src/daemon/inspection-records";
+import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
-import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, head, write } from "./chain-work-item";
 import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { baseNames } from "./test-runner-merge-cases";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -663,5 +666,71 @@ describe("a person's press that opens a work item's pull request", () => {
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
     expect(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head" && call[5] === "open").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
+  });
+});
+
+describe("a press while the branch's new name waits for its commit (#1959)", () => {
+  const NEW = "owlery/second-name";
+  const ROUTING = `${DIRECTORY}/routing.md`;
+  /** The sentence a press is refused with where the routing at the head names the world's first branch, up to what lets a pull request through. */
+  const refusedFor = (branch: string): string => `The pull request does not open: ${ROUTING} at the branch's head still names the old branch ${branch}. Owlery now tries to commit the new name:`;
+  const LAPSES = "that commit lapses the cleared inspection, so the pull request opens after a new inspection.";
+  const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
+
+  /** Renames the world's work item with its branch while a hook refuses every commit, waits until the lists say the name waits, and gives the act that takes the hook out. The daemon's own next try is a minute away. */
+  async function waiting(stood: Stood): Promise<() => void> {
+    const { id } = stood.workItems[0]!;
+    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
+    standIn(hook, "echo 'the hook says no.' >&2\nexit 1");
+    expect(await stood.c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
+    await stood.c.until(() => (stood.c.workItem(id)?.wordOwed?.waits === "retry" ? true : undefined));
+    return () => rmSync(hook);
+  }
+
+  it("is refused at a cleared head with nothing pushed and no call of gh, commits the name at once, which lapses the inspection, and a new inspection then opens the pull request at the new head (P1, H4)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
+    const { id, worktree } = stood.workItems[0]!;
+    const branch = branchOf(stood.workItems[0]!);
+    const gone = await waiting(stood);
+    gone();
+    expect(await press(stood, id)).toEqual({ type: "error", requestId: 90, message: `${refusedFor(branch)} ${LAPSES}` });
+    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
+    await stood.c.until(() => (stood.c.workItem(id)?.wordOwed === null && stood.c.workItem(id)?.inspection?.state === "lapsed" ? true : undefined));
+    expect(subject(worktree)).toBe(RENAMED_ROUTING_SUBJECT);
+    expect(await stood.c.asked({ type: "startInspection", requestId: 91, workItemId: id })).toEqual({ type: "inspectionStarted", requestId: 91, workItemId: id, offered: "new" });
+    await stood.c.chain(id, "rested");
+    expect(creates(stood).map((call) => call.slice(0, 4))).toEqual([["pr", "create", "--head", NEW]]);
+    expect(branchesOf(stood.remote)).toEqual([`${NEW} ${head(worktree)}`]);
+    expect(git(stood.remote, "show", `${NEW}:${ROUTING}`)).toContain(`| Branch | ${NEW} |`);
+  });
+
+  it("is refused at each press while the hook still refuses the name, and leaves the inspection cleared and the lists saying why the name waits (P2)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    const { id, worktree } = stood.workItems[0]!;
+    const branch = branchOf(stood.workItems[0]!);
+    await waiting(stood);
+    const at = head(worktree);
+    for (const requestId of [90, 91]) expect(await press(stood, id, requestId)).toEqual({ type: "error", requestId, message: `${refusedFor(branch)} ${LAPSES}` });
+    // A further act of the worktree's turn ends after the try the press asked for.
+    await stood.d["wordCommits"].get(worktree);
+    expect([head(worktree), stood.gh.calls(), branchesOf(stood.remote)]).toEqual([at, [], []]);
+    expect(stood.c.workItem(id)).toMatchObject({ wordOwed: { waits: "retry", why: "the hook says no", of: "branch" }, inspection: { state: "cleared" } });
+  });
+
+  it("is refused on a hotfix branch with no cleared inspection, and a second press, once the name is committed, opens the pull request at that commit (P3)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const { id, worktree } = stood.workItems[0]!;
+    const branch = branchOf(stood.workItems[0]!);
+    prefixOnMain(stood, PREFIX);
+    write(worktree, ROUTING, routingText(NAME, branch, TODAY, null, null));
+    commitAll(worktree, "chore: declare the work item's routing");
+    const gone = await waiting(stood);
+    gone();
+    expect(await press(stood, id)).toEqual({ type: "error", requestId: 90, message: `${refusedFor(branch)} press again once a commit holds it.` });
+    expect(stood.gh.calls()).toEqual([]);
+    await stood.c.until(() => (stood.c.workItem(id)?.wordOwed === null ? true : undefined));
+    expect(subject(worktree)).toBe(RENAMED_ROUTING_SUBJECT);
+    expect(await press(stood, id, 91)).toMatchObject({ type: "pullRequestOpened", under: "hotfix" });
+    expect(branchesOf(stood.remote)).toEqual([`${NEW} ${head(worktree)}`]);
   });
 });
