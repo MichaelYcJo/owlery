@@ -31,6 +31,9 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 const gatedWork = world(() => stageWorld("gated"));
 
+/** The grounds with the blob a settlement's or a weighing's opening names put as `<id>`. */
+const unnamed = (grounds: string): string => grounds.replace(/^(On round [0-9]+'s record at blob) [0-9a-f]{12}: /u, "$1 <id>: ");
+
 describe("a work item's chain", () => {
   const recordAt = (worktree: string, round: number): string => join(worktree, DIRECTORY, "trail", "rounds", `round-${String(round)}.md`);
   const VERDICT_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [`${DIRECTORY}/inspection.md`] };
@@ -212,10 +215,10 @@ describe("a work item's chain", () => {
       expect(started[7]?.prompt).toContain("\nA settlement stands after an earlier round,");
       // The fix pass is given the settlement's grounds for the finding it left to fix.
       expect(started[5]?.prompt).toContain("\n- The orchestrator's settlement, decision 2, left these to fix, each with its grounds:\n  - finding 1: Round 2's finding 1 is a missing full stop the code shows.\n");
-      expect(recorded(a.worktree).decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, grounds, heavy, by])).toEqual([
+      expect(recorded(a.worktree).decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, unnamed(grounds), heavy, by])).toEqual([
         [1, "route", "The review rounds are not converging after round 2, so the orchestrator settles its open findings.", "Round 2 found what round 1's fix broke.", null, "orchestrator"],
-        [2, "route", "Round 2's open findings are settled: round-2#1 fix.", "round-2#1: Round 2's finding 1 is a missing full stop the code shows.", null, "orchestrator"],
-        [3, "route", "Round 3's open findings are settled: round-3#1 fix.", "round-3#1: Round 3's finding 1 is a missing full stop the code shows.", null, "orchestrator"],
+        [2, "route", "Round 2's open findings are settled: round-2#1 fix.", "On round 2's record at blob <id>: round-2#1: Round 2's finding 1 is a missing full stop the code shows.", null, "orchestrator"],
+        [3, "route", "Round 3's open findings are settled: round-3#1 fix.", "On round 3's record at blob <id>: round-3#1: Round 3's finding 1 is a missing full stop the code shows.", null, "orchestrator"],
       ]);
       const subjects = commitsAfterMain(a.worktree).map(({ subject }) => subject);
       expect(subjects.slice(5, 9)).toEqual(["chore: record review round 2", "chore: record the orchestrator's judgment after round 2", "chore: record the orchestrator's judgment after round 2", "fix: end the greeting"]);
@@ -619,7 +622,7 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     // The bound the prompt names is the one the repository's config sets.
     expect(started[1]?.prompt).toContain(`with fewer than ${String(WORLD_BOUND)} added and deleted lines in it.`);
     const record = recordAtHead(a.worktree);
-    expect(record.decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, grounds, heavy, by])).toEqual([[1, "route", "Round 1's open `should` findings are weighed: round-1#1 follow-up.", "round-1#1: Its fix changes a stored file.", null, "orchestrator"]]);
+    expect(record.decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, unnamed(grounds), heavy, by])).toEqual([[1, "route", "Round 1's open `should` findings are weighed: round-1#1 follow-up.", "On round 1's record at blob <id>: round-1#1: Its fix changes a stored file.", null, "orchestrator"]]);
     expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", "owlery", "left"]]);
     expect(closesAt(a.worktree)).toEqual([[1, "deferred", "decision 1"]]);
     const commits = commitsAfterMain(a.worktree);
@@ -774,10 +777,10 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     expect(givenFix(started[7]?.prompt ?? "").open).toEqual([1]);
     expect(started[7]?.prompt).not.toContain("second finding");
     const record = recordAtHead(a.worktree);
-    expect(record.decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, grounds, heavy, by])).toEqual([
+    expect(record.decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, unnamed(grounds), heavy, by])).toEqual([
       [1, "route", "The review rounds are converging after round 2, so the fix pass on its record runs.", "Round 2 confirms the fix of round 1, and its one finding is new.", null, "orchestrator"],
       [2, "route", UNCONVERGED, CHAIN_GROUNDS, null, "owlery"],
-      [3, "route", "Round 3's open findings are settled: round-3#1 fix and round-3#2 follow-up.", "round-3#1: Finding 1's settlement stands on `frame/design.md`.; round-3#2: a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it.", null, "orchestrator"],
+      [3, "route", "Round 3's open findings are settled: round-3#1 fix and round-3#2 follow-up.", "On round 3's record at blob <id>: round-3#1: Finding 1's settlement stands on `frame/design.md`.; round-3#2: a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it.", null, "orchestrator"],
     ]);
     expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", "owlery", "left"]]);
     expect(record.steps[0]?.how).toContain(`\`${DIRECTORY}/trail/rounds/round-3.md\``);
