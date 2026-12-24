@@ -30,7 +30,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { missedPress } from "./built-app-presses";
 import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
@@ -197,8 +197,13 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     ]);
     expect(await app.evaluate(`document.querySelector("${PART} .comments-bots-head").textContent`)).toBe("From bots");
 
-    // A press of the comment's place opens the Changes tab on the branch at the routing, its two lines marked.
+    // A press of the comment's place opens the Changes tab on the branch at the routing, its two lines marked, though the list is asked again before the first ask of it was answered: the page's socket holds the asks back until both are made (A14 of #1301).
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.__lists = []; window.__letGo = () => { WebSocket.prototype.send = send; for (const each of window.__lists.splice(0)) each(); }; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFiles"')) window.__lists.push(() => send.call(this, data)); else send.call(this, data); }; })()`);
     await app.click(`${PART} .comment-place`);
+    await app.until(`window.__lists.length === 1`, "the list asked at the press");
+    await app.click("#changes .changes-bar button");
+    await app.until(`window.__lists.length === 2`, "the list asked again before it was drawn");
+    await app.evaluate(`window.__letGo()`);
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && [...document.querySelectorAll('#changes .diff-file[data-path="${routing}"] .cm-line.diff-marked')].length === 2`, "the routing's two lines marked in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-comment")`)).toBeNull();
 
@@ -261,6 +266,20 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(`${PART} .comment-place`);
     const markedInSight = `(() => { const marked = [...document.querySelectorAll('#changes .diff-file[data-path="${long}"] .cm-line.diff-marked')]; const tab = document.getElementById("changes").getBoundingClientRect(); return marked.length === 2 && marked.map((line) => line.textContent).join() === "line 250,line 251" && marked.every((line) => { const box = line.getBoundingClientRect(); return box.top >= tab.top && box.bottom <= tab.bottom; }); })()`;
     await app.until(markedInSight, "the long file's lines 250 and 251 marked and in sight in the Changes tab");
+
+    // The place is scrolled to once: a person who scrolled on to the file's head stays there when the tab reads the file's lines again at the same head, where they still are the comment's.
+    const reads = `window.__longReads`;
+    await app.evaluate(`void (${reads} = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); if (message.type === "readDiffFile" && message.path === "${long}") { ${reads}++; } return send.call(this, data); }; })())`);
+    await app.evaluate(`document.querySelector('#changes .diff-file[data-path="${long}"]').scrollIntoView()`);
+    await app.evaluate(FRAMES_PAST);
+    const top = `document.querySelector('#changes .diff-file[data-path="${long}"]').getBoundingClientRect().top`;
+    const from = await app.evaluate<number>(top);
+    expect(await app.evaluate(markedInSight)).toBe(false);
+    await app.click("#changes .changes-bar button");
+    await app.until(`${reads} > 0 && !document.querySelector("#changes[data-reading], #changes [data-reading]")`, "the long file's lines read again");
+    await app.evaluate(FRAMES_PAST);
+    // A scroll stands at whole pixels where the files' heights do not.
+    expect(Math.abs((await app.evaluate<number>(top)) - from)).toBeLessThanOrEqual(1);
   });
 
   it("shows a comment's new text once its author edited it on GitHub, though its event and the lists are the same (C6, C10, H2)", async () => {
