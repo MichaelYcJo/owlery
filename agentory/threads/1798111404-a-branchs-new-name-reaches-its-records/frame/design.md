@@ -92,6 +92,11 @@ No message, field or stored value is added.
   section: 순서는 코드가, 판단은 orchestrator가
   from: routing이 어떤 `Destination`을 말하든, 누름은 사람 자신의 행동입니다.
   to: routing이 어떤 `Destination`을 말하든, 누름은 사람 자신의 행동입니다. 브랜치의 새 이름이 아직 커밋되지 않아 head의 `routing.md`가 옛 브랜치를 적고 있으면, 누름은 아무것도 푸시하지 않고 거절하며, 데몬은 곧바로 그 이름을 커밋해 봅니다. PR의 검사는 브랜치 이름으로 routing을 찾으므로 그 head의 PR에서는 찾지 못합니다. 이름을 담은 커밋은 합격을 무효로 하므로, 합격했던 head에서는 새 검수를 거쳐야 PR이 열립니다.
+- add
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  to: **경로에 대한 판단이 결정 기록에 빚진 것을 쓰기 전에 다른 커밋이 그 판단을 브랜치의 head에 실었으면, 데몬의 체인이 다음 실행에서 그것을 써서 커밋합니다.** 데몬은 판단을 `routing.md`에 먼저 쓰고 `decisions.md`에 나중에 쓰므로 그 사이에 끝날 수 있고, 그러면 브랜치의 새 이름을 담는 커밋이나 사람의 말을 담는 커밋, 사람이 직접 만든 커밋이 `routing.md`만 실을 수 있습니다. 체인은 head에 있는 판단이 무엇을 빚졌는지 읽습니다. 이슈로 만든 작업이고 routing이 framer를 적지 않았으며 기록에 묶음이 없으면 묶음의 질문을, 빌드가 있는 브랜치에서 `direct`로 판단했고 head의 기록에 변경을 살펴보라는 단계가 없으면 그 단계를 빚졌습니다. 체인은 뒤따르는 단계를 시작하기 전에, 그리고 빚진 판단이 없었다고 기록하기 전에 그것을 써서 커밋하고, 판단을 다시 묻지 않으며, 질문이 있으면 `parked`로 쉽니다. 어떻게 살펴볼지 orchestrator가 적은 말은 그 단계와 함께 사라졌으므로, 단계는 브랜치의 변경을 베이스와 견주어 읽으라고 말합니다.
+    check: apps/desktop/test/stages-before-build.test.ts apps/desktop/test/chain-branch-name.test.ts
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
@@ -111,6 +116,11 @@ No message, field or stored value is added.
   section: Code runs the order, the orchestrator judges
   from: Whatever `Destination` the routing names, the press is the person's own act.
   to: Whatever `Destination` the routing names, the press is the person's own act. Where a branch's new name waits to be committed, so the `routing.md` at the head names the old branch, the press is refused with nothing pushed, and the daemon tries that commit at once. The pull request's check finds the routing by the branch's name and would find none at that head. The commit of the name lapses a cleared inspection, so after a cleared head a new inspection comes before the pull request.
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **Where another commit takes a judgment of the route to the branch's head before what the judgment owed the record of decisions was written, the daemon's chain writes and commits it at its next run.** The daemon writes a judgment into `routing.md` first and into `decisions.md` second, so it can end between the two, and a commit of the branch's new name, of a person's word or of the person's own can then carry `routing.md` alone. The chain reads what the judgment at the head owes: the questions of the batch, for a work item made from an issue whose routing names no framer and whose record holds no batch, and the step to look at the change, for a judgment of `direct` on a built branch where the record at the head holds no such step. It writes and commits them before a later stage starts and before it would record that no judgment was owed, does not ask for the judgment again, and rests `parked` on the questions. The orchestrator's own words for how to look were lost with the step, so the step says to read the branch's change against its base.
+    check: apps/desktop/test/stages-before-build.test.ts apps/desktop/test/chain-branch-name.test.ts
 
 ## Statements of a rewritten fact
 
