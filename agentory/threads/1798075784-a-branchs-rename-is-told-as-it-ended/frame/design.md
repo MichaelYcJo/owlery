@@ -108,4 +108,6 @@ Neither is inside the two issues.
 | The rename in the module that makes worktrees | `apps/desktop/src/daemon/worktrees.ts#renameBranch` | `apps/desktop/src/daemon/branch-rename.ts` |
 | The two cases of `routingCommitTurn` | `apps/desktop/test/work-item-setting.test.ts`, the block "the commit of a routing a rename rewrote, at its turn" | Cases of `apps/desktop/test/word-commit.test.ts` hold the path, the subject, the trailer and the two causes that hold the commit. The daemon's own commit stays held by the rename's case of `apps/desktop/test/daemon-word.test.ts` |
 
+Amended 2026-12-24 by the orchestrator, by phase 1 (`trail/phases/phase-1.md`): the first two rows of `frame/plan.md` *Alternatives considered*, and the first `change` item of `## Rule changes` in each edition.
+
 Framed 2026-12-24 by framer, before the build.
