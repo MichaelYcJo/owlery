@@ -384,9 +384,10 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
   const changed = await workflowChanged(worktree, place.directory, standing.head, base.reads);
-  const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
-  const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
-  const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
+  // The commits the base holds are none of the branch's own, read at the base's commit the standing was read with, and a base that names no commit leaves out none.
+  const held = standing.baseHead;
+  const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, held);
+  const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, held, merges);
   // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
   const fork = step.from === null ? await sharedCommit(worktree, standing.head, base.reads) : null;
   const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork, standing.head, null);

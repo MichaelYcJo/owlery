@@ -23,8 +23,8 @@ const outsideOf = (outside: string | null): string[] => (outside === null ? [] :
 /**
  * Each merge `git rev-list --reverse --parents <to> ^<from> ^<outside>`
  * lists, the oldest first, with the resolution `merge-resolution.ts#mergeResolution`
- * reads. With the commit the branch last shared with its base as `outside`,
- * the commits of the base a merge brought are not listed. It throws git's
+ * reads. With the base's own commit as `outside`, no merge the base holds is
+ * listed. It throws git's
  * words where a name is no commit.
  */
 export async function mergesAfter(worktree: string, from: string, to: string, outside: string | null): Promise<MergeAfter[]> {
