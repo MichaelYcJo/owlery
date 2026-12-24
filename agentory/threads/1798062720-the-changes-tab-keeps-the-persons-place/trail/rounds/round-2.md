@@ -46,6 +46,11 @@ frame/questions.md, Q1, the sentence on added files:
 An added file of fewer than 2,000 lines that the tab draws and that holds no comment is held at the height it is drawn at (amended 2026-12-24 by the orchestrator, by rounds 1 and 2).
 ```
 
+```aicd
+verdict: fixed f420519a4
+answer: pr.md, changelog.md, A20 and Q1 take the round's wording, and gaps.md says that the path it names was run.
+```
+
 ## Confirmations
 
 ```aicd
