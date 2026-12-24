@@ -62,7 +62,7 @@ Neither is inside the two issues.
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | The daemon's message `done` gains an optional field, `said?: string`: one sentence or more for a person, set where the act was carried out and git did not end well, and absent otherwise. A `renameWorkItem`, a `deleteWorkItem` and a `removeRepository` that deletes set it. The window shows it in the status line, as it shows a refusal, and clears the line where it is absent, as today. | The window, and every client of the daemon |
+| H1 | The daemon's message `done` gains an optional field, `said?: string`: one sentence or more for a person, set where the act was carried out and git did not end well, or where git ended a rename well and a branch of the old name stands again, and absent otherwise. A `renameWorkItem`, a `deleteWorkItem` and a `removeRepository` that deletes set it. The window shows it in the status line, as it shows a refusal, and clears the line where it is absent, as today. | The window, and every client of the daemon |
 | H2 | `WorkItem.wordOwed` (`apps/desktop/src/shared/protocol-work-item.ts`, `WordOwed`) gains an optional field, `of?: "branch"`: set where the branch's new name in `routing.md` is all that waits, and absent where a word of the person's record waits, alone or beside it. `waits` and `why` mean what they mean for a word. | The window |
 | H3 | The name is owed where the `routing.md` of the work item's directory stands in the worktree and names the work item's branch there, HEAD holds that file, and HEAD's file declares a branch that is not the work item's. A routing HEAD does not hold, or that declares no branch there, owes nothing. The commit of the name alone keeps the subject `chore: name the renamed branch in the work item's routing` and the trailer `AICD-Routing: <directory>`. | The pull request check, a later daemon, and a person who reads the log |
 
@@ -121,5 +121,7 @@ Neither is inside the two issues.
 Amended 2026-12-24 by the orchestrator, by phase 1 (`trail/phases/phase-1.md`): the first two rows of `frame/plan.md` *Alternatives considered*, and the first `change` item of `## Rule changes` in each edition.
 
 Amended 2026-12-24 by the orchestrator, by phase 2 (`trail/phases/phase-2.md`): H3 on a worktree whose routing kept the old name, and the other items of `## Rule changes`.
+
+Amended 2026-12-24 by the orchestrator, by round 1 (`trail/rounds/round-1.md`): H1 on when `said` is set. Where git had made the new name, the old one is put back by git's own rename, so the branch's log goes with it.
 
 Framed 2026-12-24 by framer, before the build.
