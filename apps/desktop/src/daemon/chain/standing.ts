@@ -234,8 +234,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * (`test-runner.ts#testRunnerAt`), and never at `head`. The inspection sheet
  * reads the same bases. Where a caller gives none, it is `base`, unless
  * `base` is the head that stands in where nothing names one (`roundBase`).
- * The same read gives the commit the base names (`Standing.baseHead`), which
- * the walks of the branch's commits take, so none of them asks git for it.
+ * Where that read asked git for `Standing.base`, it gives the commit that name
+ * gives too (`Standing.baseHead`), and otherwise git is asked for it once.
  * Where the base names a check, and a merge of the base after the cleared
  * commit brought the name of one (`test-runner-changes.ts#runnerBrought`), each path of a workflow or an action the branch changed joins
  * what lapsed the inspection (`Standing.sinceCleared`): that inspection was
