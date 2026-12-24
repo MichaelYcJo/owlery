@@ -8,12 +8,12 @@
 // here. Whether a work item's branch can be renamed is
 // `worktrees.ts#planBranchRename`'s.
 import { existsSync, readFileSync } from "node:fs";
+import { commitRunner } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
-import { commitRunner } from "./worktree-stands";
 
 /** Where a rename stands: the commit each of the two names is at, or null where no branch bears it, and the folders of the worktrees whose `HEAD` names each. */
 interface Standing {

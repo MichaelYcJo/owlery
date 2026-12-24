@@ -7,8 +7,8 @@
 // the rename of a branch (`branch-rename.ts#renameBranch`) and the removal of
 // one (`worktree-loss.ts#removeBranch`). The turns stand in this process's memory
 // alone, so a git another process runs takes none and can hold the lock.
+import { commitRunner } from "./bounded-git";
 import { gitFolderOf } from "./commit-reads";
-import { commitRunner } from "./worktree-stands";
 
 /** How long, in milliseconds, the commands a turn runs through its runner may run together before the one under way is ended. A hook of the repository runs inside them, and git itself takes hundredths of a second. */
 export const CONFIG_LIMIT_MS = 60_000;
@@ -26,7 +26,7 @@ const newest = new Map<string, Promise<void>>();
  * `act` takes no other turn of the daemon's and awaits none, since a turn that
  * waits on one waiting for it would never end.
  *
- * `act` is given a runner of git (`worktree-stands.ts#commitRunner`), whose
+ * `act` is given a runner of git (`bounded-git.ts#commitRunner`), whose
  * limit, `limitMs`, is counted from the turn's own begin: a git that does not
  * end in it, as one a hook of the repository holds, is ended with its process
  * group, and the turn goes on to what `act` does then. A git `act` starts

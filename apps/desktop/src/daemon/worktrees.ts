@@ -1,7 +1,6 @@
 // The git side of a work item: its branch and its worktree, a separate folder
-// checked out from the same repository. Git runs with execFile or spawn and
-// arguments, never through a shell, because titles and folders come from the
-// person.
+// checked out from the same repository. Git runs with arguments, never
+// through a shell, because titles and folders come from the person.
 //
 // This module holds the making of a worktree, with the bases a creation
 // chooses among, and the naming and the making of its branch. The git it
@@ -17,13 +16,14 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { generateName } from "../shared/names";
+import { commitRunner } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
 import { listedWorktrees, removeBranch } from "./worktree-loss";
 import { MAIN_CHECKOUT, repositoryOf } from "./worktree-repository";
-import { commitRunner, underWay } from "./worktree-stands";
+import { underWay } from "./worktree-stands";
 
 const SLUG_LENGTH = 40;
 

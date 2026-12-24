@@ -19,12 +19,12 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AdoptionPlan, CopyState, ListedCopy, SharedKind, StatedSource } from "../shared/protocol-adoption";
 import { acceptedAt, acceptedNote } from "./accepted-inspectors";
 import { type PlannedFile, copyStateOf, holdingsOf, linkAbove, linkSays, listingOf, planBlocked, planOf, stampOf, subjectOf } from "./adoption";
+import { commitRunner } from "./bounded-git";
 import { addressOf, ownerOf, publishedAddressOf } from "./copy-source";
 import { git } from "./records-place";
 import type { RepositoryStore } from "./repositories";
 import { SourceUnread, type SourceReads, type Tree } from "./source-reads";
 import { WORKFLOW_NAME } from "./workflow-repository";
-import { commitRunner } from "./worktree-stands";
 
 /** The options of the daemon the adoptions read, each as `daemon.ts#DaemonOptions` states it. */
 export interface AdoptionsOptions {
@@ -241,7 +241,7 @@ export class AdoptionsSubject {
    * through a link; then those paths alone are staged and committed,
    * on the branch the checkout stands on, with the person's git identity and
    * the repository's hooks, under `commitLimitMs` as
-   * `worktree-stands.ts#commitRunner` states, and nothing is pushed. Where a
+   * `bounded-git.ts#commitRunner` states, and nothing is pushed. Where a
    * write or the commit fails, those paths leave the index, each file this
    * call created is removed with each folder it created that holds nothing
    * then, and each file it changed or removed is written back as it stood,

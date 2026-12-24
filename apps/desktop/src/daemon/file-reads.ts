@@ -13,12 +13,12 @@
 // read reaches a file outside the worktree. The bounds are the Changes tab's
 // (`diff-reads.ts#DIFF_FILE_BYTES`, `DIFF_FILES_LISTED`), which this module
 // imports and states nowhere else.
-import { execFile } from "node:child_process";
 import { copyFile, lstat, mkdtemp, open, readdir, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { FolderEntry, FolderRead, WorktreeFileRead } from "../shared/protocol-files";
+import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
@@ -29,7 +29,7 @@ import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 /** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
 function run(worktree: string, args: string[], index?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index } }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index } }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });

@@ -15,13 +15,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
+import { type CommitBounds, commitRunner } from "./bounded-git";
 import { holdsCommit, worktreeHead } from "./commit-reads";
 import { unmergedPaths } from "./merge-sides";
 import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { copySays } from "./taken-back-copies";
 import type { BaseFetches } from "./worktree-bases";
 import { gitIn } from "./worktree-git";
-import { type CommitBounds, commitRunner, underWay, whyNoCommit } from "./worktree-stands";
+import { underWay, whyNoCommit } from "./worktree-stands";
 
 /** The base a branch takes: its name, as the work item stores it, and the commit its ref held when the hold read it. */
 export interface TakenBase {
@@ -91,7 +92,7 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * commit of its own, `--no-ff`, with `takenSubject` as its first paragraph
  * and the trailers as the lines of its second, in the worktree given, which
  * stands on that branch. Git runs with the person's identity and the
- * repository's hooks, under `bounds`, as `worktree-stands.ts#commitRunner`
+ * repository's hooks, under `bounds`, as `bounded-git.ts#commitRunner`
  * states, and nothing is pushed. Before the merge it throws the reason
  * `worktree-stands.ts#whyNoCommit` gives, with nothing merged. Where git stops
  * in conflict and `conflict` is `takes back`, the merge is taken back, with a

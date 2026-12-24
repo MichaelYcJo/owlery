@@ -7,8 +7,10 @@
 // (`linkedAt`) here and by an archive's store (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type WorkItemLoss } from "../shared/protocol-work-item";
+import { commitRunner, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
@@ -158,6 +160,17 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   };
 }
 
+/** Whether an entry of the folder, at any depth, was made, moved or removed at the moment `since` or after it, as the times of its folders say. No link is followed. A folder that cannot be read says nothing. */
+async function changedSince(folder: string, since: number): Promise<boolean> {
+  try {
+    if ((await stat(folder)).mtimeMs >= since) return true;
+    for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isDirectory() && (await changedSince(join(folder, entry.name), since))) return true;
+  } catch {
+    // A file system that refuses the read leaves the question open, and git's words stand alone.
+  }
+  return false;
+}
+
 /**
  * Removes the linked worktree git lists at a folder, with `git worktree
  * remove`, and with `--force` only where `force` is true: without it git
@@ -166,11 +179,32 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
  * way. Where git lists no linked worktree at the folder, the main checkout's
  * folder among them, nothing is removed: no file is ever removed but through
  * that one command.
+ *
+ * Git runs under `bounded-git.ts#gitLimitMs`. Where it was ended there, what
+ * stands answers. A worktree that is gone, folder and entry, was removed.
+ * Otherwise it throws the sentence that names the command and the limit, and
+ * adds that the folder is gone, or that a part of it may be gone, where git
+ * had begun to delete it: git deletes the files first and its entry last, so
+ * it still lists the worktree. A folder that lost its `.git` file gets it
+ * again from `git worktree repair`, since git reads and removes no worktree
+ * without it, so a later removal goes on from what is left. Where that
+ * fails, the error says so in git's words.
  */
 export async function removeWorktree(repo: string, worktree: string, force: boolean): Promise<void> {
   const own = linkedAt(await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES), worktree);
   if (own === undefined) return;
-  await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  const began = Date.now();
+  const removed = await commitRunner({ limitMs: gitLimitMs() })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  if (removed.code === 0) return;
+  if (removed.ended === null) throw new Error(removed.said || "git worktree remove failed");
+  if (!existsSync(own.folder)) {
+    const left = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES).catch(() => null);
+    if (left !== null && linkedAt(left, worktree) === undefined) return;
+    throw new Error(`${removed.ended}. The folder ${own.folder} is gone, and git still lists it as a worktree.`);
+  }
+  if (!(await changedSince(own.folder, began))) throw new Error(removed.ended);
+  const repaired = existsSync(join(own.folder, ".git")) ? "" : await git(repo, ["worktree", "repair"]).then(() => "", (error: unknown) => ` Git could not repair the worktree that is left: ${error instanceof Error ? error.message : String(error)}`);
+  throw new Error(`${removed.ended}. A part of the folder ${own.folder} may be gone, and git still lists it as a worktree.${repaired}`);
 }
 
 /**

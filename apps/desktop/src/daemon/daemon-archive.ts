@@ -196,7 +196,7 @@ export class ArchiveSubject {
    * a client is sent carry them. Then the work items that had no folder
    * are judged, and the turns of the requests that may go on are taken
    * (`daemon-chain-start.ts#ChainStartSubject.branchesReadAtStart`). The
-   * removals the read leaves to the daemon, which have no bound, are queued
+   * removals the read leaves to the daemon, which can last minutes, are queued
    * behind it, so the daemon listens once the stores are owned and before
    * those removals end, and a creation, an archive, a restore or a delete
    * queued after waits for them.

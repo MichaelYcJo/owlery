@@ -15,6 +15,7 @@ import type { Release } from "../shared/protocol-release";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorkItemWorkflow } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
+import type { CommitBounds } from "./bounded-git";
 import { checkNaming, creationAsked, noRecordsPlaceSays, wholeFolder } from "./creation-checks";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -36,7 +37,6 @@ import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
-import type { CommitBounds } from "./worktree-stands";
 import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
 
 /**

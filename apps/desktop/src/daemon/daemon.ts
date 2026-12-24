@@ -5,6 +5,7 @@ import type { Decision, DecisionKind } from "../shared/protocol-decisions";
 import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
+import { type CommitBounds, setGitLimit } from "./bounded-git";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { workflowReader } from "./workflow-choice";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
@@ -24,7 +25,6 @@ import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
 import type { ReadProcesses } from "./gate-leftovers";
-import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
 import type { DaemonParts, Wiring } from "./daemon-parts";
 import { wireLoad } from "./daemon-wiring-load";
@@ -81,8 +81,10 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   commitPollMs?: number;
   /** How long such a read waits for git to give the records the branch of a work item holds whose folder a person removed by hand; `BRANCH_READ_MS` of `daemon-record.ts` when absent. */
   branchReadMs?: number;
-  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
+  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `bounded-git.ts` when absent. */
   commitLimitMs?: number;
+  /** How long each other git of the daemon's may run before it is ended, a removal of a worktree and each read among them; `GIT_LIMIT_MS` of `bounded-git.ts` when absent. */
+  gitLimitMs?: number;
   /** How long the git of a rename of a branch, of its removal and of the making of one that tracks a remote's may run before it is ended; `CONFIG_LIMIT_MS` of `config-turns.ts` when absent. */
   configLimitMs?: number;
   /** How long the daemon's close waits for the acts under way in the worktrees' turns (`wordCommits`) before it ends the git and the `gh` its signal reaches; `COMMIT_CLOSE_WAIT_MS` when absent. */
@@ -212,6 +214,7 @@ export class Daemon {
   }
 
   constructor(private readonly options: DaemonOptions) {
+    setGitLimit(options.gitLimitMs);
     const wiring: Wiring = {
       options,
       parts: this.parts,

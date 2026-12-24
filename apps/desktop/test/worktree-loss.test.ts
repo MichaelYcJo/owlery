@@ -4,17 +4,19 @@
 // named before a delete, why one cannot run, and the removal of the
 // worktree and the branch. Each case runs git in a temporary repository or
 // clone.
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { setGitLimit } from "../src/daemon/bounded-git";
 import { branchHead } from "../src/daemon/branch-since-base";
 import { readLoss, removeBranch, removeWorktree } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
-import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
+import { at, hangingHook, hangingProgram, NOT_ENDED, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
 
 afterEach(() => {
+  setGitLimit();
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -184,6 +186,54 @@ describe("removing a work item's worktree and branch", () => {
     expect((await readLoss(made.repo, branch, worktree)).worktree).not.toBeNull();
     await removeWorktree(made.repo, worktree, false);
     expect([existsSync(worktree), Object.keys(worktrees(made.repo))]).toEqual([false, [made.repo]]);
+  });
+
+  describe("which git does not end", () => {
+    /** A worktree with an ignored folder, and a `post-index-change` hook that does `body` in it and hangs. The check of a removal without the force writes the index of a worktree whose file was touched, and so starts the hook. */
+    async function held(body: string) {
+      const made = repository();
+      const { worktree } = await createWorktree({ folder: made.repo, title: "First", root: made.root });
+      writeFileSync(join(made.repo, ".git", "info", "exclude"), "node_modules/\n");
+      mkdirSync(join(worktree, "node_modules", "deep"), { recursive: true });
+      writeFileSync(join(worktree, "node_modules", "deep", "index.js"), "\n");
+      utimesSync(join(worktree, "README.md"), 1, 1);
+      const hook = hangingProgram(cleanups, join(made.repo, ".git", "hooks", "post-index-change"), join(made.base, "hung.txt"), { body });
+      setGitLimit(SHORT_LIMIT_MS);
+      return { ...made, worktree, hook };
+    }
+    const SAID = notEnded("worktree remove");
+
+    it("is refused with the command and the limit alone where git had deleted nothing, and the worktree stands whole (B1)", async () => {
+      const { repo, worktree, hook } = await held(":");
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(SAID));
+      expect(await hook.ended()).toBe(1);
+      expect([git(worktree, "status", "--porcelain"), existsSync(join(worktree, "node_modules", "deep", "index.js"))]).toEqual(["", true]);
+    });
+
+    it("says that a part of the folder may be gone where one is, at any depth and with its `.git` file, and git reads the folder again and removes it at the next call (B3)", async () => {
+      const deep = await held("rm node_modules/deep/index.js");
+      await expect(removeWorktree(deep.repo, deep.worktree, false)).rejects.toThrow(new Error(`${SAID}. A part of the folder ${deep.worktree} may be gone, and git still lists it as a worktree.`));
+      const { repo, worktree } = await held("rm -r .git node_modules");
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(`${SAID}. A part of the folder ${worktree} may be gone, and git still lists it as a worktree.`));
+      expect(git(worktree, "rev-parse", "--show-toplevel").trim()).toBe(worktree);
+      rmSync(join(repo, ".git", "hooks", "post-index-change"));
+      await removeWorktree(repo, worktree, false);
+      expect([existsSync(worktree), Object.keys(worktrees(repo))]).toEqual([false, [repo]]);
+    });
+
+    it("says git's words too where the folder that is left cannot be given its `.git` file again", async () => {
+      const { repo, worktree } = await held("rm .git; chmod 555 .");
+      cleanups.push(() => chmodSync(worktree, 0o755));
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(/may be gone, and git still lists it as a worktree\. Git could not repair the worktree that is left: .*Permission denied/su);
+    });
+
+    it("says that the folder is gone where git still lists it, and is carried out where neither stands", async () => {
+      const { repo, worktree } = await held('rm -r "$PWD"');
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(`${SAID}. The folder ${worktree} is gone, and git still lists it as a worktree.`));
+      const over = await held('own=$(git rev-parse --absolute-git-dir); rm -r "$PWD" "$own"');
+      await removeWorktree(over.repo, over.worktree, false);
+      expect([await over.hook.ended(), Object.keys(worktrees(over.repo))]).toEqual([1, [over.repo]]);
+    });
   });
 
   it("removes the local branch though no other branch holds its commit, leaves the remote's branch of its name and every other ref, and does nothing for a branch that is gone", async () => {

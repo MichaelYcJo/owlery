@@ -222,7 +222,7 @@ describe("a settlement cut between its write and its commit", () => {
     const { worktree, id } = stood.workItems[0]!;
     const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
     const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
-    // The hook holds the settlement's commit until the case releases it or its folder is gone, and then refuses it; once released it refuses nothing. It notes its process and git's first, the leader of the group both run in (`worktree-stands.ts#commitRunner`).
+    // The hook holds the settlement's commit until the case releases it or its folder is gone, and then refuses it; once released it refuses nothing. It notes its process and git's first, the leader of the group both run in (`bounded-git.ts#commitRunner`).
     standIn(join(hooks, "commit-msg"), `if [ ! -e '${released}' ] && [ "$(head -n 1 "$1")" = "${SUBJECT}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
     const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
     const script = join(stood.made.base, "cut-judgment-daemon.js");

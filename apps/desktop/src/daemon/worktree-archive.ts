@@ -508,8 +508,8 @@ export const storedRecord = (store: string, { issue, record }: Pick<Manifest, "i
  * ended, which is not a restore's, is ended by removing what is left of the
  * folder. The read removes nothing itself: `ends` gives each of those
  * removals as a step, which the daemon runs once it listens, in its queue of
- * changes, since a removal of a folder that holds its dependencies has no
- * bound. `stores` gives the manifest of each store that stands after the
+ * changes, since a removal of a folder that holds its dependencies can last
+ * minutes. `stores` gives the manifest of each store that stands after the
  * steps, each an archive whose folder is removed or a restore that was cut,
  * and `unread` each store whose manifest does not read as this build's,
  * which is left as it is. A store whose removal ended gives no step, so a

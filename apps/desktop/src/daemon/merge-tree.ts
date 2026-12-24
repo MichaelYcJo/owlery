@@ -5,8 +5,8 @@
 // `testMerge` runs git and never throws. The daemon's bring-up of a work item
 // to its base (`daemon-bring-up.ts`) asks it before any merge is made.
 import { execFile } from "node:child_process";
+import { COMMIT_LIMIT_MS } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
-import { COMMIT_LIMIT_MS } from "./worktree-stands";
 
 /** What the test answers: git can merge the commit with no conflict; git cannot, at each path it names as in conflict, once and in git's order; or git gave no answer, with why. */
 export type MergeTest = { merges: true } | { merges: false; paths: string[] } | { merges: null; why: string };

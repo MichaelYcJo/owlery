@@ -11,6 +11,7 @@ import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, re
 import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
+import { execGit } from "./bounded-git";
 
 export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";
@@ -47,21 +48,14 @@ export async function readSetup(repo: string): Promise<{ include: boolean; comma
   return { include, command: text.trim() === "" ? null : text };
 }
 
-/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed. The setup and the restore of an archive (`worktree-archive.ts`) run it. */
+/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `bounded-git.ts#execGit` states: a git ended at it gives no exit code, and says so as its error output. The setup and the restore of an archive (`worktree-archive.ts`) run it. */
 export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (text: string) => (stdout += text));
-    child.stderr.on("data", (text: string) => (stderr += text));
-    child.on("error", (error) => resolve({ code: null, stdout, stderr: error.message }));
-    child.on("close", (code) => resolve({ code, stdout, stderr }));
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell.
-    child.stdin.on("error", () => {});
-    child.stdin.end(input);
+    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
+      // A code that is no number is the name of why git did not start, which its message says.
+      if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
+      else resolve({ code: error === null ? 0 : error.code, stdout, stderr });
+    });
   });
 }
 

@@ -25,6 +25,7 @@ import type { PaneStage } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { batchesOwed } from "./chain/standing";
+import type { CommitBounds } from "./bounded-git";
 import { checksHandedIn } from "./check-failures";
 import { type BatchComment, type HandedCheck, type HandedComment, batchRecordText, lineWritten, locatable } from "./comment-batch";
 import { type CommentRef, handTakes, handedIn } from "./comment-events";
@@ -36,7 +37,7 @@ import type { LineCommentStore } from "./line-comments";
 import type { Held, RepositoryStore } from "./repositories";
 import type { CommentText } from "./pull-request-comments";
 import type { WorkflowReader } from "./workflow-choice";
-import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { commitPaths, whyNoCommit } from "./worktree-stands";
 
 /** The state of the daemon the line comments read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface LineCommentsUses {
