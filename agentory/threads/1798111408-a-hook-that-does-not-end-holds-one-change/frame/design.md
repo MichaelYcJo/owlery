@@ -97,6 +97,11 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
   from: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name.
   to: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name. Where git did not end while it made the branch at the first commit, and the worktree does not stand on it, the work item's view says so and why, and Owlery tries again at the next commit or at a rename. Where git made the branch and did not finish, as where a hook it runs after that did not end, the view says what git had not finished until the next commit.
 - change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Where the base holds no records place, or the commit fails as a hook can make it fail, the creation removes the worktree and the branch it made a moment ago and says why, and the form keeps the pick.
+  to: Where the base holds no records place, or the commit fails as a hook can make it fail, the creation removes the worktree and the branch it made a moment ago and says why, and the form keeps the pick. A branch that holds a commit Owlery did not make, as a hook can have made one, stays, and the creation names it.
+- change
   file: docs/architecture.ko.md
   section: 전체 구성
   from: 커밋, 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름에는 스스로 끝날 시간을 몇 초 준 다음, 그때까지 끝나지 않은 git의 쓰기와 `gh` 호출을 끝냅니다.
@@ -110,6 +115,11 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다.
   to: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 첫 커밋 때 브랜치를 만들던 git이 끝나지 않았고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 그 사실과 이유를 말하고, Owlery는 다음 커밋 때나 이름을 바꿀 때 다시 만듭니다. git이 브랜치를 만들고 나서 끝나지 못했으면, 예를 들어 그 뒤에 도는 훅이 끝나지 않았으면, 다음 커밋 때까지 작업 화면이 git이 끝내지 못한 것을 말합니다.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 바탕에 기록 자리가 없거나, hook이 그렇게 만들 수 있듯 커밋이 실패하면, 만들기는 방금 만든 worktree와 브랜치를 지우고 까닭을 말하며, 양식은 고른 이슈를 그대로 둡니다.
+  to: 바탕에 기록 자리가 없거나, hook이 그렇게 만들 수 있듯 커밋이 실패하면, 만들기는 방금 만든 worktree와 브랜치를 지우고 까닭을 말하며, 양식은 고른 이슈를 그대로 둡니다. hook이 만든 커밋처럼 Owlery가 만들지 않은 커밋이 있는 브랜치는 남기고, 만들기는 그 브랜치를 말합니다.
 
 ## Statements of a rewritten fact
 
