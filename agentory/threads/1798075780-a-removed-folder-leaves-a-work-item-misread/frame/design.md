@@ -41,7 +41,7 @@ In each scenario the folder is gone by hand unless the row says otherwise.
 | Q1 a request goes on | Given a request of two work items where the one without a folder holds a batch with no open question, then the hold does not count it as still being framed, and the other's chain starts, in the running daemon and after a restart | a daemon case for each |
 | Q2 a chain that already rests | Given Q1 where the other chain rests on the hold since before the branch was read, when the branch's record is read, then that chain starts with no press of a person | a daemon case |
 | Q3 the batch is answered | Given a request where the work item without a folder holds a batch with no open question, when a person answers the others' questions, then the answers are written | a daemon case |
-| Q4 the batch needs a word there | Given that the record held of the work item without a folder has an open question of the batch, or holds no batch, then the request's batch is refused before any answer is written, with the sentence that names the folder. Its request waits until the folder is back or that work item is archived or deleted | a daemon case, one row for each |
+| Q4 the batch needs a word there | Given that the record held of the work item without a folder has an open question of the batch, or holds no batch, then the request's batch is refused before any answer is written, with the sentence that names the folder. Its request waits until the folder is back or that work item is archived or deleted, and each of the three starts the chains that rested on the hold with no press (amended 2026-12-24, by round 1). A member's own chain that rested on the hold keeps resting while its folder is away, with the sentence that names the folder | a daemon case, one row for each |
 | Q5 a stopped member at the start | Given a stopped work item without a folder whose branch holds its batch, when the daemon starts, then it keeps its request | a daemon case |
 | C1 a change of the route | Given a work item that is not archived, when a person changes its route, then the change is refused with "Nothing was written into the work item, since its folder `<path>` is gone. Once its worktree stands there again on its branch, send again what was not written.", the stored route stays, and no file and no commit is made | a daemon case |
 | C2 the folder goes meanwhile | Given a change that was taken while the folder stood, when the folder goes before its commit, then the change waits without a failed try in the system's words, and is committed once the worktree is back | a daemon case that holds git |
@@ -105,5 +105,7 @@ No flow of steps changes, so no `user-flow.md` is owed. A person sees facts that
 - **Say on the work item's line that its folder is gone.** Today the lists carry it only as the reason a hand act is held. The act above would need it, so the two belong in one issue.
 
 Amended 2026-12-24 by the orchestrator, by phase 1 (`trail/phases/phase-1.md`): H1, and a row of `## Removes`.
+
+Amended 2026-12-24 by the orchestrator, by round 1 (`trail/rounds/round-1.md`): Q4 on what ends the wait. At its start the daemon takes the turn of each request that has a chain resting on the hold, those whose folders all stand among them.
 
 Framed 2026-12-24 by framer, before the build.

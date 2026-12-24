@@ -9,4 +9,4 @@
 
 ## Not done
 
-nothing
+- An archived work item whose kept folder is removed by hand while the daemon runs, and whose branch no pass read before: by reading, its sheet is refused until the daemon's next start, because a pass reads no archived work item.
