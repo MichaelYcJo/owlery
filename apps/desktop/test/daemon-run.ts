@@ -414,9 +414,8 @@ export function storedWorlds(...titleLists: (readonly string[])[]): (titles: rea
 /**
  * A daemon on a copy of a world of `storedWorkItemsWorld`, a client of it, and
  * the work items its store lists, as `withWorkItems` gives them but with no
- * pane started and no request sent for them. A `readLists` waits for the
- * hello's read of git, so its lists have come before the case's messages are
- * cleared.
+ * pane started and no request sent for them. The lists of the hello's read of
+ * git have come (`listsRead`) before the case's messages are cleared.
  */
 export async function withStoredWorkItems(from: World<Awaited<ReturnType<typeof storedWorkItemsWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir } = await from.copy(cleanups);
@@ -424,15 +423,10 @@ export async function withStoredWorkItems(from: World<Awaited<ReturnType<typeof 
   const { daemon: d, url } = await daemon({ runDir, worktreesRoot: root, commandFor: silent, ...options });
   const c = await client(url);
   await c.message("ready");
-  c.send({ type: "readLists", requestId: STORED_READ });
-  await c.message("done", (m) => m.requestId === STORED_READ);
-  const lists = c.messages.filter((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox").at(-1)!;
+  const lists = await listsRead(c);
   c.messages.length = 0;
   return { d, url, c, made, runDir, workItems: [...lists.workItems].sort((a, b) => a.id - b.id) };
 }
-
-/** The `requestId` of the `readLists` that `withStoredWorkItems` waits for. */
-const STORED_READ = 881;
 
 /**
  * Closes the daemon `withWorkItems` or `withStoredWorkItems` started and starts another on its run
@@ -452,15 +446,30 @@ export async function handedOver(given: Pick<Awaited<ReturnType<typeof withWorkI
   const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
   const c = await client(url);
   await c.message("ready");
-  // The hello's read of git can outlast the wait before `ready` (`readyWaitMs`), and its result then follows `ready` in an inbox. A `readLists` waits for that read first and answers `done` after it, so the lists it changed have arrived before the case clears its messages (a run past that wait met them among a case's refusals).
-  c.send({ type: "readLists", requestId: HANDED_READ });
-  await c.message("done", (m) => m.requestId === HANDED_READ);
+  // The lists the hello's read of git changed have arrived before the case clears its messages (a run past the wait before `ready` met them among a case's refusals).
+  await listsRead(c);
   c.messages.length = 0;
   return { d, c, url };
 }
 
-/** The `requestId` of the `readLists` that `handedOver` waits for. */
-const HANDED_READ = 880;
+/** The `requestId` of the next `readLists` that `listsRead` sends, above the ids given by the cases of the files that use it. */
+let listsAsked = 100_000;
+
+/**
+ * The lists that hold what the daemon reads from git as a client connects,
+ * for a client that was sent `ready`. That read can outlast the wait before
+ * `ready` (`readyWaitMs`), and what it finds then follows in an `inbox`. This
+ * asks a `readLists`, which waits for a read of git under way, reads again,
+ * and sends the lists and then `done`, and gives the newest `inbox` the
+ * client holds once that `done` came. It clears no message. A case whose fact
+ * is what `ready` itself carries gives its daemon a longer `readyWaitMs`.
+ */
+export async function listsRead(c: Awaited<ReturnType<typeof client>>): Promise<Extract<ServerMessage, { type: "inbox" }>> {
+  const requestId = listsAsked++;
+  c.send({ type: "readLists", requestId });
+  await c.message("done", (m) => m.requestId === requestId);
+  return c.messages.filter((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox").at(-1)!;
+}
 
 /** Sends a start the daemon refuses, and waits for the refusal: the daemon has then taken what the same client sent before, and each message it had sent by then has arrived. What a message asked for can still be under way. */
 let refused = 900;
@@ -532,5 +541,5 @@ export async function parkedByHand(c: Awaited<ReturnType<typeof client>>, id: nu
   await c.message("inbox", (m) => itemOf(m, id)?.questions.some((question) => question.asks === last && question.answer === null) === true);
 }
 
-/** The `requestId` of the next `readLists` that `parkedByHand` sends, counted from 700: above the ids `withWorkItems` sends, and below `HANDED_READ` and the ids of `settled`. */
+/** The `requestId` of the next `readLists` that `parkedByHand` sends, counted from 700: above the ids `withWorkItems` sends, and below the ids of `settled` and of `listsRead`. */
 let parkedRead = 700;

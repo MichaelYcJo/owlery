@@ -52,13 +52,17 @@ describe("which panes start again on their conversation", () => {
   });
 });
 
-/** What an ended pane offers with the store, the folder, the place and the record given, and each read it asked for in its order; the store holds work item 4, in its worktree, not archived, unless `stored` says otherwise. */
-function offered(of: ConversationPane, given: { stored?: { archivedAt: number | null; worktree: string } | null; gone?: boolean; place?: Place; working?: boolean } = {}): { offer: unknown; read: string[] } {
+/** What an ended pane offers with the store, the folder, the place and the record given, and each read it asked for in its order; the store holds work item 4, in its worktree, not archived, unless `stored` says otherwise, and no archive is under way for it unless `archiving` says so. */
+function offered(of: ConversationPane, given: { stored?: { archivedAt: number | null; worktree: string } | null; archiving?: boolean; gone?: boolean; place?: Place; working?: boolean } = {}): { offer: unknown; read: string[] } {
   const read: string[] = [];
   const offer = resumeOffer(of, PANE_KINDS, {
     workItem: (workItemId) => {
       read.push(`work item ${String(workItemId)}`);
       return given.stored === null ? undefined : (given.stored ?? { archivedAt: null, worktree: "/work/four" });
+    },
+    archiving: (workItemId) => {
+      read.push(`archiving ${String(workItemId)}`);
+      return given.archiving === true;
     },
     folderStands: (folder) => {
       read.push(`folder ${folder}`);
@@ -74,9 +78,9 @@ function offered(of: ConversationPane, given: { stored?: { archivedAt: number | 
 }
 
 describe("what an ended pane offers", () => {
-  it("offers a resume of a pane whose place stands, cut where its record says its agent was working, and reads the store, the folder and the record in that order", () => {
-    expect(offered(pane(), { working: true })).toEqual({ offer: { can: true, cut: true }, read: ["work item 4", "folder /work/four", "record"] });
-    expect(offered(pane(), { place: { branchGone: false, conversationGone: false } })).toEqual({ offer: { can: true, cut: false }, read: ["work item 4", "folder /work/four", "record"] });
+  it("offers a resume of a pane whose place stands, cut where its record says its agent was working, and reads the store, the archives under way, the folder and the record in that order", () => {
+    expect(offered(pane(), { working: true })).toEqual({ offer: { can: true, cut: true }, read: ["work item 4", "archiving 4", "folder /work/four", "record"] });
+    expect(offered(pane(), { place: { branchGone: false, conversationGone: false } })).toEqual({ offer: { can: true, cut: false }, read: ["work item 4", "archiving 4", "folder /work/four", "record"] });
   });
 
   it("offers nothing on a pane whose process runs, one in no work item, one whose agent named no conversation and a shell, and reads nothing", () => {
@@ -91,13 +95,17 @@ describe("what an ended pane offers", () => {
     expect(offered(pane(), { stored: { archivedAt: 1_700_000_000_000, worktree: "/work/four" }, gone: true })).toEqual({ offer: { can: false, why: "archived" }, read: ["work item 4"] });
   });
 
+  it("offers no resume of a work item an archive is under way for, which the store does not hold as archived yet, before its folder, which it reads not (#1788)", () => {
+    expect(offered(pane(), { archiving: true, gone: true, working: true })).toEqual({ offer: { can: false, why: "archived" }, read: ["work item 4", "archiving 4"] });
+  });
+
   it("offers no resume where the folder is gone, before what the place last read found, and reads no record", () => {
-    expect(offered(pane(), { gone: true, place: { branchGone: true, conversationGone: true } })).toEqual({ offer: { can: false, why: "folder-gone" }, read: ["work item 4", "folder /work/four"] });
+    expect(offered(pane(), { gone: true, place: { branchGone: true, conversationGone: true } })).toEqual({ offer: { can: false, why: "folder-gone" }, read: ["work item 4", "archiving 4", "folder /work/four"] });
   });
 
   it("offers no resume where the place last read found the branch gone, before the conversation no longer kept, and none where it found the conversation alone gone, reading no record", () => {
-    expect(offered(pane(), { place: { branchGone: true, conversationGone: true } })).toEqual({ offer: { can: false, why: "branch-gone" }, read: ["work item 4", "folder /work/four"] });
-    expect(offered(pane(), { place: { branchGone: false, conversationGone: true } })).toEqual({ offer: { can: false, why: "conversation-gone" }, read: ["work item 4", "folder /work/four"] });
+    expect(offered(pane(), { place: { branchGone: true, conversationGone: true } })).toEqual({ offer: { can: false, why: "branch-gone" }, read: ["work item 4", "archiving 4", "folder /work/four"] });
+    expect(offered(pane(), { place: { branchGone: false, conversationGone: true } })).toEqual({ offer: { can: false, why: "conversation-gone" }, read: ["work item 4", "archiving 4", "folder /work/four"] });
   });
 });
 
