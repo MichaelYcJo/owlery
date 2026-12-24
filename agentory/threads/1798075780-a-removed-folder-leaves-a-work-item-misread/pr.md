@@ -4,7 +4,7 @@ Owlery now reads such a work item from its branch. Its route, its inspection, th
 
 A request no longer waits for a work item without its folder, where that work item's questions are answered or it had none. A chain that waited for it starts by itself once Owlery has read the branch, and the questions of the others can be answered. Where a question is still open in it, or it is not framed yet, the answers are refused with the name of the folder. The others stop waiting for it once the work item is archived or deleted, or once its folder is back and its questions are answered. An archive or a delete of a work item whose folder stands lets its request go on too, and so does the next start of Owlery for a chain that nothing holds any more.
 
-No chain starts in the folder that is gone. Where the work item's own chain was waiting for the request, it goes on waiting and says which folder is missing. It starts by itself once the folder is back, which Owlery looks for while its window is open and when it starts.
+No chain starts in the folder that is gone. Where the work item's own chain was waiting for the request, it goes on waiting. Once no other work item holds the request, it says which folder is missing. Owlery looks for the folder while its window is open and when it starts. Once the folder is back, the chain starts by itself, or stops and says why where something else keeps it from starting, such as a change in the folder that no commit holds.
 
 A change of the route of such a work item is refused at once, with the name of the folder. Before, Owlery took the change and could not commit it. A change made just before the folder went waits, and is committed once the worktree is back.
 
