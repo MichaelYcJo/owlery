@@ -47,6 +47,11 @@ docs/architecture.ko.md, and the `to:` of frame/design.md:
   되돌리고, 찾은 것은 그대로 둡니다.
 ```
 
+```aicd
+verdict: fixed 098ca7457
+answer: both sentences say for which judgment they hold, in both editions and in the frame.
+```
+
 ## Confirmations
 
 What matched: whether the new sentence on a judgment of only fixes holds. A cut one was followed by the fix pass on a plain work item after round 1, by the judgment of convergence after round 2, by that judgment and then the fold on a framed one after round 2, and by the fold on a framed one at the ceiling. In each the first commit that carried `decisions.md` held the decision, since each commit of a stage's record takes that file along (`apps/desktop/src/daemon/stage-commit.ts` `commitRecords`).
