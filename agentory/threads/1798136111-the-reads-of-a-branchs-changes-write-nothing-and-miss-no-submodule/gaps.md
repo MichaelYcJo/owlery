@@ -16,6 +16,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The desktop suite, the lint and the typecheck of the whole tree after phase 3, with each test file that reads a path the phase changed and that the phase did not run
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 Phase 1: no start of the daemon looks for a copy of an index that a killed or crashed daemon left in the system's temporary folder. The tab "Files" left one so before this work, the copy holds the names and hashes of files and no text of theirs, and a daemon that looked could take a copy another daemon still reads.
