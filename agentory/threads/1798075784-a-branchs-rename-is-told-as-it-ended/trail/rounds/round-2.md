@@ -51,6 +51,11 @@ it.each([
 
 The lines of `putBack` were run in the clone, with the fixes of findings 2 to 4: P1 then named both commits, and the 32 cases of `branch-rename.test.ts` passed. The cases above were not run. The docstring of `putBack` owes the new sentence.
 
+```aicd
+verdict: fixed 3e9af67e0
+answer: `putBack` asks once, at its end, whether the old name holds the branch's commit, and names both commits where it does not.
+```
+
 ### 2. A branch another process made under the new name is renamed to the old one where it holds the branch's commit
 
 ```aicd
@@ -75,6 +80,11 @@ if (log.length === 0 ? held : log.includes(`Branch: renamed refs/heads/${from} t
 ```
 
 With this in the clone, the old name stood at the branch's commit, the other branch kept its name, commit and upstream, and both worktrees were clean. The fix owes a case with a hook that hangs `committed` for the old name and makes the new one, ahead of the commit, in a second worktree. It also owes the sentence of the docstring that opens "The new name is this rename's".
+
+```aicd
+verdict: fixed 3e9af67e0
+answer: the new name is this rename's where its log holds git's own rename line, and the commit decides where there is no log.
+```
 
 ### 3. Where `config` is locked for a moment, another branch's settings end under the old name or under `owlery-kept.<new>`, and nobody is told
 
@@ -111,6 +121,11 @@ if (returned !== null) settings = ` The settings the repository's config held fo
 
 The probe read both sentences in the answer with this in the clone. The fix owes a case of each and the sentence of `gaps.md` that says the answer names it.
 
+```aicd
+verdict: fixed 3e9af67e0
+answer: the answer says where the settings stand, read from `config` after the way back.
+```
+
 ### 4. A worktree another process switched to the new name can be left on a branch that is gone, with an answer that says all is put back
 
 ```aicd
@@ -134,6 +149,11 @@ for (const folder of now.onNew.filter((each) => ours.includes(each) || (made && 
 ```
 
 With this in the clone, a head that stayed locked had the new name made again and the answer said that the name could not be put back. Both worktrees then stood on a branch and were clean. The fix owes that case, and one where a worktree not of `ours` stands on another's branch of the new name and stays there. The docstring's "Each of `ours`" and "where a worktree of `ours` cannot be pointed at it" change with it.
+
+```aicd
+verdict: fixed 3e9af67e0
+answer: a worktree another process switched to this rename's new name goes back with it, or the new name is made again.
+```
 
 ## Confirmations
 
