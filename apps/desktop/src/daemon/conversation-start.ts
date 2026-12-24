@@ -60,7 +60,9 @@ export interface OfferReads {
   workItem: (workItemId: number) => { archivedAt: number | null; worktree: string } | undefined;
   /** Whether an archive is under way for the work item, read only for one the store holds as not archived. */
   archiving: (workItemId: number) => boolean;
-  /** Whether a folder stands, read only for a work item neither archived nor being archived. */
+  /** Whether a delete of the work item or a removal of its repository is under way, read only for a work item neither archived nor being archived. */
+  leaving: (workItemId: number) => boolean;
+  /** Whether a folder stands, read only for a work item no archive, delete or removal of its repository holds. */
   folderStands: (folder: string) => boolean;
   /** What was last read of the pane's place, or undefined where nothing was read yet. */
   place: Place | undefined;
@@ -71,11 +73,13 @@ export interface OfferReads {
 /**
  * What an ended pane offers (`SessionInfo.resume`), or null where it offers
  * nothing: its process runs, it is in no work item, its agent named no
- * conversation, its kind starts on none again, or the store holds no work
- * item of it. Otherwise, in this order, no resume where the work item is
- * archived or an archive is under way for it, its folder is gone, or the place last read found its branch
- * gone or its conversation no longer kept; and a resume, cut where the
- * pane's agent was working at its end.
+ * conversation, its kind starts on none again, the store holds no work item
+ * of it, or a delete of the work item or a removal of its repository is under
+ * way, unless the work item is archived or being archived. Otherwise, in this
+ * order, no resume where the work item is archived or an archive is under way
+ * for it, its folder is gone, or the place last read found its branch gone or
+ * its conversation no longer kept; and a resume, cut where the pane's agent
+ * was working at its end.
  */
 export function resumeOffer(pane: ConversationPane, kinds: readonly PaneKindInfo[], reads: OfferReads): PaneResume | null {
   const { info } = pane;
@@ -84,6 +88,8 @@ export function resumeOffer(pane: ConversationPane, kinds: readonly PaneKindInfo
   if (held === undefined) return null;
   // An archive ends the work item's panes before the store holds it, and a resume is refused from its start on (`work-item-start.ts#whyNothingStarts`).
   if (held.archivedAt !== null || reads.archiving(info.workItemId)) return { can: false, why: "archived" };
+  // Read before the folder, which git removes while the delete is under way.
+  if (reads.leaving(info.workItemId)) return null;
   if (!reads.folderStands(held.worktree)) return { can: false, why: "folder-gone" };
   if (reads.place?.branchGone === true) return { can: false, why: "branch-gone" };
   if (reads.place?.conversationGone === true) return { can: false, why: "conversation-gone" };

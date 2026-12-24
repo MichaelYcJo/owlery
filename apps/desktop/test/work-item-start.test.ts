@@ -1,7 +1,8 @@
 // layer: logic
 // Whether something starts in a work item now (`src/daemon/work-item-start.ts`):
-// why nothing starts there, from the stored work item, the archives and
-// deletes under way and whether its folder stands, and whether a pane's
+// why nothing starts there, from the stored work item, the archives, the
+// deletes and the removals of a repository under way and whether its folder
+// stands, and whether a pane's
 // `start` is taken, from the message, the kinds that continue, the account
 // and that reason. Each case hands the function stand-ins for its reads,
 // notes each read it asks for, and reads what it returns or the sentence it
@@ -14,12 +15,13 @@ import { type StartMessage, type StartingWorkItem, startAsked, whyNothingStarts 
 
 const ITEM: StartingWorkItem = { id: 4, archivedAt: null, worktree: "/work/project/four" };
 
-/** Why nothing starts in `workItem`, with the archives and deletes under way given, and the folders read, each noted in `read`; the folder stands unless `gone`. */
-function nothingStarts(workItem: StartingWorkItem | undefined, under: { archiving?: number[]; deleting?: number[]; gone?: boolean } = {}): { why: string | null; read: string[] } {
+/** Why nothing starts in `workItem`, with the archives, the deletes and the removals of a repository under way given, and the folders read, each noted in `read`; the folder stands unless `gone`. */
+function nothingStarts(workItem: StartingWorkItem | undefined, under: { archiving?: number[]; deleting?: number[]; removing?: number[]; gone?: boolean } = {}): { why: string | null; read: string[] } {
   const read: string[] = [];
   const why = whyNothingStarts(4, workItem, {
     archiving: new Set(under.archiving ?? []),
     deleting: new Set(under.deleting ?? []),
+    removing: new Set(under.removing ?? []),
     folderStands: (folder) => {
       read.push(folder);
       return under.gone !== true;
@@ -29,8 +31,8 @@ function nothingStarts(workItem: StartingWorkItem | undefined, under: { archivin
 }
 
 describe("why nothing starts in a work item", () => {
-  it("lets something start in a work item the store holds, no archive or delete is under way for and whose folder stands, and reads the folder last", () => {
-    expect(nothingStarts(ITEM, { archiving: [5], deleting: [6] })).toEqual({ why: null, read: ["/work/project/four"] });
+  it("lets something start in a work item the store holds, no archive or delete is under way for, whose repository is not being removed and whose folder stands, and reads the folder last", () => {
+    expect(nothingStarts(ITEM, { archiving: [5], deleting: [6], removing: [7] })).toEqual({ why: null, read: ["/work/project/four"] });
   });
 
   it("names a work item the store does not hold by the id asked, and reads no folder", () => {
@@ -45,6 +47,12 @@ describe("why nothing starts in a work item", () => {
 
   it("refuses a work item a delete is under way for, and reads no folder", () => {
     expect(nothingStarts(ITEM, { deleting: [4] })).toEqual({ why: "work item 4 is being deleted", read: [] });
+  });
+
+  it("refuses a work item whose repository is being removed with its work items kept, after an archive and a delete, and reads no folder (#1952)", () => {
+    expect(nothingStarts(ITEM, { removing: [4], gone: true })).toEqual({ why: "the repository of work item 4 is being removed", read: [] });
+    expect(nothingStarts({ ...ITEM, archivedAt: 1_700_000_000_000 }, { removing: [4] }).why).toBe("work item 4 is archived, restore it first");
+    expect(nothingStarts(ITEM, { deleting: [4], removing: [4] }).why).toBe("work item 4 is being deleted");
   });
 
   it("refuses a work item whose folder is gone, naming the folder", () => {
