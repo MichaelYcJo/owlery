@@ -11,7 +11,7 @@ In:
 3. **The rule in the documents**, in both editions (`## Rule changes`).
 4. **Two cases of `apps/desktop/test/chain-pull-request.test.ts` that race their own setup** (T1, T2): the one that opens "stops the stage, pushes nothing and calls no gh where the worktree's head moved", and the one of #393 scenario 32. The file stands at 991 lines, so the new cases of items 1 and 2 go into `apps/desktop/test/merge-ask.test.ts`. #1984 corrected the first of the two before this work did, so this work's diff holds the second alone.
 5. **One case of `apps/desktop/test/screenshots-folder.test.ts` that races its own setup** (T4): the one that opens "answers a run that waits while the holding run's own thread is blocked". It failed the hosted `unit` job of release 0.19.6's pull request.
-5. **The ten hosted `unit` jobs** the issue asks for (T3), run on GitHub before this work merges.
+6. **The ten hosted `unit` jobs** the issue asks for (T3), run on GitHub before this work merges.
 
 Out:
 
