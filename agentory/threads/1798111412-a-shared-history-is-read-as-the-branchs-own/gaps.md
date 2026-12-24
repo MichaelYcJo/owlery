@@ -6,7 +6,8 @@
 unverified: 1
 item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at phase 1's head
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ```aicd
@@ -21,14 +22,16 @@ closure: ran `node apps/desktop/dist/chain.js inspect` at `a2844da2ba1ed90d22c8a
 unverified: 3
 item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at phase 2's head
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ```aicd
 unverified: 4
 item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at phase 3's head
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ```aicd

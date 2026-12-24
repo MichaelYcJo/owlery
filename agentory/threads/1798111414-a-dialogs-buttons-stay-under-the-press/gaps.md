@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, among it the built-app suite the phase's Verified by cell names and the other test files that read the change
 answerer: the broad run: the phase ran the files it changed and those that open the two dialogs
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ## Not done

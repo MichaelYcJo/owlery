@@ -6,7 +6,8 @@
 unverified: 1
 item: The suite, the repository-wide lint and the typecheck of the gate, the test files that read the change's paths and that no phase ran among them.
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ```aicd

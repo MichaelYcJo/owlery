@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole suite, whose first gate runs every test file
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the gate's newest run passed at the head that merged
 ```
 
 ```aicd
