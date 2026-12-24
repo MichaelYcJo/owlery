@@ -368,6 +368,32 @@ describe("a stage whose record the branch holds in another text", () => {
     expect([await on.finish(), head(on.repo), status(on.repo)]).toEqual([true, last, [` M ${DECISIONS}`]]);
   });
 
+  it("is committed for a file its session left alone, where the person's commits hold the record and the step", async () => {
+    const on = cut();
+    byHand(on, ROUND, `${CLOSED}\n`);
+    byHand(on, DECISIONS, on.text(DECISIONS));
+    expect([await on.finish(), commits(on).at(-1), on.recorded().steps.length]).toEqual([true, [SUBJECT, [GAPS]], 1]);
+  });
+
+  it("is committed no second time where its own commit stood and closed nothing, with a word of the person's that waits left to its own commit (S3)", async () => {
+    const on = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], applied: [] });
+    write(on.repo, ROUND, OPEN);
+    git(on.repo, "add", "--", DIRECTORY);
+    git(on.repo, "commit", "--quiet", "-m", SUBJECT);
+    write(on.repo, DECISIONS, withStepTaken(on.text(DECISIONS), 2));
+    const last = head(on.repo);
+    expect([await on.finish(), head(on.repo), status(on.repo)]).toEqual([true, last, [` M ${DECISIONS}`]]);
+  });
+
+  it("is recorded where a text that is no record stood in the worktree before a round wrote its own", async () => {
+    const path = `${DIRECTORY}/trail/rounds/round-2.md`;
+    const text = clean({ heading: "# Review round 2: x", target: `${"a".repeat(40)} against main` });
+    const on = cut({ stage: { kind: "round", round: 2, startedAt: 5, refusals: 0 }, applied: [], texts: [{ path, before: "No record.\n", after: text }], paths: [path, DECISIONS, GAPS] });
+    on.state.chain = { stages: [{ ...STAGE, kind: "round", round: 2 }] } as Chain;
+    byHand(on, path, `${text}\n`);
+    expect([await on.finish(), recordedNow(on)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
+  });
+
   it("is never taken back, however often git refuses what is left of it (S9)", async () => {
     const on = cut({ refused: "the hook refuses" });
     byHand(on, ROUND, `${CLOSED}\n`);
@@ -378,10 +404,10 @@ describe("a stage whose record the branch holds in another text", () => {
     expect([await on.finish(), recordedNow(on)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
   });
 
-  it("takes nothing back where the worktree lacks the record the branch holds, or a build's plan, whose cell then names the person's commit", async () => {
+  it("takes nothing back where the worktree lacks the record the branch holds and a file the session left, or a build's plan, whose cell then names the person's commit", async () => {
     const on = cut();
     byHand(on, ROUND, `${CLOSED}\n`);
-    rmSync(join(on.repo, ROUND));
+    for (const path of [ROUND, GAPS]) rmSync(join(on.repo, path));
     expect([await on.finish(), recordedNow(on)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
     const [open, old] = [planOf([""]), planOf(["`01234567`"])];
     const build = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, applied: [], cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: open, after: old }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": open });
@@ -396,6 +422,10 @@ describe("a stage whose record the branch holds in another text", () => {
     const open = cut({ applied: [] });
     byHand(open, ROUND, `${OPEN}\n`);
     expect([await open.finish(), recordedNow(open)]).toEqual([false, [["docs: by hand", CUT_STAGE_SUBJECT], 1, []]]);
+    // A pass that closed nothing and took nothing in left no record, whichever text the branch holds.
+    const nothing = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], applied: [] });
+    rewritten(nothing);
+    expect([await nothing.finish(), recordedNow(nothing).slice(1)]).toEqual([false, [1, []]]);
     for (const applied of [false, true]) {
       const reversed = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }] });
       write(reversed.repo, ROUND, OPEN);
@@ -462,6 +492,10 @@ describe("a kept commit that is refused", () => {
     twice.refuses(SUBJECT);
     expect([await twice.finish(), again(twice).length, twice.recorded().steps]).toEqual([false, 1, []]);
     expect(readFileSync(join(twice.runDir, "taken-back/1/1/files", ROUND), "utf8")).toBe(`${CLOSED}A line.\n`);
+
+    const removed = cut({ refused: "the hook refuses" });
+    rmSync(join(removed.repo, ROUND));
+    expect([await removed.finish(), again(removed)]).toEqual([false, [expect.stringContaining(`${ROUND} holds another text.`)]]);
 
     const undone = cut({ refused: "the hook refuses" });
     write(undone.repo, ROUND, `${OPEN}A line.\n`);
