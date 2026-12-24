@@ -69,7 +69,7 @@ export function wireSessions(root: Wiring): void {
     accounts: parts.accounts,
     sessions: root.sessions,
     archiving: root.archiving,
-    deleting: new Set(),
+    deleting: root.deleting,
     removing: root.removing,
     accountsSubject: parts.accountsSubject,
     panes: parts.panes,
