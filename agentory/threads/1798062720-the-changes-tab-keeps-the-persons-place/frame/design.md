@@ -71,56 +71,45 @@ No message between the window and the daemon changes, and nothing stored does.
 ## Rule changes
 
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: Until the list answers the place says "Reading the changes." in `--ink-muted`, and a refusal of the daemon stands in its place in `--state-failed`, with nothing under it.
-  to: Until a source's first list answers the place says "Reading the changes." in `--ink-muted`. While the source is read again, as after a commit, the files stay, a file whose diff did not change keeps its drawing, and a person who scrolled stays at what they were reading. A refusal of the daemon stands in the place of the files in `--state-failed`, with nothing under it, and the list is read again once what held the work item changed.
-- change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: 목록이 답하기 전까지 그 자리는 `--ink-muted`로 "Reading the changes."라고 말하고, 데몬의 거절은 `--state-failed`로 그 자리에 서며 그 아래에는 아무것도 서지 않습니다.
-  to: 보기의 첫 목록이 답하기 전까지 그 자리는 `--ink-muted`로 "Reading the changes."라고 말합니다. 커밋 뒤처럼 같은 보기를 다시 읽는 동안에는 파일들이 그대로 서 있고, diff가 바뀌지 않은 파일은 그려진 채로 남으며, 스크롤한 사람은 읽던 곳에 그대로 있습니다. 데몬의 거절은 `--state-failed`로 파일들의 자리에 서며 그 아래에는 아무것도 서지 않고, 작업을 붙들던 이유가 바뀌면 목록을 다시 읽습니다.
-- change
-  file: docs/design.md
-  section: Components and their states
-  from: The keyboard stays on the column while the editor draws its lines again, as long as the line of the column's stop stays among the lines it draws; a scroll that takes that line out leaves the keyboard on the page (#958).
-  to: The keyboard stays on the column while the editor draws its lines again and while the diff scrolls: where a scroll takes the line of the column's stop out of the drawn lines, its control takes the keyboard back once the line is drawn again, unless the person pressed the pointer or moved the keyboard meanwhile (#958).
-- change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: 편집기가 줄을 다시 그리는 동안에도 열이 멈추는 자리의 줄이 그려지는 줄 안에 있는 한 키보드는 열에 남고, 그 줄을 밖으로 내보내는 스크롤은 키보드를 페이지에 둡니다(#958).
-  to: 편집기가 줄을 다시 그리는 동안에도, diff가 스크롤되는 동안에도 키보드는 열에 남습니다. 스크롤이 열이 멈추는 자리의 줄을 그려지는 줄 밖으로 내보내면, 그사이 사람이 포인터를 누르거나 키보드를 옮기지 않은 한 그 줄이 다시 그려질 때 그 버튼이 키보드를 도로 받습니다(#958).
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  from: Changes 탭은 아직 이 모듈을 거치지 않습니다(#962, #1301).
+  to: Changes 탭은 diff가 바뀌지 않은 파일의 요소를 그대로 두고, 파일을 다시 그릴 때는 자기 규칙으로 키보드를 돌려줍니다. 줄의 코멘트 버튼은 그 줄을 따라가고, 스테이징 버튼은 그 파일의 버튼들 사이에서 있던 자리를 따라갑니다(#962, #1301).
 - change
   file: docs/architecture.md
   section: Screen framework: Electron
   from: The Changes tab does not go through that module yet (#962, #1301).
   to: The Changes tab keeps the elements of a file whose diff did not change, and gives the keyboard back by rules of its own where it draws a file again: a line's comment control goes by its line, and a staging control by its place among the file's controls (#962, #1301).
 - change
-  file: docs/architecture.ko.md
-  section: 화면 프레임워크: Electron
-  from: Changes 탭은 아직 이 모듈을 거치지 않습니다(#962, #1301).
-  to: Changes 탭은 diff가 바뀌지 않은 파일의 요소를 그대로 두고, 파일을 다시 그릴 때는 자기 규칙으로 키보드를 돌려줍니다. 줄의 코멘트 버튼은 그 줄을 따라가고, 스테이징 버튼은 그 파일의 버튼들 사이에서 있던 자리를 따라갑니다(#962, #1301).
-
-- change
-  file: docs/design.md
-  section: Components and their states
-  from: It is greyed only while its own act is on its way.
-  to: It is greyed only while its own act is on its way and, after the answer, until the tab has read its file again, so the second press of a double click does not send the act again.
-- change
-  file: docs/design.md
-  section: Components and their states
-  from: or the commit bar's field where no file is left. | While its act is on its way. |
-  to: or the commit bar's field where no file is left. A hunk's control that a scroll takes out of the drawn lines takes the keyboard back as a line's comment control does. | While its act is on its way and, after the answer, until its file is read again. |
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 목록이 답하기 전까지 그 자리는 `--ink-muted`로 "Reading the changes."라고 말하고, 데몬의 거절은 `--state-failed`로 그 자리에 서며 그 아래에는 아무것도 서지 않습니다.
+  to: 보기의 첫 목록이 답하기 전까지 그 자리는 `--ink-muted`로 "Reading the changes."라고 말합니다. 커밋 뒤처럼 같은 보기를 다시 읽는 동안에는 파일들이 그대로 서 있고, diff가 바뀌지 않은 파일은 그려진 채로 남으며, 스크롤한 사람은 읽던 곳에 그대로 있습니다. 데몬의 거절은 `--state-failed`로 파일들의 자리에 서며 그 아래에는 아무것도 서지 않고, 작업을 붙들던 이유가 바뀌면 목록을 다시 읽습니다.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
-  from: 자기 일이 가는 동안에만 흐려집니다.
-  to: 자기 일이 가는 동안, 그리고 답이 온 뒤에는 탭이 그 파일을 다시 읽을 때까지만 흐려집니다. 그래서 더블 클릭의 두 번째 누름이 같은 일을 다시 보내지 않습니다.
+  from: 편집기가 줄을 다시 그리는 동안에도 열이 멈추는 자리의 줄이 그려지는 줄 안에 있는 한 키보드는 열에 남고, 그 줄을 밖으로 내보내는 스크롤은 키보드를 페이지에 둡니다(#958).
+  to: 편집기가 줄을 다시 그리는 동안에도, diff가 스크롤되는 동안에도 키보드는 열에 남습니다. 스크롤이 열이 멈추는 자리의 줄을 그려지는 줄 밖으로 내보내면, 그사이 사람이 포인터를 누르거나 키보드를 옮기지 않은 한 그 줄이 다시 그려질 때 그 버튼이 키보드를 도로 받습니다(#958).
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
-  from: 남은 파일이 없으면 커밋 막대의 칸이 받습니다. | 자기 일이 가는 동안. |
-  to: 남은 파일이 없으면 커밋 막대의 칸이 받습니다. 스크롤이 그려지는 줄 밖으로 내보낸 hunk의 단추는 줄의 코멘트 버튼처럼 키보드를 도로 받습니다. | 자기 일이 가는 동안, 그리고 답이 온 뒤 그 파일을 다시 읽을 때까지. |
+  from: 자기 일이 가는 동안에만 흐려집니다. 데몬이 거절하면 그 말이 탭의 막대에서 원천의 문장 아래에 `--state-failed`로 서고, 그 작업의 다음 일을 누르거나 그 답이 올 때까지 남습니다. | 단추와 같습니다. | 단추와 같습니다. | — | 고리. Tab이 파일과 그 hunk의 차례로 단추마다 닿습니다. 탭이 목록을 다시 읽은 뒤에는 키보드가 있던 단추의 자리에 선 단추가 키보드를 받고, 그 파일이 빠졌으면 다음이나 앞 파일의 단추가, 남은 파일이 없으면 커밋 막대의 칸이 받습니다. | 자기 일이 가는 동안.
+  to: 자기 일이 가는 동안, 그리고 답이 온 뒤에는 탭이 그 파일을 다시 읽을 때까지만 흐려집니다. 그래서 더블 클릭의 두 번째 누름이 같은 일을 다시 보내지 않습니다. 데몬이 거절하면 그 말이 탭의 막대에서 원천의 문장 아래에 `--state-failed`로 서고, 그 작업의 다음 일을 누르거나 그 답이 올 때까지 남습니다. | 단추와 같습니다. | 단추와 같습니다. | — | 고리. Tab이 파일과 그 hunk의 차례로 단추마다 닿습니다. 탭이 목록을 다시 읽은 뒤에는 키보드가 있던 단추의 자리에 선 단추가 키보드를 받고, 그 파일이 빠졌으면 다음이나 앞 파일의 단추가, 남은 파일이 없으면 커밋 막대의 칸이 받습니다. 스크롤이 그려지는 줄 밖으로 내보낸 hunk의 단추는 줄의 코멘트 버튼처럼 키보드를 도로 받습니다. | 자기 일이 가는 동안, 그리고 답이 온 뒤 그 파일을 다시 읽을 때까지.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: Until the list answers the place says "Reading the changes." in `--ink-muted`, and a refusal of the daemon stands in its place in `--state-failed`, with nothing under it.
+  to: Until a source's first list answers the place says "Reading the changes." in `--ink-muted`. While the source is read again, as after a commit, the files stay, a file whose diff did not change keeps its drawing, and a person who scrolled stays at what they were reading. A refusal of the daemon stands in the place of the files in `--state-failed`, with nothing under it, and the list is read again once what held the work item changed.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: The keyboard stays on the column while the editor draws its lines again, as long as the line of the column's stop stays among the lines it draws; a scroll that takes that line out leaves the keyboard on the page (#958).
+  to: The keyboard stays on the column while the editor draws its lines again and while the diff scrolls: where a scroll takes the line of the column's stop out of the drawn lines, its control takes the keyboard back once the line is drawn again, unless the person pressed the pointer or moved the keyboard meanwhile (#958).
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: It is greyed only while its own act is on its way. A refusal of the daemon stands in the tab's bar in `--state-failed`, under the source's sentence, until the next act of the work item is pressed or answered. | As a button. | As a button. | — | The ring. Tab reaches each control in the order of the files and their hunks. After the tab reads its list again, the control at the place of the one that held the keyboard holds it, or the control of the file after or before where the file left, or the commit bar's field where no file is left. | While its act is on its way.
+  to: It is greyed only while its own act is on its way and, after the answer, until the tab has read its file again, so the second press of a double click does not send the act again. A refusal of the daemon stands in the tab's bar in `--state-failed`, under the source's sentence, until the next act of the work item is pressed or answered. | As a button. | As a button. | — | The ring. Tab reaches each control in the order of the files and their hunks. After the tab reads its list again, the control at the place of the one that held the keyboard holds it, or the control of the file after or before where the file left, or the commit bar's field where no file is left. A hunk's control that a scroll takes out of the drawn lines takes the keyboard back as a line's comment control does. | While its act is on its way and, after the answer, until its file is read again.
 
 ## Removes
 
