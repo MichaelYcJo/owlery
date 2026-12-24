@@ -13,7 +13,7 @@ No choice is left to the build.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | An idea or a minor defect becomes an issue only where it was met, where the code shows its cost, or where the owner asks, and the rest is a line of the report. *Scope* items 1 to 3; R1 | `node scripts/documents-check.mjs`; the search of R1; the proofer's reading of S1 to S7 in the tree. The first framed work item after the merge applies the rule, and its orchestrator takes that reading | |
+| 1 | nothing | An idea or a minor defect becomes an issue only where it was met, where the code shows its cost, or where the owner asks, and the rest is a line of the report. *Scope* items 1 to 3; R1 | `node scripts/documents-check.mjs`; the search of R1; the proofer's reading of S1 to S7 in the tree. The first framed work item after the merge applies the rule, and its orchestrator takes that reading | 7b85f9cba |
 
 ## Overlap with the release
 
