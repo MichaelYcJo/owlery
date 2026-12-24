@@ -23,19 +23,20 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Running } from "../shared/protocol-sessions";
-import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { EarlierStore } from "./archived-record";
 import { branchToAsk } from "./branch-record";
 import { ARCHIVE_CHANGED, type Removal, archivePlanChecked, archiveTaken, keptRestored, restorePlanChecked, restoreTaken } from "./archive-delete";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
+import type { PortClaims } from "./port-claims";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
 import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, type StoredRecord, storedRecord, storedWork } from "./worktree-archive";
 import { readAtStart } from "./start-reads";
 import { type StoredWork, placeOf } from "./worktree-loss";
-import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
+import { type PortsOptions, noBlockSaid } from "./worktree-ports";
 import { beginSetup } from "./worktree-setup";
 
 /** The options of the daemon the archive reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -77,8 +78,8 @@ export interface ArchiveUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
   readBranchNow: (workItemId: number) => void;
-  /** The blocks of ports the ready worktrees hold, which a restored work item's block stands apart from (`ready-worktree.ts#ReadyKeeper.readyPorts`). */
-  readyPorts: () => (WorkItemPorts | null)[];
+  /** The choice of a restored work item's block of ports, held until the work item is stored with it. */
+  portClaims: Pick<PortClaims, "claim">;
   /** Lets go the work item's unsaved edit, which an archive takes with it (`daemon-unsaved-edits.ts#UnsavedEditsSubject.letGo`). */
   letGoUnsavedEdit: (workItemId: number) => void;
 }
@@ -104,7 +105,7 @@ export class ArchiveSubject {
   private readonly ending: ArchiveUses["ending"];
   private readonly queueChange: ArchiveUses["queueChange"];
   private readonly readBranchNow: ArchiveUses["readBranchNow"];
-  private readonly readyPorts: ArchiveUses["readyPorts"];
+  private readonly portClaims: ArchiveUses["portClaims"];
   private readonly letGoUnsavedEdit: ArchiveUses["letGoUnsavedEdit"];
   /** The end of the read of the stores at the daemon's start (`recover`), which never fails: the daemon gives the work items blocks only after it, since a work item whose folder an archive removed takes none. */
   readonly recovered: Promise<void>;
@@ -126,7 +127,7 @@ export class ArchiveSubject {
     this.ending = uses.ending;
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
-    this.readyPorts = uses.readyPorts;
+    this.portClaims = uses.portClaims;
     this.letGoUnsavedEdit = uses.letGoUnsavedEdit;
     // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
     this.recovered = options.runDir === undefined ? Promise.resolve() : this.queueChange(() => this.recover());
@@ -421,9 +422,9 @@ export class ArchiveSubject {
    * the store, restores the work item with a block of ports, which may be
    * another than the one it held before the archive, or none where no block
    * is free, and runs the setup as a `runSetup` does, with that block and
-   * the command the request carries as the one shown. It runs in the queue
-   * of changes, as a creation's choice of a block does, so no two choices
-   * run at once.
+   * the command the request carries as the one shown. It chooses the block
+   * as a creation does (`port-claims.ts#PortClaims.claim`), once the folder
+   * stands, so a restore that is refused or ended before then holds none.
    */
   private async restoreRemoved(socket: WebSocket, message: Extract<ClientMessage, { type: "restoreWorkItem" }>): Promise<void> {
     try {
@@ -440,9 +441,13 @@ export class ArchiveSubject {
       if (refused !== null) throw new Error(refused);
       await restoreFromStore(store, manifest, this.ending.signal);
       this.stores.delete(id);
-      const ports = await chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...this.readyPorts()], this.options.ports);
-      if (ports === null) console.error(noBlockSaid(id, this.options.ports?.pool));
-      this.store.setWorkItem(id, { archivedAt: null, ports });
+      const claim = await this.portClaims.claim();
+      try {
+        if (claim.ports === null) console.error(noBlockSaid(id, this.options.ports?.pool));
+        this.store.setWorkItem(id, { archivedAt: null, ports: claim.ports });
+      } finally {
+        claim.done();
+      }
       this.record.readRecord(held);
       this.record.flushTimes();
       let setup: WorktreeSetup | null = null;

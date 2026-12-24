@@ -12,6 +12,7 @@ import type { ReadyWorktree } from "../src/shared/protocol-repository";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
+import { PortClaims } from "../src/daemon/port-claims";
 import { ReadyKeeper, type ReadyUses } from "../src/daemon/ready-worktree";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { readKeepings } from "./ready-file";
@@ -102,8 +103,11 @@ export function keeperCases() {
     const lists: (ReadyWorktree | null)[] = [];
     const files: ReturnType<typeof readKeepings>[] = [];
     let latest: ReadyKeeper | undefined;
+    // The choice of every block, as the daemon holds it beside the keeper, whose probe refuses no port.
+    const portClaims = new PortClaims({ ports: { refused: () => Promise.resolve(false) } }, { stored: () => [...held, ...(latest?.readyPorts() ?? [])] });
     const uses: ReadyUses = {
       store,
+      portClaims,
       turnGiver: () => giver,
       planDisk: () => room.disk,
       measureFolder: (folder, keep) => {
@@ -126,7 +130,7 @@ export function keeperCases() {
         files.push(readKeepings(made.runDir));
       },
     };
-    const options = { runDir: made.runDir, worktreesRoot: made.root, ports: { refused: () => Promise.resolve(false) }, now: () => AT, readyStart: start };
+    const options = { runDir: made.runDir, worktreesRoot: made.root, now: () => AT, readyStart: start };
     /** A keeper on the run folder, as a daemon's, which the case's end closes. */
     const keeperNow = (): ReadyKeeper => {
       const keeper = new ReadyKeeper(options, uses);
@@ -134,7 +138,7 @@ export function keeperCases() {
       cleanups.push(() => keeper.close());
       return keeper;
     };
-    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, ending, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
+    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, ending, counted, lists, files, portClaims, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
   }
 
   /** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */

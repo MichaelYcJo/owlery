@@ -2,11 +2,12 @@
 // again each chain that rests on its account's usage limit (`Chain.waits`
 // `usage`) at that chain's `resumesAt`, at each change of the limit values
 // the daemon keeps, of the share a person set (`daemon-machine.ts#MachineSubject.usageHold`)
-// and of the account a work item takes, and at the daemon's start, and in one
-// step of the queue of changes starts each chain nothing holds any more and
-// writes again each that rests on another time or sentence
-// (`usage-hold.ts#heldAgain`); and it answers a person's "Start now"
-// (`startPastHold`), whose run reads no hold, nor the run after it where the
+// and of the account a work item takes, and at the daemon's start, and in a
+// turn of each repository, one step of the queue of changes, starts each chain
+// of that repository nothing holds any more and writes again each that rests
+// on another time or sentence (`usage-hold.ts#heldAgain`), so a start that
+// waits in one repository is no part of another's turn; and it answers a
+// person's "Start now" (`startPastHold`), whose run reads no hold, nor the run after it where the
 // first started no session and rested at the end of its route
 // (`usage-hold.ts#pastHoldAfter`). A start the turn asks that is
 // refused stops the chain, and a press refused is answered with why. The
@@ -67,8 +68,8 @@ export interface UsageHoldUses {
 }
 
 export class UsageHoldSubject {
-  // Whether a turn is asked for and has not begun, so a change meanwhile asks for no second one.
-  private queued = false;
+  // The repositories, by their ids, whose turn is asked for and has not begun, so a change meanwhile asks for no second one.
+  private readonly queued = new Set<number>();
   // The timer of the read at the earliest `resumesAt` of the chains that rest on the hold, and the time it reads at.
   private timer: NodeJS.Timeout | undefined;
   private timerAt: number | null = null;
@@ -97,7 +98,7 @@ export class UsageHoldSubject {
     uses.accounts.onWrite(() => this.changed());
     uses.machine.onUsageHold(() => this.changed());
     // The daemon's start reads each chain that rested on the hold when the daemon before it ended (S12).
-    this.turnSoon();
+    for (const { repository } of this.resting()) this.turnSoon(repository.id);
   }
 
   /** The daemon's clock. */
@@ -112,8 +113,8 @@ export class UsageHoldSubject {
 
   /**
    * What a change owes the hold: the timer moved to the earliest `resumesAt`
-   * of the chains that rest on it (`arm`), and a turn (`turnSoon`) where the
-   * hold read now owes one of them a start or a write
+   * of the chains that rest on it (`arm`), and a turn (`turnSoon`) of each
+   * repository where the hold read now owes a chain of it a start or a write
    * (`usage-hold.ts#heldAgain`). The read is the daemon's memory alone, so a
    * write of the store, of the accounts or of the share, and the timer, each
    * ask it, and a write the turn makes owes nothing more.
@@ -122,7 +123,7 @@ export class UsageHoldSubject {
     if (this.isClosed()) return;
     const resting = this.resting();
     this.arm(resting);
-    if (resting.some((held) => held.item.chain !== null && heldAgain(held.item.chain, this.chainStage.usageHoldOf(held)) !== null)) this.turnSoon();
+    for (const held of resting) if (held.item.chain !== null && heldAgain(held.item.chain, this.chainStage.usageHoldOf(held)) !== null) this.turnSoon(held.repository.id);
   }
 
   /** Sets the timer at `RESET_SLACK_MS` after the earliest `resumesAt` of the chains given, where it is not set there already, and clears it where none rests. It does not keep the daemon's process alive. */
@@ -144,20 +145,21 @@ export class UsageHoldSubject {
     this.timer.unref();
   }
 
-  /** Asks for the hold's turn (`turn`), where none is asked for that has not begun, in a step of the queue of changes, so it reads the store after each change queued before it. */
-  private turnSoon(): void {
-    if (this.queued) return;
-    this.queued = true;
+  /** Asks for the hold's turn of one repository (`turn`), where none of it is asked for that has not begun, in a step of the queue of changes of its own, so it reads the store after each change queued before it. */
+  private turnSoon(repositoryId: number): void {
+    if (this.queued.has(repositoryId)) return;
+    this.queued.add(repositoryId);
     void this.queueChange(async () => {
-      this.queued = false;
-      await this.turn();
+      this.queued.delete(repositoryId);
+      await this.turn(repositoryId);
     });
   }
 
   /**
-   * The hold's turn, in one step of the queue of changes: for each chain that
-   * rests on the hold (`resting`) and still does at its place in the turn, it
-   * reads what holds it (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`)
+   * The hold's turn of one repository, in one step of the queue of changes:
+   * for each chain of that repository that rests on the hold (`resting`) and
+   * still does at its place in the turn, it reads what holds it
+   * (`daemon-chain-stage.ts#ChainStageSubject.usageHoldOf`)
    * and does what `usage-hold.ts#heldAgain` owes: it starts the chain, one
    * start after another, or writes it again with the sentence and the time
    * the hold gives. A chain whose work item's pull request merged while it
@@ -166,10 +168,11 @@ export class UsageHoldSubject {
    * `chain-restart.ts#restartStopped` gives it where nothing holds it any
    * more, and with the refusal's sentence alone where a value still holds
    * it. A daemon that closes ends
-   * the turn at its next chain. The timer is set again at the turn's end.
+   * the turn at its next chain. The timer, one for the chains of every
+   * repository, is set again at the turn's end.
    */
-  private async turn(): Promise<void> {
-    for (const { item } of this.resting()) {
+  private async turn(repositoryId: number): Promise<void> {
+    for (const { item } of this.resting().filter(({ repository }) => repository.id === repositoryId)) {
       if (this.isClosed()) return;
       const held = this.store.workItem(item.id);
       const resting = held?.item.chain;

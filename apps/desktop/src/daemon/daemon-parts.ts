@@ -57,6 +57,7 @@ import type { LineCommentStore } from "./line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
+import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -102,6 +103,8 @@ export interface DaemonParts {
   comments: LineCommentStore;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
+  /** The choice of every block of ports, and the hold on each from its choice until it is stored or its making failed. */
+  portClaims: PortClaims;
   /** The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start. */
   ready: ReadyKeeper;
   /** When the daemon first read each block of each work item's record in its state. The record holds no clock. */

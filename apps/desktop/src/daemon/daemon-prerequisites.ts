@@ -5,10 +5,13 @@
 // stored pull requests, and from git's answer of whether the base holds each
 // merge commit, after a fetch of a remote's base where it does not
 // (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
-// `build`, which owes a wait or the merge of the base (`builtAfterAt`); the hold's turn, which reads git outside the queue of changes, and in one step of it writes again the sentence of each chain
-// that rests on the hold and starts each one whose hold passes (`turn`); and
-// which archived work items the resting chains wait for, from each read of the
-// hold (`waitedFor`). The pull request of a work item a chain rests on is read
+// `build`, which owes a wait or the merge of the base (`builtAfterAt`); the
+// hold's turn of each repository, which reads git outside the queue of changes,
+// and in one step of it writes again the sentence of each chain of that
+// repository that rests on the hold and starts each one whose hold passes
+// (`turn`), so a read of git or a fetch that lasts in one repository delays no
+// turn of another; and which archived work items the resting chains wait for,
+// from each read of the hold (`waitedFor`). The pull request of a work item a chain rests on is read
 // whether or not a client is connected: by the watch where it follows the work
 // item (`pull-request-watch.ts#watches`), and, where the work item is archived,
 // by the reads of `archived-pull-request.ts`, which take `waitedFor`. The root
@@ -63,14 +66,14 @@ export interface PrerequisitesUses {
 }
 
 export class PrerequisitesSubject {
-  // What the store held of what the hold reads, at the last write that asked for a turn, and empty since a write at which no chain rested on the hold (`changed`).
-  private seen = "";
-  // Whether a turn is asked for and has not begun, so a write meanwhile asks for no second one.
-  private queued = false;
+  // What the store held of what the hold reads of each repository, by its id, at the last write that asked for a turn of it. A repository is not in it since a write at which no chain of it rested on the hold (`changed`).
+  private readonly seen = new Map<number, string>();
+  // The repositories, by their ids, whose turn is asked for and has not begun, so a write meanwhile asks for no second one.
+  private readonly queued = new Set<number>();
   // The archived work items the last read of each chain's hold found it waiting for, by the id of the chain's work item, where it found any. An entry says nothing of a chain that does not rest on the hold (`waitedFor`).
   private readonly archivedOf = new Map<number, readonly number[]>();
-  /** The hold's turns, one after another, each ending once its step of the queue of changes has: the daemon's close waits for the last (`daemon.ts#Daemon.close`). */
-  turning: Promise<void> = Promise.resolve();
+  // The last turn of each repository, by its id, which the next of that repository waits for. Each ends once its step of the queue of changes has.
+  private readonly turns = new Map<number, Promise<void>>();
   private readonly store: PrerequisitesUses["store"];
   private readonly recordsRead: PrerequisitesUses["recordsRead"];
   private readonly chains: PrerequisitesUses["chains"];
@@ -96,7 +99,12 @@ export class PrerequisitesSubject {
     this.fetches = uses.fetches;
     uses.store.onWrite(() => this.changed());
     // The daemon's start reads each chain that rested on the hold when the daemon before it ended (`frame/design.md` P18 of #917).
-    this.turnSoon();
+    for (const { repository } of this.resting()) this.turnSoon(repository.id);
+  }
+
+  /** Settles once the last turn of every repository has ended, which the daemon's close waits for (`daemon.ts#Daemon.close`). */
+  get turning(): Promise<void> {
+    return Promise.all(this.turns.values()).then(() => undefined);
   }
 
   /**
@@ -121,7 +129,7 @@ export class PrerequisitesSubject {
     const { hold, base } = await this.holdOf(held, inside, head);
     this.keepArchived(held.item.id, hold);
     if (hold.waits) {
-      void this.chains.get(held.item.id)?.catch(() => undefined).then(() => this.turnSoon());
+      void this.chains.get(held.item.id)?.catch(() => undefined).then(() => this.turnSoon(held.repository.id));
       return { is: "waits", says: hold.says };
     }
     const { item } = held;
@@ -158,62 +166,72 @@ export class PrerequisitesSubject {
   }
 
   /**
-   * What a write of the store owes the hold: nothing where no chain rests on
-   * it, and otherwise a turn (`turnSoon`) where the store now holds another
-   * value of what the hold reads of it, each work item's repository, base,
-   * branch, archive, chain's state, marks and sentence of a stop, and its pull
-   * request's number, state and merge commit. So a creation, an archive, a
+   * What a write of the store owes the hold: for each repository a chain of
+   * which rests on it, a turn (`turnSoon`) where the store now holds another
+   * value of what the hold reads of that repository, each of its work items'
+   * base, branch, archive, chain's state, marks and sentence of a stop, and
+   * pull request's number, state and merge commit, and for no other one. So a creation, an archive, a
    * restore, a removal, a chain that stops, and a pull request stored in
    * another state each owe one while a chain rests on it, and a sentence the
    * turn writes again owes none. A run writes its chain's rest before it has
    * ended, so that write owes one only for another chain at rest, and the
    * run's end asks for this chain's (`builtAfterAt`). At a write that leaves
-   * no chain at rest on it, what the store held at an earlier one is
-   * forgotten, so the next write that leaves one at rest owes a turn though
-   * the store then holds the same again, as after an archive of the one work
+   * no chain of a repository at rest on it, what the store held of that
+   * repository at an earlier one is forgotten, so the next write that leaves
+   * one at rest owes a turn though the store then holds the same again, as after an archive of the one work
    * item that waited, for whose chain the turn under way then does nothing,
    * and its restore.
    */
   private changed(): void {
-    if (this.resting().length === 0) {
-      this.seen = "";
-      return;
+    const waiting = new Set(this.resting().map(({ repository }) => repository.id));
+    for (const id of this.seen.keys()) if (!waiting.has(id)) this.seen.delete(id);
+    if (waiting.size === 0) return;
+    const all = this.store.workItems();
+    for (const id of waiting) {
+      const now = this.readOf(all.filter(({ repository }) => repository.id === id));
+      if (now === this.seen.get(id)) continue;
+      this.seen.set(id, now);
+      this.turnSoon(id);
     }
-    const now = JSON.stringify(
-      this.store.workItems().map(({ item, repository }) => {
+  }
+
+  /** What the hold reads of the store of the work items given, as one text two reads are compared by (`changed`). */
+  private readOf(held: readonly Held[]): string {
+    return JSON.stringify(
+      held.map(({ item }) => {
         const { chain, pullRequest } = item;
-        return [item.id, repository.id, item.baseBranch, item.branch, item.archivedAt !== null, chain?.state, chain?.atEnd, chain?.waits, chain?.state === "stopped" ? chain.says : null, pullRequest?.number, pullRequest?.state, pullRequest?.mergeCommit];
+        return [item.id, item.baseBranch, item.branch, item.archivedAt !== null, chain?.state, chain?.atEnd, chain?.waits, chain?.state === "stopped" ? chain.says : null, pullRequest?.number, pullRequest?.state, pullRequest?.mergeCommit];
       }),
     );
-    if (now === this.seen) return;
-    this.seen = now;
-    this.turnSoon();
   }
 
   /**
-   * Asks for the hold's turn (`turn`), where none is asked for that has not
-   * begun. The turn begins in a step of the queue of changes, so it reads the
-   * store after each change queued before it, and after the turn before it
-   * ended (`turning`); the step itself waits for nothing, so the turn's reads
-   * of git and its fetches hold back no change queued after it.
+   * Asks for the hold's turn of one repository (`turn`), where none of it is
+   * asked for that has not begun. The turn begins in a step of the queue of
+   * changes, so it reads the store after each change queued before it, and
+   * after that repository's turn before it ended; the step itself waits for
+   * nothing, so the turn's reads of git and its fetches hold back no change queued after it.
    */
-  private turnSoon(): void {
-    if (this.queued) return;
-    this.queued = true;
+  private turnSoon(repositoryId: number): void {
+    if (this.queued.has(repositoryId)) return;
+    this.queued.add(repositoryId);
     void this.queueChange(async () => {
-      this.turning = this.turning
-        .then(async () => {
-          this.queued = false;
-          await this.turn();
-        })
-        .catch(() => undefined);
+      this.turns.set(
+        repositoryId,
+        (this.turns.get(repositoryId) ?? Promise.resolve())
+          .then(async () => {
+            this.queued.delete(repositoryId);
+            await this.turn(repositoryId);
+          })
+          .catch(() => undefined),
+      );
     });
   }
 
   /**
-   * The hold's turn: for each chain that rests on the hold (`resting`), it
-   * reads the hold at the worktree's head (`holdOf`) outside the queue of
-   * changes, and then, in one step of that queue, for each chain read that
+   * The hold's turn of one repository: for each chain of that repository
+   * that rests on the hold (`resting`), it reads the hold at the worktree's
+   * head (`holdOf`) outside the queue of changes, and then, in one step of that queue, for each chain read that
    * still rests as it did before the read, is not archived, runs no run and
    * stands in the store, writes it again with the sentence where the hold
    * holds and the sentence is another, and starts it where the hold passes,
@@ -231,9 +249,9 @@ export class PrerequisitesSubject {
    * it arranges the watch's next turn, which reads their pull requests. A daemon that closes
    * ends the turn at its next chain, and its step then starts nothing.
    */
-  private async turn(): Promise<void> {
+  private async turn(repositoryId: number): Promise<void> {
     const read: { id: number; resting: Chain; hold: Hold | null }[] = [];
-    for (const held of this.resting()) {
+    for (const held of this.resting().filter(({ repository }) => repository.id === repositoryId)) {
       if (this.isClosed()) return;
       const { item } = held;
       const resting = item.chain;
