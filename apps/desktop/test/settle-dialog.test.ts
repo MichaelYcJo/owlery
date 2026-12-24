@@ -86,7 +86,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     await app.click("#work-item-create");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
     // The repository holds no check, so its registration offers to set one up, which the case lets go.
-    await app.until(`document.getElementById("records-dialog").open`, "the dialog of the records and the check");
+    await app.until(`document.getElementById("records-dialog").open && document.querySelectorAll("#records-files .path").length > 0`, "the dialog of the records and the check with a file of its plan");
     await app.click("#records-cancel");
     await app.until(`!document.getElementById("records-dialog").open`, "the dialog of the records and the check closed");
   }, 120_000);

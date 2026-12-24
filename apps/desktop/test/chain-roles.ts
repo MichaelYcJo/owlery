@@ -500,6 +500,9 @@ export function judges(prompt: string): string {
   return Array.from({ length: questions }, (_, index) => rulingBlock(index + 1, "answered", `The frame answers question ${String(index + 1)}.`, "Read in `frame/design.md`.")).join("\n");
 }
 
+/** An orchestrator that judges a route left to it as `route`, with how to look at the change where that is `direct`, and answers every other prompt as `judges` does. */
+export const judgesRoute = (route: "whole" | "inspection" | "review" | "direct") => (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `I read the issue and the diff.\n\n\`\`\`iadd\nroute: ${route}\ngrounds: One file's greeting changes.\n${route === "direct" ? "look: Open `feature.txt` and read the greeting.\n" : ""}\`\`\`\n` : judges(prompt));
+
 /** The answer of the proofer that does its part: round 1 holds finding 1, and each later round confirms finding 1 of the round before it. */
 export function proofs(given: { round: number; heading: string; target: string }): string {
   return given.round === 1 ? roundRecord(given.heading, given.target, [1]) : roundRecord(given.heading, given.target, [], [`round-${String(given.round - 1)}#1`]);

@@ -35,6 +35,8 @@ export interface RecordsWords {
   head: string;
   /** What Owlery does in the repository and what is out of scope, said whatever the plan holds. */
   scope: string;
+  /** "Reading the records place…" until the first plan or its refusal is read, and empty from then on. */
+  reading: string;
   /** Of a plan that moves the check: the version the workflow fetches the check at and the version the commit moves it to. Empty otherwise. */
   move: string;
   /** The branch and the subject of the commit a setup or a move makes, or empty where it makes none. */
@@ -54,6 +56,9 @@ export interface RecordsWords {
   submit: { shown: boolean; enabled: boolean; label: string };
   cancel: string;
 }
+
+/** What the dialog of the records place says until its first plan or its refusal is read. */
+export const READING_SAYS = "Reading the records place…";
 
 /** What the dialog of the records place says of the inspection check a workflow posts, by the workflow's path: it posts `inspection`, which an administrator makes required on GitHub. Nothing for no workflow. */
 function requiredCheck(workflow: string | null): string {
@@ -126,7 +131,8 @@ function unreadSays(plan: RecordsPlan): NonNullable<RecordsWords["unread"]> {
  * What the dialog of the records place says of a repository, given the plan
  * the daemon answered with, or null until it answers, the command the field
  * holds, and the command the plan was asked for. The scope's sentence
- * stands before anything is written, whatever the plan holds. A plan that
+ * stands before anything is written, whatever the plan holds, and under it,
+ * until the daemon answers the first plan, that the dialog reads. A plan that
  * writes a file is shown whole, and the button that commits is on only
  * where the plan is of the command the field holds, is not blocked, and
  * writes no `config.json` with an empty command. A plan that writes none
@@ -161,8 +167,8 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
   const scope = "Owlery commits work records to this repository. A repository that cannot keep work records in its tree is out of scope for Owlery.";
   const label = "Broad gate command";
   const off = { shown: true, enabled: false, label: "Set up and commit" };
-  const unplanned = { head, scope, move: "", commit: "", files: [], unread: null, holds: [], gate: { shown: false, enabled: false, label, value: "", says: "" }, required: "", cancel: "Not now" };
-  if (plan === null) return { ...unplanned, blocked: "", submit: off };
+  const unplanned = { head, scope, reading: "", move: "", commit: "", files: [], unread: null, holds: [], gate: { shown: false, enabled: false, label, value: "", says: "" }, required: "", cancel: "Not now" };
+  if (plan === null) return { ...unplanned, reading: READING_SAYS, blocked: "", submit: off };
   if ("error" in plan) return { ...unplanned, blocked: plan.error, submit: off };
   const held = recordsOf(repository);
   const config = plan.files.find((file) => file.path.endsWith("/config.json"));
@@ -224,6 +230,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
   return {
     head,
     scope,
+    reading: "",
     move: move === null ? "" : moveSays(workflow ?? "", move, held),
     commit,
     blocked: plan.blocked ?? "",

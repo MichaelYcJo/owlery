@@ -1,15 +1,18 @@
-// layer: logic
+// layer: process
 // The folder `pr-check/` at the top of the repository, read in the tree:
 // every script `chain_check.py` loads, at the path the check reaches it by,
-// and AgenticSeal's licence kept beside the scripts it took, with the notice
-// that names where they started. The check's runs over a work item's
+// AgenticSeal's licence kept beside the scripts it took, with the notice
+// that names where they started, and what a direct run of a copy of the
+// folder writes into it. The check's runs over a work item's
 // records stand in `pr-check-records.test.ts`.
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
 import { MARKER } from "./pr-check-cases";
+import { temporaryRepository } from "./repositories";
 
 const PR_CHECK = ownPath("pr-check", __filename);
 
@@ -39,5 +42,27 @@ describe("the pr-check folder", () => {
     expect(licence).toContain("The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.");
     const notice = read("README.md");
     for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
+  });
+
+  it("holds no bytecode after a direct run of the check, and a run whose PYTHONPYCACHEPREFIX names a folder keeps it there (S12 of #1148)", () => {
+    const { base, repo, remove } = temporaryRepository();
+    try {
+      const copy = join(base, "pr-check");
+      cpSync(PR_CHECK, copy, { recursive: true, filter: (path) => !path.endsWith("__pycache__") });
+      const compiled = (folder: string): string[] => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".pyc"));
+      const run = (env: Record<string, string>): void => {
+        const ran = spawnSync("python3", [join(copy, "skills", "code-review", "scripts", "chain_check.py"), "--baseline", "main"], { cwd: repo, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: base, ...env } });
+        if (ran.error) throw ran.error;
+        expect(ran.status, ran.stderr).toBe(0);
+      };
+      run({});
+      expect(compiled(copy)).toEqual([]);
+      const kept = join(base, "bytecode");
+      run({ PYTHONPYCACHEPREFIX: kept });
+      expect(compiled(kept).some((path) => path.includes("sibling"))).toBe(true);
+      expect(compiled(copy)).toEqual([]);
+    } finally {
+      remove();
+    }
   });
 });

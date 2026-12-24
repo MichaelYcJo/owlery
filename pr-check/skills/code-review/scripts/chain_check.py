@@ -234,6 +234,11 @@ if __name__ == "__main__":
         _stream = getattr(sys, _name, None)
         if hasattr(_stream, "reconfigure"):
             _stream.reconfigure(encoding="utf-8", errors=_errors)
+    # A direct run writes no bytecode beside its sources, which stand in a
+    # person's worktree. Python writes it where `PYTHONPYCACHEPREFIX` names a
+    # folder for it, as the suite's cases do.
+    if sys.pycache_prefix is None:
+        sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "..", "..", "..", "lib")

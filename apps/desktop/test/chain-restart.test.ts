@@ -9,9 +9,11 @@
 // again end to end through a daemon, a cut stage's process group, its ledger
 // entry and the order of its close among them, stand in
 // `chain-route-change.test.ts`, `chain-judgments.test.ts`,
-// `chain-handover-cut.test.ts` and `chain-start.test.ts`.
+// `chain-handover-cut.test.ts`, `chain-route-left.test.ts` and `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
+import { PARKED_SAYS } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { BATCH_WAITS, QUESTIONS_WAIT } from "../src/daemon/chain-start-refusal";
 import { LEDGER_STAGES, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
 import type { Chain, ChainStage, ChainStageKind } from "../src/shared/protocol-chain";
 import type { LoggedUsage } from "../src/daemon/adapters/adapter";
@@ -61,6 +63,16 @@ describe("the chain stored where a start again is refused", () => {
     const held = chain("rested", [stage("round")], { waits: "usage", resumesAt: NOW });
     expect(restartStopped(held, "usage", why, now)).toEqual({ ...held, state: "stopped", says: "The chain did not start again once the usage limit no longer held it. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(read).toBe(4);
+  });
+
+  it("rests a chain the daemon's end cut `parked` where its own open questions refuse the start, of its batch or not, and stops one of another start or refused for another reason (#1941)", () => {
+    const now = () => NOW;
+    const cut = chain("stopped", [CUT]);
+    for (const why of [BATCH_WAITS, QUESTIONS_WAIT]) {
+      expect(restartStopped(cut, "cut", why, now)).toEqual({ ...cut, state: "parked", says: PARKED_SAYS, since: NOW });
+      for (const from of ["parked", "rested", "usage"] as const) expect(restartStopped(cut, from, why, now)?.state, from).toBe("stopped");
+    }
+    expect(restartStopped(cut, "cut", `${BATCH_WAITS} Another work item waits.`, now)?.state).toBe("stopped");
   });
 
   it("stores none where the work item holds no chain, and reads no time", () => {

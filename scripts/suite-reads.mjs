@@ -64,8 +64,8 @@ export const PATH_READERS = {
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
-  // A case bundles the daemon it ends in a process of its own, whose imports are followed too.
-  "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/chain-judgment-cut.test.ts"],
+  // A helper bundles the daemon a case ends in a process of its own, whose imports are followed too.
+  "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/killed-commit.ts"],
   // A case bundles the runner of its own process, whose imports are followed too.
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
@@ -133,6 +133,7 @@ export const PATH_READERS = {
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
+  "scripts/records-check.mjs": ["apps/desktop/test/records-check.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pull-request-checks-titles.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
@@ -155,6 +156,7 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-test-runner.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
     "apps/desktop/test/record-texts.ts",
+    "apps/desktop/test/records-check.test.ts",
     "apps/desktop/test/records-place-workflow-text.test.ts",
     "apps/desktop/test/round-record.test.ts",
     "apps/desktop/test/shared-state.test.ts",

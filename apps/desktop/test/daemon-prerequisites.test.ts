@@ -28,6 +28,7 @@ import { answered, builds, clean, givenInspection, judges, noted, planOf, runSec
 import { issueText } from "./daemon-archive-cases";
 import { HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, write } from "./chain-work-item";
+import { merged } from "./merged-by-hand";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until, within } from "./waits";
@@ -698,6 +699,29 @@ describe("a build waits for the work it is built after, and starts once that wor
     const next = await restart(() => gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(view(2, "MERGED").out) as object), mergeCommit: { oid: merge } }) }));
     await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
     expect(new Set(gh.calls().slice(before).map((call) => `${call[0] ?? ""} ${call[1] ?? ""}`))).toEqual(new Set(["pr list", "pr view"]));
+  });
+
+  it("starts the build that waits for an archived work item once the look finds the pull request a person opened and merged of its branch between two looks, where the archive removed its folder and the person deleted its local branch (#1943, S9, round 1 finding 1)", async () => {
+    const { adapter } = noted(framesAfterFirst(() => {}));
+    const { c, gh, made, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    const { branch, pullRequest } = c().workItem(first)!;
+    const at = pullRequest!.head;
+    const shown = (state: string) => ({ number: 1, url: PULL_REQUEST_URL, state, isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] });
+    gh.answer("view", { out: JSON.stringify(shown("CLOSED")) });
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "closed" ? true : undefined));
+    await archive(c, first, true);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
+    // The person opens another pull request of the branch and merges it before a look lists it open, and deletes the local branch, whose remote-tracking one stands.
+    git(made.repo, "branch", "--quiet", "-D", branch!);
+    git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#7)");
+    const pull = merged(git(made.repo, "rev-list", "--reverse", `main~1..${at}`).trim().split("\n"), git(made.repo, "rev-parse", "HEAD").trim(), { headRefName: branch });
+    gh.answer("view", { out: JSON.stringify({ ...shown("MERGED"), ...pull }) });
+    gh.answer("merged", { out: JSON.stringify([pull]) });
+    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+    expect(c().workItem(first)).toMatchObject({ archivedAt: expect.any(Number) as number, pullRequest: { number: 7, state: "merged", pushed: "" } });
   });
 
   it("holds each of two work items whose plans name each other with a sentence that names the ring, reading the other's plan at its branch, and builds neither (P8)", async () => {

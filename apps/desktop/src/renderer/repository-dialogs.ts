@@ -1,7 +1,9 @@
 // The dialogs of a repository: its settings, with the plan that lists its
 // bases, the row that keeps a worktree ready and the box that settles its releases, the dialog that takes its icon, the dialog of its new group, and
 // the list of the hidden repositories, each with the button that shows it
-// again. What each says is a function of a module of ./view/.
+// again. What each says is a function of a module of ./view/. The settings
+// take the answer to their plan through the window's hold (./press), so a
+// press in them acts on what the person saw under it.
 import { byId, held, request, send } from "./shared";
 import { keepKeyboard } from "./keyboard";
 import { accountChoices, offersAccounts } from "./view/accounts";
@@ -10,6 +12,7 @@ import { type PlanAnswered } from "./view/plan";
 import { keepReadyField, readyRow } from "./view/ready-worktree";
 import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
 import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
+import type { DrawHold } from "./press";
 
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
 const settingsName = byId<HTMLInputElement>("settings-name");
@@ -37,6 +40,7 @@ let groupOf: number | undefined;
 // The plan the settings dialog asked for, to list the repository's bases: its request, and what the daemon answered.
 let settingsPlanRequest: number | undefined;
 let settingsPlan: PlanAnswered | null = null;
+let hold: DrawHold;
 
 /** The last part of a folder's path, which names a repository a person gave no name. */
 function lastPart(folder: string): string {
@@ -109,17 +113,19 @@ export function openSettings(repositoryId: number): void {
   send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
 }
 
-/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
+/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows, once a held press has ended, unless the dialog closed or opened anew by then. It answers whether the message was of that plan. */
 export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
   if (requestId !== settingsPlanRequest) return false;
-  settingsPlanRequest = undefined;
-  if (!settingsDialog.open) return true;
-  settingsPlan = plan;
-  // The base a person chose while the daemon was asked stays chosen.
-  showSettingsBases(settingsBase.value);
-  settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
-  if ("error" in plan) SETTINGS.error.textContent = plan.error;
-  showSettingsReady(false);
+  hold.draw(() => {
+    if (requestId !== settingsPlanRequest || !settingsDialog.open) return;
+    settingsPlanRequest = undefined;
+    settingsPlan = plan;
+    // The base a person chose while the daemon was asked stays chosen.
+    showSettingsBases(settingsBase.value);
+    settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
+    if ("error" in plan) SETTINGS.error.textContent = plan.error;
+    showSettingsReady(false);
+  });
   return true;
 }
 
@@ -181,8 +187,9 @@ export function openHidden(): void {
   hiddenDialog.showModal();
 }
 
-/** Wires the buttons of the settings dialog, the icon's dialog, the dialog of a new group and the list of the hidden repositories. */
-export function initRepositoryDialogs(): void {
+/** Wires the buttons of the settings dialog, the icon's dialog, the dialog of a new group and the list of the hidden repositories, with the window's hold. */
+export function initRepositoryDialogs(draws: DrawHold): void {
+  hold = draws;
   byId("settings-cancel").addEventListener("click", () => settingsDialog.close());
   byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
     event.preventDefault();

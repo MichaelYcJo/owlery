@@ -1,11 +1,12 @@
-// The daemon of `chain-judgment-cut.test.ts` in a process of its own, so the
-// case can end that process with `SIGKILL` while git holds the commit of a
-// round's settlement, as a crash ends the app's daemon. The case bundles this
+// The daemon of `killed-commit.ts` in a process of its own, so a case can end
+// that process with `SIGKILL` while git holds the commit of a round's
+// settlement or of a judged route, as a crash ends the app's daemon. That helper bundles this
 // file with esbuild and runs it with the Node it runs on itself, which is
 // Electron's. The environment names the run folder (`OWLERY_CUT_RUN`), the
 // folder the worktrees are made in (`OWLERY_CUT_WORKTREES`), the stand-in for
-// `gh` (`OWLERY_CUT_GH`) and the token (`OWLERY_CUT_TOKEN`). Every role is
-// the fake adapter's (`chain-roles.ts#settlesRoundOne`), so it starts no
+// `gh` (`OWLERY_CUT_GH`), the token (`OWLERY_CUT_TOKEN`) and the judgment the
+// case cuts (`OWLERY_CUT_JUDGES`), `settlement` or `route`. Every role is
+// the fake adapter's (`chain-roles.ts#settlesRoundOne`, `#judgesRoute`), so it starts no
 // agent. Once it listens it starts the chain of work item 1 as the person's
 // start does (`Daemon#startChain`), and prints one line of JSON: `started`,
 // or `refused` with the sentence. It closes the daemon, which ends or waits
@@ -13,7 +14,7 @@
 // of it outlives the case that holds the input.
 import { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { roles, settlesRoundOne } from "./chain-roles";
+import { judgesRoute, roles, settlesRoundOne } from "./chain-roles";
 import { NOW, VERSION } from "./chain-work-item";
 
 /** The value of the variable `name`, and a throw where it is not set. */
@@ -28,7 +29,7 @@ async function main(): Promise<void> {
     token: needed("OWLERY_CUT_TOKEN"),
     runDir: needed("OWLERY_CUT_RUN"),
     paneKinds: PANE_KINDS,
-    roleAdapter: roles(settlesRoundOne()),
+    roleAdapter: roles(needed("OWLERY_CUT_JUDGES") === "route" ? { orchestrator: judgesRoute("direct") } : settlesRoundOne()),
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
     worktreesRoot: needed("OWLERY_CUT_WORKTREES"),
     now: () => NOW,

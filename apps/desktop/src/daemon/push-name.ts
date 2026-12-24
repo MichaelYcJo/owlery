@@ -8,15 +8,20 @@
 // request of this repository with it as its head, and otherwise the branch of
 // the local branch's own name. The name the upstream gives is told beside it,
 // since a pull request opened from that branch may have merged, and the sending
-// asks for the merged ones of both names before it opens one (#1899).
+// asks for the merged ones of both names before it opens one (#1899). A name
+// the upstream still gives though the clone pruned its remote-tracking branch
+// is told apart (`PushName.pruned`), since the push and the open pull requests
+// pass over it, and the sending asks for its merged ones alone (#1953).
 import { type GitHubCli, type Listed, openPullRequests } from "./github";
+import type { PrunedName } from "./merged-of-branch";
 import { branchRefs, pushedTo } from "./pull-request-find";
 import { directoryFromTop } from "./record-source";
 
-/** Where a push of a work item's branch goes: the branch of the remote, the one the upstream names (`pull-request-find.ts#pushedTo`), which is the local name where it names no other, and the open pull requests `gh` listed with it as their head before the push, or null where nothing was listed of that branch. */
+/** Where a push of a work item's branch goes: the branch of the remote, the one the upstream names (`pull-request-find.ts#pushedTo`), which is the local name where it names no other, the name a pruned upstream still gives, or null where it gives none (`pull-request-find.ts#BranchRefs.pruned`), and the open pull requests `gh` listed with the branch as their head before the push, or null where nothing was listed of that branch. */
 export interface PushName {
   name: string;
   upstream: string;
+  pruned: PrunedName | null;
   listed: Listed[] | null;
 }
 
@@ -51,24 +56,30 @@ export class UpstreamUnlisted extends Error {
  * exactly one of them is not a fork's: a branch the person deleted on GitHub
  * may still be the upstream (#1473, round 1), and a branch with several pull
  * requests holds none that is the work item's alone. Otherwise it gives the
- * local name. It throws `UpstreamUnread` where git cannot be read for the
+ * local name. It lists nothing of a name a pruned upstream gives, and tells it
+ * with the work item's directory beside whichever branch it gives. It throws `UpstreamUnread` where git cannot be read for the
  * branch's refs, and `UpstreamUnlisted` where `cli` or the list throws.
  */
 export async function pushName(given: { worktree: string; branch: string; baseBranch: string | null; cli: () => GitHubCli }): Promise<PushName> {
   const { worktree, branch, baseBranch } = given;
+  const directory = directoryFromTop({ worktree, branch });
   let upstream: string;
+  let pruned: PrunedName | null;
   try {
-    upstream = pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch, directory: directoryFromTop({ worktree, branch }) }]), baseBranch);
+    const refs = await branchRefs(worktree, [{ branch, baseBranch, directory }]);
+    upstream = pushedTo(branch, refs, baseBranch);
+    const name = refs.pruned.get(branch);
+    pruned = name === undefined || directory === null ? null : { name, directory };
   } catch (error) {
     const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
     throw new UpstreamUnread(line === undefined ? null : line.trim());
   }
-  if (upstream === branch) return { name: branch, upstream, listed: null };
+  if (upstream === branch) return { name: branch, upstream, pruned, listed: null };
   let there: Listed[];
   try {
     there = await openPullRequests(given.cli(), upstream);
   } catch (error) {
     throw new UpstreamUnlisted(upstream, error instanceof Error ? error.message : String(error));
   }
-  return there.filter((each) => !each.fromFork).length === 1 ? { name: upstream, upstream, listed: there } : { name: branch, upstream, listed: null };
+  return there.filter((each) => !each.fromFork).length === 1 ? { name: upstream, upstream, pruned, listed: there } : { name: branch, upstream, pruned, listed: null };
 }

@@ -107,7 +107,8 @@ describe("work items", () => {
     writeFileSync(join(created.workItem.worktree, "one.txt"), "one\n");
     git(created.workItem.worktree, "add", "one.txt");
     git(created.workItem.worktree, "commit", "--quiet", "-m", "add one");
-    const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 2);
+    // A read that began before the verdict was written can list the second commit with no verdict, so the case waits for lists that carry both (#1961).
+    const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 2 && m.workItems[0].recorded?.verdict != null);
     // A look, so that `ready` carries one; the `attach` after it is answered once the daemon has handled both.
     c.send({ type: "looked" });
     c.send({ type: "attach", id: created.session.id });

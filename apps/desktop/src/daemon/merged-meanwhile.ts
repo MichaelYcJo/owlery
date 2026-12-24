@@ -17,12 +17,14 @@
 // (`daemon-pull-request.ts#PullRequestSubject.storeRead`), and a read that
 // finds none stores nothing. A merge of an archived work item is not stored
 // here: `archived-pull-request.ts` finds one while a resting chain waits for
-// it. The pull request's subject
+// it. The look for a repository's pull requests has the merged one it found of
+// a work item's branch read and stored here too (`MergedMeanwhile.adopt`,
+// `pull-request-find.ts#PullRequestFind`, #1943). The pull request's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) builds it once.
 import type { PullRequest } from "../shared/protocol-github";
 import { ChainStop } from "./chain/says";
 import { type GitHubCli, viewPullRequest } from "./github";
-import { mergedOfBranch } from "./merged-of-branch";
+import { type PrunedName, mergedOfBranch } from "./merged-of-branch";
 import type { Held, RepositoryStore } from "./repositories";
 import { baseTestRunner } from "./test-runner";
 
@@ -40,10 +42,12 @@ export interface MergedMeanwhileUses {
   isClosed: () => boolean;
 }
 
-/** The branch a pull request is about to be opened of: the head sent, by its id, and the names the remote may hold its merged pull requests under, the one the head was pushed to first. */
+/** The branch a pull request is about to be opened of: the head sent, by its id, the names the remote may hold its merged pull requests under, the one the head was pushed to first, the name its upstream still gives though the clone pruned that name's remote-tracking branch, or null where it gives none (`pruned`), and the branch the pull request would merge into, as GitHub names it, or null where the work item has no base branch (`base`). */
 export interface SentBranch {
   head: string;
   names: readonly string[];
+  pruned: PrunedName | null;
+  base: string | null;
 }
 
 export class MergedMeanwhile {
@@ -79,8 +83,8 @@ export class MergedMeanwhile {
   /**
    * What is asked right before a pull request is opened for the work item:
    * the stored one (`storedUnmerged`), and then, whether or not one is stored,
-   * the merged pull requests of the branch's names
-   * (`merged-of-branch.ts#mergedOfBranch`), since a person can open one and
+   * the merged pull requests of the branch's names into the branch the new one
+   * would merge into (`merged-of-branch.ts#mergedOfBranch`), since a person can open one and
    * merge it while the daemon looks for none. The one that is the branch's own
    * is read by its address and stored (`readFound`). It throws, with the
    * second half of a sentence, where either merged, where a list or a read
@@ -94,19 +98,24 @@ export class MergedMeanwhile {
     const { worktree, baseCommit, createdAt, pullRequest } = held.item;
     let found: Awaited<ReturnType<typeof mergedOfBranch>>;
     try {
-      found = await mergedOfBranch({ cli: await this.uses.cli(held), worktree, names: sent.names, head: sent.head, start: baseCommit, made: createdAt });
+      found = await mergedOfBranch({ cli: await this.uses.cli(held), worktree, names: sent.names, pruned: sent.pruned, head: sent.head, start: baseCommit, made: createdAt, base: sent.base });
     } catch (error) {
       throw new Error(`Owlery could not tell whether a pull request of the branch merged already, so it opens none: ${whyOf(error)}`);
     }
     if (this.uses.isClosed()) throw new Error("the daemon closed");
     if (found === null) return;
+    const began = pullRequest?.url;
     try {
-      await this.readFound(held, found.url, pullRequest?.url);
+      const stored = await this.readFound(held, found.url, () => {
+        const item = this.uses.store.workItem(workItemId)?.item;
+        return item?.archivedAt === null && item.pullRequest?.url === began;
+      });
+      if (stored) this.uses.broadcastInbox();
     } catch (error) {
-      throw new Error(`the branch's pull request #${String(found.number)} merged and was not read, so Owlery opens no other: ${whyOf(error)}`);
+      throw new Error(`the branch's pull request ${mergedSays(found)} and was not read, so Owlery opens no other: ${whyOf(error)}`);
     }
     if (this.uses.isClosed()) throw new Error("the daemon closed");
-    throw new Error(`the branch's pull request #${String(found.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
+    throw new Error(`the branch's pull request ${mergedSays(found)}, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
   }
 
   /**
@@ -129,7 +138,7 @@ export class MergedMeanwhile {
     if (this.uses.isClosed()) throw new Error("the daemon closed");
     const now = this.stored(workItemId);
     const merged = [read, now].find((each) => each?.state === "merged");
-    if (merged) throw new Error(`the work item's pull request #${String(merged.number)} merged, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
+    if (merged) throw new Error(`the work item's pull request ${mergedSays(merged)}, so Owlery opens no other; a pull request of commits made after that merge is one to open by hand`);
     if (now !== null && now.url !== stored.url) await this.storedUnmerged(workItemId);
   }
 
@@ -163,27 +172,48 @@ export class MergedMeanwhile {
   }
 
   /**
-   * Reads the merged pull request at the address, which the list found of the
-   * work item's branch, from GitHub, stores it with the work item and sends
-   * the lists. The commit pushed is the empty string, as the look stores one
+   * Reads and stores the merged pull request at the address that the look
+   * found for a work item that is not archived, and answers whether it stored
+   * it (`readFound`): the look's turn sends the lists after one was. It asks
+   * nothing where `stands` does not hold, as where the work item left the
+   * look. It throws nothing: where the read fails, the log says why unless the
+   * daemon closed, and nothing is stored.
+   */
+  async adopt(held: Held, url: string, stands: () => boolean): Promise<boolean> {
+    if (!stands()) return false;
+    try {
+      return await this.readFound(held, url, stands);
+    } catch (error) {
+      if (!this.uses.isClosed()) console.error(`the merged pull request of work item ${String(held.item.id)} was not read: ${whyOf(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Reads the merged pull request at the address, which a list found of the
+   * work item's branch, from GitHub, stores it with the work item, and answers
+   * whether it did. The commit pushed is the empty string, as the look stores one
    * Owlery sent nothing to, and the stored one's where that is at the same
-   * address. It stores nothing where the daemon closed, or the work item was
-   * archived, deleted or stores a merged pull request or another than `began`,
-   * the address it stored when the list was asked, by then.
+   * address. It stores nothing where, by then, the daemon closed, the work
+   * item was deleted or stores a merged pull request, or `stands`, which says
+   * whether the work item is as it was when the list was asked, does not hold.
    * It throws where the call fails, its answer does not read or gives a pull
    * request that is not merged.
    */
-  private async readFound(held: Held, url: string, began: string | undefined): Promise<void> {
+  private async readFound(held: Held, url: string, stands: () => boolean): Promise<boolean> {
     const { id } = held.item;
     const { inspected: _, ...viewed } = await viewPullRequest(await this.uses.cli(held), url, (base) => baseTestRunner(held.item, base));
     if (viewed.state !== "merged") throw new Error(`gh pr view gave it ${viewed.state}`);
     const item = this.uses.store.workItem(id)?.item;
     const current = item?.pullRequest;
-    if (this.uses.isClosed() || item?.archivedAt !== null || current?.url !== began || current?.state === "merged") return;
+    if (this.uses.isClosed() || item === undefined || current?.state === "merged" || !stands()) return false;
     this.uses.storeRead(id, { ...viewed, pushed: current?.url === url ? current.pushed : "", readAt: this.uses.now(), failure: null });
-    this.uses.broadcastInbox();
+    return true;
   }
 }
+
+/** A merged pull request by its number and the branch it merged into, which a store an earlier build wrote may not give: the work item's own can have merged elsewhere than its base, and a person who reads why Owlery opens no other then reads where it went (#1953). */
+const mergedSays = ({ number, base }: Pick<PullRequest, "number" | "base">): string => `#${String(number)} merged${base === undefined ? "" : ` into \`${base}\``}`;
 
 /** Why a read failed, with no full stop. */
 const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");

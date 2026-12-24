@@ -69,6 +69,8 @@ export function wireSessions(root: Wiring): void {
     accounts: parts.accounts,
     sessions: root.sessions,
     archiving: root.archiving,
+    deleting: root.deleting,
+    removing: root.removing,
     accountsSubject: parts.accountsSubject,
     panes: parts.panes,
     isClosed: root.isClosed,
