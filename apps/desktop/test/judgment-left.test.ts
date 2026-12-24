@@ -117,6 +117,17 @@ describe("the filing step an earlier run wrote", () => {
     expect([stepLeft(later, renamed, 1), stepLeft(later, step(2), 1), stepLeft(later, step(2, SETTLED, "The token is logged"), 1)]).toEqual([2, 2, 3]);
   });
 
+  it("is not a later judgment's step where the decision found has none of its own, by the orchestrator or Owlery, and is its own past a decision that is no judgment's (round 3, finding 1)", () => {
+    // Decision 1 has no step, and step 3 is that of decision 2, on another text.
+    for (const by of ["orchestrator", "owlery"]) {
+      const other = withStep(settles(settles(""), 2, SETTLED, by, OTHER), { ...step(2, SETTLED, "The token is logged"), by: "owlery" });
+      expect([stepLeft(other, step(2), 1), stepLeft(other, step(2), 2)], by).toEqual([null, 3]);
+    }
+    const answered = withDecision(settles(""), { kind: "answered", decided: "It may.", grounds: "The frame says so.", by: "orchestrator" });
+    const past = files(settles(answered, 2, SETTLED, "the person"));
+    expect(stepLeft(past, { ...step(2), how: "Written before the rename." }, 1)).toBe(4);
+  });
+
   it("is not another round's, nor one for other findings, nor one for a finding of the same number under another heading, nor one by another maker, and none where the record holds none (S9)", () => {
     const text = files(settles(""));
     expect(stepLeft(null, step(2))).toBeNull();
