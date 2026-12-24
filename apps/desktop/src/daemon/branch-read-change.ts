@@ -18,8 +18,8 @@ export interface BranchFacts {
 /**
  * What a read changes of the branch beside its distance from the base:
  * `same`, the head and the count both stayed; `count`, the head stayed and
- * the count changed, so the count is kept at once; `gone`, the read found no
- * head where one was held, so what was read of the branch goes with it; and
+ * the count changed, so the count is kept and the facts at the head stay;
+ * `gone`, the read found no head where one was held, so what was read of the branch goes with it; and
  * `moved`, the head is another commit than the one held, or the caller gives
  * none as held, as where it has the facts of the same head read again, so the
  * facts at it are read, and the count read at it is kept only with them.
