@@ -20,7 +20,7 @@
 //
 // It runs no command and writes no file: it reads the commits through git.
 import { posix } from "node:path";
-import { fileAt, pathsBetween, pathsDroppedSince, pathsOfCommits, sharedCommit } from "./commit-reads";
+import { commitNamed, fileAt, pathsBetween, pathsDroppedSince, pathsOfCommits, sharedCommit } from "./commit-reads";
 import { inspectorFileOf } from "./inspector-repository";
 import { CHECK_INPUTS_KEY, type GateInput, configFrom, defaultGateInput, gateInputOf, heavyCommandsFrom } from "./records-place";
 import { BROAD_GATE_CHECK, type Check, OWL_CHAIN, type Reading, WorkflowRefusal, checksForm } from "./workflow";
@@ -119,7 +119,7 @@ export interface InputSince {
  * the paths of the input that differ between the two trees, `config`, the
  * records root's `config.json` from the repository's top, wherever it
  * differs, since it holds the check's command and its input; then each path
- * of the input a commit of the branch's own after `from` changed, as the pull
+ * of the input a commit after `from` that `against` does not hold changed, as the pull
  * request check's gate arm walks them; and the paths of the input at which a
  * merge of the base after `from` left the head without the base's content.
  * A declaration git refuses costs a run and never skips one: the input is
@@ -140,7 +140,7 @@ export async function inputSince(worktree: string, given: { from: string; head: 
   const between = await pathsBetween(worktree, from, head);
   const since = between.includes(config) && !selected.includes(config) ? [...selected, config] : selected;
   // A change of the input that a later commit took back still owes the check, as the pull request check's gate arm walks the branch's own commits first (`chain_check.py#follows`).
-  const walked = await pathsOfCommits(worktree, from, head, await sharedCommit(worktree, head, against), input.pathspecs);
+  const walked = await pathsOfCommits(worktree, from, head, await commitNamed(worktree, against), input.pathspecs);
   const dropped = await pathsDroppedSince(worktree, from, head, against, directory, input.pathspecs);
   return { since: [...since, ...walked.filter((path) => !since.includes(path))], dropped, between, input };
 }

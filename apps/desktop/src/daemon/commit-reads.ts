@@ -233,10 +233,9 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
 /**
  * The paths the commits that `to` holds and `from` does not changed, each
  * once, a merge's own changes left out, and with `outside`, a commit, the
- * commits it holds left out too. With the commit the branch last shared
- * with its base there, which holds each commit of the base a merge
- * brought, they are the branch's own commits, as the pull request check's
- * rounds arm walks them
+ * commits it holds left out too. With the base's own commit there, they are
+ * the commits the base does not hold, as the pull request check's rounds arm
+ * walks them
  * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). A merge's
  * resolution is read apart, which the order owes a round for where it
  * changed a path outside the work item's directory
@@ -424,11 +423,10 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
 /**
  * The commits of the branch's own after `from` up to `to`, the oldest first,
  * that change a path outside the folder `folder`, from the worktree's top: a
- * merge is none of them, and with `outside`, the commit the branch last
- * shared with its base, the commits it holds are left out, as
- * `pathsOfCommits` reads the branch's own commits. A commit whose changes lie
- * in the folder alone is none of them. It throws git's words where a name
- * names no commit.
+ * merge is none of them, and with `outside`, the base's own commit, the
+ * commits it holds are left out, as `pathsOfCommits` leaves them out. A
+ * commit whose changes lie in the folder alone is none of them. It throws
+ * git's words where a name names no commit.
  */
 export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string): Promise<string[]> {
   // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.

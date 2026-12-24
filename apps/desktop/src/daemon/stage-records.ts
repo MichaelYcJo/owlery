@@ -48,7 +48,7 @@ import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspect
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, newestCommitOf, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
+import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 import { type Failure, failureRecordText } from "./gate-failure-record";
@@ -262,7 +262,7 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   const last = standing.rounds.at(-1);
   if (last === undefined) return null;
   const recordsOnly = last.findings.flatMap(({ number }) => (standing.recordsOnly.includes(number) ? [`round-${String(last.round)}#${String(number)}`] : []));
-  const unread = await commitsOutside(worktree, last.target.commit, inspected, await sharedCommit(worktree, standing.head, standing.base), standing.directory);
+  const unread = await commitsOutside(worktree, last.target.commit, inspected, await commitNamed(worktree, standing.base), standing.directory);
   return { target: last.target.commit, recordsOnly, unread };
 }
 

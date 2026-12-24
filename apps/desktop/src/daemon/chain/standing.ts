@@ -279,11 +279,11 @@ export async function standingOf(worktree: string, directory: string, head: stri
   let resolved: MergeAfter[] = [];
   if (last !== undefined) {
     if ((await commitNamed(worktree, last.target.commit)) === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
-    // The commits a merge of the base brought are the base's, which its own rounds read: the commit the head last shared with the base holds each of them.
-    const shared = await sharedCommit(worktree, head, against);
-    changed = await pathsOfCommits(worktree, last.target.commit, head, shared);
+    // The commits the base holds are the base's, which its own rounds read, whichever merge brought them. A base that names no commit leaves out none.
+    const held = await commitNamed(worktree, against);
+    changed = await pathsOfCommits(worktree, last.target.commit, head, held);
     // A merge after the target whose resolution a party wrote is a change no round read, as a commit of the branch's own is.
-    resolved = owingRound(await mergesAfter(worktree, last.target.commit, head, shared), from(directory));
+    resolved = owingRound(await mergesAfter(worktree, last.target.commit, head, held), from(directory));
   }
   const recordsOnly = last === undefined ? [] : await recordsOnlyFixes(worktree, last, from(directory));
   // The gate's input and the count as the records root's config.json at the head names them.

@@ -4,15 +4,25 @@
 // reached the base after this branch had merged the base. Each history is
 // read by the pull request check, as GitHub runs it, and by the daemon's
 // reading of a lapse, and the two name the same path. The state the two compare with is
-// `src/daemon/shared-state.ts`'s and `pr-check/lib/shared_state.py`'s.
+// `src/daemon/shared-state.ts`'s and `pr-check/lib/shared_state.py`'s. The
+// chain's order is read there too: it owes no review round for the commits the
+// base holds, and owes one for a commit or a resolution of the branch's own.
+// A daemon that merges such a branch stands in `daemon-shared-commit.test.ts`.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { closingRecord } from "../src/daemon/chain/step";
+import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
+import { UNREAD_LINE } from "../src/daemon/chain/prompts";
+import { type Standing, closingRecord, stepOwed } from "../src/daemon/chain/step";
+import { roundStage } from "../src/daemon/build-stages";
+import { inspectionStage } from "../src/daemon/stage-records";
+import { inputSince } from "../src/daemon/gate-checks";
+import { gateText } from "../src/daemon/inspection-records";
 import { pathsDroppedSince, pathsSinceCleared } from "../src/daemon/commit-reads";
 import { commitInspection, commitVerdict } from "./chain-roles";
 import { check, cleanups, commitAll, nine, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
+import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -23,20 +33,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Runs `work` with every commit it makes dated `date`. */
-function dated(date: string, work: () => void): void {
-  const [author, committer] = [process.env.GIT_AUTHOR_DATE, process.env.GIT_COMMITTER_DATE];
-  process.env.GIT_AUTHOR_DATE = date;
-  process.env.GIT_COMMITTER_DATE = date;
-  try {
-    work();
-  } finally {
-    if (author === undefined) delete process.env.GIT_AUTHOR_DATE;
-    else process.env.GIT_AUTHOR_DATE = author;
-    if (committer === undefined) delete process.env.GIT_COMMITTER_DATE;
-    else process.env.GIT_COMMITTER_DATE = committer;
-  }
-}
+const DIRECTORY = "agentory/threads/1-x";
 
 /** Which of the two shared commits is the newer one, which `git merge-base` prints alone. */
 type Newer = "common" | "base";
@@ -133,9 +130,12 @@ function baseTakesOther(repo: string, how: "a merge commit" | "a fast-forward" =
 /** How many commits a name shares with `main`, neither of which holds another. */
 const shared = (repo: string, name: string): number => git(repo, "merge-base", "--all", name, "main").trim().split("\n").length;
 
-/** Where the inspection lapsed as the check's inspection arm says it, the first path it names, or null where it holds. */
-function checkSays(made: { base: string; repo: string }): { path: string; on: string } | null {
-  const line = check(made, "ready", false, false).output.split("\n").find((said) => said.startsWith("agentory/threads/1-x/inspection.md"));
+/** What the check prints at the head. */
+const printed = (made: { base: string; repo: string }): string => check(made, "ready", false, false).output;
+
+/** Where the inspection lapsed as the check's inspection arm says it in `output`, the first path it names, or null where it holds. */
+function checkSays(output: string): { path: string; on: string } | null {
+  const line = output.split("\n").find((said) => said.startsWith(`${DIRECTORY}/inspection.md`));
   if (line === undefined) return null;
   for (const [form, named] of [[/lapsed: the base's `([^`]+)` changed/u, "base"], [/lapsed: the resolution of merge `[^`]+` changed `([^`]+)`/u, "resolution"], [/lapsed: `([^`]+)` changed after/u, "head"]] as const) {
     const path = form.exec(line)?.[1];
@@ -146,15 +146,30 @@ function checkSays(made: { base: string; repo: string }): { path: string; on: st
 
 /** Where the inspection of `cleared` lapsed at the head as the daemon reads it (`commit-reads.ts#pathsSinceCleared`), each path but the closing records. */
 async function daemonSays(repo: string, cleared: string): Promise<{ path: string | null; on: string }[]> {
-  const directory = "agentory/threads/1-x";
-  return (await pathsSinceCleared(repo, cleared, "HEAD", "main", directory)).filter(({ path }) => path === null || !closingRecord(path, directory)).map(({ path, on: where }) => ({ path, on: where }));
+  return (await pathsSinceCleared(repo, cleared, "HEAD", "main", DIRECTORY)).filter(({ path }) => path === null || !closingRecord(path, DIRECTORY)).map(({ path, on: where }) => ({ path, on: where }));
 }
 
-/** Both readers' answers for the head, which agree on the first path: the daemon's list. */
-async function lapsedAt(made: { base: string; repo: string; cleared: string }): Promise<string[]> {
+/** Both readers' answers for the head, where the check printed `output`, which agree on the first path: the daemon's list. */
+async function lapsedAt(made: { base: string; repo: string; cleared: string }, output = printed(made)): Promise<string[]> {
   const daemon = await daemonSays(made.repo, made.cleared);
-  expect(checkSays(made)).toEqual(daemon[0] ?? null);
+  expect(checkSays(output)).toEqual(daemon[0] ?? null);
   return daemon.map(({ path, on: where }) => `${path ?? ""}: ${where}`);
+}
+
+/** What the records and the branch's commits owe at the head of `repo`, read against `main` as round 1's record names it. */
+const standingAt = (repo: string): Promise<Standing> => standingOf(repo, join(repo, DIRECTORY), git(repo, "rev-parse", "HEAD").trim(), "main", "head");
+
+/** The lines of the check's output on the last round's record, which it prints where a verifying round is owed. */
+const roundLines = (output: string): string[] => output.split("\n").filter((line) => line.startsWith(`${DIRECTORY}/trail/rounds/`));
+
+/** Both readers' answers once the broad gate ran at the head, whose run it commits: where the inspection lapsed (`lapsedAt`), the step the daemon's order owes, and the check's lines on the last round. */
+async function answersAt(made: { base: string; repo: string; cleared: string }): Promise<unknown[]> {
+  const { repo } = made;
+  const file = `${DIRECTORY}/trail/gate.md`;
+  write(repo, file, gateText(readFileSync(join(repo, file), "utf8"), "1-x", { head: git(repo, "rev-parse", "HEAD").trim(), base: git(repo, "rev-parse", "main").trim() }));
+  commitAll(repo, "chore: record the broad gate's run");
+  const output = printed(made);
+  return [await lapsedAt(made, output), stepOwed(await standingAt(repo)).is, roundLines(output)];
 }
 
 /** Runs `work` with a git ahead of the real one on `PATH` that fails as `refuses`, a line of `/bin/sh` over the arguments, says. */
@@ -176,22 +191,130 @@ async function under(made: { base: string }, refuses: string, work: () => Promis
 describe("a cleared inspection over more than one shared commit", () => {
   const worlds = Object.fromEntries(ORDERS.map((newer) => [newer, { held: world(built(newer, true, APART)), before: world(built(newer, false, APART)) }])) as Record<Newer, { held: ReturnType<typeof world<{ base: string; repo: string; cleared: string }>>; before: ReturnType<typeof world<{ base: string; repo: string; cleared: string }>> }>;
 
-  it("stands, in the check and in the daemon, where the other branch reached the base after this one took the base, and where the head takes that merge, by a merge commit and by a fast-forward, whichever shared commit is the newer (S1, S2, S3)", async () => {
+  it("stands, in the check and in the daemon, where the other branch reached the base after this one took the base, and where the head takes that merge, by a merge commit and by a fast-forward, whichever shared commit is the newer, and the order owes no review round there (S1, S2, S3)", async () => {
     const answers: unknown[] = [];
     for (const newer of ORDERS) {
       for (const how of ["a merge commit", "a fast-forward"] as const) {
         const first = await worlds[newer].before.copy(cleanups);
         merge(first.repo, "main");
         baseTakesOther(first.repo, how);
-        answers.push([newer, how, "S1", shared(first.repo, "HEAD"), await lapsedAt(first)]);
+        answers.push([newer, how, "S1", shared(first.repo, "HEAD"), ...(await answersAt(first))]);
         const second = await worlds[newer].held.copy(cleanups);
         baseTakesOther(second.repo, how);
-        answers.push([newer, how, "S2", shared(second.repo, second.cleared), await lapsedAt(second)]);
+        answers.push([newer, how, "S2", shared(second.repo, second.cleared), ...(await answersAt(second))]);
         merge(second.repo, "main");
-        answers.push([newer, how, "S2, merged", shared(second.repo, "HEAD"), await lapsedAt(second)]);
+        answers.push([newer, how, "S2, merged", shared(second.repo, "HEAD"), ...(await answersAt(second))]);
       }
     }
-    expect(answers).toEqual(ORDERS.flatMap((newer) => ["a merge commit", "a fast-forward"].flatMap((how) => [[newer, how, "S1", 2, []], [newer, how, "S2", 2, []], [newer, how, "S2, merged", 1, []]])));
+    expect(answers).toEqual(ORDERS.flatMap((newer) => ["a merge commit", "a fast-forward"].flatMap((how) => [[newer, how, "S1", 2, [], "cleared", []], [newer, how, "S2", 2, [], "cleared", []], [newer, how, "S2, merged", 1, [], "cleared", []]])));
+  }, 60_000);
+
+  /** The text of a file whose commit is past the bound under which a change after a round owes none. */
+  const LATE = "A late line\n".repeat(60);
+  const MAIN: ChainBase = { named: "main", commit: null, reads: "main", branch: "main" };
+  /** The paths outside the work item's directory that the commits after the last round's target changed, as the daemon walks them. */
+  const changedOutside = ({ changed }: Standing): string[] => changed.filter((path) => !path.startsWith(`${DIRECTORY}/`)).sort();
+  /** The prompt of the verifying round the standing owes. */
+  const roundPromptOf = async (repo: string, standing: Standing): Promise<string> => {
+    const step = stepOwed(standing);
+    if (step.is !== "round") throw new Error(`the order owes ${step.is}, and no round`);
+    return (await roundStage({ worktree: repo, branch: "feature", directory: join(repo, DIRECTORY) }, standing, step, MAIN)).shown;
+  };
+  /** The commits the inspection's prompt at the head says no round read. */
+  const unreadOf = async (repo: string, standing: Standing): Promise<string[]> => {
+    const { prompt } = await inspectionStage({ worktree: repo, branch: "feature", directory: join(repo, DIRECTORY) }, standing, { is: "inspection", round: 1, run: 2, commit: standing.head, owed: [] }, MAIN);
+    const line = prompt.shown.split("\n").find((each) => each.startsWith(`- ${UNREAD_LINE}`)) ?? "";
+    return [...(line.split(". The last round record's")[0] ?? "").matchAll(/`([0-9a-f]{40})`/gu)].map(([, commit]) => commit ?? "");
+  };
+
+  /** Has `main` write a file and take it back, in a commit each. */
+  const briefly = (repo: string): void => {
+    on(repo, "main", () => write(repo, "brief.txt", "Brief\n"));
+    on(repo, "main", () => git(repo, "rm", "--quiet", "brief.txt"));
+  };
+  /** What changed of a check's input, every text file, between the cleared commit and the head. */
+  const inputOf = (repo: string, cleared: string) => inputSince(repo, { from: cleared, head: git(repo, "rev-parse", "HEAD").trim(), against: "main", directory: DIRECTORY, config: "agentory/config.json", input: { pathspecs: ["*.txt"], unread: null }, entry: "Broad gate" });
+
+  it("owes the round for the branch's own commit and for a merge whose resolution a party wrote, in the daemon and in the check and whichever shared commit is the newer, and names in the round's prompt and in the inspection's no commit and no path of the base (S3)", async () => {
+    for (const newer of ORDERS) {
+      const own = await worlds[newer].before.copy(cleanups);
+      merge(own.repo, "main");
+      baseTakesOther(own.repo);
+      write(own.repo, "late.txt", LATE);
+      commitAll(own.repo, "feat: a late file");
+      const late = git(own.repo, "rev-parse", "HEAD").trim();
+      expect(shared(own.repo, "HEAD"), newer).toBe(2);
+      const standing = await standingAt(own.repo);
+      expect([changedOutside(standing), standing.resolved, stepOwed(standing).is], newer).toEqual([["late.txt"], [], "round"]);
+      expect(roundLines(printed(own)), newer).toEqual([expect.stringContaining("touches `late.txt`")]);
+      const prompt = await roundPromptOf(own.repo, standing);
+      expect(prompt, newer).toContain("- `late.txt`\n");
+      expect(prompt, newer).not.toMatch(/- `(?:base|minutes|other)\.txt`/u);
+      expect(await unreadOf(own.repo, standing), newer).toEqual([late]);
+
+      const resolved = await worlds[newer].before.copy(cleanups);
+      merge(resolved.repo, "main", [], () => write(resolved.repo, "x", "x, edited in the merge\n"));
+      const at = git(resolved.repo, "rev-parse", "HEAD").trim();
+      baseTakesOther(resolved.repo);
+      expect(shared(resolved.repo, "HEAD"), newer).toBe(2);
+      const after = await standingAt(resolved.repo);
+      expect([changedOutside(after), after.resolved, stepOwed(after).is], newer).toEqual([[], [{ merge: at, paths: ["x"], why: null }], "round"]);
+      expect(roundLines(printed(resolved)), newer).toEqual([expect.stringContaining("changed `x`")]);
+      expect(await roundPromptOf(resolved.repo, after), newer).toContain(`- merge \`${at.slice(0, 7)}\`, whose resolution changed \`x\``);
+    }
+  }, 60_000);
+
+  it("reads no merge the base made as the branch's own, where the base's merge has a resolution a party wrote (S3)", async () => {
+    for (const newer of ORDERS) {
+      const made = await worlds[newer].before.copy(cleanups);
+      const { repo } = made;
+      git(repo, "branch", "side", "main~1");
+      on(repo, "side", () => write(repo, "side.txt", "A side\n"));
+      git(repo, "checkout", "--quiet", "main");
+      dated(newer === "common" ? "2026-01-02T12:00:00Z" : "2026-01-04T00:00:00Z", () => merge(repo, "side", [], () => write(repo, "side.txt", "A side, edited in the base's merge\n")));
+      git(repo, "checkout", "--quiet", "feature");
+      merge(repo, "main");
+      baseTakesOther(repo);
+      expect(shared(repo, "HEAD"), newer).toBe(2);
+      const standing = await standingAt(repo);
+      expect([changedOutside(standing), standing.resolved], newer).toEqual([[], []]);
+      write(repo, "late.txt", LATE);
+      commitAll(repo, "feat: a late file");
+      expect(await roundPromptOf(repo, await standingAt(repo)), newer).not.toContain("side.txt");
+    }
+  }, 60_000);
+
+  it("owes no run of a check for a path the base changed and took back before the merge, whichever shared commit is the newer (S3)", async () => {
+    for (const newer of ORDERS) {
+      const { repo, cleared } = await worlds[newer].before.copy(cleanups);
+      dated(newer === "common" ? "2026-01-02T12:00:00Z" : "2026-01-04T00:00:00Z", () => briefly(repo));
+      merge(repo, "main");
+      baseTakesOther(repo);
+      expect(shared(repo, "HEAD"), newer).toBe(2);
+      const { since, dropped: lacks } = await inputOf(repo, cleared);
+      expect([since.sort(), lacks], newer).toEqual([["base.txt", "minutes.txt"], []]);
+    }
+  }, 60_000);
+
+  it("leaves out nothing where the base's name names no commit: each commit and each written resolution a merge of the base brought after the last round's target owes the round, stands in its prompt, and is named to the inspection, and a check's input holds the path the base took back", async () => {
+    const { repo, cleared } = await worlds.common.before.copy(cleanups);
+    git(repo, "branch", "side", "main");
+    on(repo, "side", () => write(repo, "side.txt", LATE));
+    briefly(repo);
+    git(repo, "checkout", "--quiet", "main");
+    merge(repo, "side", [], () => write(repo, "side.txt", "A side, edited in the base's merge\n"));
+    const at = git(repo, "rev-parse", "main").trim();
+    git(repo, "checkout", "--quiet", "feature");
+    merge(repo, "main");
+    const brought = git(repo, "rev-list", "--no-merges", "HEAD", "^HEAD^1").trim().split("\n");
+    git(repo, "branch", "--quiet", "-D", "main");
+    const standing = await standingAt(repo);
+    expect([changedOutside(standing), standing.resolved, stepOwed(standing).is]).toEqual([["base.txt", "brief.txt", "minutes.txt", "side.txt"], [{ merge: at, paths: ["side.txt"], why: null }], "round"]);
+    const prompt = await roundPromptOf(repo, standing);
+    for (const path of ["base.txt", "brief.txt", "minutes.txt", "side.txt"]) expect(prompt).toContain(`- \`${path}\`\n`);
+    expect(prompt).toContain(`- merge \`${at.slice(0, 7)}\`, whose resolution changed \`side.txt\``);
+    expect((await unreadOf(repo, standing)).sort()).toEqual(brought.sort());
+    expect((await inputOf(repo, cleared)).since).toContain("brief.txt");
   }, 60_000);
 
   /** Each history that must lapse once the base holds the common commit, with what the daemon names of it. */
@@ -278,7 +401,7 @@ describe("a cleared inspection over more than one shared commit", () => {
   const binaryBefore = world(built("common", false, BINARY));
   const binaryHeld = world(built("common", true, BINARY, (repo) => write(repo, "one.bin", "\0common one")));
   /** The paths the gate reads as dropped at the head since the cleared commit, of those `pathspecs` select. */
-  const dropped = (made: { repo: string; cleared: string }, ...pathspecs: string[]): Promise<string[]> => pathsDroppedSince(made.repo, made.cleared, "HEAD", "main", "agentory/threads/1-x", pathspecs);
+  const dropped = (made: { repo: string; cleared: string }, ...pathspecs: string[]): Promise<string[]> => pathsDroppedSince(made.repo, made.cleared, "HEAD", "main", DIRECTORY, pathspecs);
 
   it("lapses at one conflicting file where the base resolved that one alone otherwise, in a line, in a binary file and in one a side deleted (L6)", async () => {
     // The base's content of each, the opposite of the branch's.
