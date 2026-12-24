@@ -75,7 +75,8 @@ export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>,
  * setting cut it. `recordedOwn` holds those of these branches whose own name's
  * remote-tracking branch on that remote holds that `routing.md` too, as a
  * stage's push of a cleared head leaves it: a branch another person pushed
- * under that name holds none, unless they made it from the work item's.
+ * under that name holds none, unless they made it from a branch that holds
+ * the work item's records, as the work item's own or a base that took it in.
  */
 export interface BranchRefs {
   remotes: readonly string[];
