@@ -86,11 +86,11 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
   file: docs/architecture.md
   section: Overall layout
   from: It gives a commit, a save, an act of the Changes tab and a press that opens a pull request a few seconds to end by themselves, and then ends their writes of git and their calls of `gh`.
-  to: It gives a commit, a save, an act of the Changes tab, a press that opens a pull request, the making of a worktree and the making, the rename and the removal of a work item's branch a few seconds to end by themselves, and then ends their writes of git and their calls of `gh`. What a creation ended so had made is taken away again, after a rename ended so the branch bears one name, the old one put back where git left neither, and the store and the routing name the same one, and a work item whose branch a delete did not get to remove stays listed. A removal of a worktree is not ended, since git may be deleting its files, and the close waits for it within its limit.
+  to: It gives a commit, a save, an act of the Changes tab, a press that opens a pull request, the making of a worktree and the making, the rename and the removal of a work item's branch a few seconds to end by themselves, and then ends their writes of git and their calls of `gh`. What a creation ended so had made is taken away again. After a rename ended so the branch bears one name, the old one put back where git left neither, and the store and the routing name the same one. Where the old one cannot be put back, the log names the branch's commit. A work item whose branch a delete did not get to remove stays listed. A removal of a worktree is not ended, since git may be deleting its files, and the close waits for it within its limit.
 - add
   file: docs/architecture.md
   section: Overall layout
-  to: - **Every git the daemon starts that can run a hook, a filter or a file system monitor of the person's repository ends within a limit, and what it left is read before anyone is answered.** The limit is ten minutes where no other rule names one, since a checkout of a large repository and a hook that prepares a worktree take minutes. Git is ended with its process group. A worktree git did not finish making is taken away again, and the creation, the restore or the ready worktree is refused with git's words. A branch git did not finish making is the work item's where the worktree stands on it, and is taken away again where it does not. A removal of a worktree that did not end is refused, and the next delete goes on from what stands. What Owlery takes back runs no hook of the repository. Where the branch of a first commit was not made, the work item's view says why, and the daemon tries again at the next commit and at a rename.
+  to: - **Every git the daemon starts that can run a hook, a filter or a file system monitor of the person's repository ends within a limit, and what it left is read before anyone is answered.** The limit is ten minutes where no other rule names one, since a checkout of a large repository and a hook that prepares a worktree take minutes. Git is ended with its process group, and what asked for it is told the command and the limit. A worktree git did not finish making, where it was ended or a hook refused, is taken away again, and the creation, the restore or the ready worktree is refused with git's words. A branch git did not finish making is the work item's where the worktree stands on it, and is taken away again where it does not; a creation from an issue takes both the worktree and the branch away. A removal of a worktree that did not end is refused, with what stands of the folder, and the next delete goes on from what stands. What Owlery takes back runs no hook of the repository. Where git was ended while it made the branch of a first commit, and the worktree does not stand on it, the work item's view says why, and the daemon tries again at the next commit and at a rename.
 - add
   file: docs/architecture.md
   section: Overall layout
@@ -99,16 +99,16 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name.
-  to: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name. Where git did not end while it made the branch at the first commit, the work item's view says so and why, and Owlery tries again at the next commit or at a rename.
+  to: Owlery makes the branch at the first commit in the worktree, or when the person renames the work item, whichever comes first, named `owlery/` and the work item's name. Where git did not end while it made the branch at the first commit, and the worktree does not stand on it, the work item's view says so and why, and Owlery tries again at the next commit or at a rename.
 - change
   file: docs/architecture.ko.md
   section: 전체 구성
   from: 커밋, 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름에는 스스로 끝날 시간을 몇 초 준 다음, 그때까지 끝나지 않은 git의 쓰기와 `gh` 호출을 끝냅니다.
-  to: 커밋, 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름, 워크트리를 만드는 일, 작업의 브랜치를 만들거나 이름을 바꾸거나 지우는 일에는 스스로 끝날 시간을 몇 초 준 다음, 그때까지 끝나지 않은 git의 쓰기와 `gh` 호출을 끝냅니다. 이렇게 끝낸 작업 생성이 만들어 둔 것은 다시 치웁니다. 이름 바꾸기를 이렇게 끝내면 브랜치는 한 이름을 갖습니다. git이 두 이름을 모두 없앤 채 끝났으면 Owlery가 옛 이름을 되돌려 놓고, 작업 목록과 라우팅도 브랜치와 같은 이름을 씁니다. 삭제가 브랜치를 지우지 못한 작업은 목록에 남습니다. 워크트리를 지우는 일은 git이 파일을 지우는 중일 수 있어 끝내지 않고, 제한 시간 안에서 기다립니다.
+  to: 커밋, 저장, Changes 탭에서 사람이 하는 git 작업, PR을 여는 누름, 워크트리를 만드는 일, 작업의 브랜치를 만들거나 이름을 바꾸거나 지우는 일에는 스스로 끝날 시간을 몇 초 준 다음, 그때까지 끝나지 않은 git의 쓰기와 `gh` 호출을 끝냅니다. 이렇게 끝낸 작업 생성이 만들어 둔 것은 다시 치웁니다. 이름 바꾸기를 이렇게 끝내면 브랜치는 한 이름을 갖습니다. git이 두 이름을 모두 없앤 채 끝났으면 Owlery가 옛 이름을 되돌려 놓고, 작업 목록과 라우팅도 브랜치와 같은 이름을 씁니다. 옛 이름을 되돌리지 못하면 로그가 브랜치의 커밋을 적습니다. 삭제가 브랜치를 지우지 못한 작업은 목록에 남습니다. 워크트리를 지우는 일은 git이 파일을 지우는 중일 수 있어 끝내지 않고, 제한 시간 안에서 기다립니다.
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
-  to: - **사람의 저장소에 있는 훅, 필터, 파일 시스템 감시 프로그램을 돌릴 수 있는 git은 데몬이 띄운 것이면 모두 제한 시간 안에 끝나고, 데몬은 git이 남긴 것을 읽은 다음 답합니다.** 다른 규칙이 정하지 않으면 제한 시간은 10분입니다. 큰 저장소를 체크아웃하거나 훅이 워크트리를 준비하는 데 몇 분이 걸리기 때문입니다. git은 프로세스 그룹째 끝냅니다. git이 다 만들지 못한 워크트리는 다시 치우고, 작업 생성, 복원, 준비해 두는 워크트리는 git의 말과 함께 거절합니다. git이 다 만들지 못한 브랜치는 워크트리가 그 위에 서 있으면 작업의 브랜치가 되고, 서 있지 않으면 다시 치웁니다. 끝나지 않은 워크트리 지우기는 거절하고, 다음 삭제가 남은 것에서 이어 갑니다. Owlery가 만든 것을 되돌릴 때는 저장소의 훅을 돌리지 않습니다. 첫 커밋 때 브랜치를 만들지 못했으면 작업 화면이 이유를 말하고, 데몬은 다음 커밋 때와 이름을 바꿀 때 다시 만듭니다.
+  to: - **사람의 저장소에 있는 훅, 필터, 파일 시스템 감시 프로그램을 돌릴 수 있는 git은 데몬이 띄운 것이면 모두 제한 시간 안에 끝나고, 데몬은 git이 남긴 것을 읽은 다음 답합니다.** 다른 규칙이 정하지 않으면 제한 시간은 10분입니다. 큰 저장소를 체크아웃하거나 훅이 워크트리를 준비하는 데 몇 분이 걸리기 때문입니다. git은 프로세스 그룹째 끝내고, 그 git을 부른 일에는 명령과 제한 시간을 말합니다. git이 끝나지 않았거나 훅이 거절해서 다 만들지 못한 워크트리는 다시 치우고, 작업 생성, 복원, 준비해 두는 워크트리는 git의 말과 함께 거절합니다. git이 다 만들지 못한 브랜치는 워크트리가 그 위에 서 있으면 작업의 브랜치가 되고, 서 있지 않으면 다시 치웁니다. 이슈에서 시작하는 작업 생성은 이때 워크트리와 브랜치를 모두 치웁니다. 끝나지 않은 워크트리 지우기는 폴더가 어떻게 남았는지 말하며 거절하고, 다음 삭제가 남은 것에서 이어 갑니다. Owlery가 만든 것을 되돌릴 때는 저장소의 훅을 돌리지 않습니다. 첫 커밋 때 브랜치를 만들던 git을 끝냈고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 이유를 말하고, 데몬은 다음 커밋 때와 이름을 바꿀 때 다시 만듭니다.
 - add
   file: docs/architecture.ko.md
   section: 전체 구성
@@ -117,7 +117,7 @@ The work changes no flow a user follows, so no `user-flow.md` is owed. A person 
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다.
-  to: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 첫 커밋 때 브랜치를 만들던 git이 끝나지 않았으면 작업 화면이 그 사실과 이유를 말하고, Owlery는 다음 커밋 때나 이름을 바꿀 때 다시 만듭니다.
+  to: Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 첫 커밋 때 브랜치를 만들던 git이 끝나지 않았고 워크트리가 그 브랜치 위에 서 있지 않으면 작업 화면이 그 사실과 이유를 말하고, Owlery는 다음 커밋 때나 이름을 바꿀 때 다시 만듭니다.
 
 ## Statements of a rewritten fact
 
