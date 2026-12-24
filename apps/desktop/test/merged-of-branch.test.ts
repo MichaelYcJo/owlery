@@ -250,7 +250,10 @@ describe("the look's question among a repository's newest merged pull requests (
 
   it("reads each that bears the marks, and gives none, where the branch's head holds none of its commits or holds its merge (S2, S8)", async () => {
     const { on, gh, ask } = await asking((on) => ({ list: [{ url: url(5) }, { url: url(6) }], view: whole(on) }));
-    git(on.repo, "branch", "--quiet", "part-two", on.cut(on.merge));
+    // The next part goes on from the first part's commits and took its merge in.
+    on.cut(on.two);
+    git(on.repo, "merge", "--quiet", "--no-ff", "-m", "take the base in", "main");
+    git(on.repo, "branch", "--quiet", "part-two");
     expect(await ask({ branch: "part-two" })).toBeNull();
     expect(gh.calls().slice(1)).toEqual([read(5), read(6)]);
     git(on.repo, "branch", "--quiet", "earlier", on.cut(on.start));
