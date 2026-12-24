@@ -43,7 +43,7 @@ In each row, two work item branches hold one commit, the first one reaches the b
 | L7 a check's name came with the merge | Given two shared commits and a branch that changed a workflow, when a merge after the cleared commit brings a name in `Test runner`, then the daemon says it lapsed. Where the cleared commit already held the merge that brought the name, that name does not lapse it | a case for each, in both orders |
 | N1 more than two shared commits | Given a branch that holds a commit of two other branches, both merged by a merge commit, then S2 and L1 hold | a case |
 | N2 git cannot merge the shared commits | Given a git whose `merge-tree --write-tree` fails, as one older than 2.38, and two shared commits, then each path at which the cleared commit and the head differ lapses the inspection, the closing records aside, as where the two share no commit today. Where the cleared commit and the head share different commits with the base, each path a merge may have left without the base's content lapses it too, so a merge with `-s ours` does not stand | a case with a git that refuses the command |
-| N3 one shared commit | Given a branch and a base with one shared commit, then the answers are those of today | the cases that stand in `apps/desktop/test/commit-reads.test.ts` and `apps/desktop/test/pr-check-gate.test.ts`, unchanged |
+| N3 one shared commit | Given a branch and a base with one shared commit, then the answers are those of today, except that the daemon reads no merge under an attributes file of the person's or the machine's (amended 2026-12-24, by round 1) | the cases that stand in `apps/desktop/test/commit-reads.test.ts` and `apps/desktop/test/pr-check-gate.test.ts`, unchanged |
 
 At a file where the shared commits conflict, the shared state holds git's conflict marks, or one side whole where the file is binary or one side deleted it. So both readers take each path git names in conflict as one the base moved, whatever git wrote there. A merge that dropped nothing there can still lapse the inspection, as it does today (`frame/grounding.md` F5). The frame keeps that side of the error: it costs a new inspection.
 
@@ -55,7 +55,7 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The shared state of two names.** The shared commits are what `git merge-base --all <one> <other>` prints. With none, or where git names no commit, there is no shared state. With one, it is that commit. With more, taken in the order of their ids, it is the result of `git merge-tree --write-tree` of the first two, then of that result and the next, each result standing as a commit whose parents are the two it merged, so git finds their own shared commits. A run that exits 1, which is a conflict, gives the tree git wrote and the paths git names in conflict. A run that exits otherwise gives no shared state. Where there is no shared state, or it conflicts at `agentory/config.json`, the daemon reads the name in `Test runner` at the base itself. The daemon runs the merge with no global and no system configuration of git, as it reads a merge's resolution. The reading writes objects, and no ref, no index and no file of a worktree | the daemon and the check, which have to give one answer; phase 2's cases |
+| H1 | **The shared state of two names.** The shared commits are what `git merge-base --all <one> <other>` prints. With none, or where git names no commit, there is no shared state. With one, it is that commit. With more, taken in the order of their ids, it is the result of `git merge-tree --write-tree` of the first two, then of that result and the next, each result standing as a commit whose parents are the two it merged, so git finds their own shared commits. A run that exits 1, which is a conflict, gives the tree git wrote and the paths git names in conflict. A run that exits otherwise gives no shared state. Where there is no shared state, or it conflicts at `agentory/config.json`, the daemon reads the name in `Test runner` at the base itself. The daemon runs the merge with no global and no system configuration of git and no attributes file of the person's or the machine's, as it reads a merge's resolution. The reading writes objects, and no ref, no index and no file of a worktree | the daemon and the check, which have to give one answer; phase 2's cases |
 
 ## Rule changes
 
@@ -113,5 +113,7 @@ The work changes no flow a user follows. The inspection's place and the merge sa
 Amended 2026-12-24 by the orchestrator after phase 1 (`trail/phases/phase-1.md` *Departures from the frame, for the framer and the round*): N2, the paragraph under the scenarios, H1 and *Scope* *Out*.
 
 Amended 2026-12-24 by the orchestrator after phase 2 (`trail/phases/phase-2.md`): F6 of `frame/grounding.md`, on which commits of the base owed a round.
+
+Amended 2026-12-24 by the orchestrator, by rounds 1 and 2: N3 and H1 on attributes files.
 
 Framed 2026-12-24 by framer, before the build.

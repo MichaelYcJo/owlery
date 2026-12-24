@@ -78,7 +78,7 @@ async function mergeOf(worktree: string, one: string, other: string): Promise<{ 
  * the first. It throws nothing.
  */
 export async function sharedState(worktree: string, one: string, other: string): Promise<SharedState> {
-  // Asked under the daemon's own environment, which holds the person's `safe.directory`: a refusal here would read as two names that share nothing, and no setting changes which commits git prints.
+  // Asked under the daemon's own environment, which holds the person's `safe.directory`: a refusal here would read as two names that share nothing. No setting of a merge and no attributes file changes which commits git prints, and one that does, as `core.useReplaceRefs`, changes the daemon's other reads of commits alike.
   const asked = await gitIn(worktree, ["merge-base", "--all", one, other]);
   const commits = asked.failed ? [] : asked.printed.sort();
   const [first, ...rest] = commits;
