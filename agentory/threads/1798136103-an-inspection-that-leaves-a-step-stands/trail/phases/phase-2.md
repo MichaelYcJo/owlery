@@ -8,10 +8,10 @@
 
 The condition holds where the finishing makes the kept commit whole: the verdict and the step then stand in one commit, as after a commit nothing cut. `apps/desktop/test/chain-inspection-cut.test.ts` holds it for a cut commit and for a refused one, each with no second inspector. In two states it does not hold, and one more inspection is owed, as before this work:
 
-- The branch's head already holds the verdict, and `apps/desktop/src/daemon/cut-commit.ts#finishes` commits the step alone. *Scope* of `frame/design.md` leaves this out and says that it takes a daemon killed inside one commit. A refused commit reaches it too, where a person then commits `inspection.md` by hand without `decisions.md`.
-- The person marks the inspector's step taken while its commit is still kept. This state was read from the code, and no case runs it. The finishing leaves the block with the person's word (`apps/desktop/src/daemon/decision-record-text.ts#withAddedBlocks`), so the commit adds a step that reads `state: taken`, which H1's (b) does not take. The frame does not name this state.
+- The branch's head already holds the verdict, and `apps/desktop/src/daemon/cut-commit.ts#finishes` commits the step alone. A person who commits `inspection.md` by hand without `decisions.md`, after a cut or a refused commit, brings it.
+- The person marks the inspector's step taken while its commit is still kept. This state was read from the code, and no case runs it. The finishing leaves the block with the person's word (`apps/desktop/src/daemon/decision-record-text.ts#withAddedBlocks`), so the commit adds a step that reads `state: taken`, which H1's (b) does not take.
 
-Neither passes a change H1 does not name, so both keep to S4. The build left them there.
+Neither passes a change H1 does not name, so both keep to S4. The build left them there, and *Scope* of `frame/design.md` names both as out.
 
 ### Choices from the `left to the build` rows, and gaps filled
 

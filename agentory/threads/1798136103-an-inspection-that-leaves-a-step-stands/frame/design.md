@@ -17,7 +17,8 @@ Out:
 - A step put back from `taken` to `left`, and a step's words changed. Both are judged as today (S4).
 - Pushing a mark's commit where the person merges the pull request. The daemon pushes it by itself only where the merge was delegated, as today. Elsewhere the merge button's refusal tells the person to push the branch, as today.
 - A step another role leaves after the verdict. The crafter's, the framer's and the orchestrator's come before the inspection, so the inspector reads them, and a later one is judged as today (S4).
-- A step that #1940's finishing of a cut commit adds in a commit of its own, because the head already held the verdict. That commit adds no verdict block, so it costs one more inspection, as today. It takes a daemon killed inside one commit and a head that gained the record some other way.
+- A step that #1940's finishing of a cut or a refused commit adds in a commit of its own, because the head already holds the verdict, as where a person committed `inspection.md` alone. That commit adds no verdict block, so it costs one more inspection, as today.
+- A step of the inspector's that the person marked taken while the commit of the verdict was held. The finishing keeps the person's word, so the commit adds a step that reads `taken`, which H1 does not name, and it costs one more inspection, as today.
 - What the window refuses to save. `apps/desktop/src/daemon/hand-save.ts` keeps reading the closing records by path, so a hand edit of `decisions.md` is saved as today, and its commit is read by H1 as any commit is (S14).
 - Which steps hold a merge the person delegated. The inspector's step holds it as any other step does, and so does a mark whose commit has not landed.
 
@@ -68,7 +69,7 @@ The work changes no flow a user follows. The person presses "Mark taken" as befo
 ## What the daemon could do beyond the issue
 
 - **The daemon could push a mark's commit where the person merges the pull request.** The inspection now stands at that commit, while GitHub still shows the commit before it, so "Merge" is refused until the person pushes. It would cost one condition on when the chain runs its pull request stage again, and a case. It meets no condition: the refusal says what to do, and nothing is lost.
-- **The finishing of a cut commit could put a step it adds alone under H1.** It would cost a record of which stage the step came from. It meets no condition: nobody met it, and it takes two rare events at once.
+- **The finishing of a cut commit could put a step it adds alone under H1.** It would cost a record of which stage the step came from. It meets no condition: nobody met it, and it costs one inspection where it happens.
 - **The window could say that a step was left by the inspection that cleared the work.** It would cost one sentence on the inspection sheet and its two editions in `docs/design.md`. It meets no condition: the step's row already names who left it.
 
 ## Rule changes
