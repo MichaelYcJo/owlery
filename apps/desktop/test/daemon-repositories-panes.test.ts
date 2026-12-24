@@ -15,7 +15,7 @@ import { readLoss } from "../src/daemon/worktree-loss";
 import { recordReading } from "./recorded-times";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING } from "./daemon-run";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -71,7 +71,7 @@ describe("repositories", () => {
     expect(next.session.id).not.toBe(session.id);
   });
 
-  it("refuses a removal where a pane's process has not exited within the wait, and one where a session started while it waited, and removes nothing", async () => {
+  it("refuses a removal where a pane's process has not exited within the wait, and removes nothing; and starts no pane in a work item it holds while it waits for another to end, and is then carried out (#1952)", async () => {
     const { repo, root } = repository();
     // The pane's process ignores the signal that ends it, says so, and exits at a line it is handed, so it outlives the wait for its end however late that wait begins.
     const deaf = (c: Awaited<ReturnType<typeof client>>, id: number) => c.until(() => (c.messages.some((m) => m.type === "output" && m.id === id && m.data.includes("deaf")) ? true : undefined));
@@ -88,22 +88,23 @@ describe("repositories", () => {
     expect([still.repositories.map((r) => r.id), still.workItems.map((w) => w.id)]).toEqual([[1], [1]]);
     c.send({ type: "input", id: session.id, data: "go\n" });
     await c.message("exit", (m) => m.id === session.id);
-    // A pane that starts in the work item while a removal waits for another to end is one the person was not told of.
-    const later = await daemon({ worktreesRoot: root, endWaitMs: 5000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
+    // The removal holds the work item while it waits, so a pane the person was not told of starts in it at no request. No pane outlives this wait: the case lets the held one end.
+    const later = await daemon({ worktreesRoot: root, endWaitMs: STATE_MS, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
     const l = await client(later.url);
     await l.message("ready");
     l.send({ type: "createWorkItem", requestId: 1, repo, title: "Gains a pane", kind: "shell", cols: 80, rows: 24 });
     const made = await l.message("workItemCreated");
     await deaf(l, made.session.id);
     l.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [made.workItem.id], running: { panes: [made.session.id], headless: [] } });
-    // The removal has read the sessions once it ends the pane, so the start arrives after that read.
+    // The removal has read the sessions once it ends the pane, so a start it took would be one it was not told of.
     await until(() => (later.daemon["sessions"].get(made.session.id)?.ended === true ? true : undefined), "the removal to end the pane");
     expect(l.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     l.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: made.workItem.id });
-    await l.message("started", (m) => m.requestId === 3);
+    expect(await l.until(() => l.messages.find((m) => (m.type === "started" || m.type === "error") && m.requestId === 3))).toEqual({ type: "error", requestId: 3, message: `the repository of work item ${String(made.workItem.id)} is being removed` });
     l.send({ type: "input", id: made.session.id, data: "go\n" });
-    expect(await l.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "A session started since you looked. Read it again." });
-    expect((await (await client(later.url)).message("ready")).repositories.map((r) => r.id)).toEqual([1]);
+    expect(await l.until(() => l.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 2))).toEqual({ type: "done", requestId: 2 });
+    const after = await (await client(later.url)).message("ready");
+    expect([after.repositories, after.sessions, existsSync(made.workItem.worktree)]).toEqual([[], [], true]);
   });
 
   it("removes a repository with its work items deleted from disk, one after another: without the force it deletes the one that loses nothing, stops at the one that holds an untracked file, whose pane it leaves running, and keeps the repository; with the force both worktrees and both branches are gone, the repository leaves the lists, and its folder stands", async () => {

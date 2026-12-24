@@ -927,7 +927,7 @@ document.addEventListener("visibilitychange", () => {
 });
 initForm();
 initWorkItemDialogs();
-initRepositoryDialogs();
+initRepositoryDialogs(draws);
 initAccounts();
 initUsage(openView, draws);
 initUpdate();
@@ -943,7 +943,7 @@ byId("machine-button").addEventListener("click", () => {
 initMachine((caps) => ask(MACHINE, (requestId) => ({ type: "setCaps", requestId, ...caps })));
 initRemoval();
 initRestore();
-initRecords();
+initRecords(draws);
 initConversations();
 initAdoptions();
 initRelease(draws);
