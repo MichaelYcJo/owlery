@@ -72,6 +72,8 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     const due = await value<number>("(() => { const due = window.__came + window.__held.length; window.__letGo(); return due; })()");
     await app.until(`window.__came >= ${String(due)}`, "the daemon's answers to the plans held back");
   };
+  /** What the page answers once the draws a press held have run: the hold draws in a task the release schedules, so a task scheduled after the release runs after it. */
+  const afterRelease = <T = boolean>(expression: string): Promise<T> => value<T>(`new Promise((done) => setTimeout(() => done(${expression})))`);
   const closed = (of: Opened): Promise<void> => app.until(`!${isOpen(of)}`, `the dialog ${of.dialog} closed`);
   /** The names of the buttons a screen reader reads, the page's behind the open dialog left out. */
   const named = async (): Promise<string[]> => {
@@ -181,10 +183,23 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     await answer();
     await leave.release();
     await closed(RECORDS);
-    expect(await value<boolean>(RECORDS.drawn)).toBe(false);
+    expect(await afterRelease(RECORDS.drawn)).toBe(false);
   });
 
-  it("draws no plan of the records place whose answer came during a press where the dialog asked another plan before the release: the button that commits stays off until the plan of the command in the field is drawn (S7)", async () => {
+  it("draws no plan whose answer came during a press where the dialog asked another before the release: the settings opened anew show no base until their own plan is drawn, and in the records dialog the button that commits stays off until the plan of the command in the field is drawn (S7)", async () => {
+    await open(SETTINGS);
+    const before = await app.press("#settings-merges-hint");
+    await answer();
+    // The keyboard closes the dialog and opens it again while the button is down, here through the page's own clicks.
+    await value(`(() => { window.__held = []; document.getElementById("settings-cancel").click(); document.querySelector('#repositories section[data-repository="1"] .repository-menu').click(); [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settings").click(); })()`);
+    expect(await value<unknown[]>(`[${isOpen(SETTINGS)}, window.__held.length]`)).toEqual([true, 1]);
+    await before.release();
+    expect(await afterRelease(SETTINGS.drawn)).toBe(false);
+    await answer();
+    await app.until(SETTINGS.drawn, "the plan of the second opening drawn");
+    await app.click("#settings-cancel");
+    await closed(SETTINGS);
+
     /** Types a command over the field's as one input, and waits until the page holds back the plan the dialog asks of it. */
     const command = async (typed: string): Promise<void> => {
       await value(`(() => { window.__held = []; const field = document.getElementById("records-gate"); field.value = ${JSON.stringify(typed)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -200,8 +215,7 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     await answer();
     await command("make second");
     await held.release();
-    // The hold draws in a task the release schedules, so a task scheduled after the release runs after it.
-    expect(await value<unknown[]>(`new Promise((done) => setTimeout(() => done(${shown})))`)).toEqual([false]);
+    expect(await afterRelease<unknown[]>(shown)).toEqual([false]);
     await answer();
     await app.until(`!document.getElementById("records-submit").disabled`, "the plan of the second command drawn");
     expect(await value<unknown[]>(shown)).toEqual([true, "make second"]);
