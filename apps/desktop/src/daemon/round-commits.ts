@@ -39,6 +39,14 @@ export async function mergesAfter(worktree: string, from: string, to: string, ou
   return merges;
 }
 
+/** Whether `outside`, the base's commit, brought `to` a commit that `from` does not hold, whether or not a merge of `to`'s own took it. None where `outside` is null. It throws git's words where a name is no commit. */
+export async function brought(worktree: string, from: string, to: string, outside: string | null): Promise<boolean> {
+  if (outside === null) return false;
+  const count = (...beyond: string[]): Promise<string> => git(worktree, ["rev-list", "--count", to, `^${from}`, ...beyond]);
+  const [all, own] = await Promise.all([count(), count(`^${outside}`)]);
+  return all !== own;
+}
+
 /** Whether a path is `folder`'s own or below it, `folder` being from the worktree's top. */
 function within(path: string, folder: string): boolean {
   const top = folder.split("\\").join("/").replace(/\/+$/u, "");
@@ -59,7 +67,8 @@ export function owingRound(merges: readonly MergeAfter[], folder: string): Merge
 
 /**
  * The paths and the diff a verifying round over `from..to` reads where
- * `merges`, the merges that range holds, are not empty: the changes of each
+ * `merges`, the merges that range holds, are not empty or the base brought
+ * the range a commit of its own (`brought`): the changes of each
  * commit of one parent that `to` holds and neither `from` nor `outside`
  * holds, then the resolution of each merge that can be read. What only the
  * base's commits brought stands in none of them. A merge that cannot be read

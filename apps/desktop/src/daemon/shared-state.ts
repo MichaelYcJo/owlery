@@ -7,7 +7,8 @@
 // (`pr-check/lib/shared_state.py`), and the reading of a lapsed inspection
 // (`commit-reads.ts#pathsSinceCleared`), its part on the work the base gained
 // (`base-gained.ts`) and the reading of the check that runs the suite
-// (`test-runner-changes.ts`) compare with it.
+// (`test-runner-changes.ts`) compare with it. The round records of an earlier
+// part of a work item are read at it (`merged-rounds.ts`).
 //
 // With more than one shared commit the state is git's own merge of them, made
 // under the environment a merge's resolution is read under

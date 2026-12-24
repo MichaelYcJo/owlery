@@ -150,6 +150,11 @@ export const MERGES_READ =
  * the daemon appends the scratch folder it makes when the session starts
  * (`daemon-role-sessions.ts#withScratch`).
  *
+ * `part` is the commit the branch and its base last shared, given where the
+ * base already holds the last round's record, of an earlier part of the work
+ * item, and the head does not hold its target (`step.ts#RoundStanding.shared`):
+ * the prompt then says so (`earlierPartLine`). Absent gives no line.
+ *
  * `lapsed` is the cleared inspection a later commit lapsed, where the head
  * holds one (`build-stages.ts#lapseOf`): its run, the commit it cleared and
  * each commit after that commit that changed a path other than the work
@@ -188,7 +193,7 @@ export const MERGES_READ =
  * account against the merge's resolution, which the diff holds
  * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; part?: string; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
@@ -202,6 +207,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     `- Your record's heading: \`${roundHeading(given.round, workItem)}\``,
     `- Your record's target line: \`target: ${given.target}\``,
     given.earlier.length === 0 ? "- Earlier round records: none, this is the first round" : `- Earlier round records: ${given.earlier.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
+    ...earlierPartLine(given.earlier, given.part),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
@@ -347,6 +353,11 @@ export function memoLine(memo: MemoStop | null): string[] {
   return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo.why}. It commits the record only once ${memo.until}, so mend the memo in this stage.`];
 }
 
+/** The line of a round's and of an inspection's prompt where the base already holds the record of the last of `rounds`, from an earlier part of the work item, and the head does not hold its target: a role that opens a commit of that part may find none, and `shared` is the commit the commits after the round are read from. None where `shared` is absent. */
+export function earlierPartLine(rounds: readonly number[], shared: string | undefined): string[] {
+  return shared === undefined ? [] : [`- An earlier part of this work item merged with the record of round ${String(rounds.at(-1) ?? 0)}, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${shared}\`, which the base holds`];
+}
+
 /** The role and the stage the inspector is launched as. */
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
@@ -487,7 +498,8 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * aside (`inspection-records.ts#holdsNotes`): text above an older block of
  * its check gives no line, and the line names the paragraph
  * of the inspector's definition that opens `NOTE_RULE_LEAD`. `lastRound` is
- * given where a round record stands: its target commit, the findings of that
+ * given where a round record stands: its target commit, or `part`, as a
+ * round's prompt is given it, where that is given, the findings of that
  * record closed `fixed` by a fix of the work item's records alone
  * (`standing.ts#recordsOnlyFixes`), as `round-<N>#<n>`, and the commits of
  * the branch's own after that target that change a path outside the work
@@ -506,9 +518,10 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; withBase?: LapsedWithBase | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; part?: string; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; withBase?: LapsedWithBase | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
+  const readsFrom = given.part === undefined ? `The last round record's target commit is \`${last?.target ?? ""}\`` : `Read from \`${given.part}\` in place of that record's target commit`;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const read = given.read ?? null;
@@ -522,6 +535,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     `- Your verdict's target line: \`target: ${given.target}\``,
     `- The routing: \`${given.directory}/routing.md\``,
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
+    ...earlierPartLine(given.rounds, given.part),
     given.testRunner == null ? `- The broad gate's record: \`${given.directory}/trail/gate.md\`` : runnerLine(given.testRunner, config, `${given.directory}/trail/gate.md`),
     ...(given.gate === null || given.testRunner != null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
     ...checkLines(given.checks ?? []),
@@ -534,8 +548,8 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...((given.batches ?? []).length === 0 ? [] : [batchesLine("no review round and no cleared inspection has", given.batches ?? [], "")]),
     ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
-    ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
-    ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
+    ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. ${readsFrom}`]),
+    ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. ${readsFrom}`]),
     ...(given.memo ? memoUnreadLines(given.memo) : []),
     "",
     owed.length === 0
