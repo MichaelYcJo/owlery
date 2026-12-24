@@ -13,10 +13,10 @@ import type { QueueRank } from "./agent-queue";
 import type { LeavesStep } from "./chain/answers";
 import { ENV_HEAVY, type EnvEdit, envDecided, stageName } from "./chain/says";
 import { RECORD_FILE } from "./decision-record";
-import { type NewDecision, withDecision, withStep } from "./decision-record-text";
+import { type NewDecision, oneLine, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
 import type { RecordChange } from "./stage-commit";
 
-/** The grounds of a decision of the kind `local`. */
+/** The grounds of a decision of the kind `local` that marks an edit of a `.env` file. */
 export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files the stage's commits add or change, and marks none the repository names as one it commits on purpose unless git ignores it.";
 
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
@@ -25,7 +25,7 @@ export const SESSION_FAILED = "the session failed";
 /** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it. */
+/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
@@ -51,14 +51,19 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
  * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
  * leaves (`chain/answers.ts#leftStepsOf`), by the role, then the stage's
  * decision of the kind `local` where it owes one; none where it owes
- * neither. Applying the change calls `taken` where it writes the decision, so
+ * neither. A step that already stands `left` in the same words, by what it
+ * does and how, is not left again, whoever left it: a stage that runs again
+ * finds there the one its first answer left (`cut-commit.ts#withoutKept`).
+ * One the person marked `taken` is left anew, since the action may be owed
+ * again. Applying the change calls `taken` where it writes the decision, so
  * the subject knows the stage's own commit took the decision in, even where
  * the stage fails after that commit.
  */
 export function stageChange(steps: readonly LeavesStep[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
   if (steps.length === 0 && local === null) return null;
   return (text) => {
-    const stepped = steps.reduce((written, step) => withStep(written, { ...step, by: role }), text);
+    const stands = (written: string, step: LeavesStep): boolean => readDecisionRecord(written).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
+    const stepped = steps.reduce((written, step) => (stands(written, step) ? written : withStep(written, { ...step, by: role })), text);
     if (local === null) return stepped;
     taken();
     return withDecision(stepped, local);

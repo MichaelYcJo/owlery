@@ -33,7 +33,8 @@ import type { MemoStop } from "./memo-hold";
 import { FAILURE_CLOSE_BLOCK, field, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
-import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { gitIn } from "./worktree-git";
 
 /**
@@ -228,12 +229,16 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * the head the order was read at, at the commit the check failed on (the
  * failure's `head:`) or at a commit since, and no row of it stops the
  * commit (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which, and
- * nothing is written or committed. Where the record's commit does not land
+ * nothing is written or committed. Where the record's commit is refused
  * after Owlery wrote its text, git or a hook refusing it among the causes,
- * it writes `committed` back and throws a `ChainStop` that gives git's first
- * words, says that the record stands as committed again, or names it where
- * it could not be written back with why, and says that the next pass of the
- * daemon's chain hands back its close again. It gives the questions the
+ * and the daemon keeps that commit, everything Owlery wrote stays in the
+ * worktree, and it throws the `stage-commit.ts#CommitKept` that says the
+ * chain's next start makes the commit again. Where none is kept, as where the
+ * run folder took no file, it writes `committed` back and throws a
+ * `ChainStop` that gives git's first words, says that the record stands as
+ * committed again, or names it where it could not be written back with why,
+ * and says that the next pass of the daemon's chain hands back its close
+ * again. It gives the questions the
  * answer asks (`chain/answers.ts#asksOf`) and the close it committed.
  */
 export async function recordFailure(place: Place, standing: Standing, failure: FailureStanding, given: { committed: string; answer: string; ran: FailedRunText; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[]; close: FailureClose }> {
@@ -265,10 +270,11 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], then: keptThen("fix-pass", failurePassRound(standing), asks), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
     } catch (error) {
-      if (!(error instanceof ChainStop)) throw error;
-      // The worktree's failure record is Owlery's alone to write, so its text the commit did not land is taken back.
+      // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
+      if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
+      // The worktree's failure record is Owlery's alone to write, so where no commit of it is kept, as in a pane, its text the commit did not land is taken back.
       let stands = `the failure record at ${failure.path} stands as committed again`;
       try {
         writeRecordFile(worktree, file, given.committed);

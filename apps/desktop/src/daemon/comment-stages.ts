@@ -27,7 +27,8 @@ import { RECORD_FILE } from "./decision-record";
 import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
-import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import { gitIn } from "./worktree-git";
 
 /** The round the pass of a batch is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
@@ -119,10 +120,10 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * and the work item's closing memo reads, or no memo stands in the worktree,
  * at the head the order was read at, at the batch's `head:` or at a commit
  * since, and no row of it stops the commit (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
- * and nothing is written or committed. Where the record's commit does not
- * land after Owlery wrote its text, it writes `committed` back and throws
- * the sentence `build-stages.ts#recordFixPass` throws then, of the batch's
- * record. It gives the questions the answer asks (`chain/answers.ts#asksOf`).
+ * and nothing is written or committed. Where the record's commit is
+ * refused after Owlery wrote its text, it leaves that text or writes
+ * `committed` back, and throws, as `build-stages.ts#recordFixPass` does then,
+ * of the batch's record. It gives the questions the answer asks (`chain/answers.ts#asksOf`).
  */
 export async function recordComments(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
   const { worktree, directory } = place;
@@ -145,10 +146,11 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { texts: [[file, text]], then: keptThen("fix-pass", commentsRound(standing), asks), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
     } catch (error) {
-      if (!(error instanceof ChainStop)) throw error;
-      // The worktree's batch's record is Owlery's alone to write, so its text the commit did not land is taken back.
+      // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
+      if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
+      // The worktree's batch's record is Owlery's alone to write, so where no commit of it is kept, as in a pane, its text the commit did not land is taken back.
       let stands = `${BATCH_READING.record} at ${path} stands as committed again`;
       try {
         writeRecordFile(worktree, file, given.committed);
