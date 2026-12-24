@@ -16,7 +16,8 @@
 | `round-3#1`, second judged clause: no format another program reads changes | `0539d5d28` | read of the commit | holds: it changes which id `stepLeft` gives and writes no new text |
 | `stepLeft` takes the first step with the first line for the decision's own, and a step written late for an earlier decision is not told apart there | `apps/desktop/src/daemon/judgment-left.ts`, docstring of `stepLeft` | read of the docstring against the function, whose code stands as the last inspection's probe ran it | holds |
 | A rewrite by hand that leaves every finding to `fix` is not asked again, and each other one the sentence names is | `changelog.md`, *What this does not cover*, `docs/architecture.md`, `docs/architecture.ko.md` | read against `chain/settlement.ts#settlementStands`, `judgment-left.ts#closingLeft` and `chain/should-weighing.ts#weighingsOf`, whose code stands as the last inspection's probe ran it | holds |
-| After a decision that leaves every finding to fix, "the fix pass comes next, and the commit of that pass's record carries the decision" | `docs/architecture.md:547`, `docs/architecture.ko.md:547` | a probe on `chain-judgment-cut.test.ts`: a work item whose routing names a framer and whose head holds a design, a weighing `round-1#1 fix` cut, then the chain run again | does not hold: the orchestrator's judgment on the fold came next, in a session of its own, and its commit, "chore: record the orchestrator's judgment after round 1", was the first to carry `decisions.md`. The fix pass followed |
+| After a decision that leaves every finding to fix, the chain goes on to what the round owes next, the fix pass or a judgment before it, and the next commit that carries `decisions.md` carries the decision | `docs/architecture.md:547`, `docs/architecture.ko.md:547` | read against `chain/step.ts#gateBefore` and `judgment-records.ts#foldRecord`, whose code stands as the last inspection's probe on a framed work item ran it | holds |
+| Where the commit of a settlement, a weighing or a ruling on an inspector's question fails, the run takes the decision and the step it wrote out of `decisions.md` and leaves the ones it found | `docs/architecture.md:547`, `docs/architecture.ko.md:547` | read against `record-judgment.ts#recordJudgment`, with the break of the second row above | holds |
 | The four test files of the change pass at the audited commit | `trail/rounds/round-3.md` | `<run> test/judgment-left.test.ts test/judgment-records.test.ts test/chain-standing.test.ts test/chain-judgment-cut.test.ts` | holds: 69 cases pass |
 
 ## The change against the issue
@@ -29,23 +30,7 @@
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `frame/design.md` `## Rule changes`, both `to:` texts | They hold the sentence of `docs/architecture.md` on what comes after a decision that leaves every finding to fix, which the reason below names. They follow its repair. |
-
-## The wording that holds
-
-For `docs/architecture.md`, in place of "so it stands as the worktree holds it: the fix pass comes next, and the commit of that pass's record carries the decision":
-
-> so it stands as the worktree holds it: the chain goes on to what the round owes next, the fix pass or a judgment that comes before it, and the next commit that carries `decisions.md` carries the decision
-
-For `docs/architecture.ko.md`, in place of "그래서 바로 수정 단계가 이어지고, 그 단계의 기록을 담는 커밋이 결정도 함께 싣습니다.":
-
-> 그래서 체인은 그 회차가 다음으로 빚진 일, 곧 수정 단계나 그보다 앞서는 판단으로 이어 가고, `decisions.md`를 담는 다음 커밋이 결정도 함께 싣습니다.
-
-For `changelog.md`, in place of "Then Owlery asks nothing and goes on to the fix, so":
-
-> Then Owlery does not ask for the decision again and goes on from your text, so
+No note.
 
 ```aicd
 target: a7169be79a58d61d78f263a85107da6bfd087a21 against 6e85f4bf4cc51e7e859688099ec783952e05b050
@@ -56,4 +41,9 @@ Verdict: withheld reason: `changelog.md` *What this does not cover* says that Ow
 ```aicd
 target: bdee27e401ab279c87a6fca177452d83dce08900 against a24fc3d27e365f309d6684059c7b0e552e626553
 Verdict: withheld reason: `docs/architecture.md:547` and `docs/architecture.ko.md:547` say that after a settlement or a weighing that leaves every finding to fix the fix pass comes next and the commit of that pass's record carries the decision, and `changelog.md` *What this does not cover* says that Owlery then asks nothing and goes on to the fix, but where the routing names a framer and the head holds a design `chain/step.ts#gateBefore` owes the orchestrator's fold first, and from round 2 on it can owe the judgment of convergence, each of which starts a session and commits `decisions.md` before the fix pass
+```
+
+```aicd
+target: dedfdaae7e0af39effdfc0cf45b9aafaee740440 against a24fc3d27e365f309d6684059c7b0e552e626553
+Verdict: cleared
 ```
