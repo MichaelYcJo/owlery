@@ -50,6 +50,11 @@ expect(stepLeft(other, step(2), 1)).toBeNull();
 //   the first below that decision, and above the next one a judgment wrote, whose `does:` is
 ```
 
+```aicd
+verdict: fixed 0539d5d28
+answer: the search for the found decision's step ends at the next decision a judgment wrote.
+```
+
 ## Confirmations
 
 ```aicd
