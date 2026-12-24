@@ -87,7 +87,7 @@ function keepTyping(): void {
   typing.focus({ preventScroll: true });
 }
 
-/** The element at the bar's end: the count and the send, the sentence of the last send, and the list where it is open. It stays one element while the work item is shown, so the bar takes it again at each draw. */
+/** The element at the bar's end: the count and the send, the sentence of the last send, and the list where it is open. It stays one element while the work item is shown, so each bar the tab draws as it opens a source takes it again. */
 const controls = document.createElement("div");
 controls.className = "line-comments";
 

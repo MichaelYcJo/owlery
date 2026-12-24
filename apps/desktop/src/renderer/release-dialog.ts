@@ -41,7 +41,7 @@ import { keepKeyboard } from "./keyboard";
 import type { DrawHold } from "./press";
 import { tell } from "./sidebar";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
+import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseMoves, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
 import { askedIssues, asked, connectionClosed, picksChanged, pickLine, proposalFailed, proposalSays, proposalTaken, proposePress, withdrawn } from "./view/release-proposal";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
@@ -112,8 +112,8 @@ export function showRelease(): void {
     if (releaseDialogElement.open) releaseDialogElement.close();
     return;
   }
-  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move. What the daemon read of an open release's milestone, and the failure of its latest read (#1238, H1), change at each read and move no release, so they are left out of the comparison and a read drops no plan.
-  const releases = JSON.stringify(held.releases.map(({ milestoneIssues: _reading, milestoneFailure: _failure, ...release }) => release));
+  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release appeared, went or moved since the last draw, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan asked before the lists that carried the move were drawn. Which fields of a release move a plan is `releaseMoves`'s to name (./view/release), so a read of a release's close or milestone that found nothing new drops no plan (#1928).
+  const releases = releaseMoves(held.releases);
   if (releases !== dialog.releases) {
     dialog = { ...dialog, releases, plan: null };
     askPlan();
@@ -342,10 +342,10 @@ function askSetup(version: string): void {
   send({ type: "planRelease", requestId: setupRequest, repo, version });
 }
 
-/** Sends the press of "Hand over" for one issue of the release of that id, with the setup command the row showed, where the dialog holds that setup and no other press of it waits on the daemon (W1, W2). Its `done` is `takeHandOverDone`'s, and its refusal `takeReleaseRefusal`'s. */
+/** Sends the press of "Hand over" for one issue of the release of that id, with the setup command the row showed, where the dialog holds that setup (W1, W2). It ends in a draw, which draws each "Hand over" off while `handing` holds this press (`drawIssues`). Its `done` is `takeHandOverDone`'s, and its refusal `takeReleaseRefusal`'s. */
 function handOver(release: number, issue: number): void {
   const message = takeOnOf(dialog, release, issue);
-  if (message === null || handing !== undefined) return;
+  if (message === null) return;
   handing = request();
   RELEASE.error.textContent = "";
   send({ type: "takeOnIssues", requestId: handing, ...message });
