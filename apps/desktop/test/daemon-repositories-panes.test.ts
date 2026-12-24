@@ -15,7 +15,7 @@ import { readLoss } from "../src/daemon/worktree-loss";
 import { recordReading } from "./recorded-times";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING } from "./daemon-run";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -88,8 +88,8 @@ describe("repositories", () => {
     expect([still.repositories.map((r) => r.id), still.workItems.map((w) => w.id)]).toEqual([[1], [1]]);
     c.send({ type: "input", id: session.id, data: "go\n" });
     await c.message("exit", (m) => m.id === session.id);
-    // The removal holds the work item while it waits, so a pane the person was not told of starts in it at no request.
-    const later = await daemon({ worktreesRoot: root, endWaitMs: 5000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
+    // The removal holds the work item while it waits, so a pane the person was not told of starts in it at no request. No pane outlives this wait: the case lets the held one end.
+    const later = await daemon({ worktreesRoot: root, endWaitMs: STATE_MS, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
     const l = await client(later.url);
     await l.message("ready");
     l.send({ type: "createWorkItem", requestId: 1, repo, title: "Gains a pane", kind: "shell", cols: 80, rows: 24 });
