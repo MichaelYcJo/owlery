@@ -32,7 +32,7 @@ Read on 2026-12-25 in the other items' worktrees.
 |---|---|---|---|
 | #1940, of the release before | `apps/desktop/src/daemon/cut-commit.ts` | #1940 | Phase 1 rewrites a sentence of a file that work adds, so the build starts once the base holds it. |
 | #1969 | `apps/desktop/src/daemon/cut-commit.ts`, where this work rewrites two sentences and that work changes what the finishing of a kept commit writes, and `docs/architecture.md` *Code runs the order, the orchestrator judges* with its Korean edition, where each adds a rule of its own | this work | It is the smaller change and stands on nothing of #1969. #1969 takes it by merging the base. |
-| #1981 | `apps/desktop/src/daemon/daemon-chain-start.ts`, where it changes a start's reads and this work may add the call that gives a request | #1981 | Neither waits for the other. This work is the larger change there, so it takes the base. |
+| #1981 | `apps/desktop/src/daemon/daemon-chain-start.ts`, where it changes a start's reads and this work changes two comments | #1981 | Neither waits for the other, and the later of the two takes the base. |
 
 #1977, #1824, #1971, #1204 with #783, and #705 meet no file and no rule of this work: their documents' changes stand in other sections, or in other sentences of `docs/architecture.md` *Code runs the order, the orchestrator judges*.
 

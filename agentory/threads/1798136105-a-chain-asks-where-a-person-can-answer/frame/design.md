@@ -39,7 +39,7 @@ Out:
 
 ## User flow
 
-The work changes one flow. The user is a person whose work item stands in no request, as one made on a picked branch, and whose record holds an open question of the batch. Today the work item's view says "Waiting for your answers" and offers no way to answer. After the work the view offers "Answer the questions", the question screen lists the work item's request under a head that says when it was asked, and the answer starts the chain. The work owes `user-flow.md`.
+The work changes one flow. The user is a person whose work item stands in no request, as one made on a picked branch, and whose record holds an open question of the batch. Today the work item's view says "Waiting for your answers" and offers no way to answer. After the work the view offers "Answer the questions", the question screen lists the work item's request under a head that says when it was asked, and the answer starts the chain where it rests on the question. The work owes `user-flow.md`.
 
 ## Data & interfaces
 
