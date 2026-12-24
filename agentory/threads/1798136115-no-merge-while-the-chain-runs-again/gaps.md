@@ -1,0 +1,15 @@
+# Closing memo: 1798136115-no-merge-while-the-chain-runs-again
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at phase 1's head
+answerer: the broad run
+state: open
+```
+
+## Not done
+
+- The watch reads a pull request whose merge met a busy worktree at its next timed read, five minutes later at most, and is not told when the act ends. `frame/design.md` *What the daemon could do beyond the issue* leaves this out.
+- No new limit was put on the one git of the last look. It runs under the limit of every git of the daemon's.
