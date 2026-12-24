@@ -1,16 +1,19 @@
 // layer: process
 // The file the daemon keeps of a stage's commit until it stands (#1940): its
-// form, who may read it, what does not read, its removal, and which blocks
-// of a record of decisions a kept commit names and adds. The chain's part
+// form, who may read it, what does not read, its removal, when a stage's
+// commit is kept and let go, and which blocks of a record of decisions a
+// kept commit names and adds. The chain's part
 // stands in `chain-stage-cut.test.ts`.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { type KeptCommit, commitKeeper, dropKeptCommit, keptThen, readKept, writeKept } from "../src/daemon/stage-commit-kept";
-import { A, B, DIRECTORY, TRAILER } from "./chain-work-item";
+import { commitRecords } from "../src/daemon/stage-commit";
+import { A, B, DIRECTORY, TRAILER, head, refuseOnce } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
+import { git, temporaryRepository } from "./repositories";
 
 const made: string[] = [];
 afterEach(() => {
@@ -102,6 +105,33 @@ describe("the kept commit of a stage", () => {
     expect(keptThen("round", 1, [])).toEqual({ asks: null, stops: null });
     expect(keptThen("round", 1, [ASK])).toEqual({ asks: { asked: "round", round: 1, questions: [ASK] }, stops: null });
     expect(keptThen("fix-pass", 1, [ASK], "it left finding 1 open")).toEqual({ asks: null, stops: "it left finding 1 open" });
+  });
+});
+
+describe("the commit of a stage's record with a keeper", () => {
+  it("is kept before the first write, with the text that stood and the one it holds, and let go once it stands, and where a write or git refuses it", async () => {
+    const { repo, remove } = temporaryRepository();
+    try {
+      const directory = join(repo, DIRECTORY);
+      const [file, record] = [join(directory, "trail", "rounds", "round-1.md"), `${DIRECTORY}/trail/rounds/round-1.md`];
+      const branch = git(repo, "branch", "--show-current").trim();
+      const events: unknown[] = [];
+      const place = { worktree: repo, branch, directory, keep: { keep: (commit: Omit<KeptCommit, "stage">) => void events.push([commit.head, commit.texts, existsSync(file) ? readFileSync(file, "utf8") : null]), drop: () => void events.push("dropped") } };
+      const first = head(repo);
+      await commitRecords(place, [file], KEPT.subject, { texts: [[file, "one\n"]] });
+      const second = head(repo);
+      expect(events.splice(0)).toEqual([[first, [{ path: record, before: null, after: "one\n" }], null], "dropped"]);
+      const refusing = (): never => {
+        throw new Error("the disk is full");
+      };
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]], written: refusing })).rejects.toThrow("the disk is full");
+      expect(events.splice(0)).toEqual([[second, [{ path: record, before: "one\n", after: "two\n" }], "one\n"], "dropped"]);
+      refuseOnce(repo, KEPT.subject);
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow("the hook refuses");
+      expect(events.at(-1)).toBe("dropped");
+    } finally {
+      remove();
+    }
   });
 });
 

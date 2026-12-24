@@ -238,7 +238,7 @@ describe("a stage cut between its session and its commit", () => {
     const branch = branchOf(on.item);
     git(worktree, "switch", "--quiet", "--create", "aside");
     const third = await on.next();
-    await ended(third.c);
+    await third.c.until(() => (third.c.workItem(1)?.chain?.says.includes(`not on the branch ${branch}`) ? true : undefined));
     expect([third.started(), readsKept(runDir)]).toEqual([[], kept]);
     git(worktree, "switch", "--quiet", branch);
     expect(await third.c.startChain(1)).toBe("done");
@@ -272,9 +272,9 @@ describe("a stage cut between its session and its commit", () => {
     expect([under(worktree, writesEnv.subject).length, status(worktree)]).toEqual([1, []]);
   });
 
-  it("is committed no second time where its commit had landed before the daemon ended, and the chain goes on (S3)", async () => {
+  it("is committed no second time where its commit had landed before the daemon ended, though a later commit changed its record, and the chain goes on (S3)", async () => {
     const cut = CUTS.round;
-    const { worktree, runDir, next } = await cutAt(cut, { then: (at) => (git(at, "add", DIRECTORY), git(at, "commit", "--quiet", "-m", `${cut.subject}\n\n${TRAILER}`), write(at, "later.txt", "later\n"), commitAll(at, "feat: go on")) });
+    const { worktree, runDir, next } = await cutAt(cut, { then: (at) => (git(at, "add", DIRECTORY), git(at, "commit", "--quiet", "-m", `${cut.subject}\n\n${TRAILER}`), writeFileSync(join(at, ROUND), `${readFileSync(join(at, ROUND), "utf8")}Read again by a person.\n`), commitAll(at, "docs: note a second reading")) });
     const landed = under(worktree, cut.subject);
     const { c } = await next();
     expect(await c.startChain(1)).toBe("done");
@@ -323,9 +323,10 @@ describe("a stage cut between its session and its commit", () => {
     expect([steps(carried.worktree), second.started(), under(carried.worktree, cut.subject).length, existsSync(keptAt(carried.runDir)), status(carried.worktree)]).toEqual([STEP("taken"), cut.then, 1, false, []]);
   });
 
-  it("is committed on the head as it stands where the branch gained a commit, with its step under the next id where another block took its own (S6)", async () => {
+  it("is committed on the head as it stands where the branch gained a commit, with its step once under the next id where another block took its own, though a daemon closed as it finished it (S6)", async () => {
     const cut = CUTS.round;
     const { worktree, next } = await cutAt(cut, {
+      options: { commitCloseWaitMs: 0 },
       then: (at) => {
         nothingWritten(at);
         write(at, DECISIONS, withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base.", by: "person" }));
@@ -333,9 +334,20 @@ describe("a stage cut between its session and its commit", () => {
       },
     });
     const moved = head(worktree);
+    const hook = holdsCommitOf(worktree, cut.subject);
+    cleanups.push(async () => {
+      hook.release();
+      await hook.over();
+    });
+    const closing = await next();
+    expect(await closing.c.startChain(1)).toBe("done");
+    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the finished commit");
+    await closing.d.close();
+    await hook.over();
+    hook.release();
     const { c, started } = await next();
-    expect(await c.startChain(1)).toBe("done");
-    await ended(c);
+    // The chain is stored as running, so this daemon starts it again itself.
+    await c.chain(1, "rested");
     const [commit = ""] = under(worktree, cut.subject);
     expect(git(worktree, "rev-parse", `${commit}~1`).trim()).toBe(moved);
     const { decisions, steps: left } = recorded(worktree);
