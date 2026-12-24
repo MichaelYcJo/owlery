@@ -45,6 +45,11 @@ for (const held of open) {
 
 The set has to hold the ids of `ChainStartSubject.withoutFolder` from the start, for a folder that comes back before the first pass. The cases belong in `daemon-request-without-folder.test.ts`: one for each of the three acts, each waiting for the start with no press. At the daemon's start, taking the turn of every request that has a chain resting on the hold, and not only of requests with a member that has no folder, also covers a daemon that ended between the act and the turn (probe P5, and the first row of `## Not judged`).
 
+```aicd
+verdict: fixed 62d672e6c
+answer: an archive and a delete take the request's turn, and each pass and the daemon's start take the turn of every request that still has a chain resting on the hold.
+```
+
 ### 2. A chain that waited for its request is stopped for good where its folder is away at that moment, and the window offers no press to start it again
 
 ```aicd
@@ -76,6 +81,11 @@ if (gone !== null) throw new Error(gone);
 
 The case at `daemon-request-without-folder.test.ts:77`, the comment on `startRequest`, and the sentences of `pr.md` and `changelog.md` then say that the chain waits and goes on once the folder is back. Where the stop is kept instead, both texts have to name the way that works: "Run the chain from a pane of the work item once the folder is back."
 
+```aicd
+verdict: fixed 62d672e6c
+answer: a chain whose folder is away keeps resting and names the folder, and the first turn after the folder is back starts it. `trail/phases/phase-2.md` calls such a chain stored as stopped, which was true of its commit alone.
+```
+
 ### 3. The pull request's body and the changelog say things of the window that do not hold
 
 ```aicd
@@ -97,6 +107,11 @@ The search printed the two places of the second sentence. It is a sample, since 
 pr.md:3        Where a pull request merged without a reversal a person had made, the window says so without the folder.
 pr.md:11       Where the branch is gone too, or does not show which records are the work item's, the window keeps the decisions it last read until Owlery starts again. It cannot read the route, the roles or the inspection of a new commit there. The branch's commits and changed files are shown as long as the branch stands.
 changelog:12   (the same three sentences, after "with what you have not committed.")
+```
+
+```aicd
+verdict: fixed 63656c88e
+answer: the changelog and `pr.md` hold the round's sentences.
 ```
 
 ## Confirmations
