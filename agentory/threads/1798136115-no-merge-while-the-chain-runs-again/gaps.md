@@ -11,5 +11,5 @@ state: open
 
 ## Not done
 
-- The watch reads a pull request whose merge met a busy worktree at its next timed read, five minutes later at most, and is not told when the act ends. `frame/design.md` *What the daemon could do beyond the issue* leaves this out.
+- The watch reads a pull request whose merge met a busy worktree at its next timed read, five minutes later where the checks have passed, and is not told when the act ends. `frame/design.md` *What the daemon could do beyond the issue* leaves this out.
 - No new limit was put on the one git of the last look. It runs under the limit of every git of the daemon's.

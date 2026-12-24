@@ -31,14 +31,14 @@ So the one wait that crosses goes from a base's turn to a worktree's, and nothin
 - The world, the stand-in for `gh` and the start of the daemon that `apps/desktop/test/watch-merge.test.ts` held moved to `apps/desktop/test/watch-merge-cases.ts`, since the new cases need the same two work items. Nothing in them changed but a parameter for further options of the daemon.
 - A press refused for a moved head names both heads. H1 has the look read the head, and M2 and M3 name only the change of the route.
 
-**Runs.** The six cases on M1 to M6 and the moved head were seen red against the code before the change, each on its own assertion: a `gh pr merge` that was called, or `pullRequestMerged` where the case expects the refusal. The command, and the last line it printed, cut after its count of paths:
+**Runs.** The six cases on M1 to M6 and the moved head were seen red against the code before the change, each on its own assertion: a `gh pr merge` that was called, or `pullRequestMerged` where the case expects the refusal. The command, and the last line it printed, cut after its time:
 
 ```
 agentic red --from be767acd1 --timeout 0 --tests "sh -c \"cd apps/desktop && node scripts/test-in-electron.mjs test/merge-ask.test.ts\"" apps/desktop/src/daemon/merge-ask.ts apps/desktop/src/daemon/daemon.ts apps/desktop/src/daemon/daemon-word.ts apps/desktop/src/daemon/daemon-pull-request.ts apps/desktop/src/daemon/daemon-merge-pull-request.ts apps/desktop/src/daemon/daemon-wiring-pull-request.ts
 agentic red: red (exit 1 with the paths as be767acd1 holds them, exit 0 at HEAD 5cc7e4d16; 1 of 6 paths did not stand at be767acd1, and 1 files of HEAD's were taken out; 1147.1s)
 ```
 
-The two cases added after it hold a turn another act took meanwhile and an archive during the press, and each is red under its mutant below. The mutants ran in a clone at 5cb1419b4. In the order of the lines, they broke: in `merge-ask.ts`, what stands in the way, the head, the base, the release's hold and the turn itself; in `daemon-word.ts#inFreeWorktree`, the read that the last act ended and the read that no other took the turn meanwhile; in the press, the comparison of the routes and the second read of whether the work item can run; in the watch, the chain that runs and the change that waits. The last file ran with `chain-pull-request.test.ts` beside `merge-ask.test.ts`, the first with `watch-merge.test.ts`:
+The two cases added after it hold a turn another act took meanwhile and an archive during the press, and each is red under its mutant below. The mutants ran in a clone at 5cb1419b4. In the order of the lines, they broke: in `merge-ask.ts`, what stands in the way, the head, the base, the release's hold and the turn itself; in `daemon-word.ts#inFreeWorktree`, the read that the last act ended and the read that no other took the turn meanwhile; in the press, the comparison of the routes and the second read of whether the work item can run; in the watch, the chain that runs and the change that waits. The last file ran with `chain-pull-request.test.ts` beside `merge-ask.test.ts`, the first with `watch-merge.test.ts`. Each line gives the mutated file, put in here, and the totals its run printed last:
 
 ```
 agentic mutate apps/desktop/src/daemon/merge-ask.ts: 5 mutants, 5 red, 0 SURVIVED, 0 with no verdict (685.8s)
@@ -47,11 +47,11 @@ agentic mutate apps/desktop/src/daemon/daemon-merge-pull-request.ts: 2 mutants, 
 agentic mutate apps/desktop/src/daemon/daemon-pull-request.ts: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (388.7s)
 ```
 
-The first mutant of `daemon-pull-request.ts`, the chain that runs, was red there only by the case phase 2 corrects (T1), which raced its own setup under load, so nothing held that read. The case "asks no merge where the work item's chain was started while GitHub answered the merge's reads" was then added to `merge-ask.test.ts`, and the same mutant ran again at db75ba1a8 with that file alone, red on that case:
+The first mutant of `daemon-pull-request.ts`, the chain that runs, was red there only by the case phase 2 corrects (T1), whose race the mutant does not touch: it stops a stage before any merge of the watch. So nothing held that read. The case "asks no merge where the work item's chain was started while GitHub answered the merge's reads" was then added to `merge-ask.test.ts`, and the same mutant ran again at db75ba1a8 with that file alone, red on that case:
 
 ```
 agentic mutate apps/desktop/src/daemon/daemon-pull-request.ts --replace '(this.chains.has(item.id) || (this.store' '(false || (this.store' --timeout 3000 --tests 'sh -c "cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/merge-ask.test.ts"'
-
+red: the cases failed against the mutation (exit 1) (1109.2s)
 ```
 
 The files the plan names, and those beside them that read the change, passed at 5cb1419b4: 284 cases of 18 files, and the two built-app files after them. After it, 4b0655bb2 changed a comment and db75ba1a8 added the case above, with which `merge-ask.test.ts` passed slowed (`OWLERY_TEST_SLOW=1`), 9 cases.
