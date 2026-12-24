@@ -7,7 +7,7 @@
 // whose rule is `pr-check/lib/left_steps.py`. A mark made by hand is the same
 // bytes as one Owlery writes, so the marks here stand for both.
 import { spawnSync } from "node:child_process";
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,6 +54,9 @@ const decided = (text: string): string => withDecision(text, { kind: "local", de
 const taken = (id: number) => (text: string): string => withStepTaken(text, id);
 const answered = (text: string): string => withAnswer(text, 3, "Yes.");
 const reversed = (text: string): string => withReversal(text, 1, "Make it long.");
+
+/** A step of the inspector's as Owlery writes its block. */
+const LEFT = [`${F}aicd`, "step: 5", "does: File it.", "how: In the tracker.", "grounds: The run opens no issue.", "by: inspector", "state: left", F, ""].join("\n");
 
 /** Commits the inspector's verdict of `gate` with whatever the worktree holds, after the changes of the record given. */
 const verdict = ({ repo, gate }: Made, changes: ((text: string) => string)[] = [], word?: string): void => {
@@ -251,6 +254,26 @@ describe("any other change of decisions.md after the inspected commit lapses the
       on(repo, "side", () => write(repo, `${DIRECTORY}/trail/refusals.md`, "# Refused calls: 1-x\n"));
       merge(repo, "side", [], () => record(repo, decided));
     }],
+    ["a merge that brings a mark made on a side branch", (made) => {
+      const { repo } = made;
+      verdict(made);
+      git(repo, "branch", "side");
+      on(repo, "side", () => record(repo, taken(2)));
+      merge(repo, "side");
+    }],
+    ["a mark after a side branch's decision, whose merge keeps the first parent's text", (made) => {
+      const { repo } = made;
+      verdict(made);
+      git(repo, "branch", "side");
+      on(repo, "side", () => record(repo, decided));
+      merge(repo, "side", ["-s", "ours"]);
+      later(made, taken(2));
+    }],
+    ["a mark after a decision that the base has taken since the verdict", cleared((made) => {
+      later(made, decided);
+      git(made.repo, "branch", "--force", "main", "HEAD");
+      later(made, taken(2));
+    })],
     ["a mark in a file that holds a byte that is no UTF-8", (made) => {
       const next = gatedWith(made, (text) => Buffer.concat([Buffer.from(text), Buffer.from([0xff, 0x0a])]));
       verdict(next);
@@ -264,6 +287,10 @@ describe("any other change of decisions.md after the inspected commit lapses the
 
   it.each<[string, (made: Made) => void]>([
     ["a decision before the inspector's step", (made) => verdict(made, [decided, step("inspector")])],
+    ["the inspector's step as the target of a link, which is no file", (made) => {
+      symlinkSync(LEFT, join(made.repo, RECORD));
+      verdict(made);
+    }],
     ["the inspector's step in a commit that adds no verdict", cleared((made) => later(made, step("inspector")))],
   ])("a record the commit creates with %s", async (_name, make) => {
     expect(await after(none, make)).toEqual(LAPSED);
@@ -305,8 +332,6 @@ describe("any other change of decisions.md after the inspected commit lapses the
 
 /** The text of a record Owlery opens for the work item `1-x` with the changes given. */
 const opened = (...changes: ((text: string) => string)[]): string => changedRecord(join(tmpdir(), "no-such-folder", "1-x"), (text) => changes.reduce((has, change) => change(has), text)).after;
-/** A step of the inspector's as Owlery writes its block. */
-const LEFT = [`${F}aicd`, "step: 5", "does: File it.", "how: In the tracker.", "grounds: The run opens no issue.", "by: inspector", "state: left", F, ""].join("\n");
 const BEFORE = opened(decided, step("crafter"), step(null, "Turn the flag on."));
 const CRAFTERS = "by: crafter\nstate: left\n";
 const inspectors = step("inspector");

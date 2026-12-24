@@ -39,8 +39,7 @@ whole text, so a block inside a longer fence or a comment, one in a list item
 or below a line the reader cannot place, and one with a second `state:` line
 is none: an added line of it is a line that is no step's, and a mark in it is
 another change. A step's id is not read. A text whose bytes are not UTF-8 is
-not read, and nor is an `inspection.md` a line of which `lib/fields.py`
-refuses: K is then no such commit. A line ends at LF, CR or CRLF.
+not read, and K is then no such commit. A line ends at LF, CR or CRLF.
 
 **`decisions.md` is left out over the range from a commit F to HEAD** where
 both of these hold:
@@ -206,13 +205,10 @@ def change(before, after, name):
 
 
 def _verdicts(text):
-    """The lines of each verdict block of an `inspection.md`, or None where
-    the reader refuses a line of the text."""
-    got = fields.read(text, fields.INSPECTION)
-    if got.refusals:
-        return None
+    """The lines of each verdict block of an `inspection.md`."""
     lines = blocks.gfm_lines(text)
-    return [lines[block.line - 1 : block.end] for block in got.blocks]
+    found = fields.read(text, fields.INSPECTION).blocks
+    return [lines[block.line - 1 : block.end] for block in found]
 
 
 def _adds_a_verdict(root, item, commit, parent):
@@ -225,8 +221,6 @@ def _adds_a_verdict(root, item, commit, parent):
     if None in texts:
         return False
     now, before = (_verdicts(text) for text in texts)
-    if now is None or before is None:
-        return False
     return len(now) == len(before) + 1 and now[:-1] == before
 
 
