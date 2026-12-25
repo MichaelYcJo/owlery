@@ -18,7 +18,7 @@ import { UpstreamUnlisted, UpstreamUnread, pushName } from "./push-name";
 export const PUSH_OUTPUT_CHARS = 64 * 1024;
 
 /** What a refusal of the push opens with. */
-const NOT_PUSHED = "Nothing was pushed";
+export const NOT_PUSHED = "Nothing was pushed";
 
 /** What the push cannot do without the person's `gh`, as the sentence that says none stands on the login shell's `PATH` names it (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
 export const PUSH_DOES = "list the pull requests of the branch it pushes to";

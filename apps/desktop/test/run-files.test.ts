@@ -205,6 +205,11 @@ describe("what a stage did to the files of the class (#469)", () => {
     expect(short(edits)).toEqual([".mcp.json made ignored", ".vscode/deep/tasks.json made ignored", "web/.vscode/tasks.json made ignored"]);
   });
 
+  it("names the settings and the hooks a stage leaves for Codex, at the top and in a folder below it (#470)", async () => {
+    const edits = await staged({ ".codex/config.toml": "a\n" }, nothing, (repo) => writes(repo, { ".codex/config.toml": "b\n", "web/.codex/hooks.json": "{}\n" }));
+    expect(short(edits)).toEqual([".codex/config.toml changed none", "web/.codex/hooks.json made none"]);
+  });
+
   it("says of a file git tracks though a rule ignores it that no commit made since changes it, and not that no commit carries it", async () => {
     const edits = await staged({ ".mcp.json": "{}\n", ".gitignore": "" }, (repo) => appendFileSync(join(repo, ".gitignore"), ".mcp.json\n"), (repo) => writes(repo, { ".mcp.json": "changed\n" }));
     expect(short(edits)).toEqual([".mcp.json changed none"]);

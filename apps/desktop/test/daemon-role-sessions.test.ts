@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { CREDENTIAL_PLACES } from "../src/daemon/credential-places";
+import { commandPlaces } from "../src/daemon/role-grants";
 import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
 import type { Usage } from "../src/shared/protocol-ledger";
@@ -227,7 +228,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer, an inspector and a settler a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder, and none of the places of the person's credentials under the home, each by its real path, with the worktree and the git folder named as the session's own (scenarios 1 to 4 of #127, scenario 4 of #310, C1 and C4 of #285)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less the places that decide what git runs, and a new scratch folder of its own, a framer, a proofer, an inspector and a settler a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder, and none of the places of the person's credentials under the home, each by its real path, with the worktree and the git folder named as the session's own (scenarios 1 to 4 of #127, scenario 4 of #310, C1 and C4 of #285)", async () => {
     // The run folder is reached through a link the case makes, so its path is not its real one, whatever `TMPDIR` the suite runs with.
     const runs = realpathSync(mkdtempSync(join(tmpdir(), "owlery-scratch-run-")));
     cleanups.push(() => removeFolder(runs));
@@ -251,6 +252,10 @@ describe("headless sessions", () => {
     const home = join(realpathSync(roots), "home");
     const unread = [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => (place === ".aws" ? join(realpathSync(roots), "aws") : join(home, place)))];
     const own = [worktree, common];
+    // Which places a crafter is refused is `role-grants.test.ts`'s; here, that they are those of this worktree, of its own git directory and of the repository's git folder.
+    const directory = realpathSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim());
+    expect(dirname(directory)).toBe(join(common, "worktrees"));
+    const { refuse: control } = commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder: common, gitDirectory: directory, unread }, () => "").commands;
     for (const pair of ROLE_STAGES) await d.startRoleSession(workItem.id, "Q", pair);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
     // Keyed by the pair, since the crafter holds two: the build and the fix pass (scenario 5 of #54).
@@ -271,9 +276,9 @@ describe("headless sessions", () => {
     expect(basename(inspectors)).toMatch(/^5-[A-Za-z0-9]{6}$/u);
     expect(basename(settlers)).toMatch(/^7-[A-Za-z0-9]{6}$/u);
     expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread, own }, scratch: framers });
-    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: [join(common, "hooks"), join(common, "config")], unread, own }, scratch: builders });
+    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: control, unread, own }, scratch: builders });
     expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread, own }, scratch: proofers });
-    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread, own }, scratch: crafters });
+    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: control, unread, own }, scratch: crafters });
     expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread, own }, scratch: inspectors });
     expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread, own } });
     // The settler edits the documents through its tools, and its commands write in its scratch folder alone.

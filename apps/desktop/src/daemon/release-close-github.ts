@@ -36,10 +36,10 @@ export function releaseGit(folder: string, cli: GitHubCli): ReleaseGit {
   };
 }
 
-/** Fetches the remote's branch into its remote-tracking branch, with no tag and never by force into a local branch, and gives the commit the fetch read. */
+/** Fetches the remote's branch into its remote-tracking branch, with no tag, inside no submodule and never by force into a local branch, and gives the commit the fetch read. */
 export async function fetchTip(git: ReleaseGit, remote: string, branch: string): Promise<string> {
   const tracking = `refs/remotes/${remote}/${branch}`;
-  await git(["fetch", "--no-tags", remote, `+refs/heads/${branch}:${tracking}`]);
+  await git(["fetch", "--no-tags", "--no-recurse-submodules", remote, `+refs/heads/${branch}:${tracking}`]);
   return (await git(["rev-parse", "--verify", `${tracking}^{commit}`])).trim();
 }
 

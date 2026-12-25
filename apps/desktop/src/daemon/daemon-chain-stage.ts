@@ -20,7 +20,7 @@ import type { RoleStage } from "../shared/protocol-roles";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { withNewestStage, withStageReplaced } from "./chain/store";
 import { skeletonOf } from "./chain/skeletons";
-import { ChainStop, StageStopped, runningSays, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, runningSays, stageName, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
 import { questionsOfStage } from "./chain/stage-questions";
@@ -49,6 +49,7 @@ import type { Lists } from "./build-stages";
 import { type CommitKeeper, commitKeeper, dropKeptCommit } from "./stage-commit-kept";
 import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
+import { dropsStood, endsStage, keepsStood, plantedNow, standsBefore } from "./planted-gitlinks-kept";
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles, keptRunFiles } from "./run-files-kept";
 import { type LocalDecision, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
@@ -259,6 +260,16 @@ export class ChainStageSubject {
    * stage: whether it does is decided as its session begins and as it starts
    * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`), and a
    * session that goes on and fails fails the stage as any other does.
+   *
+   * A role whose grant writes can leave a repository in the worktree that git
+   * runs a program in once it enters it. So what stands there is read before
+   * the session and, as the first act after it, once more
+   * (`planted-gitlinks-kept.ts`). Where the second read names one, the stage
+   * ends as it would have, but for its commit, or the one of what it asked
+   * where it failed (`recordFailed`), which is kept and not made,
+   * since a hook of it could enter the repository, and it throws a
+   * `StageStopped` with the sentence that names it, over any hold on the usage
+   * limit: only the person starts the chain again.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null, keep: CommitKeeper) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
     await this.pullRequest.mergedMeanwhile.atTurn(workItemId, "stage");
@@ -282,6 +293,8 @@ export class ChainStageSubject {
     // What differs from that read is named on this one from its start, by no writer.
     const cutRead = runKept === null ? null : await runFilesAfter(worktree, runKept);
     const cutFiles = cutRead !== null && "edits" in cutRead ? cutRead.edits.map(({ path }) => path) : [];
+    // What stands inside the worktree as a repository before the session is the person's or the setup's, and the read after the session is held against it.
+    const stood = grantOf(role).writes === "nowhere" ? null : await standsBefore(worktree);
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A run that "Start now" lets past it is read past it (`pastHold`).
     const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -311,6 +324,7 @@ export class ChainStageSubject {
     };
     let session: HeadlessSession;
     try {
+      if (stood !== null) keepsStood(this.options.runDir, runOf, stood);
       session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
         const chain = this.store.workItem(workItemId)?.item.chain;
         const was = working;
@@ -319,6 +333,7 @@ export class ChainStageSubject {
         void session.started.then(holdsPid);
       }, mayResume);
     } catch (error) {
+      if (stood !== null) dropsStood(this.options.runDir, workItemId);
       // A work item with nothing left of its budget begins no session, and the chain stops with the clause that names the budget, listing no stage.
       if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
       throw error;
@@ -346,7 +361,13 @@ export class ChainStageSubject {
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
     if (this.closed) throw new ChainStop("the daemon closed");
+    // The first act in the worktree, before any git that could enter a repository the session planted there. A daemon that closed leaves the record, and the next one's start of the chain reads against it.
+    const planted = stood === null ? null : await plantedNow(worktree);
+    if (this.closed) throw new ChainStop("the daemon closed");
+    const plantedStop = stood === null ? null : endsStage(this.options.runDir, runOf, stageName(kind, round), planted);
     let left: { gave: T } | undefined;
+    // Whether the stage's commit alone waits for the person, over what was planted.
+    let waits = false;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
     const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
     if (this.closed) throw new ChainStop("the daemon closed");
@@ -379,6 +400,7 @@ export class ChainStageSubject {
       } catch (error) {
         if (this.closed) throw error;
         failure = afterFailure(error);
+        waits = error instanceof CommitKept;
         // The kept commit holds the questions, and the chain's next start makes it.
         if (error instanceof CommitKept) asks = [];
       }
@@ -397,6 +419,7 @@ export class ChainStageSubject {
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
+      if (plantedStop !== null) throw new StageStopped(waits ? plantedStop : `${plantedStop} ${stoppedSays(kind, round, failure ?? SESSION_FAILED)}`);
       // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.
       if (limited !== null) {
         const says = limitEndSays(kind, round, limited.name, limited.value, endedAt);
@@ -405,6 +428,7 @@ export class ChainStageSubject {
       }
       throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
+    if (plantedStop !== null) throw new StageStopped(plantedStop);
     return left.gave;
   }
 
@@ -423,7 +447,8 @@ export class ChainStageSubject {
    * stays kept, for the chain's next start to make and go on from, where the
    * worktree can take no commit, as with a merge under way, whose take-back
    * takes what is written with it, and where the record does not hold all of
-   * it. Where a build owes questions alone and the worktree's record
+   * it, as where a repository the stage planted holds the commit back and
+   * nothing is written. Where a build owes questions alone and the worktree's record
    * holds a change no commit holds, which a session made, the questions are
    * written beside that change and nothing is committed: the next build is
    * refused over the file until the person commits it. It throws nothing.
