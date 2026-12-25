@@ -25,13 +25,14 @@ import { ROOT } from "../shared/protocol-repository";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { ChainStop } from "./chain/says";
+import { restartStopped } from "./chain-restart";
 import type { BuiltAfter } from "./chain-turn";
 import type { QueueChange } from "./change-queue";
 import { commitNamed, fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type Hold, type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold } from "./prerequisite-hold";
+import { type Hold, type HoldBase, type Prerequisite, besideOn, prerequisiteHold } from "./prerequisite-hold";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -243,7 +244,7 @@ export class PrerequisitesSubject {
    * that passes starts the chain whether or not its branch holds the work it
    * waited for, since the run's read of the hold at the step `build` owes the
    * merge of the base where it does not (`builtAfterAt`). A start refused
-   * leaves the chain `stopped` with `prerequisite-hold.ts#notStartedSays`. A
+   * stores the chain as `chain-restart.ts#restartStopped` gives it. A
    * work item whose worktree holds no directory that names its branch is
    * passed over. The step keeps the archived work items each chain it leaves
    * at rest waits for (`waitedFor`), and where a resting chain waits for any,
@@ -279,8 +280,8 @@ export class PrerequisitesSubject {
         try {
           await this.startResting(id);
         } catch (error) {
-          const chain = this.store.workItem(id)?.item.chain;
-          if (chain) this.chainSet(id, { ...chain, state: "stopped", says: notStartedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });
+          const refused = restartStopped(this.store.workItem(id)?.item.chain, "prerequisites", error, () => (this.options.now ?? Date.now)());
+          if (refused !== null) this.chainSet(id, refused);
         }
       }
       if (this.waitedFor().size > 0) this.scheduleWatch();

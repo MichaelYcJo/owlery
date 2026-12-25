@@ -4,7 +4,9 @@
 // link where something stands at it, a worktree's link puts its work
 // item's view in front, a file's link opens in the editor the person chose
 // at the line the pane printed, and a link under the pointer shows a card
-// of what a click does.
+// of what a click does. It also holds how the harness takes the pointer off a
+// link's card (./terminal-pane.ts, `pointAway`) and what a missed link, card or
+// opened address says reached the page (./pointer-notes.ts).
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in. The file counts its panes
 // itself, and loads the page again before its first case, for the reasons
@@ -16,7 +18,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
 import { formPlanOf } from "./built-app";
-import { pause, within } from "./waits";
+import { KEYS } from "./built-app-presses";
+import { withNotes } from "./pointer-notes";
+import { pause, until, within } from "./waits";
 import {
   app,
   CARD_SHOWN,
@@ -26,6 +30,7 @@ import {
   closeFromElsewhere,
   comeOnto,
   COMMAND,
+  EMPTY_ROW,
   linesFile,
   linkAt,
   NAMED,
@@ -109,7 +114,7 @@ describe("a terminal pane's basics in the built app", () => {
     await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
     // A link is a place of the terminal's screen, a point of it and not its middle, so the click takes that point once the pointer is over the link.
     await app.click(TERMINAL_SCREEN, { at: await cellOfScreen(column, row), modifiers });
-    await pointAway();
+    await pointAway(undefined, { notesGoOn: true });
   }
 
   /** Rests the pointer on a cell of the pane in front until the link's card shows, and answers where the pointer is. The pointer comes from a row with no link, so the link is one the pointer newly came over. */
@@ -198,41 +203,57 @@ describe("a terminal pane's basics in the built app", () => {
     return openedLines();
   }
 
+  // These assertions, and those the cases make in `withNotes`, end their failure with what reached the page since the harness took the pointer off every link (./pointer-notes.ts).
+
+  /** Asserts whether the card shows. */
+  const expectCard = (shown: boolean, says?: string): Promise<void> => withNotes(app, async () => expect(await app.evaluate<boolean>(CARD_SHOWN), says).toBe(shown));
+
+  /** Asserts whether the terminal finds a link at a cell (./terminal-pane.ts, `linkAt`). */
+  async function expectLink(found: boolean, ...at: Parameters<typeof linkAt>): Promise<void> {
+    const is = await linkAt(...at);
+    await withNotes(app, async () => expect(is).toBe(found));
+  }
+
+  it("says of a miss that the page holds no notes where it loaded after the harness took the pointer off a link (scenario N4)", async () => {
+    // The set-up loaded the page again, and no case has moved the pointer since.
+    await expect(withNotes(app, () => Promise.reject(new Error("a miss")))).rejects.toThrow(/^a miss; the page holds no notes of what reached it, since the harness took the pointer off no link after that page loaded$/);
+  });
+
   it("opens a link a pane printed in the system's opener, at a click with the Command key held", async () => {
     const own = await app.evaluate<string>("location.href");
-    expect(await opened(0)).toEqual([]);
+    await withNotes(app, async () => expect(await opened(0)).toEqual([]));
     await clickLink(0, COMMAND);
-    expect(await openedNoMore(1)).toEqual([PRINTED]);
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
     expect(await app.pages()).toEqual([own]);
   });
 
   it("opens nothing at a click on a link without the Command key", async () => {
     await clickLink(0, 0);
     await clickLink(0, SHIFT);
-    expect(await openedNoMore(1)).toEqual([PRINTED]);
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
   });
 
   it("opens a link that a name carries under the same rule, and asks nothing", async () => {
     // The terminal's own way with such a link is the browser's question. Should it ask, the answer is no and the case says so.
     await app.evaluate(`void (window.confirm = () => { window.__asked = true; return false; })`);
     await clickLink(1, 0);
-    expect(await openedNoMore(1)).toEqual([PRINTED]);
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
     await clickLink(1, COMMAND);
-    expect(await openedNoMore(2)).toEqual([PRINTED, NAMED]);
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual([PRINTED, NAMED]));
     expect(await app.evaluate<boolean>("window.__asked === undefined")).toBe(true);
     expect(await app.pages()).toHaveLength(1);
   });
 
   it("shows a card under a link the pointer rests on, with what a click does, and copies the address from its row", async () => {
-    const before = await opened(2);
-    expect(before).toEqual([PRINTED, NAMED]);
+    const before = [PRINTED, NAMED];
+    await withNotes(app, async () => expect(await opened(2)).toEqual(before));
     // The clipboard of an app started in the background is its own, and starts empty.
     expect(await clipboard()).toBe("");
     await pointAway();
     await timeTheCard();
     const at = await pointAt(9, 0);
-    await app.until(OVER_LINK, "a link under the pointer");
-    await app.until(CARD_SHOWN, "the card of the address");
+    await withNotes(app, () => app.until(OVER_LINK, "a link under the pointer"));
+    await withNotes(app, () => app.until(CARD_SHOWN, "the card of the address"));
     // The card waits until the pointer has rested on the link, as the page's own clock times it, which rounds to a part of a millisecond.
     expect(await cardChangedAfter()).toBeGreaterThanOrEqual(CARD_SHOW_MS - 1);
     // The pause's own length, so a pause shortened where it is named fails here as well as one shortened where its timer starts.
@@ -255,7 +276,7 @@ describe("a terminal pane's basics in the built app", () => {
       [9, 0],
       [14, 0],
     ]);
-    await app.until(CARD_SHOWN, "the card of the address, again");
+    await withNotes(app, () => app.until(CARD_SHOWN, "the card of the address, again"));
     expect(Math.abs((await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`)) - moved.x)).toBeLessThan(1);
     await pointAt(14, 0);
 
@@ -263,11 +284,11 @@ describe("a terminal pane's basics in the built app", () => {
     await restOn(3, 1);
     expect((await card()).title).toBe(NAMED);
     await pressCardRow(1);
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
+    await expectCard(false);
     expect(await clipboard()).toBe(NAMED);
     // The press took nothing from the terminal, and opened nothing.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
-    expect(await openedNoMore(2)).toEqual(before);
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual(before));
 
     // The pointer goes from the link onto the card, and the card stays under it.
     await restOn(9, 0);
@@ -276,12 +297,12 @@ describe("a terminal pane's basics in the built app", () => {
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
     // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not. It runs on the page's own clock, after the page's timers the move armed, so a page that runs slow cannot read it before them.
     await app.evaluate(PAST_THE_CARD_TIMERS);
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
+    await expectCard(true);
     // Back on its link, at another cell, the card is the one that was there and stays where it was.
     await pointAt(14, 0);
     // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen. It runs on the page's own clock, as the one above.
     await app.evaluate(PAST_THE_CARD_TIMERS);
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
+    await expectCard(true);
     expect(await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`)).toBe(shownAt);
     // It leaves once the pointer is on neither, and not at once: the pointer has a moment to reach the card across what lies between, as the page's own clock times it.
     await timeTheCard();
@@ -300,13 +321,13 @@ describe("a terminal pane's basics in the built app", () => {
     ] as const) {
       // The key's press and its release are sent as the page stands, apart: the case reads the card between them.
       await app.rawInput("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code, key, modifiers });
-      expect(await app.evaluate<boolean>(CARD_SHOWN), `the card after a press of ${key} by itself`).toBe(true);
+      await expectCard(true, `the card after a press of ${key} by itself`);
       await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
     }
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
+    await expectCard(true);
     // Any other key pressed in the pane takes the card away at once, and the pane's process still receives it.
     await app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
+    await expectCard(false);
     await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
     // Its byte is the first the process receives, so no modifier key pressed by itself sent one in its key handler: the terminal's key handling and `attachCustomKeyEventHandler` send a key's byte within the press's own handler, so the bytes go the way `handedBeforeKey` says, in the order the keys were pressed.
     expect((await received.through("a")).toString("hex"), "the bytes up to the key A, after the modifier keys by themselves").toBe(Buffer.from("a").toString("hex"));
@@ -315,10 +336,179 @@ describe("a terminal pane's basics in the built app", () => {
     const on = await restOn(9, 0);
     // The press and its release are sent as the page stands, apart: the case reads the card between them.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
+    await expectCard(false);
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
-    expect(await openedNoMore(2)).toEqual(before);
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual(before));
+  });
+
+  /** Has the card stand at least so tall and so wide while `act` runs, its own width where none is given, with its own size back however that ends. */
+  async function withCardOf(height: string, width: string | null, act: () => Promise<void>): Promise<void> {
+    const size = { "min-height": height, ...(width === null ? {} : { "min-width": width, "max-width": "none" }) };
+    await app.evaluate(`void Object.entries(${JSON.stringify(size)}).forEach(([name, value]) => document.getElementById("link-card").style.setProperty(name, value))`);
+    try {
+      await act();
+    } finally {
+      await app.evaluate(`void ["min-height", "min-width", "max-width"].forEach((name) => document.getElementById("link-card").style.removeProperty(name))`);
+    }
+  }
+
+  /** Rests the pointer on the first row's link until its card shows, and reads that the card covers the cell the harness takes the pointer to first (./terminal-pane.ts, `pointAway`). */
+  async function cardOverTheEmptyRow(): Promise<void> {
+    await restOn(9, 0);
+    const { x, y } = await cell(9, EMPTY_ROW);
+    expect(await app.evaluate<boolean>(`document.getElementById("link-card").contains(document.elementFromPoint(${x}, ${y}))`), "the card over the row with no link").toBe(true);
+  }
+
+  // Sixteen rows under the first row end one row under the row with no link. A card as tall as the window covers its own link as well.
+  it.each([
+    { card: "sixteen rows tall", rows: 16, from: null },
+    { card: "to the bottom and right edges", rows: null, from: 3 },
+    { card: "sixteen rows, the window wide", rows: 16, from: "edge" },
+  ] as const)("takes the pointer off a link whose card covers the row with no link, $card, and the card leaves (scenario L1)", async ({ rows, from }) => {
+    const height = rows === null ? "100vh" : `${rows * ((await cell(9, 1)).y - (await cell(9, 0)).y)}px`;
+    const width = from === null ? null : from === "edge" ? "100vw" : `calc(100vw - ${(await cell(from, 0)).x}px)`;
+    await withCardOf(height, width, async () => {
+      await cardOverTheEmptyRow();
+      await pointAway();
+      expect(await app.evaluate<boolean>(`${OVER_LINK} || ${CARD_SHOWN}`)).toBe(false);
+    });
+  });
+
+  it("fails at a card that stays once the pointer has left it, and does not hide it", async () => {
+    await withCardOf("100vh", null, async () => {
+      await cardOverTheEmptyRow();
+      // The app is kept from reading that the pointer left the card, so it keeps a card it should drop.
+      await app.evaluate(`void window.addEventListener("mouseleave", (window.__cardKept = (event) => { if (event.target.id === "link-card") event.stopImmediatePropagation(); }), true)`);
+      try {
+        // A bound shorter than `STATE_MS` whose running out is the fact.
+        await expect(pointAway(undefined, { ms: 1_000 })).rejects.toThrow(/^the window never showed no link under the pointer, and no card; in the \d+ ms since the harness began to take the pointer off every link, the page saw at \d+ ms a move /);
+        await expectCard(true);
+      } finally {
+        await app.evaluate(`void window.removeEventListener("mouseleave", window.__cardKept, true)`);
+      }
+      // The pointer comes onto the card and off it again, which the app now reads.
+      await pointAway();
+    });
+  });
+
+  it("says so where the card leaves the pointer no cell to go to", async () => {
+    await withCardOf("100vh", "100vw", async () => {
+      await cardOverTheEmptyRow();
+      await expect(pointAway()).rejects.toThrow("the link's card covers every cell of the rows with no link");
+    });
+    await pointAway();
+  });
+
+  /** Rests the pointer on the first row's link while `act` runs, with its card kept from showing: the page's timer that shows it never runs, so what `act` does comes before the card on a page of any speed. */
+  async function restBeforeTheCard(act: () => Promise<void>): Promise<void> {
+    await pointAway();
+    await app.evaluate(`void (window.__timer = window.setTimeout, window.setTimeout = (run, ms, ...rest) => (ms === ${CARD_SHOW_MS} ? 0 : window.__timer.call(window, run, ms, ...rest)))`);
+    try {
+      await pointAt(9, 0);
+      await app.until(OVER_LINK, "a link under the pointer");
+      await act();
+    } finally {
+      await app.evaluate(`void (window.setTimeout = window.__timer)`);
+    }
+  }
+
+  /** The message of a wait for the card that runs out. */
+  async function missedCard(): Promise<string> {
+    // A bound shorter than `STATE_MS` whose running out is the fact.
+    const error = await withNotes(app, () => app.until(CARD_SHOWN, "the card of the address", 300)).then(
+      () => undefined,
+      (failed: unknown) => failed,
+    );
+    expect(error, "a missed card").toBeInstanceOf(Error);
+    return (error as Error).message;
+  }
+
+  const SIZE = `document.getElementById("strip-size").textContent`;
+  /** An event of the system's pointer sent to the window by the main process, as one of a person's arrives, past the harness. */
+  const pointerEvent = (event: Record<string, unknown>): Promise<unknown> => app.evaluateMain(`void electron.BrowserWindow.getAllWindows()[0].webContents.sendInputEvent(${JSON.stringify(event)})`);
+
+  it("names a change of the window's and the pane's size under the resting pointer in the message of a missed card (scenario N1)", async () => {
+    await restBeforeTheCard(async () => {
+      const before = await app.evaluate<string>(SIZE);
+      const [width, height] = await app.evaluate<[number, number]>("[innerWidth, innerHeight]");
+      await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${width - 100}, ${height - 100})`);
+      try {
+        await app.until(`${SIZE} !== ${JSON.stringify(before)}`, "another size of the pane");
+        const says = await missedCard();
+        expect(says).toMatch(/^the window never showed the card of the address; in the \d+ ms since the harness took the pointer off every link, the page saw at \d+ ms a move of the pointer to \d+, \d+, which the harness sent; at \d+ ms a link came under the pointer; /);
+        expect(says).toContain(` ms the window's size changed from ${width} by ${height} to `);
+        expect(says).toContain(` ms the pane's size changed from ${before} to `);
+        expect(says).not.toContain("nothing else reached the page");
+      } finally {
+        await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${width}, ${height})`);
+        await app.until(`${SIZE} === ${JSON.stringify(before)}`, "the pane's size as it was");
+      }
+    });
+  });
+
+  it("names a move the harness did not send, with its place, and the pointer leaving the page (scenario N2)", async () => {
+    await restBeforeTheCard(async () => {
+      const elsewhere = await cell(30, EMPTY_ROW);
+      const [x, y] = [Math.floor(elsewhere.x), Math.floor(elsewhere.y)];
+      await pointerEvent({ type: "mouseMove", x, y });
+      await app.until(`!(${OVER_LINK})`, "no link under the pointer, at the move");
+      expect(await missedCard()).toMatch(new RegExp(`which the harness sent; at \\d+ ms a link came under the pointer; at \\d+ ms a move of the pointer to ${x}, ${y}, which the harness did not send; at \\d+ ms the link under the pointer went$`));
+    });
+    await restBeforeTheCard(async () => {
+      await pointerEvent({ type: "mouseLeave", x: 0, y: 0 });
+      await app.until(`!(${OVER_LINK})`, "no link under the pointer, at its leaving");
+      expect(await missedCard()).toMatch(/; at \d+ ms the pointer left the page; at \d+ ms the link under the pointer went$/);
+    });
+  });
+
+  it("names a link that went and came again within one task of the page", async () => {
+    await restBeforeTheCard(async () => {
+      await movesInOneTask([
+        [30, EMPTY_ROW],
+        [9, 0],
+      ]);
+      expect(await missedCard()).toMatch(/(; at \d+ ms a move of the pointer to \d+, \d+, which the case made in the page){2}; at \d+ ms the link under the pointer went; at \d+ ms a link came under the pointer$/);
+    });
+  });
+
+  it("says that nothing else reached the page where a missed card saw the harness's own moves alone (scenario N3)", async () => {
+    await pointAway();
+    expect(await missedCard()).toMatch(/, the page saw no move of the pointer; nothing else reached the page$/);
+    const alone = /^the window never showed the card of the address; in the \d+ ms since the harness took the pointer off every link, the page saw at \d+ ms a move of the pointer to \d+, \d+, which the harness sent; nothing else reached the page$/;
+    await pointAt(30, EMPTY_ROW);
+    expect(await missedCard()).toMatch(alone);
+    // The harness's own wait for a card says the same. A bound shorter than `STATE_MS` whose running out is the fact: the pointer comes once.
+    await expect(comeOnto(30, EMPTY_ROW, CARD_SHOWN, "the card of the address", 0, undefined, 1)).rejects.toThrow(alone);
+  });
+
+  it("names what came before a click, after the pointer left the link again, in the message of a missed address", async () => {
+    await clickLink(0, 0);
+    await expect(withNotes(app, async () => expect(await opened(0)).toEqual(["no address"]))).rejects.toThrow(/^expected .*; at \d+ ms a link came under the pointer; .*; at \d+ ms the link under the pointer went/s);
+  });
+
+  it("names a card that showed and went, the page's visibility, a move made in the page, and output and a replay for the pane in front", async () => {
+    await pointAway();
+    await pointAt(9, 0);
+    await app.until(CARD_SHOWN, "the card of the address");
+    await app.key("body", KEYS.Escape);
+    // An event the case dispatches stands for the system's here, and the window stays shown.
+    await app.evaluate(`void [1, 2].forEach(() => document.dispatchEvent(new Event("visibilitychange")))`);
+    await movesInOneTask([[30, EMPTY_ROW]]);
+    const pane = await openPane("Shell");
+    await pidOf(pane);
+    const says = await until(
+      async () => {
+        const says = await missedCard();
+        return says.includes(" ms output for the pane in front") && says.includes(" ms a replay for the pane in front") ? says : undefined;
+      },
+      "the new pane's output and its replay in the notes",
+      { poll: 100 },
+    );
+    expect(says).toMatch(/ ms the card showed; at \d+ ms a press of the key Escape; at \d+ ms the card went; at \d+ ms the page became visible, 2 times until \d+ ms; at \d+ ms a move of the pointer to \d+, \d+, which the case made in the page; /);
+    await closeFromElsewhere(pane);
+    await app.until(`${TABS}.length === 1`, "one tab");
+    await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 
   /** The worktree of the work item whose view is in front, as the strip says it. */
@@ -349,52 +539,52 @@ describe("a terminal pane's basics in the built app", () => {
     await comeOnto(9, 7, OVER_LINK, "the link of the pane's last line");
 
     const last = PRINTED_PATH.length - 1;
-    expect(await linkAt(0, 2)).toBe(true);
-    expect(await linkAt(last, 2)).toBe(true);
+    await expectLink(true, 0, 2);
+    await expectLink(true, last, 2);
     // A cell with no link on a row that holds a path's link is read from the row's replies, after the pointer was on the link (`linkAt`).
-    expect(await linkAt(last + 1, 2, 9)).toBe(false);
+    await expectLink(false, last + 1, 2, 9);
     // The two syllables take four cells and the space after them the fifth, so the path starts at the sixth.
-    expect(await linkAt(4, 3, 9)).toBe(false);
-    expect(await linkAt(5, 3)).toBe(true);
-    expect(await linkAt(5 + last, 3)).toBe(true);
-    expect(await linkAt(5 + last + 1, 3, 9)).toBe(false);
-    expect(await linkAt(0, 4)).toBe(true);
-    expect(await linkAt(columns - 1, 4)).toBe(true);
-    expect(await linkAt(0, 5)).toBe(true);
-    expect(await linkAt(19, 5)).toBe(true);
-    expect(await linkAt(20, 5, 3)).toBe(false);
+    await expectLink(false, 4, 3, 9);
+    await expectLink(true, 5, 3);
+    await expectLink(true, 5 + last, 3);
+    await expectLink(false, 5 + last + 1, 3, 9);
+    await expectLink(true, 0, 4);
+    await expectLink(true, columns - 1, 4);
+    await expectLink(true, 0, 5);
+    await expectLink(true, 19, 5);
+    await expectLink(false, 20, 5, 3);
     // The row of the path nothing stands at holds no link.
-    expect(await linkAt(3, 6)).toBe(false);
+    await expectLink(false, 3, 6);
     // The link ends with the second cell of its last syllable: six cells of `notes/`, and four of the two syllables.
-    expect(await linkAt(9, 7)).toBe(true);
-    expect(await linkAt(10, 7, 3)).toBe(false);
+    await expectLink(true, 9, 7);
+    await expectLink(false, 10, 7, 3);
     // The links of the first two rows are still found, beside the paths'.
-    expect(await linkAt(9, 0)).toBe(true);
-    expect(await linkAt(3, 1)).toBe(true);
+    await expectLink(true, 9, 0);
+    await expectLink(true, 3, 1);
   });
 
   it("shows a path's file in Finder at a click with the Command and the Shift keys held, and copies the whole path from its card (scenario C2)", async () => {
     const file = join(await worktreeInFront(), PRINTED_PATH);
     const before = await opened(2);
     await clickLink(2, COMMAND | SHIFT);
-    expect(await opened(3)).toEqual([...before, file]);
+    await withNotes(app, async () => expect(await opened(3)).toEqual([...before, file]));
     await clickLink(2, 0);
     await clickLink(2, SHIFT);
-    expect(await openedNoMore(3)).toEqual([...before, file]);
+    await withNotes(app, async () => expect(await openedNoMore(3)).toEqual([...before, file]));
     // The second row of the path that wraps is the same link.
     await clickLink(5, COMMAND | SHIFT, 3);
-    expect(await opened(4)).toEqual([...before, file, wrapped]);
+    await withNotes(app, async () => expect(await opened(4)).toEqual([...before, file, wrapped]));
 
     await restOn(9, 3);
     expect(await card()).toEqual({ title: file, rows: FILE_ROWS });
     await pressCardRow(FILE_ROWS.length - 1);
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
+    await expectCard(false);
     expect(await clipboard()).toBe(file);
-    expect(await openedNoMore(4)).toHaveLength(4);
+    await withNotes(app, async () => expect(await openedNoMore(4)).toHaveLength(4));
     await restOn(9, 2);
     await pressCardRow(FILE_ROWS.length - 2);
-    expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    expect(await openedNoMore(5)).toEqual([...before, file, wrapped, file]);
+    await expectCard(false);
+    await withNotes(app, async () => expect(await openedNoMore(5)).toEqual([...before, file, wrapped, file]));
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
 
     // A card that would pass the window's right edge is moved to stand inside it.
@@ -494,23 +684,23 @@ describe("a terminal pane's basics in the built app", () => {
     const before = await opened(5);
     await clickLink(2, COMMAND);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the click");
-    expect(await openedNoMore(before.length)).toEqual(before);
+    await withNotes(app, async () => expect(await openedNoMore(before.length)).toEqual(before));
 
     await viewOf("Korean input");
     await clickLink(2, COMMAND | SHIFT);
-    expect(await opened(before.length + 1)).toEqual([...before, second]);
+    await withNotes(app, async () => expect(await opened(before.length + 1)).toEqual([...before, second]));
     expect(await app.evaluate<string>(`document.getElementById("view-title").textContent`)).toBe("Korean input");
     // The row of the card does what the click it names does.
     await restOn(9, 2);
     await pressCardRow(0);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the card's row");
-    expect(await openedNoMore(before.length + 1)).toHaveLength(before.length + 1);
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 1)).toHaveLength(before.length + 1));
     await viewOf("Korean input");
     await restOn(9, 2);
     await pressCardRow(1);
-    expect(await opened(before.length + 2)).toEqual([...before, second, second]);
+    await withNotes(app, async () => expect(await opened(before.length + 2)).toEqual([...before, second, second]));
     await clickLink(ownRow, COMMAND);
-    expect(await openedNoMore(before.length + 3)).toEqual([...before, second, second, first]);
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 3)).toEqual([...before, second, second, first]));
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
@@ -536,8 +726,8 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the new pane");
     await comeOnto(9, 2, OVER_LINK, "the link of the file the pane printed");
     // The link is the path, and the line and the column after it are not.
-    expect(await linkAt(PRINTED_PATH.length - 1, 2)).toBe(true);
-    expect(await linkAt(PRINTED_PATH.length, 2, 9)).toBe(false);
+    await expectLink(true, PRINTED_PATH.length - 1, 2);
+    await expectLink(false, PRINTED_PATH.length, 2, 9);
     expect(keptEditor()).toBeNull();
     await restOn(9, 2);
     expect(await card()).toEqual({ title: file, rows: FILE_ROWS });
@@ -552,7 +742,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.click("#app-settings-cancel");
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
     expect(keptEditor()).toBeNull();
-    expect(await openedNoMore(before.length)).toEqual(before);
+    await withNotes(app, async () => expect(await openedNoMore(before.length)).toEqual(before));
 
     // A Save that names an editor keeps it and opens the file, at its line and its column, in the stand-in the start runs in the editor's place.
     const chosen = EDITORS.at(-1) ?? "";
@@ -560,11 +750,11 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(SETTINGS_OPEN, "the Settings dialog, at the click again");
     await saveEditor(chosen);
     expect(keptEditor()).toEqual({ editor: chosen });
-    expect(await opened(before.length + 1)).toEqual([...before, `${file}:12:5`]);
+    await withNotes(app, async () => expect(await opened(before.length + 1)).toEqual([...before, `${file}:12:5`]));
     // The next click opens the file and asks nothing.
     await clickLink(2, COMMAND);
     expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(false);
-    expect(await opened(before.length + 2)).toEqual([...before, `${file}:12:5`, `${file}:12:5`]);
+    await withNotes(app, async () => expect(await opened(before.length + 2)).toEqual([...before, `${file}:12:5`, `${file}:12:5`]));
     await restOn(9, 2);
     expect(await card()).toEqual({
       title: file,
@@ -575,9 +765,9 @@ describe("a terminal pane's basics in the built app", () => {
       ],
     });
     await pressCardRow(0);
-    expect(await opened(before.length + 3)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`]);
+    await withNotes(app, async () => expect(await opened(before.length + 3)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`]));
     await clickLink(2, COMMAND | SHIFT);
-    expect(await opened(before.length + 4)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file]);
+    await withNotes(app, async () => expect(await opened(before.length + 4)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file]));
 
     // "Settings…" of the application menu opens the dialog on the choice kept. A Save of Finder gives the file a path's card and clicks.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
@@ -585,7 +775,7 @@ describe("a terminal pane's basics in the built app", () => {
     expect(await editorField()).toBe(chosen);
     await saveEditor("finder");
     expect(keptEditor()).toEqual({ editor: "finder" });
-    expect(await openedNoMore(before.length + 4)).toHaveLength(before.length + 4);
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 4)).toHaveLength(before.length + 4));
     await restOn(9, 2);
     expect(await card()).toEqual({
       title: file,
@@ -596,7 +786,7 @@ describe("a terminal pane's basics in the built app", () => {
     });
     await pointAway();
     await clickLink(2, COMMAND);
-    expect(await openedNoMore(before.length + 5)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]);
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 5)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]));
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");

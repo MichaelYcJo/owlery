@@ -2,7 +2,7 @@
 // How a chain that rests, or that the daemon's end cut, starts again, decided
 // from what the chain's start reads (`src/daemon/chain-restart.ts`): whether
 // a chain that rests in the state asked is started again, the chain stored
-// where a start again is refused, and what a stage the daemon's end cut is
+// where a wait or anything else refuses a start again, and what a stage the daemon's end cut is
 // owed at the next start. Each case gives the functions what the subject
 // reads, notes each read a function asks for, and reads what they answer;
 // none starts a command or signals a process. The cases that start a chain
@@ -13,8 +13,9 @@
 import { describe, expect, it } from "vitest";
 import { PARKED_SAYS } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { BATCH_WAITS, QUESTIONS_WAIT } from "../src/daemon/chain-start-refusal";
-import { LEDGER_STAGES, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
+import { BATCH_WAITS, QUESTIONS_WAIT, StartWaits } from "../src/daemon/chain-start-refusal";
+import { LEDGER_STAGES, type RestartedFrom, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
+import { restingOnHold } from "../src/daemon/request-hold";
 import type { Chain, ChainStage, ChainStageKind } from "../src/shared/protocol-chain";
 import type { LoggedUsage } from "../src/daemon/adapters/adapter";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
@@ -55,31 +56,51 @@ describe("the chain stored where a start again is refused", () => {
   it("stops it with the sentence of how it started again, the refusal and the daemon's time, and keeps the rest of the chain", () => {
     let read = 0;
     const now = () => (read++, NOW);
-    const why = "the folder of work item 7 is gone: /worktrees/cut";
+    const why = new Error("the folder of work item 7 is gone: /worktrees/cut");
     const rested = chain("rested", [stage("round")], { atEnd: true });
     expect(restartStopped(chain("parked"), "parked", why, now)).toEqual({ ...chain("parked"), state: "stopped", says: "The chain did not go on after the answers. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(restartStopped(rested, "rested", why, now)).toEqual({ ...rested, state: "stopped", says: "The chain did not start again after the change of its route. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(restartStopped(chain("stopped", [CUT]), "cut", why, now)).toEqual({ ...chain("stopped", [CUT]), state: "stopped", says: "The chain did not start again after the daemon's end. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     const held = chain("rested", [stage("round")], { waits: "usage", resumesAt: NOW });
     expect(restartStopped(held, "usage", why, now)).toEqual({ ...held, state: "stopped", says: "The chain did not start again once the usage limit no longer held it. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
-    expect(read).toBe(4);
+    const after = chain("rested", [stage("round")], { waits: "prerequisites" });
+    expect(restartStopped(after, "prerequisites", why, now)).toEqual({ ...after, state: "stopped", says: "The chain did not start after the work it is built after merged. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
+    expect(restartStopped(chain("parked"), "request", why, now)).toEqual({ ...chain("parked"), state: "stopped", says: "The chain did not go on after the answers. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
+    expect(read).toBe(6);
   });
 
-  it("rests a chain the daemon's end cut, or one that was parked, `parked` where its own open questions refuse the start, of its batch or not, and stops one of another start or refused for another reason (#1941, #1978)", () => {
-    const now = () => NOW;
-    const cut = chain("stopped", [CUT]);
-    for (const why of [BATCH_WAITS, QUESTIONS_WAIT]) {
-      expect(restartStopped(cut, "cut", why, now)).toEqual({ ...cut, state: "parked", says: PARKED_SAYS, since: NOW });
-      expect(restartStopped(chain("parked"), "parked", why, now)).toEqual({ ...chain("parked"), says: PARKED_SAYS, since: NOW });
-      for (const from of ["rested", "usage"] as const) expect(restartStopped(cut, from, why, now)?.state, from).toBe("stopped");
+  /** A chain as each way of starting it again finds it, with the marks of the rest it leaves. */
+  const LEFT: Record<RestartedFrom, Chain> = {
+    parked: chain("parked"),
+    rested: chain("rested", [stage("round")], { atEnd: true }),
+    cut: chain("stopped", [CUT]),
+    usage: chain("rested", [stage("round")], { waits: "usage", resumesAt: NOW }),
+    prerequisites: chain("rested", [stage("round")], { waits: "prerequisites" }),
+    request: chain("rested", [stage("round")], { waits: "request" }),
+  };
+  const WAYS = Object.keys(LEFT) as RestartedFrom[];
+  const HELD = "The work item waits for its request's answers: Second.";
+
+  it.each(WAYS)("rests a chain started again from `%s` on the request that refuses the start, with the hold's sentence, that wait alone and no other mark, and stops one refused in those words by anything else (#1987, S3 and S5)", (from) => {
+    const { stages } = LEFT[from];
+    const rests = restartStopped(LEFT[from], from, new StartWaits({ waits: "request", says: HELD }), () => NOW);
+    expect(rests).toEqual({ state: "rested", says: HELD, stages, since: NOW, waits: "request" });
+    expect(restingOnHold(rests)).toBe(rests);
+    expect(restartStopped(LEFT[from], from, new Error(HELD), () => NOW)?.state).toBe("stopped");
+  });
+
+  it.each(WAYS)("parks a chain started again from `%s` whose own open questions refuse the start, of its batch or not, with no mark of the rest before it, and stops one refused in those words by anything else (#1941, #1978, #1987 S4)", (from) => {
+    const { stages } = LEFT[from];
+    for (const says of [BATCH_WAITS, QUESTIONS_WAIT]) {
+      expect(restartStopped(LEFT[from], from, new StartWaits({ waits: "questions", says }), () => NOW)).toEqual({ state: "parked", says: PARKED_SAYS, stages, since: NOW });
+      expect(restartStopped(LEFT[from], from, new Error(says), () => NOW)?.state).toBe("stopped");
     }
-    for (const from of ["cut", "parked"] as const) expect(restartStopped(cut, from, `${BATCH_WAITS} Another work item waits.`, now)?.state, from).toBe("stopped");
   });
 
   it("stores none where the work item holds no chain, and reads no time", () => {
     let read = 0;
     const now = () => (read++, NOW);
-    expect([restartStopped(null, "parked", "no work item 7", now), restartStopped(undefined, "cut", "no work item 7", now)]).toEqual([null, null]);
+    expect([restartStopped(null, "parked", new Error("no work item 7"), now), restartStopped(undefined, "cut", new Error("no work item 7"), now)]).toEqual([null, null]);
     expect(read).toBe(0);
   });
 });
