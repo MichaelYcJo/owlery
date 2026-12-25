@@ -44,6 +44,11 @@ changes*), so a round reads such a section, and one that states a rule change
 in words of its own is a finding, unless it is the AgenticSeal plugin's table.
 ```
 
+```aicd
+verdict: fixed 00456cf6e
+answer: The round's text is taken in all three role texts, shortened. The settler reads a rule change stated in words the form does not have, in a section with the plugin's table or with none: it reads the document, the heading, the text taken out and the text put in, writes that as an operation, and names the design and the line in its answer. The proofer's definition and the review skill name a `## Rule changes` with no operation as the one record the check refuses nothing in, have a round read it, and make a rule change stated there in words of its own a finding, unless it is a row of the AgenticSeal plugin's table. The form, the README and the notice now name the proofer and the settler as the readers, and F3, F5, item 3 of *Scope*, R1, the ground of the `chosen` row and the changelog say the same. The settler's text and the form are held by F5's case, and the proofer's sentence and the skill's by the case that lists what a round reads; both were red against the round's target. `git grep -n "Take any other line there"` prints this work item's round record alone. `git grep -n "A field a check reads"` prints the two role texts, where the exception follows the sentence, and that case. `docs/forms/the-round-record.md`, "A line that a check reads is the check's", stands: the check reads no line of such a section as the form's. No code of the check's reading changed, and nothing is given up.
+```
+
 ## Confirmations
 
 ```aicd
