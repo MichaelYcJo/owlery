@@ -270,7 +270,7 @@ describe("a work item's chain under a repository's own workflow", () => {
   it("gives the judgment of a route left to the orchestrator the stages' models in force with the workflow's rung read from the work item's workflow (acceptance row 12 of #347)", async () => {
     const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
     const noting = noted(roles({ orchestrator: judgesInspection }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE, request: 1 });
     const a = workItems[0]!;
     // Nothing is built, and the judged route is asked in the work item's batch, so the chain parks once the route is judged.
     git(a.worktree, "reset", "--quiet", "--hard", "HEAD~1");

@@ -1,0 +1,107 @@
+// Runs the daemon of `cut-judgment-daemon.ts` in a process of its own on a
+// world of `chain-run.ts#standing`, for a client to connect to, or ends it
+// with `SIGKILL` while a git hook holds a commit of its chain, as a crash ends
+// the app's daemon.
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { TOKEN, type standing } from "./chain-run";
+import type { Cleanups } from "./chain-work-item";
+import { ownPath } from "./own-repository";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+
+/** What the roles of the daemon's process answer (`cut-judgment-daemon.ts`). */
+export type CutRoles = "settles" | "leaves" | "judges" | "answers";
+
+/** Whether a process of that id runs. */
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Installs a `commit-msg` hook that holds each commit whose subject is
+ * `subject` until `release` is called or its folder is gone, and then refuses
+ * it; once released it refuses nothing. It gives the ids of the hook's
+ * process and of git's, the leader of the group both run in
+ * (`bounded-git.ts#commitRunner`), once the hook holds a commit.
+ */
+export function holdsCommitOf(worktree: string, subject: string): { held: () => number[]; release: () => void; over: () => Promise<true> } {
+  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
+  const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
+  standIn(join(hooks, "commit-msg"), `if [ ! -e '${released}' ] && [ "$(head -n 1 "$1")" = "${subject}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
+  const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
+  return { held, release: () => writeFileSync(released, ""), over: () => until(() => (held().some(runs) ? undefined : (true as const)), "the end of git and its hook") };
+}
+
+/** Starts the daemon's process on the run folder of `stood`, whose own daemon the case closed, and gives it with whether it is over and what it said so far. */
+async function daemonProcess(stood: Awaited<ReturnType<typeof standing>>, given: CutRoles) {
+  const script = join(stood.made.base, "cut-judgment-daemon.js");
+  await build({ entryPoints: [ownPath("apps/desktop/test/cut-judgment-daemon.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
+  const daemon = spawn(process.execPath, [script], {
+    env: { ...process.env, NODE_PATH: join(__dirname, "..", "node_modules"), OWLERY_CUT_RUN: stood.runDir, OWLERY_CUT_WORKTREES: stood.made.root, OWLERY_CUT_GH: stood.gh.gh[0], OWLERY_CUT_TOKEN: TOKEN, OWLERY_CUT_ROLES: given },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  let said = "";
+  daemon.stdout.on("data", (text: Buffer) => (said += text.toString("utf8")));
+  return { daemon, over: (): boolean => daemon.exitCode !== null || daemon.signalCode !== null, said: () => said };
+}
+
+/** Ends the input of the daemon's process, at whose end it closes the daemon, and kills it where it does not end. */
+async function closed({ daemon, over }: Awaited<ReturnType<typeof daemonProcess>>): Promise<void> {
+  daemon.stdin.end();
+  await until(() => over() || undefined, "the end of the daemon's process").catch(() => daemon.kill("SIGKILL"));
+}
+
+/** The address of the daemon's process on the run folder of `stood`, whose own daemon the case closed, once it asked for the start of work item 1's chain, whether the start was made or refused. A cleanup closes the daemon. */
+export async function listensApart(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, given: CutRoles): Promise<string> {
+  const own = await daemonProcess(stood, given);
+  cleanups.push(() => closed(own));
+  const line = await until(
+    () => {
+      if (own.over()) throw new Error(`the daemon's process ended: ${own.said()}`);
+      return own.said().split("\n").slice(0, -1)[0];
+    },
+    "the line of the daemon's process",
+  );
+  const { port } = JSON.parse(line) as { port: number };
+  return `ws://127.0.0.1:${String(port)}`;
+}
+
+/**
+ * Starts the daemon's process on the run folder of `stood`, whose own daemon
+ * the case closed, waits until the hook holds the commit of its chain with
+ * the subject given, ends the process with `SIGKILL`, sees that git and the
+ * hook outlive it, and then has the hook refuse the commit, so the worktree
+ * stands as the daemon left it, with no commit.
+ */
+export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: CutRoles }): Promise<void> {
+  const hook = holdsCommitOf(at.worktree, at.subject);
+  const own = await daemonProcess(stood, at.roles);
+  const { daemon, over } = own;
+  // Whatever failed, the daemon's process closes at the end of its input, once the hook is let go, and is killed where it does not; and git and the hook have ended before the folder goes.
+  cleanups.push(async () => {
+    hook.release();
+    await closed(own);
+    await hook.over();
+  });
+  const pids = await until(
+    () => {
+      if (over() || own.said().includes("refused")) throw new Error(`the daemon's process started no chain: ${own.said()}`);
+      return hook.held().length === 2 ? hook.held() : undefined;
+    },
+    `the hook that holds the commit "${at.subject}"`,
+  );
+  daemon.kill("SIGKILL");
+  await until(() => over() || undefined, "the daemon's end");
+  if (daemon.signalCode !== "SIGKILL" || !pids.every(runs)) throw new Error(`the daemon's process ended by ${String(daemon.signalCode)}, and git and its hook run: ${pids.map(runs).join(", ")}`);
+  hook.release();
+  await hook.over();
+}

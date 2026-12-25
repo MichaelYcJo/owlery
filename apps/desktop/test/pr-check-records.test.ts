@@ -342,7 +342,7 @@ describe("the pull request check", () => {
       expect(answer.exit, answer.output).toBe(exit);
       const asked = started(trace);
       // `chain_check.py#originals_of`, `#inspection` and `#newest_verdict` each read the inspection at HEAD.
-      expect(asked.filter((args) => args.endsWith(" show HEAD:agentory/threads/1-x/inspection.md")), name).toHaveLength(1);
+      expect(asked.filter((args) => args.endsWith(" show --ignore-submodules=none HEAD:agentory/threads/1-x/inspection.md")), name).toHaveLength(1);
       expect(asked.filter((args, index) => asked.indexOf(args) !== index), name).toEqual([]);
     }
   });

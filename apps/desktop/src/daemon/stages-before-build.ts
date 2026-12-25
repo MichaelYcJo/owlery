@@ -21,7 +21,7 @@ import { existsSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, PLAN_FILE, REFUSALS_FILE, ROUTE_OWES_SUBJECT, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
-import { ChainStop } from "./chain/says";
+import { ChainStop, stageName } from "./chain/says";
 import { type Fold, type Standing, inFolder } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON, type SkeletonName } from "../shared/protocol-skeletons";
@@ -32,7 +32,7 @@ import type { StageRefusals } from "./chain/answers";
 import { type RouteAnswer, dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "./chain/routing";
 import type { ModelChoice, StageName } from "../shared/stage-models";
 import type { CommitBounds } from "./bounded-git";
-import { type DecisionRecord, type NewBatchQuestion, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
+import { type DecisionRecord, type NewBatchQuestion, oneLine, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
@@ -93,7 +93,12 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
 /**
  * The record of decisions with the batch a design stage leaves, from the
  * record's text, the text of `frame/questions.md` and the routing the head
- * holds, or null where the record holds its batch already. It appends a
+ * holds, or null where the record holds its batch already. Where the frame
+ * runs again after its first commit was taken back, which a decision by
+ * Owlery in the record says (`cut-commit.ts#takesBack`), a record that holds
+ * questions of the first batch gains each question below that it does not
+ * hold, by its text, and it is null where none is new. A reframe (`after`
+ * names its round) hands over no question. It appends a
  * question of the batch (`decision-record-text.ts#withBatchQuestion`) for each
  * open row a person answers in the tables of `frame/questions.md`, as
  * `frame-questions.ts#framerQuestions` reads it, with the framer's named
@@ -107,12 +112,16 @@ export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Pro
  * throws, what `chain/routing.ts#modelQuestions` throws for a `recommends:`
  * line that does not read, and what the writers throw.
  */
-export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string | null {
-  if (holdsBatch(readDecisionRecord(record))) return null;
+export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON, after: number | null = null): string | null {
+  const stands = readDecisionRecord(record);
+  const again = after === null && stands.noBatch === null && stands.decisions.some(({ kind, heavy, decided }) => kind === "local" && heavy === null && decided.startsWith(stageName("frame", 0)));
+  if (holdsBatch(stands) && !again) return null;
+  const held = (question: NewBatchQuestion): boolean => stands.questions.some(({ asks }) => asks === oneLine(question.asks));
   let next = record;
-  for (const question of framerQuestions(questions)) next = withBatchQuestion(next, question);
+  for (const question of framerQuestions(questions)) if (!held(question)) next = withBatchQuestion(next, question);
   const route = routeQuestion(routing, skeleton);
-  if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
+  if (route !== null) for (const question of [route, ...modelQuestions(routing)]) if (!held(question)) next = withBatchQuestion(next, question);
+  if (next === record && holdsBatch(stands)) return null;
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
 }
 
@@ -255,12 +264,15 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * listed decide whether each choice is applied or asked, whatever the person
  * changes in Settings while the orchestrator judges. `skeleton` is the work
  * item's, whose routes the prompt offers (`chain/judgments.ts#routePrompt`).
+ * `requested` says whether the work item stands in a request, as the daemon's
+ * chain knows it, and is true where the caller holds no request, as the chain
+ * command does.
  */
-export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<StagePrompt & { open: readonly OpenStage[] | null }> {
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels, skeleton: SkeletonName = OWL_CHAIN_SKELETON, requested = true): Promise<StagePrompt & { open: readonly OpenStage[] | null }> {
   const rows = routeRows((await fileAt(place.worktree, standing.head, join(standing.directory, ROUTING_FILE))) ?? "");
   if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
-  const asked = await modelsAsked(place, standing);
+  const asked = await modelsAsked(place, standing, requested);
   const musts = await earlierMusts(place.worktree, standing.head, standing.directory);
   // The count runs from the base to the head, the base standing for the last round's commit, which a judgment of the route has none of; the key is read from the records root's `config.json` as the head holds it, as the order reads it (`chain/standing.ts#standingOf`). The prompt names it only where the branch holds a build.
   const config = posix.join(posix.dirname(posix.dirname(standing.directory)), "config.json");
@@ -270,14 +282,30 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
 }
 
 /**
+ * Whether a work item is one handed over from an issue, the one kind a
+ * question of the batch is written for: the head holds its directory's
+ * `issue.md`, and it stands in a request, as `requested` says. The record
+ * alone does not say so, since a picked branch can carry one, and a question
+ * of the batch is answered through the request alone, so one written for a
+ * work item in none would park its chain where no screen asks it. The daemon's
+ * chain says what the store holds of the request. The chain command of a pane
+ * holds no request and says true, and the daemon gives the work item a request
+ * of its own when it reads the question the command wrote
+ * (`request-hold.ts#takesRequest`).
+ */
+async function handedOver({ worktree }: Pick<Place, "worktree">, standing: Pick<Standing, "head" | "directory">, requested: boolean): Promise<boolean> {
+  return requested && (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
+}
+
+/**
  * Whether the orchestrator's judgment of the route is asked to recommend
  * the stages' models, and its recommendations are written into the judged
- * block: where the head holds the directory's `issue.md`, so the work item
- * was handed over from an issue, and the record of decisions the head holds
- * holds no batch yet, so a batch is still to be written that asks them.
+ * block: where the work item is handed over from an issue (`handedOver`), and
+ * the record of decisions the head holds holds no batch yet, so a batch is
+ * still to be written that asks them.
  */
-export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick<Standing, "head" | "directory">): Promise<boolean> {
-  if ((await fileAt(place.worktree, standing.head, issueRecordPath(standing.directory))) === null) return false;
+export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick<Standing, "head" | "directory">, requested = true): Promise<boolean> {
+  if (!(await handedOver(place, standing, requested))) return false;
   return !holdsBatch(readDecisionRecord((await fileAt(place.worktree, standing.head, join(standing.directory, RECORD_FILE))) ?? ""));
 }
 
@@ -316,14 +344,16 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * The same commit holds the route question of the batch
  * (`chain/routing.ts#routeQuestion`), written into the directory's
  * `decisions.md` in the worktree's turn, before the routing, where the work
- * item was handed over from an issue whose routing names no framer: where the
- * block held no judgment before this one, the head holds the directory's
- * `issue.md`, the routing's `Planning` row does not read `framer`, and the
+ * item is handed over from an issue whose routing names no framer: where the
+ * block held no judgment before this one, the work item is handed over from
+ * an issue as `requested` and the head say (`handedOver`), the routing's
+ * `Planning` row does not read `framer`, and the
  * record holds no batch, read as the worktree holds it. So the judgment
  * made again on a built diff writes no second question, a routing that
  * names a framer has its batch written with its frame (`recordFrame`), and
  * a judgment made from a pane's chain command, which calls this too,
- * writes the same batch as the daemon's chain. The question is an open
+ * writes the batch whether or not the work item stands in a request. The
+ * question is an open
  * question, so the order then owes `parked` (`chain/step.ts#stepOwed`). A
  * record that stands and cannot be read refuses the commit with nothing
  * written. It gives whether the commit holds the route question, so its caller
@@ -345,7 +375,7 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * does; the row stands as it is. A `Models` row that does not read refuses
  * a judgment that holds a choice, with nothing written.
  */
-export async function recordRouteJudgment(place: Place, standing: Standing, skeleton: SkeletonName, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
+export async function recordRouteJudgment(place: Place, standing: Standing, skeleton: SkeletonName, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, requested = true): Promise<boolean> {
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
   const head = await worktreeHead(worktree);
@@ -355,7 +385,7 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
   if (repositoryFileText(file) !== stood) throw new ChainStop(overEditSays(worktree, file));
-  const asksModels = await modelsAsked(place, standing);
+  const asksModels = await modelsAsked(place, standing, requested);
   let text: string;
   try {
     const routed = asksModels && judged.models.length > 0 ? chosenModels(routeRows(stood)?.models ?? { reads: true, choice: new Map() }) : new Map<StageName, ModelChoice>();
@@ -369,7 +399,7 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
-  const asks = await routeAsks(worktree, standing, skeleton, text);
+  const asks = await routeAsks(place, standing, skeleton, requested, text);
   // Whether the record took the question, read in the worktree's turn: a record that holds its batch by then takes none.
   let wrote = false;
   // The person's look is a step only where something stands to look at.
@@ -392,14 +422,14 @@ function overEditSays(worktree: string, file: string): string {
   return `${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
 }
 
-/** The questions of the batch a judgment of the route owes, from the judged routing's text: the route question and one for each model recommended, for the first judgment of a work item handed over from an issue, unless a frame writes that batch, and none otherwise. */
-async function routeAsks(worktree: string, standing: Standing, skeleton: SkeletonName, text: string): Promise<NewBatchQuestion[]> {
-  return standing.left?.judged !== null ? [] : routeBatch(worktree, standing, skeleton, text);
+/** The questions of the batch a judgment of the route owes, from the judged routing's text: the route question and one for each model recommended, for the first judgment of a work item handed over from an issue (`handedOver`), unless a frame writes that batch, and none otherwise. */
+async function routeAsks(place: Pick<Place, "worktree">, standing: Standing, skeleton: SkeletonName, requested: boolean, text: string): Promise<NewBatchQuestion[]> {
+  return standing.left?.judged !== null ? [] : routeBatch(place, standing, skeleton, requested, text);
 }
 
-/** The questions of the batch that ask a judged route, from the judged routing's text: the route question and one for each model recommended, for a work item handed over from an issue, unless a frame writes that batch or the skeleton holds no such route, and none otherwise. */
-async function routeBatch(worktree: string, standing: Standing, skeleton: SkeletonName, text: string): Promise<NewBatchQuestion[]> {
-  if (standing.planning === "framer" || (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) === null) return [];
+/** The questions of the batch that ask a judged route, from the judged routing's text: the route question and one for each model recommended, for a work item handed over from an issue (`handedOver`), unless a frame writes that batch or the skeleton holds no such route, and none otherwise. */
+async function routeBatch(place: Pick<Place, "worktree">, standing: Standing, skeleton: SkeletonName, requested: boolean, text: string): Promise<NewBatchQuestion[]> {
+  if (standing.planning === "framer" || !(await handedOver(place, standing, requested))) return [];
   const route = routeQuestion(text, skeleton);
   return route === null ? [] : [route, ...modelQuestions(text)];
 }
@@ -460,12 +490,12 @@ export async function leftRoute(place: Pick<Place, "worktree" | "directory">, st
  * an edit saved while the commit waited is neither written over nor
  * committed, and what the commit throws.
  */
-export async function commitLeftRoute(place: Place, standing: Standing, skeleton: SkeletonName, inTurn: InTurn = AT_ONCE): Promise<{ route: OrchestratorRoute["route"]; asked: boolean } | null> {
+export async function commitLeftRoute(place: Place, standing: Standing, skeleton: SkeletonName, inTurn: InTurn = AT_ONCE, requested = true): Promise<{ route: OrchestratorRoute["route"]; asked: boolean } | null> {
   const left = await leftRoute(place, standing);
   if (left === null) return null;
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
-  const asks = await routeAsks(worktree, standing, skeleton, left.text);
+  const asks = await routeAsks(place, standing, skeleton, requested, left.text);
   let asked = false;
   const write = (): void => {
     if (repositoryFileText(file) !== left.text) throw new Error(overEditSays(worktree, file));
@@ -487,9 +517,8 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
  * (`routeBatch`), where the work item stands in a request, as `requested`
  * says, and the worktree's record holds no batch, and the step to look at the
  * change (`route-left.ts#lookOwed`), where the head's record holds none. A
- * question of the batch is answered through the request alone, so one written
- * for a work item in none would park its chain with no way on. A step that
- * stands in the worktree alone is committed as it stands, and none is added.
+ * step that stands in the worktree alone is committed as it stands, and none
+ * is added.
  *
  * Its caller asks it at each turn of the daemon's chain, before the turn
  * acts on the step the records owe. It does nothing where the head holds no
@@ -504,7 +533,7 @@ export async function commitRouteOwes(place: Place, standing: Standing, skeleton
   const { worktree, directory } = place;
   const file = join(directory, RECORD_FILE);
   const atHead = async (name: string): Promise<string> => (await fileAt(worktree, standing.head, join(standing.directory, name))) ?? "";
-  const asks = !requested || holdsBatch(readDecisionRecord(repositoryFileText(file) ?? "")) ? [] : await routeBatch(worktree, standing, skeleton, await atHead(ROUTING_FILE));
+  const asks = holdsBatch(readDecisionRecord(repositoryFileText(file) ?? "")) ? [] : await routeBatch(place, standing, skeleton, requested, await atHead(ROUTING_FILE));
   const looks = judgment.route === "direct" && lookOwed(judgment, await atHead(RECORD_FILE)) !== null;
   if (asks.length === 0 && !looks) return false;
   const write = (): void => {
@@ -663,12 +692,13 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * no change no commit holds outside that folder, but the work item's record
  * of decisions and of refused calls, which the commit takes as every record's
  * does (`stage-commit.ts#commitRecords`, `outsideFrame`). Where the head holds the
- * directory's `issue.md`, the work item was handed over from an issue, and
+ * directory's `issue.md` and the work item stands in a request, as
+ * `requested` says, it is handed over from an issue (`handedOver`), and
  * the frame's commit holds its batch too: in the worktree's turn, before the
  * commit, it writes into the directory's `decisions.md` the batch
  * `batchAtFrame` gives from the record as the worktree holds it, the
  * frame's `questions.md` and the routing the head holds, and leaves a
- * record that holds its batch already as it is. Where one check does not
+ * record as it is where that gives none. Where one check does not
  * hold, where the table of `questions.md` does not read (`batchAtFrame`),
  * where a `recommends:` line of the routing does not read
  * (`chain/routing.ts#modelQuestions`), which names the routing, and where the
@@ -682,7 +712,7 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * above are. `skeleton` is the work item's, whose routes the batch's route
  * question offers (`batchAtFrame`).
  */
-export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<void> {
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null, skeleton: SkeletonName = OWL_CHAIN_SKELETON, requested = true): Promise<void> {
   const { worktree } = place;
   const frame = frameFolder(standing);
   const head = await worktreeHead(worktree);
@@ -718,8 +748,8 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   if (outside !== null) throw new ChainStop(outside);
   const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
   const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
-  const handedOver = issue !== null;
-  const routing = handedOver ? ((await fileAt(worktree, head, `${standing.directory}/${ROUTING_FILE}`)) ?? "") : "";
+  const batched = requested && issue !== null;
+  const routing = batched ? ((await fileAt(worktree, head, `${standing.directory}/${ROUTING_FILE}`)) ?? "") : "";
   // A `recommends:` line of the routing that names no stage after the batch or no model is a hand's edit of the routing, which no frame stage mends, so it stops the stage before the frame's commit and names the routing.
   try {
     modelQuestions(routing);
@@ -728,10 +758,10 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   }
   const batch = (record: string): string => {
     try {
-      return batchAtFrame(record, texts[2] ?? "", routing, skeleton) ?? record;
+      return batchAtFrame(record, texts[2] ?? "", routing, skeleton, after) ?? record;
     } catch (error) {
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
+  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(batched ? { change: batch } : {}) }, inTurn);
 }

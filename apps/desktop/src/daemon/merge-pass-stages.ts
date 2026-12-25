@@ -25,8 +25,8 @@ import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back"
 import { type MergeAccount, accountFault, accountOf, mergeRecordText } from "./merge-record";
 import { type PathSides, mergeSides, unmergedPaths } from "./merge-sides";
 import { ACCOUNT_BLOCK, NO_MERGE_BLOCK, field, isSessionId } from "./record-blocks";
-import { writeRecordFile } from "./record-writer";
-import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
+import { keptThen } from "./stage-commit-kept";
 import type { TakenBase } from "./take-base";
 import { git, gitIn } from "./worktree-git";
 import { underWay } from "./worktree-stands";
@@ -288,13 +288,18 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
  * block can name (`record-blocks.ts#isSessionId`). It throws a `ChainStop`
  * where the head already holds a record at that path, since Owlery never
  * edits one, and where the record does not read, with nothing written. Where
- * the commit does not land, git or a hook refusing it among the causes, it
+ * the commit is refused, by git or a hook among the causes, and the daemon's
+ * chain keeps that commit, the record stays as written, and it throws the
+ * `stage-commit.ts#CommitKept` that says the chain's next start makes the
+ * commit again. Where none is kept, since the run folder took no file, it
  * removes the file it wrote and throws a `ChainStop` that gives git's first
- * words and says that the merge commit stays with no record. It gives the
+ * words and says that the merge commit stays with no record. What follows the
+ * commit is the ruling on the answer's questions under `round`, the round the
+ * pass ran under. It gives the
  * record's path from the worktree's top and the questions the answer asks
  * (`chain/answers.ts#asksOf`).
  */
-export async function recordMerge(place: Place, merge: HandedMerge, given: { merged: string; account: MergeAccount; answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ path: string; asks: Ask[] }> {
+export async function recordMerge(place: Place, merge: HandedMerge, given: { merged: string; account: MergeAccount; answer: string; builtBy: string | null; refused?: StageRefusals; round: number }, inTurn: InTurn = AT_ONCE): Promise<{ path: string; asks: Ask[] }> {
   const { worktree } = place;
   const directory = directoryOf(place);
   const path = posix.join(directory, MERGES_FOLDER.split("\\").join("/"), mergeFile(merge.number));
@@ -310,9 +315,10 @@ export async function recordMerge(place: Place, merge: HandedMerge, given: { mer
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], mergePassSubject(merge.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers });
+      await commitRecords(place, [file], mergePassSubject(merge.number), { texts: [[file, text]], then: keptThen("fix-pass", given.round, asks), refused: given.refused, trailers });
     } catch (error) {
-      if (!(error instanceof ChainStop)) throw error;
+      // A commit the daemon keeps is made again by the chain's next start, from the record as it stands.
+      if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
       rmSync(file, { force: true });
       throw new ChainStop(`${error.message}; Owlery took the merge record back, and the merge commit ${given.merged.slice(0, 7)} stays on the branch with no record`);
     }

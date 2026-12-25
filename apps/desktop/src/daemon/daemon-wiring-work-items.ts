@@ -24,6 +24,7 @@ import { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { ReleaseProposalSubject } from "./daemon-release-proposal";
 import { ReadsSubject } from "./daemon-reads";
 import { LedgerExportSubject } from "./daemon-ledger-export";
+import { dropKeptCommit } from "./stage-commit-kept";
 import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 
 /** Builds the work items and the repositories, in the order the root built them. */
@@ -60,7 +61,7 @@ export function wireWorkItems(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId)),
     comments: parts.comments,
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
@@ -141,7 +142,7 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,
     readBranch: (held) => parts.reads.readBranch(held),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), setCopiesAside(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
     commandEnvironment: () => parts.pullRequest.commandEnvironment(),
     githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),

@@ -124,6 +124,33 @@ describe("drawHold", () => {
 });
 
 describe("holdDraws", () => {
+  it("ends a press at a scroll only where what was pressed and what scrolled say so, and listens for no scroll where none can", () => {
+    const page = windowLike();
+    const later = tasks();
+    const asked: (EventTarget | null)[][] = [];
+    let ends = false;
+    const hold = holdDraws(page.target, later.schedule, delays().delay, (pressed, scrolled) => {
+      asked.push([pressed, scrolled]);
+      return ends;
+    });
+    const drawn: string[] = [];
+    page.fire("pointerdown", 0);
+    hold.draw(() => drawn.push("lines"));
+    page.fire("scroll");
+    later.run();
+    expect(drawn).toEqual([]);
+    ends = true;
+    page.fire("scroll");
+    later.run();
+    expect(drawn).toEqual(["lines"]);
+    expect(asked).toHaveLength(2);
+    for (const [pressed, scrolled] of asked) expect([pressed, scrolled]).toEqual([expect.any(EventTarget), expect.any(EventTarget)]);
+    expect(page.captured.has("scroll")).toBe(true);
+    // The drag goes on with the button down, and what it reaches is drawn at once.
+    hold.draw(() => drawn.push("more lines"));
+    expect(drawn).toEqual(["lines", "more lines"]);
+  });
+
   it("listens for the pointer's press, release, move and cancel in the capture phase, so an element that stops the event does not hide it", () => {
     const page = windowLike();
     holdDraws(page.target, tasks().schedule);

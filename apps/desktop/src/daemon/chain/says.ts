@@ -30,6 +30,21 @@ export function stoppedSays(kind: ChainStageKind, round: number, why: string): s
   return `${stageName(kind, round)} failed: ${why.replace(/\.+$/u, "")}.`;
 }
 
+/** Why the commit of a stage's record was refused, `why`, with what the chain does about it, where the daemon keeps the commit (`stage-commit-kept.ts`). */
+export function commitAgainSays(why: string): string {
+  return `${why.replace(/\.+$/u, "")}; the chain's next start makes that commit again before it starts any session`;
+}
+
+/** The sentence of a chain while it waits for a git no commit of the daemon's runs, which holds the index of the worktree by the lock at the path given (`left-git.ts`). */
+export function gitWaitSays(lock: string): string {
+  return `The chain waits for another git to finish in the worktree, such as the commit a daemon that ended left running, before it commits anything. It holds ${lock}`;
+}
+
+/** Why a chain stops where that lock outlived the time one commit may take, `seconds`. */
+export function gitLockedSays(lock: string, seconds: number): string {
+  return `another git still holds the worktree's index after ${String(seconds)} seconds, by the lock ${lock}; where no git runs there, remove that file and start the chain again`;
+}
+
 /** The sentence of a chain while a stage's session works. */
 export function runningSays(kind: ChainStageKind, round: number): string {
   return `${stageName(kind, round)} is running.`;

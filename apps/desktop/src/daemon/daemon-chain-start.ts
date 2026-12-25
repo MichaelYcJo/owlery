@@ -111,9 +111,9 @@ export interface ChainStartUses {
 }
 
 export class ChainStartSubject {
-  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each goes on from its records once the root has built every subject (`resumeCuts`).
+  // The work items whose chain the store's load read `running`, which the daemon's end cut (`RepositoryStore#cutAtLoad`), by their ids: each finishes the commit of a stage's record the end cut, where one is kept, and goes on from its records once the root has built every subject (`resumeCuts`).
   private readonly cut: ReadonlySet<number>;
-  // The work items that are not archived, were handed over in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
+  // The work items that are not archived, stand in a request and had no folder at the daemon's start, by their ids: whether each leaves its request, and whether its request goes on, is judged once the start read their records from their branches (`branchesReadAtStart`).
   private readonly withoutFolder: readonly number[];
   // The requests whose turn waits in the queue of changes and has not begun (`startRequest`).
   private readonly turnsQueued = new Set<number>();
@@ -202,7 +202,7 @@ export class ChainStartSubject {
 
   /** Starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
   resumeCuts(): void {
-    // Each chain the daemon's end cut goes on from its records, through the queue of changes, so nothing starts after a close.
+    // Each chain the daemon's end cut goes on from its records, after it finished the commit of a stage's record that the end cut, through the queue of changes, so nothing starts after a close.
     for (const id of this.cut) void this.queueChange({ workItem: id }, () => this.resumeCut(id));
   }
 
@@ -437,7 +437,7 @@ export class ChainStartSubject {
 
   /**
    * Starts a chain that rests in the state `from` again: a parked one once
-   * the person's answers left the work item's record with no open question,
+   * the person answered the questions of its record that park it outside its batch,
    * and a `rested` one at the end of its route (`Chain.atEnd`) once a commit
    * of the person's change of its route in its view was made outside the
    * chain's run (`daemon-route.ts#RouteSubject.commitRouteChange`), or once the commit of a step the
@@ -445,8 +445,10 @@ export class ChainStartSubject {
    * (`daemon-word.ts#WordSubject.commitOwed`). The
    * chain runs the step its records owe. Where nothing can start in the work
    * item, or the start is refused as any start is (`whyNoChain`), the chain
-   * is `stopped` as `chain-restart.ts#restartStopped` gives it, and a later
-   * start runs it. Which chains start again is
+   * is stored as `chain-restart.ts#restartStopped` gives it: a parked one
+   * stays `parked` where the work item's own open questions refuse the start,
+   * as where the person answered one kind of them and the other stands open,
+   * and otherwise the chain is `stopped`, and a later start runs it. Which chains start again is
    * `chain-restart.ts#restartsFrom`'s, and every other is left as it is.
    */
   async resumeChain(workItemId: number, from: "parked" | "rested" = "parked"): Promise<void> {
@@ -556,7 +558,7 @@ export class ChainStartSubject {
    */
   startRequest(request: number): void {
     if (this.turnsQueued.has(request)) return;
-    // The work items of a request are of one repository, since one hand-over makes them from one folder, so its turn waits for that one's changes. A request no work item bears has nothing to start.
+    // The work items of a request are of one repository, since one hand-over makes them from one folder and a request given later is one work item's own, so its turn waits for that one's changes. A request no work item bears has nothing to start.
     const one = this.store.workItems().find(({ item }) => item.request === request);
     if (one === undefined) return;
     this.turnsQueued.add(request);
@@ -621,7 +623,8 @@ export class ChainStartSubject {
    * stage's entry meanwhile (`ledger.ts#Ledger.addLater`);
    * and the stage keeps neither its process id nor its session
    * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
-   * its run reads the step owed from the records. A chain that no longer
+   * its run finishes the commit of that stage's record where the end cut it
+   * there (`cut-commit.ts#finishCut`), and reads the step owed from the records. A chain that no longer
    * reads `stopped`, and a work item nothing runs in
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived
    * one, are left as they are. Where the start is refused as any start is
@@ -788,7 +791,7 @@ export class ChainStartSubject {
     return holdSays(this.othersOfRequest(workItemId), (id) => this.store.workItem(id)?.item.title ?? String(id));
   }
 
-  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as `batchItemOf` reads them, or null where it was handed over in no request. */
+  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as `batchItemOf` reads them, or null where it stands in no request. */
   private othersOfRequest(workItemId: number): RequestBatch<BatchItem> | null {
     const request = this.store.workItem(workItemId)?.item.request ?? null;
     if (request === null) return null;
@@ -800,7 +803,7 @@ export class ChainStartSubject {
    * Whether the daemon writes a work item's batch before a stage that builds
    * the work or builds on it, a build, a round, a fix pass, the gate, the
    * inspection or the pull request stage (`stages-before-build.ts#recordNoBatch`), as
-   * `request-hold.ts#batchOwed` decides it: the work item was handed over in a
+   * `request-hold.ts#batchOwed` decides it: the work item stands in a
    * request, and its record, as its worktree holds it, holds no batch, so its
    * records owed none of the steps whose commits write one, as after a
    * person's edit took the routing's `route` block out before the judgment.

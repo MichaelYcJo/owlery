@@ -21,14 +21,15 @@ import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from
 import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
+import { namingPointers } from "./submodule-pointers";
 
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well. */
 export type ReleaseGit = (args: readonly string[]) => Promise<string>;
 
-/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires. */
+/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires, and given the option on submodules that `submodule-pointers.ts` states for its command. */
 export function releaseGit(folder: string, cli: GitHubCli): ReleaseGit {
   return async (args) => {
-    const ended = await runProcess("git", args, { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+    const ended = await runProcess("git", namingPointers(args), { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
     const why = whyFailed(`git ${args[0] ?? ""}`, ended, cli.limitMs);
     if (why !== null) throw new Error(why);
     return ended.out;
