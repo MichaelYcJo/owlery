@@ -9,6 +9,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 2
+item: that the sandbox refuses each write of A0, A1 and A3 and lets those of A2 through, in a crafter's session of the built app
+answerer: before the preflight: the orchestrator, in `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*: build the desktop app and run `pnpm --filter @owlery/desktop run role:refusal:crafter`, within 20 minutes
+state: open
+```
+
 ## Not done
 
 - The merge of the base (`take-base.ts#mergeBase`) enters a submodule through the `git stash create` git starts for it, and no option of git's stops it. It is left as it is: it runs between stages, where phase 3's read stands before each git that enters a submodule, and `trail/phases/phase-1.md` names it for that phase.

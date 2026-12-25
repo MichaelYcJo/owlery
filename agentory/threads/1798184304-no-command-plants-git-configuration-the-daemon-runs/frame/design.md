@@ -36,6 +36,7 @@ In:
    - of each submodule's git directory at any depth below `modules` of the per-worktree git directory and of the git folder: `config`, `hooks`, `config.worktree`, `commondir`, `gitdir` and `info/attributes`. `modules` is not refused whole, so a commit inside a submodule still writes its index, objects and refs (F12).
 
    The submodule places are named by pattern, not by the submodule's name, so they hold for one initialized or made after the session's start; the sandbox of Claude Code 2.1.341 honoured a `**` in a deny entry (F12).
+   - **`.codex` among the names of a file another program runs** (`run-files.ts`, `RUN_NAMES`). OpenAI's documentation of Codex says that a trusted project's `.codex/config.toml` and `.codex/hooks.json` hold hooks Codex runs, so a stage that leaves one is named as it is for `.claude`. It joined this phase from the inspection of #469 (the newest comment of #470).
 3. **Phase 3 — the planted-gitlink read**, a subject of its own in `apps/desktop/src/daemon/planted-gitlinks.ts`. It keeps the daemon's record of a worktree's entries (H1), reads the entries the worktree holds and judges each against the record (H2), and the chain stops on its verdict with the words a person reads (H3). The build names its units.
    - **What it reads.** The gitlinks (git's mode `160000` entries) of the index and of HEAD, and each nested repository that stands untracked, since the daemon's `git add --all` makes a gitlink of one. It lists them by `git ls-files --stage`, `git ls-tree -r HEAD` and `git ls-files --others --exclude-standard --directory`, none of which entered a submodule or ran what one's configuration named (`frame/grounding.md` F14). For each it reads, as files and with no git run inside the entry: whether the folder is a link; the `.git` it stands on, a file or a folder; the git directory that names; and that directory's configuration, with the files it includes, `commondir`, `config.worktree` and `hooks`.
    - **What it compares with.** The record of H1, which the daemon takes at each stage's start, before the stage's session starts. It stands still from then until the read after the stage passed or the person continued its stop. Outside that time no role session's command has written since the last read, so what the worktree holds is the person's or the setup's, and a read asked then names nothing. An entry is named where the record does not hold it with the same `.git`, git directory and configuration. A gitlink whose folder holds no `.git` has nothing git would run, and is not named, so a branch that adds a submodule passes until something initializes it.
@@ -97,11 +98,26 @@ The user is the person who runs a work item's chain. The flow the work changes i
 - add
   file: docs/architecture.md
   section: Agent adapters
-  to: A bold rule of the second layer: a crafter's command grant refuses the git-control places of *Scope* item 2, a submodule's among them. It says that the refusals were run under the sandbox of Claude Code 2.1.341 with git 2.54.0 on macOS 26.6, and no more. It carries a `check:` line naming its cases.
+  to: A bold rule of the second layer: a crafter's commands are refused each file and folder that decides what git runs in the worktree or in one of its submodules. It names those places, those of *Scope* item 2 with the git folder's `modules` whole and every worktree's `commondir`, `gitdir` and `config.worktree`; says that a command initializes no submodule and makes no repository in the worktree, and that a move, a link and a committed gitlink still pass; and says that the sandbox of Claude Code 2.1.341 honoured the patterns, with git 2.54.0 on macOS 26.6, and that no earlier version was tried. It carries a `check:` line naming its cases.
 - add
   file: docs/architecture.md
   section: Agent adapters
   to: A bold rule of the third layer: after each writing stage, and before its own git that enters a submodule, the daemon reads the gitlinks and the nested repositories of the worktree and stops the chain, naming the entry, where its record does not hold one. It says that before this change a command under that sandbox brought a submodule in by a write, a move, a symbolic link or a committed gitlink, and the daemon's `git status` ran what its configuration named. It carries a `check:` line naming its cases.
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: The rule on the sandbox of a role session's commands has a crafter write the git folder less its `hooks` and `config`.
+  to: It has a crafter write the git folder less the places in it and in the worktree that decide what git runs, which the rule of the second layer names.
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: The rule on the files another program runs lists the names of the class without `.codex`.
+  to: It lists `.codex` too, from which Codex takes settings and hooks in a project the person trusts.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: The Korean edition of the same two rules.
+  to: The Korean edition of the same two changes.
 - add
   file: docs/architecture.ko.md
   section: 에이전트 어댑터
