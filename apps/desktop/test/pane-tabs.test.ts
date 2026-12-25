@@ -361,7 +361,7 @@ describe("a terminal pane's basics in the built app", () => {
     await viewOf("Korean input");
     await app.until(FRONT_IN_VIEW, "the tab in front of the view entered inside the part");
 
-    // A click on a notification enters the view that stands on screen, with the same pane in front: a Claude Code pane in front, whose turn ends while the window has no focus, and the click is the call of the handler the window gave the notification the page kept, as in ./notification-click.test.ts. The part, scrolled back to its start, keeps the pane's tab out of sight until the click, and the view entered scrolls it into sight (src/renderer/renderer.ts, `onNotificationClick`).
+    // A click on a notification enters the view that stands on screen, with the same pane in front: a Claude Code pane in front, whose turn ends while the window has no focus, and the click is the call of the handler the window gave the notification the page kept, as in ./notification-click.test.ts. The part, scrolled back to its start, keeps the pane's tab out of sight until the click, and the view entered scrolls it into sight (src/renderer/renderer.ts, `onNoticeClick`).
     const agent = await openPane("Claude Code");
     opened.push(agent);
     await app.until(`${TAB_IN_FRONT} === "Claude Code" && document.getElementById("strip-state").classList.contains("working")`, "the Claude Code pane in front, at work");

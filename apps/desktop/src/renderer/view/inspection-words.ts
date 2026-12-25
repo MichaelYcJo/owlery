@@ -1,17 +1,14 @@
 // The words an inspection's state is said in, which a line, the inspection's
-// place, the approval line, a notification and the summary say, and the
-// inspection's place for an inspection, which the approval line, the preview
-// and a view's foot show. Like every module of this folder, it draws nothing.
+// place and the approval line say, and the inspection's place for an
+// inspection, which the approval line, the preview and a view's foot show.
+// The words of a lapsed and of a cleared inspection that a line, the summary
+// and a notice say too stand in `src/shared/words.ts`. Like every module of
+// this folder, it draws nothing.
 import type { Inspection } from "../../shared/protocol-chain";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { APART_PLACE } from "./inspection-apart";
+import { APART_PLACE } from "../../shared/inspection-apart";
+import { INSPECTION_LAPSED } from "../../shared/words";
 import { shortCommit } from "./words";
-
-/** What a lapsed inspection is called, in two words: on the inspector's place, in a notification, in a line's second row and at the head of the inspection's place. */
-export const INSPECTION_LAPSED = "Inspection lapsed";
-
-/** What an inspection that holds says in the second row of a line that holds no pull request. */
-export const CLEARED_LINE = "Cleared";
 
 /** What a line's second row and the inspection's place say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";

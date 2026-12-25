@@ -11,7 +11,8 @@ import { pairKey, type PairKey } from "../../shared/protocol-roles";
 import type { HeadlessInfo, PaneKindInfo, Running, SessionInfo } from "../../shared/protocol-sessions";
 import { losesWork, type ArchiveKept, type ArchivePlan, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
 import { STAGES } from "./stages";
-import { counted, tabLabel } from "./words";
+import { tabLabel } from "../../shared/words";
+import { counted } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
 import { paneTabs } from "./work-item";
 

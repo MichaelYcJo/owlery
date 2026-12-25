@@ -93,8 +93,8 @@ interface Started {
   end?: { code: number | null; signal: NodeJS.Signals | null; at: number };
 }
 
-/** Starts a daemon on the run folder, detached, on Electron's own Node, with its output appended to `logFile`. */
-function startOne(runDir: string, daemonScript: string, logFile: string): Started {
+/** Starts a daemon on the run folder, detached, on Electron's own Node, with its output appended to `logFile`, and with `notifier` as its `OWLERY_NOTIFIER`, or without the variable where none is given. */
+function startOne(runDir: string, daemonScript: string, logFile: string, notifier: string | undefined): Started {
   const log = openSync(logFile, "a", 0o600);
   try {
     // The log is appended at every start; what this start writes begins here.
@@ -102,7 +102,7 @@ function startOne(runDir: string, daemonScript: string, logFile: string): Starte
     const child = spawn(process.execPath, [daemonScript], {
       detached: true,
       stdio: ["ignore", log, log],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_NOTIFIER: notifier },
     });
     const started: Started = { pid: child.pid, logged };
     child.once("exit", (code, signal) => {
@@ -139,14 +139,18 @@ const passed = (ms: number): Promise<undefined> => new Promise((resolve) => setT
  * where nothing answered: with the holder named where another process held the
  * folder, which it does not signal, and otherwise with the log's path. The
  * window shows the rejection's message as it is.
+ *
+ * `notifier` is the text of `OWLERY_NOTIFIER` for a daemon it starts, which
+ * names the program that shows a notification while no window is connected
+ * (../daemon/notifier). A daemon started without one shows none.
  */
-export async function ensureDaemon(runDir: string, daemonScript: string, timeoutMs = 10_000): Promise<Discovery> {
+export async function ensureDaemon(runDir: string, daemonScript: string, timeoutMs = 10_000, notifier?: string): Promise<Discovery> {
   const running = await answeringDaemon(runDir);
   if (running) return running;
 
   const logFile = join(runDir, "daemon.log");
   const deadline = Date.now() + timeoutMs;
-  let own = startOne(runDir, daemonScript, logFile);
+  let own = startOne(runDir, daemonScript, logFile, notifier);
   let refused = false;
   // The hello under way to the daemon `daemon.json` names. It waits beside the starts, for as long as the file names that daemon.
   let asked: { of: Discovery; answer: Promise<boolean> } | undefined;
@@ -161,7 +165,7 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     }
     if (own.end?.code === HELD_EXIT) {
       refused = true;
-      if (Date.now() - own.end.at >= AGAIN_MS) own = startOne(runDir, daemonScript, logFile);
+      if (Date.now() - own.end.at >= AGAIN_MS) own = startOne(runDir, daemonScript, logFile, notifier);
     } else if (own.end) {
       const other = await answeringDaemon(runDir);
       if (other) return other;

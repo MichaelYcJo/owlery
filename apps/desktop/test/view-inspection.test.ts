@@ -4,7 +4,7 @@ import { asCode } from "../src/shared/code-span";
 import { backKey, backShown, codeParts,DIRECT_ROUTE_LINE, hasBack, markedBy, noStageSays, opensToBack, recordCutSays, REVIEW_ROUTE_LINE, stageFacts, untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { inboxGroups, inboxLine, workItemEntries } from "../src/renderer/view/line";
-import { lapseNotifications } from "../src/renderer/view/notifications";
+import { lapseNotifications } from "../src/shared/notices";
 import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
 import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/protocol-chain";

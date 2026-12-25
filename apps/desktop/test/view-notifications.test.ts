@@ -1,9 +1,10 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { OFFER_SAYS, lapseNotifications, notificationFor, notificationOpens, publishNotifications, pullRequestNotifications } from "../src/renderer/view/notifications";
+import { OFFER_SAYS, lapseNotifications, notificationFor, publishNotifications, pullRequestNotifications } from "../src/shared/notices";
 import type { PublishedDraft, PullRequest } from "../src/shared/protocol-github";
 import type { Repository } from "../src/shared/protocol-repository";
 import type { CameBack, WorkItem } from "../src/shared/protocol-work-item";
+import { noticeOpens, notificationOpens } from "../src/renderer/view/notice-opens";
 import { KINDS, LOGIN, PROJECT, SEARCH, session } from "./view-fixtures";
 
 describe("notificationFor", () => {
@@ -156,5 +157,22 @@ describe("notificationOpens", () => {
 
   it("opens nothing for a session without a work item", () => {
     expect(notificationOpens({ id: 4, workItemId: null }, [LOGIN, SEARCH], [session(4, { workItemId: null })])).toBeNull();
+  });
+});
+
+describe("noticeOpens (#1266, C5)", () => {
+  const PANES = [session(3), session(4, { workItemId: 2 })];
+
+  it("opens what the notice's target names, where the lists still hold it: the work item, the work item with the pane in front, or the question screen at the request", () => {
+    expect(noticeOpens("work-item/2", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: null });
+    expect(noticeOpens("work-item/2/pane/4", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: 4 });
+    expect(noticeOpens("request/7", [], [])).toEqual({ request: 7 });
+  });
+
+  it("opens the work item alone where the pane is closed, and nothing where the work item is gone or the target is the window", () => {
+    expect(noticeOpens("work-item/2/pane/4", [LOGIN, SEARCH], [session(3)])).toEqual({ workItemId: 2, pane: null });
+    expect(noticeOpens("work-item/2/pane/4", [LOGIN], PANES)).toBeNull();
+    expect(noticeOpens("work-item/2", [LOGIN], PANES)).toBeNull();
+    expect(noticeOpens("window", [LOGIN, SEARCH], PANES)).toBeNull();
   });
 });

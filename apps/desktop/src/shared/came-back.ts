@@ -3,12 +3,12 @@
 // daemon sends (`WorkItem.cameBack`): who or what came back, where the way
 // back stands, whether a lapse is the one the person's hand made, and whether
 // the way back ended between two lists. A line (`line.ts#lineText`), a
-// notification (`notifications.ts`) and the summary (`summary.ts`) say them.
+// notification (`notices.ts`) and the summary (`summary.ts`) say them.
 // The author of a comment event is named here too, since a comment is what
 // came back. Like every module of this folder, it draws nothing.
-import type { CameBackEvent } from "../../shared/protocol-back-records";
-import type { CameBack, LineWhy, WorkItem } from "../../shared/protocol-work-item";
-import { INSPECTION_LAPSED } from "./inspection-words";
+import type { CameBackEvent } from "./protocol-back-records";
+import type { CameBack, LineWhy, WorkItem } from "./protocol-work-item";
+import { INSPECTION_LAPSED } from "./words";
 
 /** The author of a comment event as the window names it: the login, or "A deleted account" where GitHub gives none. */
 export function writerOf(author: string | null): string {
