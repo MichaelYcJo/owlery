@@ -134,6 +134,9 @@ describe("planLine", () => {
   it("names the setup the repository's two files name: the copy where .worktreeinclude stands, and the command .worktreesetup holds", () => {
     expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout. Then runs: pnpm install");
     expect(planLine({ ...PLAN, setupCommand: "pnpm install\n" }, "/r/project", "").setup).toBe("Then runs: pnpm install");
+    // A command the person has not approved is asked about in its own place, so this line promises no run of it.
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "unapproved", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout.");
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "approved" }, "/r/project", "").setup).toBe("Then runs: pnpm install");
     expect(planLine({ ...PLAN, includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout.");
   });
 

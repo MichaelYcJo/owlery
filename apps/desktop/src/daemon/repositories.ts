@@ -106,6 +106,8 @@ export interface StoredRepository {
   hotfixMerges?: HotfixPullRequest[];
   /** True where the person turned on "Settle a release once its work has merged" (H1 of #239), and absent where it is off, in a store an earlier build wrote among them. A file's `false` reads as off. */
   settlesReleases?: true;
+  /** The whole text of the setup command the person approved for the repository, the one command of `.worktreesetup` the daemon runs in its worktrees (`setup-command.ts`); absent where they approved none, and in a store an earlier build wrote. */
+  setupApproved?: string;
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -199,7 +201,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges)) &&
     (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest))) &&
     (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest))) &&
-    (value.settlesReleases === undefined || typeof value.settlesReleases === "boolean")
+    (value.settlesReleases === undefined || typeof value.settlesReleases === "boolean") &&
+    (value.setupApproved === undefined || typeof value.setupApproved === "string")
   );
 }
 
@@ -278,11 +281,11 @@ const WORDS: AsideWords = { what: "its list of repositories", did: "started with
 
 /** The fields this build knows beside the repositories, and of a repository, of a group and of a work item (`unknown-fields.ts#UnknownFields`). */
 const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: true, nextGroupId: true, nextRequestId: true, repositories: true };
-const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, paneChain: "gone" };
+const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, paneChain: "gone" };
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
 const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
-const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true };
+const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true };
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone } = {
   state: true,
   says: true,
@@ -437,7 +440,7 @@ export class RepositoryStore {
     }
     // The store's objects hold only its own fields. Those the file holds beside them are kept apart (`keepUnknown`).
     for (const written of read.repositories) {
-      const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } = written;
+      const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved } = written;
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       const repository: StoredRepository = {
         id,
@@ -454,6 +457,7 @@ export class RepositoryStore {
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(settlesReleases === true ? { settlesReleases } : {}),
+        ...(setupApproved === undefined ? {} : { setupApproved }),
       };
       this.held.push(repository);
       this.keepUnknown(repository, written);
@@ -655,20 +659,23 @@ export class RepositoryStore {
    * name, its icon, the base of its new work items, whether it is hidden,
    * its account, an account's id or
    * null for none, the patterns of the branches the person merges, or
-   * null for none, which reads as the repository's default branch alone, and
-   * whether Owlery settles its releases, kept only where true. It answers whether the repository is another than it was,
+   * null for none, which reads as the repository's default branch alone,
+   * whether Owlery settles its releases, kept only where true, and the setup
+   * command the person approved, or null for none. It answers whether the repository is another than it was,
    * and writes the store only where it is. Undefined where no repository has
    * the id.
    */
-  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">> & { settlesReleases?: boolean | undefined }): boolean | undefined {
+  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">> & { settlesReleases?: boolean | undefined; setupApproved?: string | null | undefined }): boolean | undefined {
     const repository = this.repository(id);
     if (!repository) return undefined;
-    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges, settlesReleases = repository.settlesReleases === true } = fields;
+    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges, settlesReleases = repository.settlesReleases === true, setupApproved = repository.setupApproved ?? null } = fields;
     const sameMerges = JSON.stringify(personMerges) === JSON.stringify(repository.personMerges);
-    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges && settlesReleases === (repository.settlesReleases === true)) return false;
+    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges && settlesReleases === (repository.settlesReleases === true) && setupApproved === (repository.setupApproved ?? null)) return false;
     Object.assign(repository, { name, icon, defaultBase, hidden, accountId, personMerges: personMerges === null ? null : [...personMerges] });
     if (settlesReleases) repository.settlesReleases = true;
     else delete repository.settlesReleases;
+    if (setupApproved === null) delete repository.setupApproved;
+    else repository.setupApproved = setupApproved;
     this.write();
     return true;
   }

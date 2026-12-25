@@ -524,6 +524,11 @@ export function startApp(): void {
       await openForm(title);
       await app.evaluate(`document.getElementById("work-item-kind").value = ${JSON.stringify(kind)}`);
       if (route !== undefined) await chooseRoute(route);
+      // The setup runs only as the person approves its command, which the form asks until one creation did.
+      if (setup !== null) {
+        await app.until(`!document.getElementById("work-item-approve-field").hidden || document.getElementById("work-item-setup").textContent.includes("Then runs:")`, `the form's setup of ${title}`);
+        if (await app.evaluate<boolean>(`!document.getElementById("work-item-approve-field").hidden`)) await app.click("#work-item-approve");
+      }
       await app.click("#work-item-create");
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
       // The events follow the pane's start at once: a Claude Code pane that says nothing for ten seconds is listed as waiting.
@@ -541,6 +546,8 @@ export function startApp(): void {
       await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
       await until(async () => (((await setupOf(title))?.state !== "succeeded") ? undefined : true), `the setup of ${title} succeeded`, { poll: 100, fails: async () => `the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}` });
     }
+    // The approval is taken back, so each view's form, restore dialog and release dialog draw a command the person has not approved.
+    await listed({ type: "setRepository", requestId: 990, id: 1, setupApproved: null });
     await archiveWithItsFolderRemoved();
     // The shown work item's view is brought to the front, as a person brings it.
     await app.click(SIDEBAR_LINE);
