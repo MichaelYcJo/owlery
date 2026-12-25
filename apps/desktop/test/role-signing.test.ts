@@ -5,16 +5,21 @@
 // where a command asks for a signature. Each case runs git itself, under a
 // home, a key and a repository of its own, with an environment made whole, so
 // neither the suite's git settings nor those of a role session the suite runs
-// in reach it. GPG is a stand-in that writes that it was started and fails,
+// in reach it. The cases of what the daemon reads of a branch's commits, and
+// of a record that holds its decision already, call that read on the same
+// repository; the chain that records the decision is
+// `chain-role-signing.test.ts`'s. GPG is a stand-in that writes that it was started and fails,
 // as a `gpg` with no key does; `gpg` itself is not run.
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SIGNING_SETTINGS, signingOff } from "../src/daemon/role-signing";
+import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { SIGNING_SETTINGS, UNSIGNED_DECIDED, signingOff, unsignedDecision } from "../src/daemon/role-signing";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
+import { withEnvironment } from "./with-environment";
 import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -135,11 +140,65 @@ describe("git under the settings a role's launch gives", () => {
   });
 });
 
+describe("what the daemon reads of a role's commits", () => {
+  /** Runs `work` with this process's git reading the case's home and no setting a role's launch gave the suite. */
+  const under = <T>({ home }: Signing, work: () => T): T => {
+    const inherited = Object.keys(process.env).filter((name) => /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/u.test(name));
+    return withEnvironment({ ...Object.fromEntries(inherited.map((name) => [name, undefined])), GIT_CONFIG_GLOBAL: join(home, ".gitconfig"), GIT_CONFIG_NOSYSTEM: "1" }, work);
+  };
+  /** The case's repository, whose person's settings sign with a key of the case's own, and its head. */
+  const signing = async (): Promise<Signing & { from: string }> => {
+    const at = await built.copy(cleanups);
+    const key = join(at.home, "sign");
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test@owlery.invalid", "-f", key]);
+    for (const [name, value] of [["gpg.format", "ssh"], ["user.signingkey", `${key}.pub`], ["commit.gpgsign", "true"]] as const) passes(at, "config", "--global", name, value);
+    return { ...at, from: passes(at, "rev-parse", "HEAD").trim() };
+  };
+  const unsigned = (at: Signing, message: string): void => expect(git(at, signingOff(), "commit", "--quiet", "--allow-empty", "-m", message).code).toBe(0);
+
+  it("owes the decision where a commit made since the start carries no signature, though it speaks of one and a signed one follows it, and none for signed commits alone, for an unsigned one before the start or for a start it could not read (#2008)", async () => {
+    const at = await signing();
+    const owes = (from: string | null) => under(at, () => unsignedDecision(at.repo, from, null, "owlery"));
+    passes(at, "commit", "--quiet", "--allow-empty", "-m", "the person's");
+    expect([await owes(at.from), await owes(null)]).toEqual([null, null]);
+    unsigned(at, "a role's\n\ngpgsig is a header");
+    const after = passes(at, "rev-parse", "HEAD").trim();
+    passes(at, "commit", "--quiet", "--allow-empty", "-m", "Owlery's");
+    expect(await owes(at.from)).toMatchObject({ kind: "local", decided: UNSIGNED_DECIDED, by: "owlery" });
+    expect(await owes(after)).toBeNull();
+  });
+
+  it("owes none where the record in the worktree holds the decision, whatever its state, and owes it beside another decision of the kind (S8 of #2008)", async () => {
+    const at = await signing();
+    unsigned(at, "a role's");
+    const owes = () => under(at, () => unsignedDecision(at.repo, at.from, at.repo, "owlery"));
+    const record = join(at.repo, "decisions.md");
+    const owed = await owes();
+    writeFileSync(record, withDecision("", { kind: "local", decided: "The build of phase 1 made `.env` on the machine.", grounds: "It was read." }));
+    expect(await owes()).toEqual(owed);
+    expect(owed).not.toBeNull();
+    const held = owed === null ? "" : withDecision("", owed);
+    const reversed = withReversal(held, 1, "Sign them.");
+    expect(readDecisionRecord(reversed)).toMatchObject({ decisions: [{ state: { is: "reversed" } }], refusals: [] });
+    for (const text of [held, reversed]) {
+      writeFileSync(record, text);
+      expect(await owes()).toBeNull();
+    }
+  });
+});
+
 describe("the rule of both editions of `docs/architecture.md`", () => {
   it("names each setting a role's launch turns off, in the paragraph of the commands' sandbox (#2008)", () => {
     for (const [file, opening] of [["docs/architecture.md", "**A role session's commands run in the operating system's sandbox"], ["docs/architecture.ko.md", "**역할 세션의 명령은 운영체제의 샌드박스 안에서 돌고"]] as const) {
       const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
       expect(SIGNING_SETTINGS.filter((setting) => !rule.includes(`\`${setting}\``)), file).toEqual([]);
     }
+  });
+
+  it("says in both that the first stage whose session commits where the settings sign is marked heavy once for the work item (#2008)", () => {
+    for (const [file, says] of [
+      ["docs/architecture.md", "The first stage of a work item whose session commits where the person's git settings sign commits is marked heavy too, once for the work item: its decision says that the commits a role session makes on the branch are not signed"],
+      ["docs/architecture.ko.md", "사람의 git 설정이 커밋에 서명하게 하는 곳에서 세션이 커밋한 첫 단계도 작업마다 한 번 무거운 결정으로 표시합니다. 그 결정은 그 브랜치에서 역할 세션이 만드는 커밋에 서명이 없다고 말하며"],
+    ] as const) expect(readFileSync(ownPath(file, __filename), "utf8").includes(says), file).toBe(true);
   });
 });
