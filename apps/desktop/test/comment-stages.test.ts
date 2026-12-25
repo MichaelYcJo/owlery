@@ -176,7 +176,7 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
     expect(stopped.says).toBe(`The fix pass of round 0 failed: ${sentence}.`);
     const first = started.filter(({ role }) => role?.role === "crafter")[0]?.prompt ?? "";
     expect(first).toContain("\n- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer.\n");
-    expect(first).not.toContain("An earlier stage left these paths uncommitted.");
+    expect(first).not.toContain("These paths held a change no commit holds");
     expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("fix: end the greeting");
     // The crafter's own commit carries none of the record's text the index held.
     expect(git(a.worktree, "show", "--name-only", "--format=", "HEAD").trim()).toBe("feature.txt");

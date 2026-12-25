@@ -143,7 +143,7 @@ export async function turnStands<H extends TurnHeld>(workItemId: number, reads: 
 }
 
 /** The steps whose act is a stage of the chain, which the run starts once the act is decided. */
-export type StagedStep = Extract<Step, { is: "frame" | "build" | "comments" | "round" | "fix-pass" | "gate" | "inspection" }>;
+export type StagedStep = Extract<Step, { is: "ruling" | "frame" | "build" | "comments" | "round" | "fix-pass" | "gate" | "inspection" }>;
 
 /** A rest of the chain: the state it rests in, its sentence, and the marks the rest sets (`Chain.atEnd`, `Chain.waits`). */
 export interface Rest {
@@ -205,7 +205,9 @@ export interface ActGiven {
 const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "gate", "inspection", "cleared"]);
 
 /**
- * What the step a turn read owes. The step `parked` rests `parked` with
+ * What the step a turn read owes. The step `ruling` owes its stage, the
+ * orchestrator's ruling on a stage's questions, and reads the accepted
+ * inspectors' guard alone. The step `parked` rests `parked` with
  * `chain/says.ts#PARKED_SAYS`. A run for the judgment of the route alone
  * rests `rested` with `chain/says.ts#ROUTE_NOT_OWED_SAYS` at any other step,
  * since a picked branch's own routing, or an edit of it, can leave the

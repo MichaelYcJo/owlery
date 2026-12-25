@@ -4,7 +4,7 @@
 // `step.ts#stepOwed`. `inspection-alone`'s is that order under a routing
 // whose `Review` row reads `straight to the PR`, where it owes no round,
 // reads no round record and owes no fix pass, and it refuses every step but
-// a park and the judgment of a route left to the orchestrator where the
+// the ruling on a stage's questions, a park and the judgment of a route left to the orchestrator where the
 // routing names a `Review` row the skeleton holds no route of. A skeleton
 // that holds no fix pass refuses the pass of a batch of the person's line
 // comments, which runs as one (`stepUnder`). Every reader
@@ -57,8 +57,9 @@ export function skeletonRefusesSays(skeleton: SkeletonName, standing: Pick<Stand
 
 /**
  * The order of a skeleton that holds only some of the Owl Chain's routes:
- * `stepOwed`, after a park and after the judgment of a route left to the
- * orchestrator, which a routing of any rows owes first, and otherwise only
+ * `stepOwed`, after the ruling on a stage's questions, after a park and after
+ * the judgment of a route left to the orchestrator, which a routing of any
+ * rows owes first, and otherwise only
  * where the routing's `Review` row is one a route of the skeleton writes. It
  * throws a `ChainStop` (`skeletonRefusesSays`) where it is not, and Owlery
  * rewrites no row for it.
@@ -66,7 +67,7 @@ export function skeletonRefusesSays(skeleton: SkeletonName, standing: Pick<Stand
 function holding(skeleton: SkeletonName): (standing: Standing) => Step {
   return (standing) => {
     const step = stepOwed(standing);
-    if (step.is === "parked" || step.is === "route") return step;
+    if (step.is === "ruling" || step.is === "parked" || step.is === "route") return step;
     if (!reviewsHeld(skeleton).includes(standing.review)) throw new ChainStop(skeletonRefusesSays(skeleton, standing));
     return step;
   };

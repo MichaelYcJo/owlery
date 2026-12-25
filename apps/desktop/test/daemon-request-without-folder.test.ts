@@ -232,17 +232,17 @@ describe("a request whose folders all stand and that waits for a batch", () => {
     for (const { id } of [s.a, s.b]) chainStart.chainSet(id, { ...RESTS, says: "An earlier sentence." } as Chain);
     let go = (): void => {};
     const held = new Promise<void>((resolve) => (go = resolve));
-    void d["queueChange"](() => held);
+    void d["changes"].queue({ workItem: s.a.id }, () => held);
     const reads = vi.spyOn(chainStart, "batchItemOf");
     for (let call = 0; call < 3; call += 1) d["startRequest"](1);
     go();
-    await d["changing"];
+    await d["changes"].ended();
     expect(reads.mock.calls.map(([{ item }]) => item.id)).toEqual([s.a.id, s.b.id]);
     // The one with no batch holds the other, and nothing of the other holds it, so its sentence stays.
     expect([s.stored(s.a.id)?.says, s.stored(s.b.id)?.says]).toEqual([HELD, "An earlier sentence."]);
     // A call after the turn takes a turn again.
     d["startRequest"](1);
-    await d["changing"];
+    await d["changes"].ended();
     expect(reads).toHaveBeenCalledTimes(4);
   });
 });

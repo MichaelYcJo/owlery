@@ -16,7 +16,8 @@ import { ownFile, ownPath } from "./own-repository";
 // no appearance.
 // The values are the
 // ones docs/design.md states, in both its editions: a block and the page's
-// `:root` hold what its tables of tokens name, and nothing else. The files
+// `:root` hold what its tables of tokens name, and nothing else, and it
+// quotes the note the page holds under the inspection's words. The files
 // are read as text; no case loads the page.
 const renderer = ownPath("apps/desktop/src/renderer", __filename);
 const themes = readFileSync(join(renderer, "themes.css"), "utf8");
@@ -501,6 +502,12 @@ describe("the page", () => {
 });
 
 describe("docs/design.md", () => {
+  it("quotes the note the page holds under the inspection's words, in both editions (#1977)", () => {
+    const notes = caught(page, /<span id="view-inspection-why"[^>]*><\/span>\s*<span class="note">([^<]*)<\/span>/g);
+    expect(notes).toEqual(["An inspection binds to one commit and lapses if a later one changes more than the closing records."]);
+    expect(EDITIONS.filter((edition) => !readFileSync(ownFile(edition, __filename), "utf8").includes(`"${notes[0] ?? ""}"`))).toEqual([]);
+  });
+
   it("names every property of every block and every measure of the page's :root with the value the style holds, in both editions, and no other token", () => {
     const blocks = themeBlocks();
     const measures = layoutMeasures();
