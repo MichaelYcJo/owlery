@@ -66,7 +66,7 @@ describe("a `## Rule changes` that holds no operation", () => {
     expect(ran.exit, ran.output).toBe(0);
   });
 
-  it("keeps each refusal where one line opens an operation or a line hides others: prose above an item, `- none`, a fence whose first line is prose, a comment line, a fence that never closes, a code span that hides an item and a second section; and the last four are errors of the Markdown, which name no release (F3, F4, V5)", () => {
+  it("keeps each refusal where one line opens an operation or a line hides others: prose above an item, `- none`, a fence whose first line is prose, a comment line, a fence that never closes, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
     const rows: [string[], [number, unknown], markdown?: true][] = [
       [["The rule moves.", "- nothing"], [FIRST, "a line outside an item"]],
       [["- none"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
@@ -76,7 +76,7 @@ describe("a `## Rule changes` that holds no operation", () => {
       [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")], true],
       [["No rule changes.", "```", "x"], [FIRST + 1, expect.stringContaining("a fence opened here never closes")], true],
       [["```", "- nothing"], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
-      [["The span `opens here", "- nothing", "and closes` here."], [FIRST + 1, expect.stringContaining("this line begins inside a code span")], true],
+      [["- nothing", "  why: the span `opens here", "    and closes` here."], [FIRST + 2, expect.stringContaining("this line begins inside a code span")], true],
       [["- nothing", "", "## Rule changes", "", "- nothing"], [FIRST + 2, "a second `## Rule changes`"], true],
     ];
     parsed(rows.map(([lines]) => lines)).forEach((found, index) => {
