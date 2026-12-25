@@ -111,7 +111,31 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(left.handed).toHaveLength(1);
   });
 
-  it("goes as three notifications where three things happened, and as one that counts them and opens the window where more did", () => {
+  it("goes, where one work item's four checks failed at once, as one notification that is titled by it, names the first and opens it", () => {
+    const s = subject();
+    const failing = (id: number, ...names: string[]): WorkItem => idle(id, { pullRequest: { number: id, url: `https://github.com/o/r/pull/${String(id)}`, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 10, failure: null, failedChecks: names.map((name) => ({ name, head: HEAD, since: 10, link: null, output: "none" as const })) } });
+    s.notices.take(lists([failing(1, "lint", "types", "unit", "app"), parked(2), idle(3), idle(4), idle(5)]));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Work item 2", body: "Waiting for your answer" }, { title: "Work item 1", body: "Check failed: lint, and 3 more" }]]);
+    expect(s.handed[0]!.map(({ id }) => id.split(":")[3])).toEqual(["work-item/2", "work-item/1"]);
+  });
+
+  it("keeps the pane a click opens where all that happened in a work item happened in that pane, and opens its view otherwise, and leaves what tells of no single work item alone", () => {
+    const both = [1, 2].map((workItemId) => session(6 + workItemId, { workItemId, state: "waiting" }));
+    const s = subject();
+    s.notices.take(lists(withParked().workItems.slice(), { sessions: both }));
+    s.notices.take(lists(withParked().workItems.slice(), { sessions: both.map((pane) => ({ ...pane, state: "finished" as const })) }));
+    // Work item 2 is parked beside its pane's two states, and the session of no work item is a subject of its own.
+    s.notices.take(lists(withParked(2).workItems.slice(), { sessions: [...both.map((pane) => ({ ...pane, state: "finished" as const })), session(9, { workItemId: null, state: "finished" })] }));
+    vi.advanceTimersByTime(5_000);
+    expect(s.handed[0]!.map(({ title, body, id }) => [title, body, id.split(":")[3]])).toEqual([
+      ["Work item 1", "Needs you, and 1 more", "work-item/1/pane/7"],
+      ["Work item 2", "Needs you, and 2 more", "work-item/2"],
+      ["Claude Code", "Finished", "window"],
+    ]);
+  });
+
+  it("goes as three notifications where three things happened, and as one that counts them and opens the window where more than three work items or other subjects have something", () => {
     const three = subject();
     three.notices.take(withParked(1, 2, 3));
     vi.advanceTimersByTime(5_000);

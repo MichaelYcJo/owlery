@@ -8,7 +8,7 @@
 // window is connected it compares too and tells nobody, so the lists it holds
 // are the ones the window was sent last when that window leaves, and it knows
 // which ends of a way back were told.
-import { keptLists, type Notice, noticesBetween, type NoticeLists, readOpens } from "../shared/notices";
+import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
 import { type Notifier, type NotifierRun, noticeId, type runNotifier } from "./notifier";
@@ -19,7 +19,7 @@ export const GATHER_MS = 5_000;
 export const APART_MS = 60_000;
 /** How long the program that shows notices may take to answer before it is ended, in milliseconds. */
 export const ANSWER_MS = 15_000;
-/** How many notices that go together are each a notification. More become one that counts them. */
+/** How many notices that go together are each a notification. More go as one for each work item, and more of those than this as one that counts them. */
 const EACH = 3;
 
 /** The options of the daemon this subject reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -58,9 +58,38 @@ function workItemsOf({ opens }: Notice, { workItems }: NoticeLists): number[] {
   return target.at === "request" ? workItems.filter(({ request }) => request === target.request).map(({ id }) => id) : [];
 }
 
-/** The notices that go for those gathered: each of up to `EACH`, and one in place of more, which counts what happened and in how many work items, and opens the window. */
+/**
+ * The notices that go for those gathered: each of up to `EACH`. More go as
+ * one for each work item, titled as its notices are, which says the first of
+ * them and how many more came, and opens the work item. A notice that tells
+ * of no single work item stays alone. Where those are still more than
+ * `EACH`, one goes in their place, which counts what happened and in how
+ * many work items, and opens the window.
+ */
 function toTell(gathered: readonly Gathered[]): Notice[] {
-  if (gathered.length <= EACH) return gathered.map(({ title, body, opens }) => ({ title, body, opens }));
+  const one = ({ title, body, opens }: Notice): Notice => ({ title, body, opens });
+  if (gathered.length <= EACH) return gathered.map(one);
+  const groups: Gathered[][] = [];
+  const byItem = new Map<number, Gathered[]>();
+  for (const notice of gathered) {
+    const [id, ...others] = notice.of;
+    const single = id !== undefined && others.length === 0;
+    const group = single ? byItem.get(id) : undefined;
+    if (group) group.push(notice);
+    else {
+      const made = [notice];
+      groups.push(made);
+      if (single) byItem.set(id, made);
+    }
+  }
+  if (groups.length <= EACH)
+    return groups.map((group) => {
+      const [first, ...more] = group as [Gathered, ...Gathered[]];
+      if (more.length === 0) return one(first);
+      // Notices of one pane keep the pane. Others of the work item open its view.
+      const opens = more.every((each) => each.opens === first.opens) ? first.opens : opensText({ at: "work-item", workItemId: first.of[0] as number, pane: null });
+      return { title: first.title, body: `${first.body}, and ${String(more.length)} more`, opens };
+    });
   const items = new Set(gathered.flatMap(({ of }) => of)).size;
   return [{ title: "Owlery", body: `${String(gathered.length)} things happened${items === 0 ? "" : ` in ${String(items)} work item${items === 1 ? "" : "s"}`}`, opens: "window" }];
 }
