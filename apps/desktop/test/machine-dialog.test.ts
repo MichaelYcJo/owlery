@@ -236,7 +236,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   it("keeps what a person typed where another window changes a cap while the dialog is open, and shows that change in the other rows", async () => {
     await open();
     await type("agents", "4");
-    // Another window of the same daemon sets the cap on panes.
+    // Another window of the same daemon sets the cap on panes and the disk kept free.
     const discovery = readDiscovery(join(app.userData, "run"));
     if (!discovery) throw new Error("the daemon wrote no discovery file");
     const other = new WebSocket(`ws://127.0.0.1:${String(discovery.port)}`);
@@ -246,7 +246,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         other.once("error", reject);
       });
       other.send(JSON.stringify({ type: "hello", token: discovery.token }));
-      other.send(JSON.stringify({ type: "setCaps", requestId: 1, panes: 12 }));
+      other.send(JSON.stringify({ type: "setCaps", requestId: 1, panes: 12, diskKeptFree: 20 }));
       await app.until(`document.getElementById("machine-panes").value === "12"`, "the other window's cap in the dialog");
       expect((await shown()).map(({ value, offersDefault }) => ({ value, offersDefault }))).toEqual([
         { value: "4", offersDefault: true },
@@ -254,9 +254,10 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         { value: "12", offersDefault: true },
         { value: "5000", offersDefault: false },
         { value: "1", offersDefault: false },
+        { value: "20", offersDefault: true },
         { value: "90", offersDefault: false },
       ]);
-      other.send(JSON.stringify({ type: "setCaps", requestId: 2, panes: null }));
+      other.send(JSON.stringify({ type: "setCaps", requestId: 2, panes: null, diskKeptFree: null }));
       await app.until(`document.getElementById("machine-panes").value === "8"`, "the panes back on their default");
     } finally {
       other.close();
