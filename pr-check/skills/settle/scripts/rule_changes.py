@@ -80,10 +80,10 @@ NEAR_HEADING = (
 )
 # What `parse` says of a section that holds no operation, at its heading.
 NO_OPERATION = (
-    "`## Rule changes` holds no operation, so none of its lines were read as "
-    "one: an operation opens with a line `- add`, `- change`, `- remove` or "
-    "`- nothing` of its own. A table or a sentence, as the AgenticSeal plugin "
-    "writes, is read by the proofer and by the settle"
+    "`## Rule changes` holds no operation, so nothing of it was read as one. An "
+    "operation opens with a line `- add`, `- change`, `- remove` or `- nothing` "
+    "of its own. A table or a sentence, as the AgenticSeal plugin writes, is read "
+    "by the proofer and by the settle. {first}"
 )
 SECOND_SECTION = "a second `## Rule changes`"
 INSIDE_SPAN = (
@@ -210,12 +210,11 @@ def parse(text, policy_root):
 
     Operations in a code fence are read as with none (`without_fences`), each
     at its own line of TEXT. A section holds no operation where no line of it,
-    in a fence or out of one, opens as one does: with a list marker and an
-    operation's word or a word alone, or with the name of a field. It goes to
-    `unread` at its heading (`NO_OPERATION`) and nothing is refused for it, an
-    empty section among them. Any other section is held to the form whole, so
-    an operation whose line is misspelt is refused and not lost. A section
-    with a comment line, or with a fence
+    in a fence or out of one, is one of the form's: an operation's line in its
+    own spelling, or a line that opens with a field's name, `why` apart. It goes
+    to `unread` at its heading (`NO_OPERATION`), with its first line quoted, and
+    nothing is refused for it, an empty section among them. Any other section
+    is held to the form whole. A section with a comment line, or with a fence
     that never closes, is refused whatever else it holds, since either hides
     lines from the reader. In a section that holds an operation, a first line that
     opens like the no-change block and is not it goes to `unread` too
@@ -265,19 +264,23 @@ def parse(text, policy_root):
     literal = r.liveness(lines, spans_cross_lines=False, comments=False)
     commented = set(r.comment_lines(r.blank_fences(lines)))
     unclosed = [n for n, last in r.fence_spans(lines) if last is None]
+    # The lines that are the form's in its own spelling. Whether any other line
+    # meant an operation is read from its words, which is no script's to do.
     kinds = "|".join([*GRAMMAR, g.NOTHING])
     names = "|".join({name for need, may in GRAMMAR.values() for name in need + may})
-    opens = re.compile(
-        rf"\s*(?:[-*+]|\d+[.)])\s+(?:{kinds})\b"
-        rf"|\s*(?:[-*+]\s+)?(?:{names}|{g.WHY}):(?:\s|$)",
-        re.IGNORECASE,
-    )
+    own = re.compile(rf"- (?:{kinds})\s*$|\s*(?:{names}):(?:\s|$)")
     if (
         not unclosed
         and not commented
-        and not any(g.ITEM_RE.match(line) or opens.match(line) for line in lines)
+        and not any(own.match(line) for line in lines)
     ):
-        unread.append((start + 1, NO_OPERATION))
+        first = next((n for n, line in enumerate(lines) if line.strip()), None)
+        said = (
+            "The section is empty"
+            if first is None
+            else f"The section's first line, line {at[first]}, reads: {lines[first].strip()[:80]}"
+        )
+        unread.append((start + 1, NO_OPERATION.format(first=said)))
         return done([], [])
 
     body = []

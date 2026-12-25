@@ -82,18 +82,18 @@ an example, and is no part of the form.
   items, `- nothing` with the reason in its one field `why:`, and the block
   is read in that one spelling, in a code fence or out of one. The reason is
   the proofer's to read, and nothing refuses a block that lacks it. A first
-  line that opens like it and is not it is no block: `- none` is refused as
-  an operation the form does not hold, and `nothing — <why>`, where the
-  section holds no operation, is prose, as the next item says.
+  line that opens like it and is not it is no block: `- none` and
+  `nothing — <why>`, where the section holds no operation, are prose, as the
+  next item says.
 - **A section that holds no operation is refused for nothing.** Another tool
   writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`,
   or one sentence that no rule changes. The pull request check names the
   section as one it did not read, and the settler reads its rows as its
   definition states. A section is this form's where a line of it, in a code
-  fence or out of one, opens with a list marker and an operation's word, with
-  `- ` and a word alone, or with a field's name such as `file:`. Each of its
-  lines is then held to the form, so an operation that is misspelt is refused
-  and not lost.
+  fence or out of one, is `- add`, `- change`, `- remove` or `- nothing` alone,
+  or opens with `file:`, `section:`, `from:` or `to:`. Each of its lines is then
+  held to the form. An operation written otherwise, with no such field below
+  it, is not refused: the check's notice quotes the section's first line.
 - **Operations written in a code fence are read as the same operations
   without it**, by the check and by the settler, where the fence opens at the
   start of a line and its first line of text opens an operation. A heading in

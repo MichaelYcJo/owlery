@@ -92,7 +92,7 @@ def unread_block(body):
     not it (`NEAR_NOTHING`, `UNREAD_BLOCK`); else None. The line decides
     nothing: `nothing_block` passes it on as any other line, and `items`
     refuses it as it refuses any line that is no item. Its reader asks here
-    only of a section that holds an operation, as its reader tells one, and
+    only of a section that holds a line of the form, as its reader tells one, and
     names a section that holds none as a whole
     (`skills/settle/scripts/rule_changes.py#parse`). Whether the line meant
     the block is the judgment of the agent that reads the record."""

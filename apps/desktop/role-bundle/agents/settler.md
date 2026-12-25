@@ -80,7 +80,8 @@ directory of `skills/agent-contract/SKILL.md` rule 17.
    form the AgenticSeal plugin writes: take each row as a rule, the document
    and the heading the row names as the place, and the row's sentence as the
    decision. Write it there where the section does not state it and the code
-   bears it out. A sentence that no rule changes gives you nothing to write.
+   bears it out. Take any other line there that says a rule changes the same
+   way. A sentence that no rule changes gives you nothing to write.
    Where the
    policy root does not stand, write no rule change, and say in your answer
    that the repository holds no policy root.

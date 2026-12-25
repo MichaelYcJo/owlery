@@ -58,6 +58,7 @@ describe("the settler's definition", () => {
     for (const rule of [
       "Read operations that stand in a code fence as you read operations with none.",
       "A section that holds no operation and holds a table of `Rule` and `Document` is the form the AgenticSeal plugin writes: take each row as a rule, the document and the heading the row names as the place, and the row's sentence as the decision. Write it there where the section does not state it and the code bears it out.",
+      "Take any other line there that says a rule changes the same way.",
       "A sentence that no rule changes gives you nothing to write.",
     ])
       expect(settler, rule).toContain(rule);

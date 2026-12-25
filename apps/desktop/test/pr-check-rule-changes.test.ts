@@ -54,19 +54,21 @@ afterEach(async () => {
 });
 
 describe("a `## Rule changes` that holds no operation", () => {
-  it("is named once at its heading and refused for nothing: the plugin's table, its sentence, `nothing — <why>`, a table in a fence, prose whose code span crosses lines, a list, and a section left empty (F1, F2, F4)", () => {
-    const none = [TABLE, ["No rule changes."], ["nothing — the work moves a file."], ["```", ...TABLE, "```"], ["The span `opens here", "and closes` here."], ["- The gate reads one record."], []];
-    for (const [index, found] of parsed(none).entries()) expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
+  it("is named once at its heading with its first line quoted, and refused for nothing: the plugin's table, a sentence that nothing changes in each way a person writes it, a table in a fence, prose whose code span crosses lines, a list, and a section left empty (F1, F2, F4)", () => {
+    const none = [TABLE, ["No rule changes."], ["nothing — the work moves a file."], ["- Nothing changes."], ["- nothing — the work moves a file."], ["- Nothing: the repository holds no policy root."], ["- none"], ["- None."], ["Why: the work changes no rule."], ["- none", "  why: the work changes no rule."], ["```", ...TABLE, "```"], ["The span `opens here", "and closes` here."], ["- The gate reads one record."], []];
+    for (const [index, found] of parsed(none).entries()) {
+      expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
+      const [first] = none[index] ?? [];
+      expect(found.unread[0]?.[1].endsWith(first === undefined ? ". The section is empty" : `. The section's first line, line ${String(FIRST)}, reads: ${first}`), String(none[index])).toBe(true);
+    }
   });
 
-  it("is told from one whose operation is misspelt, which is refused at its first line: a word beside the operation, another list marker, a space too many, an indent, a field with no operation, a number, and operations in a fence no item stands before (F3)", () => {
+  it("is told from one that holds a line of the form: the fields below an operation whose own line is misspelt have the section refused at its first line, and with no field below it the line is named and not refused (F3)", () => {
     const fields = ["  file: docs/a.md", "  section: A", "  from: The old rule.", "  to: The new one."];
-    const wrong = [["- change docs/a.md", ...fields], ["- change docs/a.md"], ["* change", ...fields], ["-  change", ...fields], ["  - change", ...fields], fields, ["1. change"], ["- the operations", "", "  ```", "  - change", ...fields, "  ```"], ["The rule moves.", "", "```", "The change:", "* change", "```"]];
-    for (const [index, found] of parsed(wrong).entries()) {
-      expect(found.errors, String(wrong[index])).toEqual([[FIRST, "a line outside an item"]]);
-      expect(found.ops).toEqual([]);
-      expect(found.unread).toEqual([]);
-    }
+    const lines = ["- change docs/a.md", "* change", "-  change", "  - change", "1. change", "- **change** docs/a.md", "- `change` docs/a.md", "- chnage docs/a.md"];
+    const wrong = [...lines.map((line) => [line, ...fields]), fields, ["- the operations", "", "  ```", "  - change", ...fields.map((line) => `  ${line}`), "  ```"], ...fields.map((line) => ["The rule moves.", line])];
+    for (const [index, found] of parsed(wrong).entries()) expect(found, String(wrong[index])).toEqual({ ops: [], errors: [[FIRST, "a line outside an item"]], unread: [], markdown: [false] });
+    for (const [index, found] of parsed(lines.map((line) => [line])).entries()) expect(found, lines[index]).toEqual({ ops: [], errors: [], unread: [[HEADING, expect.stringContaining(`reads: ${String(lines[index]).trim()}`)]], markdown: [] });
   });
 
   it("is refused for nothing by the whole check, which names it as not read, and a cleared work item passes (F1)", async () => {
@@ -76,10 +78,10 @@ describe("a `## Rule changes` that holds no operation", () => {
     expect(ran.exit, ran.output).toBe(0);
   });
 
-  it("keeps each refusal where one line opens an operation or a line hides others: prose above an item, `- none`, a fence whose first line is prose, a comment line, a fence that never closes, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
+  it("keeps each refusal where one line is the form's or a line hides others: prose above an item, `- none` above one, a fence whose first line is prose, a comment line, a fence that never closes, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
     const rows: [string[], [number, unknown], markdown?: true][] = [
       [["The rule moves.", "- nothing"], [FIRST, "a line outside an item"]],
-      [["- none"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
+      [["- none", "- nothing"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
       [["```", "The rule moves.", "- nothing", "```"], [FIRST, "a line outside an item"]],
       [["   ```", "- nothing", "   ```"], [FIRST, "a line outside an item"]],
       [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, "a line that is not a field of the item above"]],
@@ -142,7 +144,10 @@ describe("operations in a code fence", () => {
       [["add"], 0],
       [["add", "remove", "remove"], 0],
       [["add", "remove"], 0],
-      ...Array.from({ length: 7 }, () => [[], 1]),
+      ...Array.from({ length: 3 }, () => [[], 1]),
+      // `- none` in a fence says that nothing changes, as it does with none.
+      [[], 0],
+      ...Array.from({ length: 3 }, () => [[], 1]),
       [[], 1],
     ]);
   });
