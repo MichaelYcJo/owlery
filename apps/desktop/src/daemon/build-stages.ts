@@ -266,7 +266,7 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * (`forkOf`) for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
- * phase left (`commit-reads.ts#uncommittedPaths`), each question an earlier
+ * phase or the person may have left (`commit-reads.ts#uncommittedPaths`), each question an earlier
  * stage of this phase asked that has its ruling, with that ruling and what
  * the person did with it, a reversal's words or a step taken, as the
  * worktree's record of decisions holds them, why the work item's

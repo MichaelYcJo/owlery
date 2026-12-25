@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, draftLines, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { commentsPassSubject, commentsSubject, failurePassSubject, failureSubject, isRecordSubject, mergePassSubject } from "../src/daemon/chain/record-names";
 import { addedSentencesLine } from "../src/daemon/chain/added-sentences";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
@@ -263,7 +263,7 @@ describe("a stage's prompt", () => {
       "An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.",
       `- \`${A.slice(0, 8)}\` feat: greet in part 2`,
       "",
-      "An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.",
+      "These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.",
       "- `src/greet.ts`",
       `- \`${DIRECTORY}/gaps.md\``,
       "",
@@ -362,7 +362,7 @@ describe("a stage's prompt", () => {
     expect(alone).not.toContain("fix-pass.md");
     // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
     const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
-    expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 6), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, "", addedSentencesLine(null), ""]);
+    expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 6), -NO_RUNS_LINES.length)).toEqual(["These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, "", addedSentencesLine(null), ""]);
     // The sentence the chain's last pass stopped with stands among the list's lines, after the record of decisions (#869 S10).
     const stopped = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: "its answer closes finding 1 twice: a pass hands back one `closes:` block", runs: NO_RUNS }).shown.split("\n");
     expect(stopped.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, "- The chain's last pass stopped: its answer closes finding 1 twice: a pass hands back one `closes:` block. Read why before you hand back your answer."]);
@@ -390,6 +390,7 @@ describe("a stage's prompt", () => {
   it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
     const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, handed: false, check: null, body: "The person's words: End it.", close: null };
     const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };
+    expect(commentsPrompt({ ...given, drafts: ["src/a.ts"] }).shown).toContain(`\n${draftLines(["src/a.ts"]).join("\n")}\n\n`);
     const lines = commentsPrompt(given).shown.split("\n");
     const at = lines.findIndex((line) => line.startsWith("Make each fix in that worktree"));
     expect(lines[at]).toContain("once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one `closes:` block for every comment of the record, in this form: `verdict: fixed <commit>` with the commit that made the change, or `verdict: rejected` with an `answer:` line that says why, where you do not make the change the person asked. A block may leave out its `location:` line, and the `answer:` line of a fix.");

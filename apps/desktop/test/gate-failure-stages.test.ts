@@ -114,7 +114,7 @@ describe("the stage of the pass on a failure of a check", () => {
     write(worktree, "src/draft.ts", "export {};\n");
     write(worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
     const drafted = (await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown;
-    expect(drafted).toContain("\nAn earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.\n- `src/draft.ts`\n\n");
+    expect(drafted).toContain("\nThese paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.\n- `src/draft.ts`\n\n");
     expect(drafted).not.toContain(`\n- \`${DIRECTORY}/decisions.md\``);
   });
 

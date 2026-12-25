@@ -177,6 +177,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut or the usage limit ended: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
   const newest = held.item.chain?.stages.at(-1);
   const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && (failureAlone(newest.failure) === DAEMON_ENDED || newest.reached === "usage")));
+  // Nothing here tells a build's draft from a file the person changed after it, so the next build's prompt says that either may have left a path and that it undoes none it cannot tell is a stage's (`chain/prompts.ts#draftLines`).
   // A build that asked and left no phase record left its draft as well, and its ruling, which the order owes first, is not listed yet where the daemon ended or a hold came before it.
   const asked = (): boolean => {
     if (directory === undefined || newest?.kind !== "build" || !reads.phaseOpen(directory, newest.round)) return false;

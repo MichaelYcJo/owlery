@@ -553,7 +553,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
       expect(read.step, name).toMatchObject({ round: 1, open: [1] });
       const { prompt } = await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING);
       expect(prompt.shown, name).toContain(`\n${REWRITTEN}\n`);
-      expect(prompt.shown, name).not.toContain("An earlier stage left these paths uncommitted.");
+      expect(prompt.shown, name).not.toContain("These paths held a change no commit holds");
       expect([readFileSync(join(on.repo, RECORD), "utf8"), status(on.repo)], name).toEqual([committed, []]);
       const fix = commitFix(on.repo);
       expect(git(on.repo, "show", "--name-only", "--format=", fix).trim(), name).toBe("feature.txt");
