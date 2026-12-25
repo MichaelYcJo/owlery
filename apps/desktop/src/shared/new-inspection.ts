@@ -40,9 +40,9 @@ const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of i
  * holds a commit, or the route is the review alone, which takes no
  * inspection at any step), `chain` where the chain stopped, or where the
  * route is the review alone, its rounds do not hold at the head and the
- * branch holds a build, or a frame with nothing built where the routing names
- * a crafter, and nothing otherwise. `new` where the inspection
- * lapsed. Where the inspection is cleared, `chain` where the chain stopped,
+ * branch holds a build, or a plan with a phase still to build and nothing
+ * built where the routing names a crafter, and nothing otherwise. `new`
+ * where the inspection lapsed. Where the inspection is cleared, `chain` where the chain stopped,
  * and nothing otherwise. `new` where the newest verdict
  * block reads `withheld` or `undecided`. `chain` where the chain stopped.
  * `first` where the records hold no verdict and the pull request is open, or
@@ -50,16 +50,18 @@ const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of i
  * `chain` where the records hold no verdict and the branch holds what a chain
  * rests for that nothing starts by itself: a build, where the orchestrator
  * judged the route direct with nothing built, a judgment made again on the
- * build; or a frame (`recorded.framed`), where nothing is built and the
- * routing names a crafter (`roles`), who builds to it. And
- * nothing otherwise. A null `built`, which git could not read, is neither a
- * build nor none, so it offers nothing that stands on either. An absent one is
+ * build; or a plan the head holds with a phase still to build
+ * (`buildOwed`), where nothing is built and the routing names a crafter
+ * (`roles`), who builds to it. And nothing otherwise. A null `built`, which
+ * git could not read, is neither a build nor none, so it offers nothing that
+ * stands on either. An absent one is
  * a daemon's of an earlier build, which refuses "Continue chain" and a first
  * inspection with no pull request open: neither is offered, and a chain that
  * stopped is read as it reads one. Any other value such a daemon does not send,
- * `reviewed`, `waits`, `noRecords`, `roles` or `route.left`, is read as none.
+ * `reviewed`, `waits`, `noRecords`, `roles`, `buildOwed` or `route.left`, is
+ * read as none.
  */
-export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "built" | "inspection" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): Offered {
+export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "buildOwed" | "built" | "inspection" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): Offered {
   const { inspection, recorded, reviewed, archivedAt, chain, pullRequest, route } = workItem;
   if (inspection === undefined) return { refused: "Owlery has not read the work item's branch yet, so it offers no inspection." };
   if (archivedAt !== null) return { refused: "The work item is archived, so it takes no inspection." };
@@ -73,8 +75,8 @@ export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch"
   const built = workItem.built === true;
   // Only a daemon that sends `built` goes on with a stopped chain at a press.
   const stopped = chain?.state === "stopped" && workItem.built !== undefined;
-  // The frame a named crafter builds to, which its chain rests for on every route.
-  const planned = workItem.built === false && recorded?.framed === true && workItem.roles?.implementation === "crafter";
+  // The plan a named crafter builds to, which its chain rests for on every route.
+  const planned = workItem.built === false && workItem.buildOwed === true && workItem.roles?.implementation === "crafter";
   // `reviewed` holds the head only where the rounds hold, so the review alone is read from its route as well.
   const roundsHold = reviewed !== undefined && reviewed !== null;
   if (roundsHold || route?.route === "review") return stopped || (!roundsHold && (built || planned)) ? { offers: "chain" } : { refused: "The work item's route takes no inspection." };

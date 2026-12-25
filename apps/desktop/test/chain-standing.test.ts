@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
@@ -477,6 +477,25 @@ describe("the base round 1's record names", () => {
     write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against release/x`));
     const at = commitAll(repo, "chore: record review round 1");
     expect(await baseAt(at)).toEqual({ named: "release/x", commit: main, reads: "release/x", branch: "release/x" });
+  });
+
+  it("is no build where the branch's name for it is gone: the standing and `buildAt` read the build against the commit the work started from, before round 1's record and after it, and a standing with no base that names a commit reads one as built (#927)", async () => {
+    const { worktree, base } = crafted();
+    const directory = join(worktree, DIRECTORY);
+    const reads = async () => {
+      const at = head(worktree);
+      return [(await standingOf(worktree, directory, at, "gone", "head", ["gone", base])).built, await buildAt(worktree, directory, at, "gone", ["gone", base])];
+    };
+    const unbuilt = await reads();
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against gone`));
+    commitAll(worktree, "chore: record review round 1");
+    const rounded = await reads();
+    write(worktree, "feature.txt", "A greeting\n");
+    commitAll(worktree, "feat: greet");
+    expect({ unbuilt, rounded, built: await reads() }).toEqual({ unbuilt: [false, false], rounded: [false, false], built: [true, true] });
+    git(worktree, "reset", "--quiet", "--hard", "HEAD~2");
+    expect((await standingOf(worktree, directory, head(worktree), "gone", "head", ["gone"])).built).toBe(true);
+    await expect(buildAt(worktree, directory, head(worktree), "gone", ["gone"])).rejects.toThrow("no base of the branch names a commit");
   });
 });
 

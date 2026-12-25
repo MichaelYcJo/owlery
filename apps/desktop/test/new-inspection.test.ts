@@ -112,7 +112,7 @@ describe("what a work item offers at its inspection's place", () => {
     expect(inspectionOffer(item({ route: DIRECT, built: true, pullRequest: OPEN }))).toEqual({ offers: "first" });
   });
 
-  it("offers to go on with a chain that rested for the person's commit once that commit stands: a build under a direct judged with nothing built, and the frame a named crafter builds to; and nothing before it, nor of a direct judged on a build, one the person chose, a frame another builds, or once a verdict stands (W19)", () => {
+  it("offers to go on with a chain that rested for the person's commit once that commit stands: a build under a direct judged with nothing built, and the plan a named crafter builds to while a phase of it is still to build; and nothing before it, nor of a direct judged on a build, one the person chose, a frame another builds, or once a verdict stands (W19)", () => {
     const judged = (read: string | null): WorkItem["route"] => ({ route: "direct", destination: null, left: { judged: { day: "2026-11-29", read, by: "orchestrator", grounds: "Done is the person's eye." } } });
     const rested = chain("rested");
     expect(inspectionOffer(item({ route: judged(null), built: true, chain: rested }))).toEqual({ offers: "chain" });
@@ -124,20 +124,21 @@ describe("what a work item offers at its inspection's place", () => {
 
     const framed = { ...recorded(null), framed: true };
     const crafter: WorkItem["roles"] = { planning: "the session", implementation: "crafter" };
-    expect(inspectionOffer(item({ roles: crafter, recorded: framed, chain: rested }))).toEqual({ offers: "chain" });
-    expect(refused({ roles: crafter, recorded: recorded(null), chain: rested })).toBe(NONE);
-    for (const roles of [null, { ...crafter, implementation: "the session" as const }]) expect(refused({ roles, recorded: framed, chain: rested })).toBe(NONE);
-    expect(refused({ roles: crafter, recorded: { ...framed, verdict: verdict("cleared") }, chain: rested })).toBe(NONE);
-    expect(inspectionOffer(item({ route: REVIEW, reviewed: null, roles: crafter, recorded: framed, chain: rested }))).toEqual({ offers: "chain" });
-    expect(refused({ route: REVIEW, reviewed: null, roles: crafter, recorded: recorded(null), chain: rested })).toBe("The work item's route takes no inspection.");
+    expect(inspectionOffer(item({ roles: crafter, buildOwed: true, chain: rested }))).toEqual({ offers: "chain" });
+    // A frame the worktree alone holds, and a plan whose phases are all built, leave a chain nothing to build, whatever the worktree's record says of the frame.
+    for (const buildOwed of [false, undefined]) expect(refused({ roles: crafter, recorded: framed, buildOwed, chain: rested })).toBe(NONE);
+    for (const roles of [null, { ...crafter, implementation: "the session" as const }]) expect(refused({ roles, buildOwed: true, chain: rested })).toBe(NONE);
+    expect(refused({ roles: crafter, buildOwed: true, recorded: { ...framed, verdict: verdict("cleared") }, chain: rested })).toBe(NONE);
+    expect(inspectionOffer(item({ route: REVIEW, reviewed: null, roles: crafter, buildOwed: true, chain: rested }))).toEqual({ offers: "chain" });
+    expect(refused({ route: REVIEW, reviewed: null, roles: crafter, recorded: framed, buildOwed: false, chain: rested })).toBe("The work item's route takes no inspection.");
     // Once the build of a named crafter stands, the first inspection does.
-    expect(inspectionOffer(item({ roles: crafter, recorded: framed, built: true, chain: rested }))).toEqual({ offers: "first" });
-    expect(refused({ roles: crafter, recorded: framed, built: true, route: { route: "direct", destination: null }, chain: rested })).toBe(NONE);
+    expect(inspectionOffer(item({ roles: crafter, buildOwed: true, built: true, chain: rested }))).toEqual({ offers: "first" });
+    expect(refused({ roles: crafter, buildOwed: true, built: true, route: { route: "direct", destination: null }, chain: rested })).toBe(NONE);
   });
 
   it("offers of a daemon of an earlier build, which sends no `built`, only what that daemon takes: no first inspection of a build and no chain gone on with, and a new or a first inspection as before; and of a build git could not read nothing that stands on one or on none (W12)", () => {
     const { built: _built, reviewed: _reviewed, ...earlier } = item({ buildCommits: 3 });
-    const frame: Partial<WorkItem> = { roles: { planning: "the session", implementation: "crafter" }, recorded: { ...recorded(null), framed: true } };
+    const frame: Partial<WorkItem> = { roles: { planning: "the session", implementation: "crafter" }, buildOwed: true };
     for (const unknown of [earlier, { ...earlier, built: null }]) {
       expect(inspectionOffer(unknown)).toEqual({ refused: NONE });
       expect(inspectionOffer({ ...unknown, ...frame })).toEqual({ refused: NONE });
@@ -151,13 +152,13 @@ describe("what a work item offers at its inspection's place", () => {
     expect(inspectionOffer({ ...stopped, inspection: CLEARED })).toHaveProperty("refused");
   });
 
-  it("reads a build from `built` and from no count of commits, which a merge of the base raises: with nothing built it offers no first inspection and no chain of a direct route, and the frame of a named crafter still (W20)", () => {
+  it("reads a build from `built` and from no count of commits, which a merge of the base raises: with nothing built it offers no first inspection and no chain of a direct route, and the plan of a named crafter still (W20)", () => {
     const judged: WorkItem["route"] = { route: "direct", destination: null, left: { judged: { day: "2026-11-29", read: null, by: "orchestrator", grounds: "Done is the person's eye." } } };
     const merged = { built: false, buildCommits: 2, chain: chain("rested") };
     expect(refused(merged)).toBe(NONE);
     expect(refused({ ...merged, route: judged })).toBe(NONE);
     expect(refused({ ...merged, route: REVIEW })).toBe("The work item's route takes no inspection.");
-    expect(inspectionOffer(item({ ...merged, roles: { planning: "the session", implementation: "crafter" }, recorded: { ...recorded(null), framed: true } }))).toEqual({ offers: "chain" });
+    expect(inspectionOffer(item({ ...merged, roles: { planning: "the session", implementation: "crafter" }, buildOwed: true }))).toEqual({ offers: "chain" });
   });
 
   it("offers nothing, with a sentence that says why, where the daemon read no branch, the work item is archived, the route takes no inspection, the chain runs or is parked, the pull request merged, the inspection is cleared, and where no verdict stands, the branch holds no build and no pull request is open (acceptance rows 7 and 10 of #66, W8 of #927)", () => {
