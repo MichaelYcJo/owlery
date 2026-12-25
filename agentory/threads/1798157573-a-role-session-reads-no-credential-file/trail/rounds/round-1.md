@@ -38,6 +38,11 @@ If your git settings sign every commit, a crafter cannot commit in that reposito
 frame/design.md ## Rule changes: the same sentences in the last `to:` text of each edition.
 ```
 
+```aicd
+verdict: fixed c518a79bda2c74fe6dd3f1104bb039cb4e65563b
+answer: Both editions, the changelog and the last `to:` text of each edition say that a commit the person's git settings sign makes no commit in a role session, and that a crafter commits nothing in such a repository until the person turns signing off there. The round's text was narrowed to a key in one of the refused places or an agent that holds the key, since a key kept anywhere else stays readable. The rule also says that the launch refuses the public keys, `known_hosts` and `allowed_signers` that Claude Code 2.1.341 leaves readable. Giving those three back was tried in a run of `role:refusal` on 2.1.341 with a key and an agent of the case's own: the sandbox took the exception, and `git commit -S` still ended with exit 128, since the agent's socket was refused, so it was not built and `gaps.md` *Not done* holds what the run showed. No signature through GPG was run. The finding's first search now prints, beside those places, `frame/design.md` *What the daemon could do beyond the issue*, `frame/grounding.md` F17 and a row of `frame/plan.md`, which stay true, and the two lines on `log.showSignature`. Its second prints the five places rewritten and this record.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. The list is stated in both editions of the rule and reaches every pair's launch (`apps/desktop/src/daemon/daemon-role-sessions.ts:425`, `apps/desktop/src/daemon/adapters/claude.ts:657`). The run that shows a refused read is `apps/desktop/test/role-session.test.ts:743`. The Keychain item the second comment adds is answered by the rule's sentence on what is not known.
