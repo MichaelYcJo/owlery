@@ -12,7 +12,7 @@ import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
-import { checksPassedSays, type Entry, machineWaits } from "./line";
+import { type Ahead, checksPassedSays, type Entry, machineWaits } from "./line";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
@@ -336,17 +336,18 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * which sends no chain. The window starts a chain only through the control
  * of the way back, which stands after the inspection's words where the work
  * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
- * begins waits for the machine, `ahead` counts the sessions before it
- * (`stageAhead`), and the foot says so; a waiting session of the work item
+ * begins waits for the machine, `ahead` is what goes before it
+ * (`stageAhead`), and the foot says so, or `disk`, what the foot says where
+ * the disk holds that session (./machine, `stageDiskSays`); a waiting session of the work item
  * that no stage of its chain names leaves the stage's sentence. It is empty
  * too while the chain rests on its account's usage limit, whose place above
  * the list of the daemon's chain says the sentence with "Start now"
  * (./usage-hold, `usageHoldPlace`).
  */
-export function chainSays(workItem: WorkItem, ahead: number | null = null): string {
+export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
   if (usageHoldPlace(workItem) !== null) return "";
-  return chain?.state === "running" && ahead !== null ? machineWaits(ahead) : (chain?.says ?? "");
+  return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 
 /** The headless sessions the window holds, with one the daemon just sent: in place of the one of the same id, or after the others. */
@@ -507,6 +508,9 @@ export interface SetupSection {
   runAgain: boolean;
 }
 
+/** What the "Setup" section says of a command that did not run because the person had not approved it, and how it runs later. */
+export const UNAPPROVED_SAYS = "The command did not run, since you had not approved it. Approve it in the repository's settings, then press \"Run setup again\".";
+
 /** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
 export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
 
@@ -524,11 +528,11 @@ export function setupSection(workItem: WorkItem, now: number): SetupSection | nu
   if (setup === null) return null;
   const running = setup.state === "running";
   const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
-  const how = setup.failure ?? ended;
+  const how = setup.failure ?? (setup.unapproved === true ? UNAPPROVED_SAYS : ended);
   const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
   return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }
 
 /** The tooltip of "Run setup again", which runs the command the section names and no other. */
-export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.";
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane, where you have approved it in the repository's settings. Where .worktreesetup holds another command now, none runs, and the section names the new one.";

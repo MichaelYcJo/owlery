@@ -438,10 +438,11 @@ export class ClientsSubject {
     for (const [client, sessions] of this.clients) if (sessions.has(id)) client.send(text);
   }
 
-  /** Whether something keeps the daemon: a client, a pane alive, a headless session that works, or a chain that goes on without the person. */
+  /** Whether something keeps the daemon: a client, a pane alive, a headless session that works or waits for the machine, or a chain that goes on without the person. */
   private busy(): boolean {
+    // A session that waits for the machine keeps the daemon, which alone starts it, one of no chain among them.
     // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
-    return this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
+    return this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working" || s.info.state === "queued") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
   }
 
   /** Arranges the daemon's exit where nothing keeps it, and cancels it where something does. What happened with no window and was not told yet is handed on before the exit, which waits for the program that shows it, and does not come where something keeps the daemon again by then. */

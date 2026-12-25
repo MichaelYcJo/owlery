@@ -465,7 +465,10 @@ writer's own words, which no code reads:
   It stands between single backticks and holds none.
 - `the person`: a run that a *Verified by* cell gives to the person, because
   it starts an agent or needs a platform the build's machine lacks, which
-  the person takes after the inspection.
+  the person takes after the inspection. In a pane, where no step is written,
+  a row of this kind also holds an act that leaves the machine, as
+  `skills/implement/framing.md` *A phase is verified by its suites, and each
+  promise by a run on the real path* states.
 - `before the inspection`: a row of none of the four kinds above, which a
   later stage of the chain closes before the inspection.
 
