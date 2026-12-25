@@ -23,7 +23,7 @@ import { repoView, viewAt } from "./chain-delegated";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
 import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
-import { type Cleanups, commitAll, commitsAfterMain, head, refuseOnce, status } from "./chain-work-item";
+import { type Cleanups, NOW, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
 import { TITLES, conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
@@ -197,6 +197,42 @@ describe("the questions a stage's answer asks", () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
     expect(stagesOf(chain).slice(0, 2)).toEqual([["round", 1, "finished"], ["ruling", 1, "finished"]]);
     expect([under(worktree, subject).length, questionsAt(worktree).length, ruled(worktree), rulings(worktree)]).toEqual([1, 1, ["On question 1: "], 1]);
+  });
+
+  it("get their ruling, and the next build its draft, where a build that asked left no phase record and a file no commit holds: at a start once a usage limit's hold came before the ruling, by the next daemon where the last one ended there, and past the hold (Q4, Q7)", async () => {
+    let built = 0;
+    const crafter = (cwd: string, prompt: string): string => {
+      if ((built += 1) === 1) return write(cwd, "src/draft.ts", "export const draft = 1;\n"), ASKS;
+      git(cwd, "add", "--", "src/draft.ts");
+      git(cwd, "commit", "--quiet", "-m", "feat: keep the draft");
+      return builds(cwd, prompt) ?? "";
+    };
+    const near = { status: "ok" as const, used: 0.95, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
+    const adapter = () => noted(roles({ proofer: clean, crafter }, { limits: (_prompt, role) => (role?.role === "crafter" ? [near] : []) }));
+    const first = adapter();
+    const { c: before, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: first.adapter });
+    const { id, worktree } = workItems[0]!;
+    framedForBuild(workItems[0]!, planOf([""]));
+    expect(await before.startChain(id)).toBe("done");
+    expect([(await before.chain(id, "rested")).waits, status(worktree)]).toEqual(["usage", ["?? src/draft.ts"]]);
+    expect(await before.startChain(id)).toBe("done");
+    await before.until(() => (before.workItem(id)?.chain?.state === "rested" ? true : undefined));
+    await d.close();
+    // The daemon ended once the build was listed finished, before it read the hold.
+    const file = join(runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { chain: { stages: unknown[]; since: number } }[] }[] };
+    const item = store.repositories[0]!.workItems[0]!;
+    item.chain = { state: "running", says: "", stages: item.chain.stages, since: item.chain.since } as typeof item.chain;
+    writeFileSync(file, JSON.stringify(store));
+    const { adapter: another, started } = adapter();
+    const c = await client(await start({ roleAdapter: another }), cleanups);
+    const held = await c.until(() => (c.workItem(id)?.chain?.state === "running" ? undefined : (c.workItem(id)?.chain ?? undefined)));
+    expect([held.state, held.waits, stagesOf(held)], held.says).toEqual(["rested", "usage", [["build", 1, "finished"]]]);
+    expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
+    const chain = await c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, state }) => kind === "round" && state === "finished") ? (c.workItem(id)?.chain ?? undefined) : undefined));
+    expect(stagesOf(chain).slice(0, 4)).toEqual([["build", 1, "finished"], ["ruling", 0, "finished"], ["build", 1, "finished"], ["round", 1, "finished"]]);
+    expect([started.map(({ role }) => role?.role).slice(0, 2), started[1]?.prompt.includes("\n- `src/draft.ts`\n")]).toEqual([["orchestrator", "crafter"], true]);
+    expect(ruled(worktree).filter((opening) => opening.startsWith("On question"))).toEqual(["On question 1: ", "On question 2: "]);
   });
 
   it("lapse a cleared inspection at the commit of the pass that asked and at the ruling's, and the step owed after the ruling is the one owed had the pass asked nothing; the chain is not parked on them and the window is sent no question (Q15, Q16)", async () => {

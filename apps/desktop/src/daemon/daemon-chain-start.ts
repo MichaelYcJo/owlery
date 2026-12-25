@@ -46,7 +46,8 @@ import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
 import { takenBackFolder } from "./taken-back-copies";
-import { ROUTING_TRAILER } from "./chain/record-names";
+import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
+import { readPhases } from "./plan-record";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { restsOnLimit } from "./usage-hold";
 
@@ -707,7 +708,7 @@ export class ChainStartSubject {
    * window shows as it is, or null where it can, as
    * `chain-start-refusal.ts#whyNoStart` decides it from the reads this
    * subject hands it: the store, the running chains, a working session, the
-   * worktree's records, git, the adapter's features, the record and the
+   * worktree's records, git, the adapter's features, the record, the plan and the
    * request's hold (`batchHeld`), each taken only where every check before
    * it passed. It throws where the record stands and cannot be read
    * (`repository-file.ts#repositoryFileText`). It writes nothing and starts
@@ -736,6 +737,13 @@ export class ChainStartSubject {
       record: (directory) => {
         const text = repositoryFileText(join(directory, RECORD_FILE));
         return text === null ? null : readDecisionRecord(text);
+      },
+      phaseOpen: (directory, phase) => {
+        try {
+          return readPhases(repositoryFileText(join(directory, FRAME_FOLDER, PLAN_FILE)) ?? "").some((each) => each.phase === phase && each.open);
+        } catch {
+          return false;
+        }
       },
       batchHeld: (id) => this.batchHeld(id),
     });
