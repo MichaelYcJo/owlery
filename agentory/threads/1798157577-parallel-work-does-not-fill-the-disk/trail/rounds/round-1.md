@@ -39,6 +39,11 @@ export function releaseDiskSays(machine: Machine | null, headless: readonly Head
 // Each is drawn again at a `machine` message, and each needs a case.
 ```
 
+```aicd
+verdict: fixed 955f96210
+answer: The ask for a release's number and order, and the sessions that judge a release's number and its settle at its close, now say the foot's sentence in the place of the one that says the session works, with "the session" for "the stage". The sentence stands once, in `apps/desktop/src/shared/machine.ts#diskHoldSays`, and `apps/desktop/src/renderer/view/machine.ts#stageDiskSays` decides for a work item and for a release. The round's fix looked for any waiting session of no work item, so one release's wait would have shown on another; the session now carries what it was begun for, the optional `HeadlessInfo.begunFor` (H3 of `frame/design.md`), and only that ask or that release's row says it. D11 and H3 of the frame, both editions of the two documents and the changelog say so. Each case was red with its change taken out: the view's, the daemon's for the number and the settle, and two in the built app for the ask and the row. One mutant survived at first, the read of the queue in `stageDiskSays`, and an earlier ask that ended, listed first, now turns it red. Under the cap on agents alone these sentences stay as they were.
+```
+
 ### 2. The Machine dialog says as much is free as is kept free while it says that sessions wait for disk space
 
 ```aicd
@@ -59,6 +64,11 @@ ${freeWords(reading.disk.freeBytes)} free of ${diskWords(reading.disk.totalBytes
 // The cases on 25_088_950_272 bytes then read "25 GB" where they read "25.1 GB" today:
 //   git grep -l -F "25.1 GB" -- apps/desktop
 // A new case: readingSays at 9.96e9 free says "9.9 GB free".
+```
+
+```aicd
+verdict: fixed 05add6e0d
+answer: Every sentence that names the free disk takes `apps/desktop/src/shared/machine.ts#freeWords`, rounded down: the dialog's reading, the worktrees' proposal, the form's warning, the ready worktree's hold and the foot. The second unit of the same rounding, `gigabytes` of `apps/desktop/src/daemon/ready-worktree.ts`, is gone. The cases at 9.96 GB free were red against the code before. `git grep -n -F "diskWords(" -- apps/desktop/src` still prints its definition and the calls on what is kept free and on the disk's whole size, which are no free figure.
 ```
 
 ### 3. The figure the hold goes by is not the one the Mac shows as available, and no text a person reads says so
@@ -88,6 +98,11 @@ To read the statfs figure is right, since what macOS can clear is not there when
 
 The sentence of `diskKeptFreeSays` stands again in `apps/desktop/test/machine.test.ts` and `apps/desktop/test/machine-dialog.test.ts`.
 
+```aicd
+verdict: fixed 7bdf4ea0f
+answer: The sentence at the hold says "8.2 GB of the worktrees' disk is free, not counting what macOS can clear by itself, and 10 GB is kept free", in the foot and for a release alike. The dialog's row says "What macOS can clear by itself does not count as free, so macOS may show more.", and the changelog and both editions of `docs/architecture.md` say it too. No text names the Finder's figure, which nobody has read; "macOS may show more" rests on the round's read of the volume's two capacity keys. The row's wording is not the round's: that one made the Machine dialog taller than the app's own window and turned three cases of `apps/desktop/test/machine-dialog.test.ts` red, so the row's sentence was shortened and the dialog fits again. The comment of `diskWords` speaks of the unit alone. The cases of the sentences were red against the code before. The foot's sentence that `trail/phases/phase-3.md` quotes is the earlier one.
+```
+
 ### 4. No case holds the two lines of the machine whose mutants survived, and both are needed
 
 ```aicd
@@ -115,6 +130,11 @@ for (let before = -1; before !== inboxes(); ) {
 // Then: `readMachine` from `c` alone, and `tells(each, true, [waits.id])` for each of `both`;
 // and after the number raised to 30 and `at.free = 35`, `tells(each, false, [waits.id])` for each of `both`.
 // Shown red with each of the two lines taken out alone.
+```
+
+```aicd
+verdict: fixed 4757d6141
+answer: Both lines stay. D6 waits until the lists rest, then holds that every window is told of the disk after one window's read and after a raised number, and that the disk is read again from then on. With the round's wait alone both mutants still survived: the watch of the commits sent the lists again about three seconds later and asked the queue. The case now keeps that watch out with `commitPollMs`, and each line taken out alone turns it red. The sentence of `trail/phases/phase-3.md` that no case tells the two lines apart is no longer so.
 ```
 
 ## Confirmations
