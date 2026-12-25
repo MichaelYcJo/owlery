@@ -34,8 +34,8 @@ and one heavy decision on each such work item, which a delegated merge waits for
 ```
 
 ```aicd
-verdict: fixed 254f8be989589a22e581e12e089ba4bf2bd90d43
-answer: both places say that the merge waits once the decision stands on the work item, and that it does not come where the person finishes the work without continuing a chain that stopped before that commit
+verdict: fixed c7aa9696a5eb7c29fbbdc7a54e91f22e481c1d10
+answer: both places name the two stops apart: over a repository the stage left the decision comes when the person continues the chain, and where git refused Owlery's commit it stands on the work item already. The first wording, which said the first of both, was withheld by the inspection
 location: `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/changelog.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/frame/plan.md`
 ```
 
