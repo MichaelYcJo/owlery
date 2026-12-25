@@ -78,9 +78,10 @@ export class ScratchFolders {
 
   /**
    * Looks for left scratch folders and removes each, one after the other,
-   * off the event loop: the daemon asks it at its start and after each
-   * headless session's end. Only one look runs at a time, and one asked for
-   * meanwhile runs after it. A look that finds only this daemon's folders
+   * off the event loop: the daemon asks it at its start, after each headless
+   * session's end, and at each read of the disk while it holds a session
+   * back. Only one look runs at a time, and one asked for meanwhile runs
+   * after it. A look that finds only this daemon's folders
    * reads no process. Where the processes cannot be read, no folder goes and
    * the log says so. A daemon that closed looks no further. It never rejects.
    */

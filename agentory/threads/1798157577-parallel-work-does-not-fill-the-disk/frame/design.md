@@ -82,8 +82,8 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - change
   file: docs/architecture.md
   section: Memory design
-  from: They are how many agents and how many worktrees run at once, how many panes a work item's view shows at once, and how many heavy commands run at once.
-  to: They are how many agents and how many worktrees run at once, how many panes a work item's view shows at once, how many heavy commands run at once, and how much of the worktrees' disk is kept free.
+  from: The rules at the end of this section state each.
+  to: How much of the worktrees' disk is kept free is a limit the person sees and changes too, and its default is 10 GB on every machine. The rules at the end of this section state each.
 - change
   file: docs/architecture.md
   section: Memory design
@@ -107,7 +107,7 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - add
   file: docs/architecture.md
   section: Memory design
-  to: **A headless session starts only while the worktrees' disk has the space free that is kept free, and the person sets how much that is.** The daemon keeps 10 GB free until the person sets another whole number of gigabytes under "Disk kept free" in the Machine dialog, and 0 holds nothing back. Space that macOS can clear by itself does not count as free, because the daemon's read of the disk leaves it out. While less is free, a session waits in the queue, its work item's line says that it waits for disk space, as the dialog "Open a release" says of a release's session, and the daemon reads the disk again until the session can start. The person frees space or lowers the number, and the work goes on with no other press. What already runs goes on, and the hold keeps back no pane, no creation and no heavy command. It is on sessions because their clones are what Owlery's own work writes most.
+  to: **A headless session starts only while the worktrees' disk has the space free that is kept free, and the person sets how much that is.** The daemon keeps 10 GB free until the person sets another whole number of gigabytes under "Disk kept free" in the Machine dialog, and 0 holds nothing back. Space that macOS can clear by itself does not count as free, because the daemon's read of the disk leaves it out. While less is free, a session waits in the queue, its work item's line says that it waits for disk space, as the dialog "Open a release" says of a release's session, and the daemon reads the disk again until the session can start. The person frees space or lowers the number, and the work goes on with no other press. What already runs goes on, and the hold keeps back no pane, no creation and no heavy command. It is on sessions because each may clone the repository.
     check: apps/desktop/test/disk-hold.test.ts apps/desktop/test/view-machine.test.ts
 - change
   file: docs/architecture.ko.md
@@ -117,8 +117,8 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - change
   file: docs/architecture.ko.md
   section: 메모리 설계
-  from: 동시에 도는 에이전트 수와 worktree 수, 작업 하나의 화면이 한 번에 보이는 칸 수, 그리고 동시에 도는 무거운 명령의 수가 그 상한입니다.
-  to: 동시에 도는 에이전트 수와 worktree 수, 작업 하나의 화면이 한 번에 보이는 칸 수, 동시에 도는 무거운 명령의 수, 그리고 worktree의 디스크에 남겨 두는 공간이 그 상한입니다.
+  from: 상한마다의 규칙은 이 절의 끝에 있습니다.
+  to: worktree의 디스크에 남겨 두는 공간도 사람이 보고 바꾸는 한도이고, 그 기본값은 어느 컴퓨터에서나 10 GB입니다. 상한마다의 규칙은 이 절의 끝에 있습니다.
 - change
   file: docs/architecture.ko.md
   section: 메모리 설계
@@ -142,7 +142,7 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - add
   file: docs/architecture.ko.md
   section: 메모리 설계
-  to: **headless 세션은 worktree의 디스크에 남겨 두기로 한 공간이 비어 있을 때만 시작하고, 얼마를 남겨 둘지는 사람이 정합니다.** 데몬은 10 GB를 남겨 두고, 사람은 Machine 대화 상자의 "Disk kept free"에서 그 값을 다른 정수 GB로 바꿉니다. 0이면 아무것도 붙들지 않습니다. macOS가 스스로 비울 수 있는 공간은 비어 있는 것으로 치지 않습니다. 데몬이 읽는 디스크 값에 그 공간이 들어 있지 않기 때문입니다. 비어 있는 공간이 그보다 적으면 세션은 대기열에서 기다리고, 작업의 줄은 디스크 공간을 기다린다고 말하고, 릴리스의 세션이면 대화 상자 "Open a release"가 그렇게 말하며, 데몬은 세션이 시작할 수 있을 때까지 디스크를 다시 읽습니다. 사람이 공간을 비우거나 그 값을 낮추면 더 누를 것 없이 일이 이어집니다. 이미 도는 것은 계속 돌고, 칸과 작업 만들기와 무거운 명령은 이것이 붙들지 않습니다. 세션을 붙드는 것은 Owlery가 하는 일 가운데 세션의 복제본이 디스크에 가장 많이 쓰기 때문입니다.
+  to: **headless 세션은 worktree의 디스크에 남겨 두기로 한 공간이 비어 있을 때만 시작하고, 얼마를 남겨 둘지는 사람이 정합니다.** 데몬은 10 GB를 남겨 두고, 사람은 Machine 대화 상자의 "Disk kept free"에서 그 값을 다른 정수 GB로 바꿉니다. 0이면 아무것도 붙들지 않습니다. macOS가 스스로 비울 수 있는 공간은 비어 있는 것으로 치지 않습니다. 데몬이 읽는 디스크 값에 그 공간이 들어 있지 않기 때문입니다. 비어 있는 공간이 그보다 적으면 세션은 대기열에서 기다리고, 작업의 줄은 디스크 공간을 기다린다고 말하고, 릴리스의 세션이면 대화 상자 "Open a release"가 그렇게 말하며, 데몬은 세션이 시작할 수 있을 때까지 디스크를 다시 읽습니다. 사람이 공간을 비우거나 그 값을 낮추면 더 누를 것 없이 일이 이어집니다. 이미 도는 것은 계속 돌고, 칸과 작업 만들기와 무거운 명령은 이것이 붙들지 않습니다. 세션을 붙드는 것은 세션마다 저장소를 복제할 수 있기 때문입니다.
     check: apps/desktop/test/disk-hold.test.ts apps/desktop/test/view-machine.test.ts
 - change
   file: docs/design.md
