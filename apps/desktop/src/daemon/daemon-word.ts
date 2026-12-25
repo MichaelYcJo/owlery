@@ -696,8 +696,9 @@ export class WordSubject {
    * `word-tries.ts#WORD_RETRY_MAX_MS` (`word-tries.ts#triedAgain`), and the log says why where the reason is another
    * than the last failed try's. A commit that holds a step taken, for a work
    * item whose merge the person chose, starts its chain again where it rests
-   * at the end of its route (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), since the commit owes the
-   * inspection again. A commit the close ended is no failure, and
+   * at the end of its route (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), since the pull request does
+   * not hold that commit yet, and the commit owes the inspection first where it holds more than
+   * marks (`left-steps.ts`). A commit the close ended is no failure, and
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds what is owed in the tree. After any other try it reads what is owed again,
    * and every client is sent the lists where `wordOwed` changed. A work item

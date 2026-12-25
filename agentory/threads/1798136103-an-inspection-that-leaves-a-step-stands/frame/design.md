@@ -258,6 +258,7 @@ git grep -n -E "marking the step taken|A step taken is a commit|whose commit wou
 | `docs/architecture.md` *Code runs the order, the orchestrator judges*, "marking the step taken commits to the branch" | rewritten |
 | `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, "단계를 끝냈다고 표시하면 브랜치에 커밋이 생겨" | rewritten |
 | `apps/desktop/src/daemon/daemon-word.ts`, "A step taken is a commit of records alone" | rewritten: the chain still starts again, for the push alone where nothing else is owed |
+| `apps/desktop/src/daemon/daemon-word.ts#commitOwed`'s comment, "since the commit owes the inspection again", which stands over two lines, so the command above prints none of it | rewritten to the same fact; the first inspection found it |
 | `apps/desktop/src/daemon/pull-request-watch.ts`, "its commit is still owed, and owes the inspection again" | rewritten: the mark still holds the merge until its commit lands, so that the merge carries it |
 | `apps/desktop/src/daemon/chain/says.ts`, "whose commit would owe the inspection again" | rewritten |
 | `apps/desktop/test/chain-pull-request.test.ts`, the title and the comment that say the mark's commit owes the inspection again | rewritten: the case itself stands, since its commit also carries a decision and a step no commit held (S12), and the words give that as the reason |
