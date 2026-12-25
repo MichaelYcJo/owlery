@@ -53,7 +53,7 @@ export interface SettleFacts {
 
 /** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
 export interface SettleMergeReach extends SettleReach {
-  turns: Pick<MergeTurns, "take">;
+  turns: MergeTurns;
   calls: MergeCalls;
   hold: (move: HoldMove) => void;
 }
@@ -284,6 +284,6 @@ async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls,
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
   if (first.owed === false) return first.says;
-  const end = await delegatedMerge({ folder, cli, turns, calls, pullRequest: viewed, judge: (reads) => settleMergeOwed({ ...judged, reads }) });
+  const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, judge: (reads) => settleMergeOwed({ ...judged, reads }) });
   return end.asked ? settleSays.merged(viewed.number, release.branch) : end.says;
 }

@@ -576,6 +576,25 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 1"]);
   });
 
+  it("brings no other work item up to the base while no read says what became of the holder's merge, though its checks passed: the other says that it waits for the one ahead, and is brought up once a read finds the first merged (#1641, M6)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    w.gh.set("lost-1");
+    for (const requestId of [7, 8]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+    }
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", held: expect.stringMatching(/^Owlery does not know whether GitHub merged the pull request/u) as string });
+    expect([w.c.workItem(w.second.id)?.pullRequest?.held, head(w.second.worktree)]).toEqual([expect.stringContaining(behindSays(BASE, TWO[0]!)), w.at.second]);
+    w.gh.unset("lost-1");
+    w.gh.unset("view-fails-1");
+    w.c.send({ type: "readLists", requestId: 9 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    await w.c.chain(w.second.id, "rested");
+    expect([w.merged(w.second), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([[w.at.second, head(w.first.worktree)], ["merged 1"]]);
+  });
+
   it("frees the turn at the read that finds a check of the holder's merged head failed, and merges the base into the other at that read (A12)", async () => {
     const w = await waiting("false", { "other.txt": "Other work\n" });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));

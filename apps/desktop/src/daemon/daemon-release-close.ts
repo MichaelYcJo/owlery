@@ -113,7 +113,7 @@ export interface ReleaseCloseUses {
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, folder: string, does: "close the release") => GitHubCli;
   /** The turns of the merges into each base, which the watch's merges and a person's press of "Merge" take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
-  mergeTurns: Pick<MergeTurns, "take">;
+  mergeTurns: MergeTurns;
   /** The patterns of the branches the person merges in the repository of a folder (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), which `release-hold.ts#heldBack` reads. */
   personMergesOf: (folder: string | null) => string[];
   /** Reads at once the pull requests whose merge into `branch` a person gave Owlery, in the repository of that id, once a release holds those merges no more (`daemon-pull-request.ts#PullRequestSubject.readBase`, #1739). */
@@ -545,7 +545,7 @@ export class ReleaseCloseSubject {
       return null;
     }
     const lacked = (tip: string | undefined) => baseChangeSays({ folder, cli }, { remote: release.remote, base: release.defaultBranch, branch: release.branch, head: viewed.head, tip });
-    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, calls: this.calls, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
+    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, of: `release ${release.version}`, calls: this.calls, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
     if (end.asked) return end.after;
     this.keep(release.id, { says: end.says });
     return null;

@@ -141,18 +141,20 @@ export const CHECKS_LIMIT_MS = 6 * 60 * 60_000;
  * What the reads of a turn's holder gave so far (H1 and H2 of #1903), kept in
  * memory beside its turn: `empty`, whether the last read gave nothing to wait
  * for; `asked`, whether another work item asked for the turn since that read;
- * and `running`, the head whose checks were found running and the machine's
+ * `unread`, whether Owlery asked for the holder's merge and no read has said
+ * since what became of it (#1641's M6); and `running`, the head whose checks were found running and the machine's
  * clock at the first such read, or null before any such read and after one
  * that found nothing running.
  */
 export interface HolderReads {
   empty: boolean;
   asked: boolean;
+  unread: boolean;
   running: { head: string; since: number } | null;
 }
 
 /** What is held of a holder that has just taken a turn. */
-export const NO_READS: HolderReads = { empty: false, asked: false, running: null };
+export const NO_READS: HolderReads = { empty: false, asked: false, unread: false, running: null };
 
 /**
  * What one read of a holder's open pull request gave, where it keeps the turn
@@ -176,14 +178,18 @@ export type PassedWhy = "none" | "unanswered" | "running";
  * that count again, and passes the holder over `limitMs` or more after the
  * first that found them so at the same head. A new head starts that length
  * again, and so does a read that finds nothing running; an unanswered read
- * says nothing of the checks and leaves it.
+ * says nothing of the checks and leaves it. An unanswered read of a holder
+ * whose merge's end no read has said adds nothing, however many come, since
+ * that merge may still move the base; the first read that answers counts as
+ * any other.
  */
 export function holderRead(before: HolderReads, found: HolderFound, now: number, limitMs: number): { reads: HolderReads; passes: PassedWhy | null } {
+  if (found.is === "unanswered" && before.unread) return { reads: before, passes: null };
   if (found.is === "running") {
     const running = before.running?.head === found.head ? before.running : { head: found.head, since: now };
     return { reads: { ...NO_READS, running }, passes: running === before.running && now - running.since >= limitMs ? "running" : null };
   }
-  return { reads: { empty: true, asked: false, running: found.is === "unanswered" ? before.running : null }, passes: before.empty && before.asked ? found.is : null };
+  return { reads: { empty: true, asked: false, unread: false, running: found.is === "unanswered" ? before.running : null }, passes: before.empty && before.asked ? found.is : null };
 }
 
 /** Why a holder was passed over, in the middle of `passedOverSays`'s sentence. */

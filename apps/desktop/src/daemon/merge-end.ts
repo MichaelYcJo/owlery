@@ -31,6 +31,9 @@ export type MergeBecame = { is: "merged"; after: Viewed } | { is: "closed"; afte
 /** What the hold of a work item's merge that GitHub did not make ends with: when Owlery asks again, and the person's own way before that. */
 export const WATCH_ASKS_AGAIN = `Owlery asks again once the head or the checks change, and "Merge" in the work item's view asks at once.`;
 
+/** What the hold of a work item's merge that waits for the end of another ends with (`merge-turns.ts#unreadSays`): the person's own way, which that wait does not hold. */
+export const PRESS_ASKS = `"Merge" in the work item's view asks at once.`;
+
 /** The first line of a thrown value, with no full stop at its end. */
 export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
 

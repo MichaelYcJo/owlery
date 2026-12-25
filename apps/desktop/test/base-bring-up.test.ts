@@ -151,6 +151,15 @@ describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => 
   });
 });
 
+describe("the turn of a holder whose merge's end no read has said (#1641 M6)", () => {
+  it("is passed over by no number of reads GitHub did not answer, though another work item asked, and counts from none again at the first read that answers", () => {
+    const left = { ...NO_READS, unread: true, asked: true };
+    expect(holderRead(left, { is: "unanswered" }, 0, CHECKS_LIMIT_MS)).toEqual({ reads: left, passes: null });
+    expect(holderRead(left, { is: "none" }, 0, CHECKS_LIMIT_MS)).toEqual({ reads: { ...NO_READS, empty: true }, passes: null });
+    expect(holderRead(left, { is: "running", head: "a" }, 5, CHECKS_LIMIT_MS)).toEqual({ reads: { ...NO_READS, running: { head: "a", since: 5 } }, passes: null });
+  });
+});
+
 describe("the hold of a pull request whose base's turn passed it over (#1903 S10, H3)", () => {
   it("names the base, that the work item no longer holds its turn, why, and that Owlery goes on reading", () => {
     const says = (why: string): string => `Owlery brings one work item of release/x up to its tip at a time, and this one no longer holds that turn, because ${why}. Owlery goes on reading this pull request.`;

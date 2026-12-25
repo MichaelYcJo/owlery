@@ -16,9 +16,9 @@
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision } from "../src/shared/protocol-decisions";
-import type { PullRequestCheck } from "../src/shared/protocol-github";
+import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -205,6 +205,15 @@ describe("what of the record the person has still to read or take before a merge
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {
     expect(unreadBeforeMerge(given({ committed: withStepTaken(withStep("", step), 1), text: null }))).toEqual({ heavy: 0, steps: 0 });
     expect(unreadBeforeMerge(given({ read: undefined }))).toEqual({ heavy: 0, steps: 0 });
+  });
+});
+
+describe("whether a merge whose end no read has said still holds its base (#1641, M5)", () => {
+  it("holds it while the work item is listed, not archived and does not store that pull request merged or closed, one that stores none or another among them", () => {
+    const url = "https://github.com/owner/project/pull/1";
+    const item = (state: PullRequest["state"], archivedAt: number | null = null, at = url) => ({ archivedAt, pullRequest: { url: at, state } });
+    expect([item("open"), { archivedAt: null, pullRequest: null }, item("closed", null, `${url}2`)].map((each) => unreadStands(each, url))).toEqual([true, true, true]);
+    expect([undefined, item("open", 5), item("merged"), item("closed")].map((each) => unreadStands(each, url))).toEqual([false, false, false, false]);
   });
 });
 

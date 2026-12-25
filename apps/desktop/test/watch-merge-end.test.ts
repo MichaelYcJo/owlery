@@ -1,14 +1,17 @@
 // layer: daemon
 // What the watch does once its call of a work item's merge has ended
-// (`src/daemon/daemon-pull-request.ts`, #1641's M1 to M4, M7, M15 and M16):
+// (`src/daemon/daemon-pull-request.ts`, #1641's M1 to M7, M15 and M16):
 // it reads the pull request again whatever the call answered, stores what that
 // read says, asks no second merge before a read has answered, and has the next
-// daemon read the pull request before any call. Every daemon runs on the world
+// daemon read the pull request before any call; and while no read has
+// answered, it asks no other delegated merge into that base, until a read
+// answers or the work item is archived. Every daemon runs on the world
 // and the stand-in for `gh` of `watch-merge-cases.ts`, so no case reaches
 // GitHub. The judgment and its sentences stand in `merge-end.test.ts`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { DaemonOptions } from "../src/daemon/daemon";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -110,6 +113,46 @@ describe("the end of the watch's merge (#1641)", () => {
     w.gh.unset("view-fails-1");
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toEqual({ type: "error", requestId: 1, message: "Pull request #1 merged already." });
     expect([(await merged(w))?.held, merges(w).length]).toEqual([undefined, 1]);
+  });
+
+  /** The hold of the second work item while no read has said what became of the first's merge. */
+  const WAITS = 'Owlery has not read what became of its merge of the work item "First work" into release/x, so it asks no other merge into release/x until GitHub answers for that pull request or that work item is archived. "Merge" in the work item\'s view asks at once.';
+  /** Both merges owed, the first's end not read: GitHub made it, and answers for the second pull request alone. */
+  const unreadFirst = async (more: Partial<DaemonOptions> = {}) => {
+    const w = await watching((gh) => {
+      gh.set("lost-1");
+      gh.set("cut-1");
+      gh.set("behind", "0");
+    }, {}, null, true, more);
+    const other = () => w.c.workItem(w.second.id)?.pullRequest;
+    const others = () => w.gh.calls().filter((line) => line.includes(` pr merge ${urlOf(2)} `)).length;
+    await heldAs(w, UNREAD);
+    await w.c.until(() => (other()?.held === WAITS ? true : undefined));
+    await readAgain(w, 7);
+    expect([other()?.held, other()?.personHold, others(), merges(w).length]).toEqual([WAITS, undefined, 0, 1]);
+    return { w, other, others };
+  };
+
+  it("asks no other merge a person gave it into the base while no read says what became of the first, whose hold names that work item, and asks it once a read of the first has answered, with no wait for the second's own next read, a minute away (M5)", async () => {
+    const { w, other, others } = await unreadFirst({ prPollMs: 100 });
+    w.gh.unset("view-fails-1");
+    await merged(w);
+    await w.c.until(() => (other()?.state === "merged" ? true : undefined));
+    expect([others(), merges(w).length]).toEqual([1, 1]);
+  });
+
+  it("holds the base no more once the first work item is archived, though GitHub never answers for its pull request, and merges the second at its next read (M5)", async () => {
+    const { w, other, others } = await unreadFirst();
+    expect(await w.c.asked({ type: "archiveWorkItem", requestId: 2, id: w.first.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
+    w.c.send({ type: "readLists", requestId: 8 });
+    await w.c.until(() => (other()?.state === "merged" ? true : undefined));
+    expect([others(), merges(w).length]).toEqual([1, 1]);
+  });
+
+  it("does not hold a person's press of Merge on another pull request into the base (M5)", async () => {
+    const { w, others } = await unreadFirst();
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.second.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1 });
+    expect(others()).toBe(1);
   });
 
   it("stores nothing of a merge the daemon's close ended, and has the next daemon read the pull request before any call, which asks no second merge of one GitHub merged meanwhile (M15)", async () => {

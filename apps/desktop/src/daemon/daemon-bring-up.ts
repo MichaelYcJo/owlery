@@ -127,10 +127,13 @@ export class BringUpSubject {
    * a local base and a fetch that failed leave unread, the sentence of the
    * order of the merges into the base (`BringUpUses.listing`) follows the
    * pull request's sentence in each of these, separated by one space, where
-   * it says one. A work item for which nothing starts frees each turn it
-   * holds.
+   * it says one. Where no work item is named ahead and `unread` says that no
+   * read has said what became of a merge Owlery asked for into the base
+   * (`merge-turns.ts#unreadSays`), nothing starts either, and the pull request
+   * carries the tip's sentence and that one (#1641). A work item for which
+   * nothing starts frees each turn it holds.
    */
-  async onTip({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "id" | "baseBranch" | "worktree"> }, head: string, base: string, tipSays: string): Promise<BringUp> {
+  async onTip({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "id" | "baseBranch" | "worktree"> }, head: string, base: string, tipSays: string, unread: string | null = null): Promise<BringUp> {
     const stored = item.baseBranch;
     if (stored === null) return { merges: false, held: tipSays };
     const ref = await baseRef(repository.folder, stored);
@@ -160,6 +163,7 @@ export class BringUpSubject {
       this.asks(repository.folder, base);
       return { merges: false, held: listed(`${tipSays} ${behindSays(base, ahead)}`) };
     }
+    if (unread !== null) return this.leaves(item.id, { merges: false, held: listed(`${tipSays} ${unread}`) });
     const tried = this.tried.get(item.id);
     if (tried !== undefined && tried.head === head && tried.commit === commit) return this.leaves(item.id, { merges: false, held: listed(test?.merges === false ? conflictSays(base, test.paths) : tipSays) });
     try {
@@ -219,6 +223,14 @@ export class BringUpSubject {
   /** A read of the work item's pull request to which GitHub gave no answer that reads. Where the work item holds a base's turn, it counts among the holder's reads as `onRead`'s do. */
   onUnanswered(workItemId: number): void {
     if (!this.clears(workItemId, null)) this.counts(workItemId, { is: "unanswered" });
+  }
+
+  /** The end of Owlery's merge of the work item that the read after it did not say (`merge-end.ts`), in that merge's turn of `base`: the work item keeps the base's turn, or takes it where none holds it, and no unanswered read passes it over until a read answers (#1641's M6), so no other work item is brought up to a tip that merge may still move. */
+  onUnread(folder: string, base: string, workItemId: number): void {
+    const holder = this.turns.holder(folder, base);
+    if (holder !== null && holder !== workItemId) return;
+    this.takes(folder, base, workItemId);
+    this.reads.set(workItemId, { ...NO_READS, unread: true });
   }
 
   /** The pull request a read of the watch gave for the work item, with the hold it stores (`base-bring-up.ts#heldWith`): the sentence that its base's turn passed it over stands after the hold while the work item stands passed over at the same open pull request, once, and at no other time. */
