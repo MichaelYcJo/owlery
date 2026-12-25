@@ -7,7 +7,7 @@
 // release's close (`release-merge.ts#delegatedMerge`) both take the judgment
 // here and its sentences. The judgment calls nothing but the read it is given,
 // stores nothing and reads no clock.
-import type { PullRequest } from "../shared/protocol-github";
+import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import type { Viewed } from "./github";
 import type { RequiredCheck } from "./merge-method";
 
@@ -22,7 +22,7 @@ export interface MergeCall {
 /** The hold of a call no read has found merged, and whether it waits for the person (`PullRequest.personHold`). */
 export interface OpenAfter {
   held: string;
-  personHold?: "call";
+  personHold?: Extract<PersonHold, "call">;
 }
 
 /** What a read after a call found: the pull request merged or closed, as that read gave it; still open, with its hold; or nothing, with the hold that says so, where the read failed. */

@@ -274,7 +274,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(asked).toEqual([[w.a.id, moreAt]]);
     // A second work item of the base, at a head git can merge the base into, waits behind the first.
     expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
-    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
     expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
   });
 
@@ -370,7 +370,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: true, held: TIP });
     expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
     // The pass made no merge, so the head and the base's commit stand: the read carries the conflict's sentence and frees the turn.
-    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
     expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: true, held: TIP });
     expect(started).toEqual([[7, { name: STORED_BASE, commit: conflicted }], [10, { name: STORED_BASE, commit: conflicted }]]);
   });
@@ -387,6 +387,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     await c.message("ready");
     const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
+    // That merge is the person's, so the daemon's lists have the line wait for it (#1641's M9).
+    expect([c.workItem(a.id)?.pullRequest?.personHold, c.workItem(a.id)?.state]).toEqual(["base", { is: "waiting", why: "merge", since: null }]);
     expect(git(stood.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), c.workItem(a.id)?.chain ?? null]).toEqual([at, before, false, null]);
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);

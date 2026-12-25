@@ -9,7 +9,7 @@
 // and acts on the answer is `daemon-bring-up.ts`; the test of the merge is
 // `merge-tree.ts`.
 import type { Chain } from "../shared/protocol-chain";
-import type { PullRequest } from "../shared/protocol-github";
+import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import type { MergeTest } from "./merge-tree";
 
@@ -39,8 +39,8 @@ export interface TipReads {
   rests: boolean;
 }
 
-/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; and the sentence the pull request carries in `held` meanwhile. */
-export type BringUp = { merges: boolean; held: string };
+/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`). */
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base"> };
 
 /** What the two sentences of a merge of the base git cannot make alone open with, naming the base and each path in conflict, where git names one. */
 function stopsInConflict(base: string, paths: readonly string[]): string {
@@ -51,6 +51,11 @@ function stopsInConflict(base: string, paths: readonly string[]): string {
 /** The sentence of a merge of the base git cannot make alone and that is the person's (H2's second case). */
 export function conflictSays(base: string, paths: readonly string[]): string {
   return `${stopsInConflict(base, paths)}, so Owlery merged nothing and the merge of the base is yours.`;
+}
+
+/** What is owed where git cannot make the merge of the base alone and no pass of the crafter makes it: nothing, with `conflictSays`, whose wait the person ends. */
+export function conflictHold(base: string, paths: readonly string[]): BringUp {
+  return { merges: false, held: conflictSays(base, paths), personHold: "base" };
 }
 
 /** The sentence of a merge of the base git cannot make alone while the chain that hands it to the crafter rests on its account's usage limit (H1 of #1738). It names no time, since the chain's own sentence does. */
@@ -299,7 +304,7 @@ export class BaseTurns {
 export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
   if (test?.merges === false) {
-    if (!reads.hands) return { merges: false, held: conflictSays(base, test.paths) };
+    if (!reads.hands) return conflictHold(base, test.paths);
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };

@@ -81,12 +81,12 @@ The work changes a flow the person follows, so it owes `user-flow.md`. The perso
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: it waits where Owlery holds a merge the person delegated because a review requests changes, and names who requested them;
-  to: it waits where Owlery holds a merge the person delegated because a review requests changes, and names who requested them; it waits where a merge the person delegated is left to the person, because GitHub did not make it at Owlery's call or because git cannot merge the base into the branch alone and no crafter takes that merge, and says which;
+  to: it waits where Owlery holds a merge the person delegated because a review requests changes, and names who requested them; it waits where a merge the person delegated is left to the person, because GitHub did not make it at Owlery's call or because git cannot merge the base into the branch alone and no pass of the crafter makes that merge, and says which;
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 사람이 맡긴 머지를 리뷰의 변경 요청 때문에 Owlery가 멈추고 있으면 기다리고, 누가 변경을 요청했는지 댑니다.
-  to: 사람이 맡긴 머지를 리뷰의 변경 요청 때문에 Owlery가 멈추고 있으면 기다리고, 누가 변경을 요청했는지 댑니다. 사람이 맡긴 머지가 사람의 몫으로 남으면 기다리고 어느 쪽인지 말합니다. Owlery의 요청에 GitHub가 머지하지 않았을 때와, git이 base를 브랜치에 혼자 머지할 수 없는데 그 머지를 맡을 crafter가 없을 때입니다.
+  to: 사람이 맡긴 머지를 리뷰의 변경 요청 때문에 Owlery가 멈추고 있으면 기다리고, 누가 변경을 요청했는지 댑니다. 사람이 맡긴 머지가 사람의 몫으로 남으면 기다리고 어느 쪽인지 말합니다. Owlery의 요청에 GitHub가 머지하지 않았을 때와, git이 base를 브랜치에 혼자 머지할 수 없고 crafter의 패스도 그 머지를 하지 않을 때입니다.
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots

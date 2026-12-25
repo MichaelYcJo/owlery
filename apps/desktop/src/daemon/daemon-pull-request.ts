@@ -648,8 +648,8 @@ export class PullRequestSubject {
    * GitHub what the merge takes (`merge-reads.ts#readForMerge`), and gives it to `mergeOwed`
    * with that release's hold asked again, so a work item a release holds is not
    * brought up to its base.
-   * Where that holds the merge on the base's tip, the hold stored is the one
-   * the bring-up of the branch to its base gives in that turn
+   * Where that holds the merge on the base's tip, the hold stored, and whether
+   * it is the person's, is what the bring-up of the branch to its base gives in that turn
    * (`daemon-bring-up.ts#BringUpSubject.onTip`). The read tells the bring-up
    * what it found of the merge (`base-bring-up.ts#TurnRead`), for a turn of a
    * base the work item holds (`BringUpSubject.onRead`). The read cannot judge the
@@ -730,7 +730,10 @@ export class PullRequestSubject {
       // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       await this.bringUp.onRead(item.id, found, owing.owed === false && owing.tip === true ? null : at);
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
-      if (owing.owed === false && owing.tip === true) return { ...read, held: (await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why, waits)).held };
+      if (owing.owed === false && owing.tip === true) {
+        const { held, personHold } = await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why, waits);
+        return { ...read, held, ...(personHold === undefined ? {} : { personHold }) };
+      }
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }), ...(owing.release === undefined ? {} : { releaseHold: owing.release }) } : read;
       if (waits !== null) return { ...read, held: `${waits} ${PRESS_ASKS}` };
       const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => (this.chains.has(item.id) || (this.store.workItem(item.id)?.item.routeChange ?? null) !== null ? "waits" : null), releaseHold });

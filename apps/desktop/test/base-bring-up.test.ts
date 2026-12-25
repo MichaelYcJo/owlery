@@ -27,7 +27,7 @@ describe("what a merge held on the base's tip owes", () => {
   it("names the base and each path in conflict where git cannot merge the base alone and the chain hands no such merge over, and says Owlery merged nothing and the merge is the person's (A4, #920's A6)", () => {
     expect(conflictSays("release/x", ["a.txt", "b c.txt"])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`, `b c.txt`, so Owlery merged nothing and the merge of the base is yours.");
     expect(conflictSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict, so Owlery merged nothing and the merge of the base is yours.");
-    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]), personHold: "base" });
   });
 
   it("owes the merge of a base git cannot merge alone where the work item's chain hands it to the crafter, with the tip's sentence until it is made, as a merge git can make (#920's A1, A9)", () => {
@@ -41,7 +41,7 @@ describe("what a merge held on the base's tip owes", () => {
     expect(limitHoldsSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict. The merge goes to the work item's crafter once the usage limit its chain waits for lets the chain go on.");
     const conflict = { merges: false as const, paths: ["a.txt"] };
     expect(bringUpOf(reads({ test: conflict, hands: true, rests: true }))).toEqual({ merges: false, held: limitHoldsSays("release/x", ["a.txt"]) });
-    expect(bringUpOf(reads({ test: conflict, rests: true }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ test: conflict, rests: true }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]), personHold: "base" });
     expect(bringUpOf(reads({ rests: true }))).toEqual({ merges: true, held: TIP });
   });
 

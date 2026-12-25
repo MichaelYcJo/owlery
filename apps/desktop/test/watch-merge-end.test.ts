@@ -56,6 +56,8 @@ describe("the end of the watch's merge (#1641)", () => {
     const w = await alone(["refuse-1", REFUSAL], ["rules", JSON.stringify(rules)]);
     const says = `${DID_NOT} The rules on release/x require \`check\`, of which GitHub lists no passed run at the head. ${WATCH_ASKS_AGAIN}`;
     expect(await heldAs(w, says)).toMatchObject({ state: "open", personHold: "call" });
+    // The lists the daemon sends have the line wait for the person (M10).
+    expect(w.c.workItem(w.first.id)?.state).toEqual({ is: "waiting", why: "merge", since: null });
     await readAgain(w, 7);
     expect([pull(w)?.held, pull(w)?.personHold, merges(w).length]).toEqual([says, "call", 1]);
     // A read that holds the merge for another reason is no wait for the person, and the hold stands again at the head and checks of the call.

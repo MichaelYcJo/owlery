@@ -35,7 +35,7 @@
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
 import type { PullRequest } from "../shared/protocol-github";
-import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictSays, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
+import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictHold, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -122,7 +122,8 @@ export class BringUpSubject {
    * made at the same head and the same commit and was not forgotten since
    * (`forgetsStart`), nothing starts, and the pull request carries the
    * tip's sentence alone, or, where git stops the merge in conflict, the
-   * conflict's sentence (`base-bring-up.ts#conflictSays`), since the pass the
+   * conflict's sentence as a wait the person ends
+   * (`base-bring-up.ts#conflictHold`), since the pass the
    * start handed it to made no merge. Where the base's commit was read, which
    * a local base and a fetch that failed leave unread, the sentence of the
    * order of the merges into the base (`BringUpUses.listing`) follows the
@@ -157,7 +158,7 @@ export class BringUpSubject {
     if (commit === null) return this.leaves(item.id, owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
-    if (!owed.merges) return this.leaves(item.id, { merges: false, held: listed(owed.held) });
+    if (!owed.merges) return this.leaves(item.id, { ...owed, held: listed(owed.held) });
     const ahead = this.ahead(repository.folder, base, item.id);
     if (ahead !== null) {
       this.asks(repository.folder, base);
@@ -165,7 +166,10 @@ export class BringUpSubject {
     }
     if (unread !== null) return this.leaves(item.id, { merges: false, held: listed(`${tipSays} ${unread}`) });
     const tried = this.tried.get(item.id);
-    if (tried !== undefined && tried.head === head && tried.commit === commit) return this.leaves(item.id, { merges: false, held: listed(test?.merges === false ? conflictSays(base, test.paths) : tipSays) });
+    if (tried !== undefined && tried.head === head && tried.commit === commit) {
+      const stands: BringUp = test?.merges === false ? conflictHold(base, test.paths) : { merges: false, held: tipSays };
+      return this.leaves(item.id, { ...stands, held: listed(stands.held) });
+    }
     try {
       await this.start(item.id, { name: stored, commit });
     } catch (error) {
