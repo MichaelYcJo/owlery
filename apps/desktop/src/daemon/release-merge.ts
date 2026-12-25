@@ -7,8 +7,12 @@
 // base (`merge-turns.ts`) and asks nothing of GitHub before the turn is ready;
 // in the turn it reads the repository's merge methods with every review of the
 // pull request, the method the base's rules allow, the newest run of each
-// workflow at the head and whether the head holds the base's tip, all at once,
-// and hands them to the caller's judgment, a request for changes first; it
+// workflow at the head and whether the head holds the base's tip, all at once.
+// Where the head lacks commits of the base and the caller gave a read of what
+// they change, as the close gives one for the release's pull request
+// (`base-adds-nothing.ts`), it makes that read too, and a tip whose commits
+// change nothing stands as one the head holds. It hands the reads to the
+// caller's judgment, a request for changes first; it
 // reads the pull request's base again (`base-again.ts#readBaseAgain`), as its
 // last read of GitHub, against the base the caller judged; and it calls `gh pr
 // merge` with the method and `--match-head-commit` at the head the caller
@@ -19,7 +23,7 @@
 // sentence: the caller keeps what it gives.
 import type { GhRead } from "./check-output";
 import { readBaseAgain } from "./base-again";
-import { readBaseTip } from "./base-tip";
+import { type BaseTip, readBaseTip } from "./base-tip";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
 import { readHeadRuns } from "./head-runs";
@@ -43,20 +47,28 @@ export interface DelegatedMerge {
   pullRequest: Pick<Viewed, "url" | "number" | "base" | "head">;
   /** Judges the reads of the turn. */
   judge: (reads: MergeReads) => MergeJudged;
+  /** What of the commits of the base that the head lacks holds the merge, as one sentence, or null where they change nothing and the merge goes on over them (`base-adds-nothing.ts#baseChangeSays`). It is asked in the turn, only where GitHub's comparison read and says the head lacks some, and never throws. A merge given none is held on any commit the head lacks. */
+  lacked?: () => Promise<string | null>;
 }
 
 /** How a delegated merge ended: the merge went through, with the pull request as GitHub read it again after; or no merge went through, with the sentence of what held it or of GitHub's refusal, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
 export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null };
 
 /** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again. A call of `gh` that throws in the reads of the turn, `gh repo view` or a read of the pull request again after the merge, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
-export async function delegatedMerge({ folder, cli, turns, pullRequest, judge }: DelegatedMerge): Promise<DelegatedMergeEnd> {
+export async function delegatedMerge({ folder, cli, turns, pullRequest, judge, lacked }: DelegatedMerge): Promise<DelegatedMergeEnd> {
   const { url, number, base, head } = pullRequest;
   const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
+  const readTip = async (): Promise<BaseTip> => {
+    const tip = await readBaseTip(ask, base, head);
+    if (tip.holds || tip.behind === null || lacked === undefined) return tip;
+    const why = await lacked();
+    return why === null ? { holds: true, why: null } : { ...tip, why };
+  };
   const turn = turns.take(folder, base);
   try {
     await turn.ready;
     if (cli.ended?.aborted === true) return { asked: false, says: null };
-    const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readBaseTip(ask, base, head)] as const;
+    const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readTip()] as const;
     // `Promise.all` throws at the first read that fails, while the others' processes still run.
     const [reviews, method, runs, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
     const owing = judge({ reviews, method, runs, tip });

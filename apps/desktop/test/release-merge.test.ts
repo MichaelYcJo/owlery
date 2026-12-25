@@ -53,7 +53,8 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * call and answers the calls of a delegated merge: the repository's methods,
  * or a failure where `repo-fails` stands; the reviews of the pull request,
  * none; rules on `main` that allow a merge commit alone; no workflow run at
- * the head; a head that lacks no commit of the base; the base read again as
+ * the head; a head that lacks as many commits of the base as `behind` holds,
+ * none where it is absent, or a failure where `compare-fails` stands; the base read again as
  * the name `base` holds, `main` where it is absent, or a failure with the
  * words `base-fails` holds; the merge, refused with the words `refuse` holds,
  * or noted as made in `merged`; and the pull request, at `HEAD` into `main`,
@@ -87,7 +88,7 @@ function mergeGh() {
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '      echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
-      '    */compare/*) echo \'{"behind_by":0}\' ;;',
+      '    */compare/*) if [ -e "$d/compare-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; printf \'{"behind_by":%s}\\n\' "$(cat "$d/behind" 2>/dev/null || echo 0)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
       "  *) exit 97 ;;",
@@ -151,6 +152,28 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(end).toEqual({ asked: false, says: "A hold of the caller's." });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("asks what the commits of the base the head lacks change only where GitHub says the head lacks some, goes on where they change nothing, and holds with the sentence given where they do, or with the comparison's where none is asked (#1696)", async () => {
+    const lacked = (says: string | null) => {
+      let asked = 0;
+      return { asked: () => asked, read: () => Promise.resolve((asked += 1)).then(() => says) };
+    };
+    const merge = async (set: [string, string] | null, read?: () => Promise<string | null>) => {
+      const w = mergeGh();
+      if (set !== null) w.set(...set);
+      const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads, ...(read === undefined ? {} : { lacked: read }) });
+      expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual(end.asked ? [BASE_AGAIN, MERGE, VIEW] : []);
+      return end;
+    };
+    const nothing = lacked(null);
+    expect(await merge(null, nothing.read)).toMatchObject({ asked: true });
+    expect(await merge(["compare-fails", ""], nothing.read)).toMatchObject({ asked: false, says: expect.stringContaining("Owlery could not read how the pull request's head compares with main") as string });
+    expect(nothing.asked()).toBe(0);
+    expect(await merge(["behind", "2"], nothing.read)).toMatchObject({ asked: true });
+    expect(nothing.asked()).toBe(1);
+    expect(await merge(["behind", "2"], lacked("`main` holds a change.").read)).toEqual({ asked: false, says: "`main` holds a change." });
+    expect(await merge(["behind", "2"])).toEqual({ asked: false, says: "The pull request's head lacks 2 commits of main, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." });
   });
 
   it("asks no merge where GitHub names another base at the read again, gives the sentence that names both bases, and ends its turn (A13)", async () => {

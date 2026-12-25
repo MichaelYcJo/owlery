@@ -10,7 +10,8 @@
 // merge commit, or waits for the person's merge and tag, and reads the
 // release `closed`; and, on a branch an earlier release closed from, the
 // close of the release's own work and pull request alone (#1672's C1, C5 and
-// M4, and round 2's finding 1); and, with the repository's setting off, the
+// M4, and round 2's finding 1), merged where `main` holds of its own nothing
+// but the earlier one's merge commit (#1696); and, with the repository's setting off, the
 // close's wait while a version file at the release branch's tip does not hold
 // the release's number (#1698's `frame/design.md` C1); and the issue the close
 // names a work item by once its folder is gone (#1877). Every daemon runs on
@@ -127,7 +128,7 @@ function closeGh(base: string, remote: string) {
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
       '  "pr merge") n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
-      '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
+      '    t=$(git -C "$R" merge-tree --write-tree "$main" "$tip") && m=$(git -C "$R" commit-tree "$t" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
       `    graphql) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
@@ -487,11 +488,11 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls()).toHaveLength(1);
   });
 
-  it("merges two releases of one repository into main one at a time, and the second waits until its head holds the first's merge (A16)", async () => {
+  it("merges two releases of one repository into main one at a time, and holds the second, whose branch was cut before the first merged and lacks its changes, with the files main changed (A16, #1696's S3)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery"), releaseOf(2, "0.9.0", "owlery")]);
     await w.release("0.8.0", (release) => release.state === "closed");
     const second = await w.release("0.9.0", (release) => release.state === "closing" && release.close?.says !== null);
-    expect(second.close?.says).toBe("The pull request's head lacks 2 commits of main, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.");
+    expect(second.close?.says).toBe("`main` holds changes `release/v0.9.0` was not checked with: it changed `work-0.8.0.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/v0.9.0` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
     expect(w.gh.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 80"]);
     expect(w.remoteAt("refs/tags/v0.9.0")).toBe("");
   });
@@ -566,10 +567,12 @@ const DAY = 86_400_000;
  * release's pull request under the number 90. With `late`, it also lists
  * #1003, closing issue 9, merged into the branch at a commit after 0.9.0's
  * tip that it moves the remote's branch to as it answers that list, as a
- * merge GitHub made just before it answered. A daemon on the run folder runs
- * the close, every `everyMs`, with a client.
+ * merge GitHub made just before it answered. With `owlery`, the person gave
+ * Owlery the merge of 0.9.0, and with `hotfix`, `main` took a commit of its
+ * own after 0.8.0's merge, which adds the file `hotfix.txt`. A daemon on the
+ * run folder runs the close, every `everyMs`, with a client.
  */
-async function sharing({ second = true, unheld, late = false, everyMs = 60_000 }: { second?: boolean; unheld?: string; late?: boolean; everyMs?: number } = {}) {
+async function sharing({ second = true, unheld, late = false, owlery = false, hotfix = false, everyMs = 60_000 }: { second?: boolean; unheld?: string; late?: boolean; owlery?: boolean; hotfix?: boolean; everyMs?: number } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -590,6 +593,13 @@ async function sharing({ second = true, unheld, late = false, everyMs = 60_000 }
   git(remote, "update-ref", "refs/heads/main", first);
   const later = work("0.9.0");
   git(made.repo, "switch", "--quiet", "main");
+  if (hotfix) {
+    git(made.repo, "pull", "--quiet", "--ff-only", "origin", "main");
+    writeFileSync(join(made.repo, "hotfix.txt"), "a change made on main alone\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "fix: on main alone");
+    git(made.repo, "push", "--quiet", "origin", "main");
+  }
   const pull = (number: number, version: string, sha: string, closes: number) => JSON.stringify({ number, title: `feat: the work of ${version}`, body: `Closes #${String(closes)}`, state: "closed", merged_at: `2026-12-1${String(closes - 2)}T08:00:00Z`, merge_commit_sha: sha, repository: "owner/project" });
   const pulls = [pull(1001, "0.8.0", unheld ?? earlier, 7), pull(1002, "0.9.0", later, 8)];
   if (late) {
@@ -616,7 +626,7 @@ async function sharing({ second = true, unheld, late = false, everyMs = 60_000 }
   store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, pullRequest: { number: 1001 + index, url: urlOf(1001 + index), state: "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   const closed = releaseOf(1, "0.8.0", "person", { branch: "release/next", openedAt: NOW - 2 * DAY, state: "closed", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: first, tagged: true, says: null, readAt: NOW - DAY } });
-  const open = releaseOf(2, "0.9.0", "person", { branch: "release/next", issues: [8], versionMove: 8, openedAt: NOW - DAY });
+  const open = releaseOf(2, "0.9.0", owlery ? "owlery" : "person", { branch: "release/next", issues: [8], versionMove: 8, openedAt: NOW - DAY });
   writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [closed, open] }), { mode: 0o600 });
   const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 60_000, prRestPollMs: 60_000 });
   const c = await client(url);
@@ -629,7 +639,8 @@ async function sharing({ second = true, unheld, late = false, everyMs = 60_000 }
       }
       return undefined;
     });
-  return { ...made, remote, gh, d, c, release, first };
+  const remoteAt = (ref: string): string => git(remote, "for-each-ref", "--format=%(*objectname)%(objectname)", ref).trim().slice(0, 40);
+  return { ...made, remote, gh, d, c, release, first, remoteAt };
 }
 
 describe("the daemon's close of a release on a branch an earlier release closed from (#1672)", () => {
@@ -639,6 +650,24 @@ describe("the daemon's close of a release on a branch an earlier release closed 
     expect(closing.close).toEqual({ pullRequest: { number: 90, url: urlOf(90) }, mergeCommit: null, tagged: false, says: "The release's pull request #90 waits for your merge into `main`, then for the tag `v0.9.0` on its merge commit.", readAt: NOW, holdsSince: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr create"))).toEqual([expect.stringMatching(/^pr create --head release\/next --title Release 0\.9\.0 --body-file \S+ --base main$/u)]);
     expect(w.gh.body()).toBe("Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.\n\n## Pull requests of the release\n\n- #1002 `feat: the work of 0.9.0`\n\n## Issues it closes\n\nCloses #8");
+    expect(git(w.remote, "tag", "--list")).toBe("");
+  });
+
+  it("merges the release into main, which holds the merge commit of the earlier one that the branch lacks, with the tree of its head, tags it and reads closed, where the person gave Owlery the merge (#1696's S1)", async () => {
+    const w = await sharing({ owlery: true });
+    const head = w.remoteAt("refs/heads/release/next");
+    const closed = await w.release((release) => release.state === "closed" || (release.state === "closing" && release.close?.says !== null));
+    const merge = w.remoteAt("refs/heads/main");
+    expect(closed).toMatchObject({ state: "closed", close: { pullRequest: { number: 90 }, mergeCommit: merge, tagged: true, says: null } });
+    expect(git(w.remote, "rev-parse", `${merge}^1`, `${merge}^2`, `${merge}^{tree}`).trim().split("\n")).toEqual([w.first, head, git(w.remote, "rev-parse", `${head}^{tree}`).trim()]);
+    expect(w.remoteAt("refs/tags/v0.9.0")).toBe(merge);
+  });
+
+  it("asks GitHub for no merge and pushes no tag where main also took a commit of its own, and says which files it changed and how the release goes on (#1696's S3)", async () => {
+    const w = await sharing({ owlery: true, hotfix: true });
+    const held = await w.release((release) => release.state === "closing" && release.close?.says !== null);
+    expect(held.close?.says).toBe("`main` holds changes `release/next` was not checked with: it changed `hotfix.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/next` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(git(w.remote, "tag", "--list")).toBe("");
   });
 
