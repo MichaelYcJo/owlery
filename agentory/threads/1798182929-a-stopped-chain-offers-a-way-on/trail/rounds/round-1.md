@@ -45,6 +45,12 @@ A work item that is archived, or whose pull request merged, offers none, and nei
 보관된 작업과 PR이 머지된 작업은 아무것도 내놓지 않습니다. 위의 어느 경우에도 들지 않는 작업도 그렇습니다. 브랜치에 구현이 없고 체인이 멈추지 않은 작업이 그런 예입니다.
 ```
 
+```aicd
+verdict: fixed 90461b429e8eb958983d4b0bc0d6f230db4d0107
+answer: The paragraph names the review alone, a direct route whose records owe nothing more and every other case apart, and names the states that offer nothing. The paste is followed but for four places, each read against `inspectionOffer`. The lead says "one way on for that chain, or none" and no longer that the view offers it, since what ends a hold may stand elsewhere. "A route judged direct" reads "Where the route is direct", since the code reads the route and not who chose it. The sentence on the cleared head opens "There", since a cleared head under the review alone with a build its rounds do not hold offers "Continue chain". The last sentence names a branch Owlery has not read, and its example adds no verdict and no open pull request, since an open pull request alone offers "First inspection". One state read false in the code and not in the sentence: under the review alone, a chain stopped at its pull request stage at a cleared head offered both "Retry pull request" and "Continue chain", so the retry is now asked before the route, which W7 of the frame states. Cases of `apps/desktop/test/new-inspection.test.ts` hold the review alone, the direct route and that state; each was red on a mutant of its arm. Both searches of the evidence line print again the paragraph of each edition and its citation in the paragraph before it; the English one prints also the comment and the case that cite the opening, and each stands. In both editions of `docs/product.md`, the two sentences that promise the way back beside "Open pull request" and "Merge" now say "where the work item has one".
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `docs/product.md`, `docs/product.ko.md`, `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/test/new-inspection.test.ts`, `apps/desktop/test/view-new-inspection.test.ts`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/plan.md`
+```
+
 ### 2. In a repository that keeps no records, every built branch shows "First inspection", and every press is refused
 
 ```aicd
@@ -88,6 +94,12 @@ or whose branch holds no records root,
 보관된 작업, PR이 머지된 작업, 브랜치에 기록의 자리가 없는 작업은
 ```
 
+```aicd
+verdict: fixed 90461b429e8eb958983d4b0bc0d6f230db4d0107
+answer: Built as the round gives it, on the orchestrator's word, with H3 and W17 added to the frame. `WorkItem.noRecords` is read from git at a head that moved, and at a creation too, since no read asks again while the head stays there. The read uses `fileReadAt` and not `fileAt`, because `fileAt` gives null where git fails, which would have said that a branch holds no records on a failed read: a failed read says nothing and the log names it. The pull request section's refusal ends with the same sentence and no longer names the pane's chain. It names no pane's chain under the direct route or the review alone either (W18), where no chain gives an inspection. A daemon of an earlier build sends no field and its work items offer what they did; a window of an earlier build shows the button, and this daemon refuses the press with the sentence. Cases of `logic`, of `daemon` (the root taken away and brought back) and of `process` (`rootlessAt`, committed in `af5059a653ad4128312fc251403dbcc20a83af28`) hold it, each seen red on a mutant. The built-app case "keeps the control pressable beside the refusal's sentence" of `apps/desktop/test/open-pull-request-view.test.ts` runs on a repository with no records root, so it now reads this sentence and no control. So the phase record's sentence that this case reads "First inspection" is false of HEAD.
+location: `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/src/shared/pull-request-offer.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/src/daemon/records-place.ts`, `apps/desktop/src/daemon/daemon-reads.ts`, `apps/desktop/src/daemon/daemon-creation.ts`, `apps/desktop/src/daemon/daemon-work-items.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `docs/design.md`, `docs/design.ko.md`, `apps/desktop/test/daemon-new-inspection.test.ts`, `apps/desktop/test/pull-request-offer.test.ts`, `apps/desktop/test/open-pull-request-view.test.ts`, `apps/desktop/test/records-place-checkout.test.ts`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/gaps.md`
+```
+
 ### 3. A press is refused for as long as a live pane keeps a stage its session left, and the sentence tells the person to wait
 
 ```aicd
@@ -108,6 +120,12 @@ It does not refuse for ever after the pane died or the daemon restarted. The exi
 export const PANE_STAGE_RUNS = "A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended. If the pane's session left the stage, close the pane first.";
 ```
 
+```aicd
+verdict: fixed 90461b429e8eb958983d4b0bc0d6f230db4d0107
+answer: The sentence and its comment stand as the round gives them. The case of `apps/desktop/test/chain-start-refusal.test.ts` now holds the sentence's words, committed in `af5059a653ad4128312fc251403dbcc20a83af28`.
+location: `apps/desktop/src/daemon/chain-start-refusal.ts`, `apps/desktop/test/chain-start-refusal.test.ts`
+```
+
 ### 4. The changelog says the pull request section holds the button until the inspection is cleared, and it holds it after that too
 
 ```aicd
@@ -121,6 +139,12 @@ Why it matters: the sentence goes into the release note. At a cleared head whose
 
 ```markdown
 The button stands at the foot of the view, in the Changes tab's bar, in the head of a file you edit, and in the pull request's section beside "Open pull request" or beside a "Merge" that is off or that merges a hotfix branch. Where the chain cannot start, the reason stands under the button. That is so while the worktree holds a change you have not committed, and while a pane of the work item runs a stage of its own chain.
+```
+
+```aicd
+verdict: fixed 90461b429e8eb958983d4b0bc0d6f230db4d0107
+answer: The sentence on where the button stands is the round's. The fragment also gains two items for what findings 1 and 2 changed: a branch with no work records shows no such button, and the section names no pane's chain on a route that takes no inspection.
+location: `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`
 ```
 
 ## Confirmations
