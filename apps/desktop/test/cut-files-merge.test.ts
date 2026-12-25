@@ -5,9 +5,11 @@
 // press of "Merge", each of which then asks no merge, with what the pull
 // request or the press's answer says, what a later read or press does, and
 // what a worktree that can take no commit or a hook that refuses it leaves.
-// Each case puts the read of an earlier daemon into the run folder, and runs
-// a daemon on a world of real git with a stand-in for `gh` that notes every
-// call, so none reaches GitHub or starts an agent. What the act decides is
+// So does a press after a stage whose commit was held with nothing written,
+// which tells what that commit holds. The other cases put the read of an
+// earlier daemon into the run folder. Each runs a daemon on a world of real
+// git with a stand-in for `gh` that notes every call, so none reaches GitHub
+// or starts an agent. What the act decides is
 // `cut-stage-files.test.ts`'s.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,13 +19,16 @@ import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { keepsStood } from "../src/daemon/planted-gitlinks-kept";
 import { repoView } from "./chain-delegated";
 import { PULL_REQUEST_URL, client } from "./chain-run";
-import { commitsAfterMain, head, write } from "./chain-work-item";
+import { type CrafterWork, askBlock, commitInspection, fixes } from "./chain-roles";
+import { DIRECTORY, NAME, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { CUTS, cutStages, ended, keptAt } from "./cut-stages";
 import { pressing } from "./merge-pull-request-cases";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
 
+const DECISIONS = `${DIRECTORY}/decisions.md`;
 const TOLD = "chore: record what a failed stage changed on the machine";
 const TASKS = "What differs since Owlery read the worktree before the fix pass of round 1, which the daemon's end cut: `.vscode/tasks.json` made; git ignores it, so no commit carries it.";
 const RECORDED = "Owlery recorded what a stage that the daemon's end cut left as a heavy decision of the work item, in a commit on its branch, so it did not merge the pull request. Read it among the work item's decisions.";
@@ -128,7 +133,7 @@ describe("a press of Merge after a cut stage (#2031)", () => {
       keepsStood(runDir, item, new Map());
       made.plants(worktree, "vendor/x");
     });
-    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: "Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: `vendor/x` did not stand in the worktree when the chain's stage began, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved `vendor/x` out of the worktree, or deleted what you did not make. The merge waits until then." });
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: "Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: `vendor/x` did not stand in the worktree when the chain's stage began, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved `vendor/x` out of the worktree, or deleted `vendor/x` where you did not make it. The merge waits until then. What you moved can go back once Owlery has recorded what the stage left." });
     expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item)]).toEqual([[], { decided: [], commits: [] }, true]);
     rmSync(join(p.item.worktree, "vendor"), { recursive: true });
     expect([await p.press(2), told(p.item, p.at), p.merges()]).toEqual([{ type: "error", requestId: 2, message: RECORDED }, { decided: [TASKS], commits: [TOLD] }, []]);
@@ -141,5 +146,70 @@ describe("a press of Merge after a cut stage (#2031)", () => {
     expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item)]).toEqual([[], { decided: [TASKS], commits: [] }, false]);
     expect(await p.press(2)).toMatchObject({ type: "pullRequestMerged" });
     expect(p.merges().length).toBe(1);
+  });
+});
+
+describe("a press of Merge after a stage whose commit was held with nothing written (#2031, #470)", () => {
+  const { upTo } = cutStages(cleanups, []);
+  const HELD = "Owlery recorded what a stage whose commit still waits decided, asked or left to you, in a commit on its branch, so it did not merge the pull request. Read it among the work item's decisions, questions and steps.";
+  const ASKED = "Which store holds the drafts?";
+
+  it.each<[string, boolean]>([
+    ["that failed over the repository it left", false],
+    ["whose own commit waits", true],
+  ])("records the decisions and the question of a pass %s, once the person deleted the repository and finished by hand, asks no merge, and the chain's next run says none of it again", async (_which, committed) => {
+    const made = ready(cleanups);
+    const crafter: CrafterWork = (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      write(cwd, ".vscode/tasks.json", "{}\n");
+      write(cwd, ".env", "A=1\n");
+      const commit = made.plants(cwd, "vendor/x");
+      if (committed) {
+        made.enters(cwd, "vendor/x", commit);
+        git(cwd, "commit", "--quiet", "-m", "chore: a library");
+      }
+      return `${said}\n${askBlock({ asks: ASKED, grounds: "The frame names none." })}`;
+    };
+    const on = await upTo({ ...CUTS["fix-pass"], given: { crafter } }, { before: (worktree) => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".vscode/\n.env\n") });
+    await on.starts();
+    const { state, says } = await ended(on.c);
+    expect([state, says.includes("`vendor/x`"), says.includes(".vscode"), existsSync(keptAt(on.runDir))]).toEqual(["stopped", true, false, true]);
+    await on.d.close();
+
+    const { worktree } = on;
+    const item = on.item as unknown as Item;
+    rmSync(join(worktree, "vendor"), { recursive: true });
+    if (committed) {
+      git(worktree, "update-index", "--force-remove", "vendor/x");
+      git(worktree, "commit", "--quiet", "-m", "chore: no library");
+    }
+    // The person's own records of a review and an inspection stand in place of the chain's.
+    git(worktree, "rm", "-r", "--quiet", "--force", DIRECTORY);
+    git(worktree, "commit", "--quiet", "-m", "chore: review by hand");
+    commitInspection(worktree, { workItem: NAME, branch: item.branch ?? "", base: head(on.made.repo) });
+    const at = head(worktree);
+    git(worktree, "push", "--quiet", "--set-upstream", "origin", item.branch ?? "");
+    const file = join(on.runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+    writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+    on.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    on.gh.answer("repo", repoView("MERGE"));
+    const c = await client(await on.start(), cleanups);
+    await c.message("ready");
+    const merges = (): string[][] => on.gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
+    const pressed = await c.asked({ type: "mergePullRequest", requestId: 1, workItemId: 1 });
+    expect([pressed, merges()]).toEqual([{ type: "error", requestId: 1, message: HELD }, []]);
+    const { decisions, stageQuestions } = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
+    expect(decisions.map(({ decided, heavy }) => [/`\.vscode\/tasks\.json` made/u.test(decided), /`\.env` made/u.test(decided), typeof heavy])).toEqual([[false, true, "string"], [true, false, "string"]]);
+    expect([stageQuestions.map(({ asks }) => asks), told(item, at).commits, status(worktree), existsSync(keptAt(on.runDir))]).toEqual([[ASKED], [TOLD], [], true]);
+    expect([kept(on.runDir, item), made.ran()]).toEqual([false, false]);
+
+    // The chain that goes on finishes the kept commit and says none of it again.
+    await c.startChain(1);
+    await c.until(() => (existsSync(keptAt(on.runDir)) ? undefined : true));
+    await ended(c);
+    const after = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
+    expect([after.decisions.filter(({ kind }) => kind === "local").length, after.stageQuestions.length]).toEqual([2, 1]);
   });
 });

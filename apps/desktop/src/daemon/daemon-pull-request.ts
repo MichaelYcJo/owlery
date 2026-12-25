@@ -123,7 +123,7 @@ export interface PullRequestUses {
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
   word: Pick<WordSubject, "recordText" | "inFreeWorktree">;
-  /** Tells what a stage left that the daemon's end cut, before a merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
+  /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
   /** The hold of a release's close on the merges into `base`, as GitHub names it, in the repository of that id, from the releases as the store holds them when it is asked, or null (`release-hold.ts#mergeHold`). */
@@ -661,7 +661,7 @@ export class PullRequestSubject {
    * merge where the worktree's folder is gone, git gives no head of the
    * branch, the worktree holds no one directory of its records or an error
    * ends the reads of the clone. Where the merge is owed, it first tells what a stage
-   * left that the daemon's end cut, and where that told something, or could
+   * left that the daemon's end cut or whose commit still waits, and where that told something, or could
    * not, it asks no merge and holds why
    * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). It then asks the
    * merge with the last look in the worktree's turn (`merge-ask.ts#askMerge`), where the
@@ -744,7 +744,7 @@ export class PullRequestSubject {
       }
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }), ...(owing.release === undefined ? {} : { releaseHold: owing.release }) } : read;
       if (waits !== null) return { ...read, held: `${waits} ${PRESS_ASKS}` };
-      // What a cut stage left is told before the merge is asked, which then waits for the person's read of it and for an inspection of the head its commit made.
+      // What a cut stage left, or one whose commit still waits, is told before the merge is asked, which then waits for the person's read of it and for an inspection of the head its commit made.
       const untold = await this.cutFiles.beforeMerge({ repository, item });
       if (untold !== null) return { ...read, held: untold };
       const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => (this.chains.has(item.id) || (this.store.workItem(item.id)?.item.routeChange ?? null) !== null ? "waits" : null), releaseHold });

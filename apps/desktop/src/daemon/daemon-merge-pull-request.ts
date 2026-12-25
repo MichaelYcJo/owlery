@@ -12,7 +12,7 @@
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
 // them (`merge-turns.ts`). In that turn it first tells what a stage left that
-// the daemon's end cut, and refuses where that told something or could not
+// the daemon's end cut or whose commit still waits, and refuses where that told something or could not
 // (`cut-stage-files.ts`). It then asks the merge with the last look
 // in the worktree's turn (`merge-ask.ts`), and refuses, with a sentence that
 // says why, where something is under way in the worktree, where the pull
@@ -80,7 +80,7 @@ export interface MergePullRequestUses {
   broadcastInbox: () => void;
   /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
-  /** Tells what a stage left that the daemon's end cut, before the merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
+  /** Tells what a stage left that the daemon's end cut or whose commit still waits, before the merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   /** Runs an act in a worktree's turn where that turn is free (`daemon-word.ts#WordSubject.inFreeWorktree`). */
   inFreeWorktree: MergeAsked<never>["inFreeWorktree"];
@@ -160,7 +160,7 @@ export class MergePullRequestSubject {
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
    * turn of the base (`merge-turns.ts`), refuses there where what a stage
-   * left that the daemon's end cut had to be told first
+   * left that the daemon's end cut or whose commit still waits had to be told first
    * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`), and merges with that method and
    * `--match-head-commit` at that head, with the last look in the worktree's
    * turn (`merge-ask.ts#askMerge`), ending its turn of the base once that act has

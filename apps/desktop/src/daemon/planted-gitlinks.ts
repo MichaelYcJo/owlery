@@ -284,9 +284,10 @@ export function noGitSays(planted: Planted): string {
   return `Owlery ran no git here, since ${namedClause(planted, "it")}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped, and continue the chain`;
 }
 
-/** Why a merge waits for such a repository, and what ends the wait where no start of the chain is offered, as at a head whose inspection is cleared: once a named repository is out of the worktree, no read names it. */
+/** Why a merge waits for such a repository, and what ends the wait where no start of the chain is offered, as at a head whose inspection is cleared: once a named repository is out of the worktree, no read names it, and once the record holds what the stage left, no merge asks for that read. It has the person delete no repository that stood before. */
 export function noMergeSays(planted: Planted): string {
   if ("unread" in planted) return `Owlery could not read which repositories stand inside the worktree: ${clause(planted.unread)}. The merge waits until Owlery can`;
-  const paths = pathsOf(planted.named);
-  return `${namedClause(planted, "Owlery")}, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved ${paths} out of the worktree, or deleted what you did not make. The merge waits until then`;
+  const fresh = planted.named.filter(({ stood }) => !stood);
+  const deleted = fresh.length === 0 ? "" : planted.unknown === null ? `, or deleted ${pathsOf(fresh)} where you did not make ${fresh.length === 1 ? "it" : "them"}` : ", or deleted what you did not make";
+  return `${namedClause(planted, "Owlery")}, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved ${pathsOf(planted.named)} out of the worktree${deleted}. The merge waits until then. What you moved can go back once Owlery has recorded what the stage left`;
 }

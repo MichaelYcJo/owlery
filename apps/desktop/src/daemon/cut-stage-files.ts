@@ -1,7 +1,11 @@
 // What a stage left that the daemon's end cut: the files another program runs
 // and the `.env` files that differ from the read the daemon kept from before
 // that stage's session (`run-files-kept.ts`), told to the person in heavy
-// decisions of the work item's record, in a commit of it. No later stage
+// decisions of the work item's record, in a commit of it. Where the daemon
+// keeps the commit of the chain's newest stage (`stage-commit-kept.ts`), whose
+// blocks may stand in no record yet, those blocks are what is told: the
+// decisions, questions and steps of that commit, in its own words, which the
+// commit made later finds standing (`cut-commit.ts#finishCut`). No later stage
 // carries it. The chain's run tells it before each stage
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`), and each merge Owlery asks
 // of GitHub tells it first: the watch's
@@ -17,13 +21,14 @@ import type { CommitBounds } from "./bounded-git";
 import { cutStage } from "./chain-restart";
 import { ChainStop, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageName } from "./chain/says";
 import { worktreeHead } from "./commit-reads";
+import { isStage } from "./cut-commit";
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectory } from "./decision-record";
-import { oneLine, readDecisionRecord, withDecision } from "./decision-record-text";
+import { type AddedBlock, addedBlockIn, oneLine, readDecisionRecord, withAddedBlocks, withDecision } from "./decision-record-text";
 import { type EnvAround, envAround, stageEnvEdits } from "./env-files";
 import { type Planted, noGitSays, noMergeSays } from "./planted-gitlinks";
 import { plantedNow } from "./planted-gitlinks-kept";
@@ -32,6 +37,7 @@ import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { commitRecords, firstWords } from "./stage-commit";
+import { type KeptCommit, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
 import { pathSaid } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -105,6 +111,15 @@ export function untold(text: string, owed: readonly LocalDecision[]): LocalDecis
   return owed.filter((each) => !decisions.some(({ kind, by, decided }) => kind === each.kind && by === each.by && decided === oneLine(each.decided)));
 }
 
+/** The blocks of a kept commit that the text of a record of decisions does not hold (`decision-record-text.ts#addedBlockIn`). The block of a batch with no question says nothing to the person and is not among them. */
+export function unrecorded(text: string, blocks: readonly AddedBlock[]): AddedBlock[] {
+  return blocks.filter((block) => block.is !== "batch" && addedBlockIn(text, block) === null);
+}
+
+/** What a merge that waits says it waits for, and where what was recorded is read: of what differs after a cut stage, and of what the kept commit of a stage holds. */
+const CUT_WORDS = { left: "what a stage that the daemon's end cut left", as: " as a heavy decision of the work item", read: "Read it among the work item's decisions." } as const;
+const KEPT_WORDS = { left: "what a stage whose commit still waits decided, asked or left to you", as: "", read: "Read it among the work item's decisions, questions and steps." } as const;
+
 /** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git or a hook refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
 export type Told = { is: "nothing" } | { is: "told"; refused: string | null } | { is: "cannot"; why: string };
 
@@ -154,29 +169,41 @@ export class CutStageFilesSubject {
    * item's chain runs, whose kept read is that of the stage at work, and
    * writes nothing where a session, a pane's stage or the state of the
    * worktree holds a commit. A stage's commit the daemon keeps holds no merge
-   * back: a run of the chain alone finishes it, and a work item whose
-   * inspection is cleared may be offered none. The caller may hold the turn
+   * back once its decisions, questions and steps stand in the record: a run
+   * of the chain alone finishes it, and a work item whose inspection is
+   * cleared may be offered none. The caller may hold the turn
    * of the pull request's base, so it never waits for the worktree's
    * (`merge-ask.ts`).
    */
   async beforeMerge({ item }: Held): Promise<string | null> {
     if (this.uses.chains.has(item.id) || !this.mayOwe(item)) return null;
+    const words = this.commitOf(item) === null ? CUT_WORDS : KEPT_WORDS;
     const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told> => {
       if (this.uses.chains.has(item.id)) return { is: "nothing" };
       const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
       return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
     }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;
-    if (told.is === "cannot") return `Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
-    return `Owlery ${told.refused === null ? "recorded" : "wrote"} what a stage that the daemon's end cut left as a heavy decision of the work item, ${told.refused === null ? "in a commit on its branch" : `and git did not commit it: ${told.refused.replace(/\.+$/u, "")}`}, so it did not merge the pull request. Read it among the work item's decisions.`;
+    if (told.is === "cannot") return `Owlery does not merge the pull request, since it first records ${words.left}, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
+    return `Owlery ${told.refused === null ? "recorded" : "wrote"} ${words.left}${words.as}, ${told.refused === null ? "in a commit on its branch" : `and git did not commit it: ${told.refused.replace(/\.+$/u, "")}`}, so it did not merge the pull request. ${words.read}`;
   }
 
-  /** Whether something may have to be told of the work item (`mayOwe`), read before any turn is asked for. */
+  /** The kept commit of the chain's newest stage, or null where the daemon keeps none that reads. */
+  private commitOf(item: Held["item"]): KeptCommit | null {
+    const read = readKept(this.options.runDir, item.id);
+    return read.is === "kept" && isStage(item.chain?.stages.at(-1), read.kept) ? read.kept : null;
+  }
+
+  /** Whether something may have to be told of the work item (`mayOwe`, `unrecorded`), read before any turn is asked for. */
   private mayOwe(item: Held["item"]): boolean {
+    const commit = this.commitOf(item);
+    const directory = commit === null ? null : workItemDirectory(item.worktree, chainBranch(item));
+    // A record that cannot be read holds none of them, and the act then says why.
+    if (commit !== null && !holds(() => unrecorded((directory === null ? null : repositoryFileText(join(directory, RECORD_FILE))) ?? "", commit.blocks).length === 0)) return true;
     return mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
   }
 
-  /** The act itself, in the worktree's turn: it reads what is kept again, runs no git that could enter one and writes nothing while a repository a stage planted stands in the worktree (`planted-gitlinks-kept.ts#plantedNow`), of which `plantedSays` gives the why, reads the worktree against it, writes the decisions that owes and commits them, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
+  /** The act itself, in the worktree's turn: it reads what is kept again, runs no git that could enter one and writes nothing while a repository a stage planted stands in the worktree (`planted-gitlinks-kept.ts#plantedNow`), of which `plantedSays` gives the why, reads the worktree against it, or takes the blocks of the kept commit where one of the chain's newest stage stands, writes what that owes and commits it, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
   private async tells(workItemId: number, plantedSays: (planted: Planted) => string): Promise<Told> {
     const closed: Told = { is: "cannot", why: "the daemon closed" };
     if (this.uses.isClosed()) return closed;
@@ -186,7 +213,7 @@ export class CutStageFilesSubject {
     const { worktree } = item;
     const kept = keptRunFiles(this.options.runDir, item);
     const said = cutSaid(item.chain);
-    if (!mayOwe(kept, said)) return { is: "nothing" };
+    if (!this.mayOwe(item)) return { is: "nothing" };
     const planted = await plantedNow(worktree);
     if (planted !== null) return { is: "cannot", why: plantedSays(planted) };
     const branch = chainBranch(item);
@@ -195,16 +222,24 @@ export class CutStageFilesSubject {
     const directory = workItemDirectory(worktree, branch);
     if (directory === null) return { is: "cannot", why: "the worktree holds no directory of the work item's records" };
 
-    const reads: CutReads = kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch) } : { files: null, env: null };
-    const owed = cutDecisions(kept, said, reads);
+    // A kept commit names what its stage left in its own blocks, so nothing is read against the kept read beside it.
+    const commit = this.commitOf(item);
+    const reads: CutReads = commit === null && kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch) } : { files: null, env: null };
+    const owed = commit === null ? cutDecisions(kept, said, reads) : [];
+    // The kept commit's blocks, with the ids the record gives them.
+    let blocks = commit?.blocks ?? [];
+    const record = join(directory, RECORD_FILE);
+    const written = (): boolean => {
+      const text = repositoryFileText(record) ?? "";
+      return untold(text, owed).length === 0 && unrecorded(text, blocks).length === 0;
+    };
+    // Blocks the worktree's record holds were told where the stage ended, since the kept read goes with their write, and their commit stays the kept one's. Where the kept read still stands the daemon ended meanwhile, so they are committed here.
     let told: Told = { is: "nothing" };
-    if (owed.length > 0) {
-      const record = join(directory, RECORD_FILE);
-      const written = (): boolean => untold(repositoryFileText(record) ?? "", owed).length === 0;
+    if (owed.length > 0 || (commit !== null && kept.is !== "none") || !holds(written)) {
       try {
         // A record that holds them already, as after a daemon that ended before it let go of the kept read, is written no second time, and the commit then holds what no commit does.
         const [stood, before] = [written(), await worktreeHead(worktree)];
-        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => untold(text, owed).reduce(withDecision, text) }, [record], FAILED_STAGE_SUBJECT);
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => this.withBlocks(workItemId, commit, untold(text, owed).reduce(withDecision, text), (named) => (blocks = named)) }, [record], FAILED_STAGE_SUBJECT);
         if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
       } catch (error) {
         if (this.uses.isClosed()) return closed;
@@ -215,6 +250,15 @@ export class CutStageFilesSubject {
     if (this.uses.isClosed()) return closed;
     this.letGo(held);
     return told;
+  }
+
+  /** The record's text with the blocks of a kept commit, which keeps the id each then bears before the record is written, so the commit made later finds it standing. */
+  private withBlocks(workItemId: number, commit: KeptCommit | null, text: string, named: (blocks: KeptCommit["blocks"]) => void): string {
+    if (commit === null) return text;
+    const added = withAddedBlocks(text, commit.blocks);
+    if (added.blocks.some(({ id }, at) => id !== commit.blocks[at]?.id)) writeKept(this.options.runDir, workItemId, { ...commit, blocks: added.blocks });
+    named(added.blocks);
+    return added.text;
   }
 
   /** What the `.env` files of the worktree differ by from the read before the stage, or why git could not say. */

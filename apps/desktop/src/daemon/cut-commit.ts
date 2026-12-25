@@ -189,7 +189,7 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
 }
 
 /** Whether a listed stage is the one a kept commit records. */
-function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
+export function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
   return listed !== undefined && listed.kind === stage.kind && listed.round === stage.round && listed.startedAt === stage.startedAt;
 }
 
