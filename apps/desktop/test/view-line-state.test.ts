@@ -11,7 +11,7 @@ import { inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from 
 import { BELL_CHOICE, filterChoices, filterMark, historyLines, matchWorkItems } from "../src/renderer/view/lists";
 import { pullRequestNotifications } from "../src/shared/notices";
 import { stateHeading } from "../src/shared/words";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, NOW, session } from "./view-fixtures";
 
@@ -54,6 +54,9 @@ describe("the state the window reads", () => {
     expect(waits("dana", "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 1 more person)" });
     expect(waits(null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
     expect(waits(null, null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    // A merge the person delegated that is left to them says which of the two it is, as the daemon's row `merge` names it (#1641's M11); a value a later daemon may send has no words here, so the line says what its pane says.
+    const left = (personHold: unknown) => row(is("waiting", "merge"), { pullRequest: { ...pullRequest("passed"), personHold: personHold as PersonHold } });
+    expect([left("call"), left("base"), left("later")]).toEqual([{ says: "pull-request", text: "GitHub did not merge the pull request" }, { says: "pull-request", text: "The merge of the base is yours" }, { says: "state", text: "Running the tests" }]);
     // A cleared work item whose merge waits for a release that closes says so after "Cleared", under the heading "Cleared"; the row with no version in the lists' pull request, and the row `cleared` over one that names a version, say "Cleared" alone.
     const waitsFor = (why: string, fields: Partial<PullRequest>) => row(is("cleared", why), { pullRequest: { ...pullRequest("passed"), ...fields } });
     expect(waitsFor("release", { releaseHold: "0.8.0" })).toEqual({ says: "inspection", text: "Cleared, the merge waits for release 0.8.0" });

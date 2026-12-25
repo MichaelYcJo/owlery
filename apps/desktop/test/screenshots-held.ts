@@ -12,7 +12,7 @@
 // run keeps more of the disk free than the scene's reading has, so its line and its
 // foot say that the stage waits for disk space. Its leave lets the number follow its
 // default again, and the stage waits for the machine in every later view.
-import { app, HELD_ID, listed, QUEUED_ID } from "./screenshots-app";
+import { app, HELD_ID, listed, QUEUED_ID, openLine } from "./screenshots-app";
 import { HANDED, HELD, HELD_AT, HOME, QUEUED } from "./screenshots-scene";
 
 /** The number of gigabytes the view `disk-held` keeps free, above the 25 GB the harness's reading of the disk gives. */
@@ -29,16 +29,14 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
   return {
     show: {
       held: async () => {
-        await app.click(`#repositories button[data-work-item="${String(HELD_ID)}"]`);
+        await openLine(HELD_ID);
         await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(HELD)} && !document.getElementById("view-usage-hold").hidden && document.getElementById("usage-hold-says").textContent.startsWith(${JSON.stringify(`The chain waits for the usage limit of ${HANDED}: `)}) && document.getElementById("usage-hold-start").textContent === "Start now"`, `the view of ${HELD}, whose chain waits for the usage limit of ${HANDED}, with its place's sentence and its "Start now"`);
         await app.click("#usage-hold-start");
         await app.until(`document.getElementById("usage-hold-dialog").open && document.getElementById("usage-hold-head").textContent === "Start before the reset?" && document.getElementById("usage-hold-dialog-says").textContent === document.getElementById("usage-hold-says").textContent && !document.getElementById("usage-hold-room-part").hidden && [...document.querySelectorAll("#usage-hold-room li")].map((entry) => entry.textContent).join().startsWith(${JSON.stringify(`${HOME}, `)})`, `the dialog of "Start now" with the chain's sentence, what a start before the reset does and ${HOME} among the accounts with room, which the share ${String(HELD_AT)} leaves it`);
       },
       "disk-held": async () => {
         await listed({ type: "setCaps", requestId: 1, diskKeptFree: KEPT_FREE });
-        const line = `#repositories button[data-work-item="${String(QUEUED_ID)}"]`;
-        await app.evaluate(`document.querySelector(${JSON.stringify(line)}).scrollIntoView({ block: "nearest" })`);
-        await app.click(line);
+        await openLine(QUEUED_ID);
         await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && ${FOOT}.startsWith("Waiting for disk space: ") && ${FOOT}.includes("${String(KEPT_FREE)} GB is kept free")`, `the view of ${QUEUED}, whose foot says that its stage waits for disk space while ${String(KEPT_FREE)} GB is kept free`);
       },
       "machine-hold": async () => {

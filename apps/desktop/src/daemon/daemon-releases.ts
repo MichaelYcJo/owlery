@@ -53,6 +53,7 @@ import { ReleaseStore } from "./releases";
 import type { Held, RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { repositoryOf } from "./worktree-repository";
+import { newSetup, personSetupIn } from "./person-setup";
 import { commandFrom } from "./setup-command";
 import { readSetup } from "./worktree-setup";
 
@@ -219,7 +220,7 @@ export class ReleasesSubject {
       const cli = await this.cli(folder, "list the milestones");
       const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${branch}`, `refs/tags/${releaseTag(version)}`]), branch, releaseTag(version));
       const milestone = await milestoneTitled(cli, releaseMilestoneTitle(version));
-      const setup = await readSetup(folder).catch(() => ({ include: false, command: null }));
+      const setup = newSetup(await readSetup(folder), personSetupIn(this.uses.store, folder));
       this.uses.send(socket, {
         type: "releasePlan",
         requestId: message.requestId,
@@ -233,7 +234,7 @@ export class ReleasesSubject {
         milestoneStands: milestone?.state === "open",
         setupCommand: setup.command,
         ...commandFrom(this.uses.store, folder, setup.command),
-        includes: setup.include,
+        includes: setup.includes,
       });
     });
   }

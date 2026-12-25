@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, runFilesMark, setupMark, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
 import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { stageAhead } from "../src/renderer/view/machine";
@@ -476,6 +476,25 @@ describe("a work item whose branch took another work item's unmerged commits (#4
     expect(tookUnmerged(MERGED)).toBeNull();
     expect(tookUnmerged({ ...LOGIN, took: null })).toBeNull();
     expect(tookUnmerged(LOGIN)).toBeNull();
+  });
+});
+
+describe("runFilesMark", () => {
+  const holding = (...stages: Partial<ChainStage>[]): WorkItem => ({ ...LOGIN, chain: { state: "running", says: "", since: NOW, stages: stages.map((fields) => ({ kind: "build", round: 1, state: "working", failure: null, startedAt: NOW, endedAt: null, headlessId: 3, refusals: 0, gate: null, ...fields })) } });
+
+  it("says that the newest stage wrote a file that runs, naming each path to a pointer and a screen reader (#469, L5)", () => {
+    expect(runFilesMark(holding({ runFiles: [".vscode/tasks.json", ".claude/settings.json"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .vscode/tasks.json, .claude/settings.json" });
+  });
+
+  it("says of a file that changed since before a stage the daemon's end cut that it changed and not that a stage wrote it, and beside a file the stage was allowed to write, in the words to a pointer alone and once for one file (#469, L7)", () => {
+    expect(runFilesMark(holding({ runFilesChanged: [".mcp.json", ".zshrc"] }))).toEqual({ text: "A file that runs changed", says: "A file that runs changed: .mcp.json, .zshrc" });
+    expect(runFilesMark(holding({ runFiles: [".mcp.json"], runFilesChanged: [".mcp.json", ".zshrc"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .mcp.json; A file that runs changed: .zshrc" });
+    expect(runFilesMark(holding({ runFiles: [".mcp.json"], runFilesChanged: [".mcp.json"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .mcp.json" });
+  });
+
+  it("says nothing of a stage that holds none, as one of an earlier build, of a stage before the newest, and of a work item with no chain", () => {
+    const none = { text: "", says: "" };
+    expect([holding({}), holding({ runFiles: [".mcp.json"] }, { kind: "round" }), holding(), LOGIN].map(runFilesMark)).toEqual([none, none, none, none]);
   });
 });
 

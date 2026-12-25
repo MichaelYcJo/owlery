@@ -214,7 +214,7 @@ describe("the setup of a new worktree", () => {
     c.send({ type: "runSetup", requestId: 2, workItemId: answer.workItem.id, cols: 80, rows: 24, setupCommand: "test -e fixed" });
     await c.message("done", (m) => m.requestId === 2);
     const refused = await c.message("inbox", (m) => m.workItems[0]?.setup?.command === "touch fixed");
-    expect(refused.workItems[0]!.setup).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "touch fixed", paneId: null, state: "failed", exitCode: null, failure: ".worktreesetup changed after the setup was shown, so no command ran.", startedAt: 1234, endedAt: 1234 });
+    expect(refused.workItems[0]!.setup).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "touch fixed", paneId: null, state: "failed", exitCode: null, failure: "The setup's command changed after the setup was shown, so no command ran.", startedAt: 1234, endedAt: 1234 });
     expect(refused.sessions.map((s) => s.id)).toEqual([answer.session.id]);
     expect(existsSync(join(answer.workItem.worktree, "fixed"))).toBe(false);
     // The next press carries the command the view shows now.
@@ -254,7 +254,7 @@ describe("the setup of a new worktree", () => {
     c.send({ type: "close", id: answer.workItem.setup!.paneId! });
     await setupEnded(c);
     rmSync(join(made.repo, ".worktreesetup"));
-    expect(await refused(4, id)).toBe(`${made.repo} names no setup: it holds neither .worktreeinclude nor .worktreesetup.`);
+    expect(await refused(4, id)).toBe(`${made.repo} has no setup: it holds neither .worktreeinclude nor .worktreesetup, and you set none of your own in its settings.`);
   });
 
   it("starts no setup pane where an archive of the work item began while the setup ran again copied, and says so", async () => {

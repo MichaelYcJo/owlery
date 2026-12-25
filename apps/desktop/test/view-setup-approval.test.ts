@@ -12,12 +12,12 @@ const COMMAND = "pnpm install\n";
 const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main"], remoteBases: [], held: [], defaultBase: "main", setupCommand: COMMAND, setupCommandFrom: "unapproved" as const, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
 const FORM: FormPlan = { repo: "/r/project", ...PLAN };
 const TICKED = { repo: "/r/project", command: COMMAND, ticked: true };
-const NOT_ASKED = { shown: false, command: "", ticked: false };
+const NOT_ASKED = { shown: false, command: "", ticked: false, length: "" };
 
 describe("the form's question", () => {
   it("shows a command the person has not approved whole, with its box clear until the person ticks it, and sends the approval only then", () => {
     const asked = setupAsk(FORM, " /r/project ", null);
-    expect(asked).toEqual({ shown: true, command: COMMAND, ticked: false });
+    expect(asked).toEqual({ shown: true, command: COMMAND, ticked: false, length: "" });
     expect(approvesField(asked)).toEqual({});
     expect(approvesField(setupAsk(FORM, "/r/project", TICKED))).toEqual({ approvesSetup: true });
     expect(approvesField(setupAsk(FORM, "/r/project", { ...TICKED, ticked: false }))).toEqual({});
@@ -30,7 +30,7 @@ describe("the form's question", () => {
   });
 
   it("clears the box where the plan names another command, by one character too, or the field names another repository", () => {
-    expect(setupAsk({ ...FORM, setupCommand: "pnpm install" }, "/r/project", TICKED)).toEqual({ shown: true, command: "pnpm install", ticked: false });
+    expect(setupAsk({ ...FORM, setupCommand: "pnpm install" }, "/r/project", TICKED)).toEqual({ shown: true, command: "pnpm install", ticked: false, length: "" });
     expect(setupAsk({ ...FORM, repo: "/r/docs" }, "/r/docs", TICKED).ticked).toBe(false);
   });
 
@@ -39,7 +39,26 @@ describe("the form's question", () => {
       expect(setupAsk(plan, "/r/project", TICKED), JSON.stringify(plan)).toEqual(NOT_ASKED);
     }
     expect(setupAsk(FORM, "/r/docs", TICKED)).toEqual(NOT_ASKED);
-    expect(approvesField({ shown: false, command: COMMAND, ticked: true })).toEqual({});
+    expect(approvesField({ ...NOT_ASKED, command: COMMAND, ticked: true })).toEqual({});
+  });
+});
+
+describe("the length a box's label says", () => {
+  const lengthOf = (setupCommand: string) => {
+    const lengths = [setupAsk({ ...FORM, setupCommand }, "/r/project", null).length, commandRow({ folder: "/r/project", setupApproved: null }, { ...PLAN, setupCommand }, null).length];
+    expect(new Set(lengths).size).toBe(1);
+    return lengths[0];
+  };
+
+  it("counts the lines of a command of more than one as the window shows them, the blank ones inside it too and none at its ends", () => {
+    expect(lengthOf(`echo safe${"\n".repeat(81)}rm -rf build\n\n`)).toBe(", of 82 lines");
+    expect(lengthOf("\npnpm install\r\n\tpnpm build\n")).toBe(", of 2 lines");
+    expect(lengthOf(COMMAND)).toBe("");
+  });
+
+  it("counts the characters where a line holds more than 100, alone or beside others, and says nothing of a shorter command of one line", () => {
+    expect([lengthOf("a".repeat(100)), lengthOf("a".repeat(101))]).toEqual(["", ", of 101 characters"]);
+    expect(lengthOf(`cd app\n${"a".repeat(5000)}`)).toBe(", of 2 lines and 5,007 characters");
   });
 });
 

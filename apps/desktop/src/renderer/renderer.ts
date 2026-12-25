@@ -32,7 +32,7 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
-import { type Notice, noticesBetween } from "../shared/notices";
+import { type Notice, noticesBetween, opensText } from "../shared/notices";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
@@ -59,6 +59,7 @@ import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { noticeOpens } from "./view/notice-opens";
+import { mergeLeftNotifications } from "../shared/merge-left";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
@@ -419,6 +420,7 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
   const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
   raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold }));
+  raise(mergeLeftNotifications([...before.workItems, ...before.archived], held.workItems, inFront?.workItem, held.mergesLeftTold).map(({ workItemId, title, body }) => ({ title, body, opens: opensText({ at: "work-item", workItemId, pane: null }) })));
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -580,7 +582,7 @@ const HANDLERS: Handlers = {
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
-    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
+    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, repositorySetup: message.repositorySetup, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
     if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
   },
   issues: takeIssues,
