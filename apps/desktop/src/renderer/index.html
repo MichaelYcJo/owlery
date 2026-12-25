@@ -935,6 +935,10 @@
       dialog input[type="radio"] { accent-color: var(--ink-strong); }
       /* The command a repository's ready worktree runs, under the box of its settings that keeps one, in the fixed-width face, as the "New work item" form shows a setup's command, and the sentence under it in the place of a field's hint. */
       #settings-ready-command { margin: calc(-1 * var(--space-3)) 0 var(--space-4); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+      /* A repository's setup command the person is asked about, in the "New work item" form and in the repository's settings, whole and in the fixed-width face. In the form it stands under its box, and in the settings above it. */
+      .setup-text { margin: 0 0 var(--space-4); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      #work-item-approve-field .setup-text { margin-top: calc(-1 * var(--space-3)); }
+      #work-item-approve-field .field-hint { margin-top: 0; }
       #settings-ready-command:empty { display: none; }
       #settings-ready-command:empty + .field-hint { margin-top: calc(-1 * var(--space-3)); }
       #settings-ready-command + .field-hint { margin-top: 0; }
@@ -1503,6 +1507,12 @@
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
         </label>
         <p id="work-item-plan" aria-live="polite"><span id="work-item-branch"></span><span id="work-item-worktree"></span><span id="work-item-setup"></span><span id="work-item-warning"></span></p>
+        <!-- Shown where the plan names a setup command of the repository the person has not approved (./view/setup-approval.ts, setupAsk). -->
+        <div id="work-item-approve-field" hidden>
+          <label class="check"><input type="checkbox" id="work-item-approve" aria-describedby="work-item-approve-command work-item-approve-says" />Run this repository's setup command</label>
+          <p id="work-item-approve-command" class="setup-text"></p>
+          <p id="work-item-approve-says" class="field-hint"></p>
+        </div>
         <label>
           Starts from
           <span class="row">
@@ -1598,6 +1608,12 @@
         <div id="settings-settles-field" hidden>
           <label class="check"><input type="checkbox" id="settings-settles" />Settle a release once its work has merged</label>
           <p id="settings-settles-says" class="field-hint"></p>
+        </div>
+        <!-- Shown where the main checkout's .worktreesetup holds a command (./view/setup-approval.ts, commandRow). -->
+        <div id="settings-command-field" hidden>
+          <p id="settings-command-text" class="setup-text"></p>
+          <label class="check"><input type="checkbox" id="settings-command" aria-describedby="settings-command-text settings-command-says" />Run this command in new worktrees</label>
+          <p id="settings-command-says" class="field-hint" aria-live="polite"></p>
         </div>
         <!-- Hidden where the daemon keeps no account beside System default. -->
         <label id="settings-account-field" hidden>
