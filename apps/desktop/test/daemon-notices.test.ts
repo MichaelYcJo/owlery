@@ -135,6 +135,22 @@ describe("what happens while no window is connected (#1266)", () => {
     ]);
   });
 
+  it("goes as it is where up to three things happened, two of them in one work item, and leaves a request of several work items and each session of no work item a notification of its own where more did", () => {
+    const pane = (id: number, workItemId: number | null) => session(id, { workItemId, state: "finished" });
+    const plain = withParked().workItems.slice();
+    const said = (...now: Parameters<typeof lists>): string[][] => {
+      const s = subject();
+      s.notices.take(lists(plain.map((workItem) => (workItem.id < 3 ? { ...workItem, request: 7 } : workItem))));
+      s.notices.take(lists(...now));
+      vi.advanceTimersByTime(5_000);
+      return s.said()[0]!.map(({ title, body }) => [title, body]);
+    };
+    expect(said(plain, { sessions: [pane(6, 1), pane(7, 1), pane(8, 2)] })).toEqual([["Work item 1", "Finished"], ["Work item 1", "Finished"], ["Work item 2", "Finished"]]);
+    expect(said(plain, { sessions: [pane(6, 1), pane(7, 1), pane(8, null), pane(9, null)] })).toEqual([["Work item 1", "Finished, and 1 more"], ["Claude Code", "Finished"], ["Claude Code", "Finished"]]);
+    const asked = plain.map((workItem) => (workItem.id < 3 ? { ...workItem, request: 7, questions: [{ ...PARKS, asked: "batch" as const }] } : workItem));
+    expect(said(asked, { sessions: [pane(6, 1), pane(7, 1), pane(8, 1)] })).toEqual([["Work item 1", "Finished, and 2 more"], ["Work item 1 and 1 more", "Waiting for answers"]]);
+  });
+
   it("goes as three notifications where three things happened, and as one that counts them and opens the window where more than three work items or other subjects have something", () => {
     const three = subject();
     three.notices.take(withParked(1, 2, 3));
