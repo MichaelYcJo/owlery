@@ -150,19 +150,20 @@ describe("what a stage did to the files of the class (#469)", () => {
     expect(short(edits)).toEqual([".mcp.json changed none"]);
   });
 
-  it("names a file a commit alone changes, whose worktree copy kept its bytes, as committed, also one that a commit gives and the worktree never held, and none whose commit a later one took back (M2)", async () => {
+  it("names a file a commit alone changes, whose worktree copy kept its bytes, as committed, also one that a commit gives and the worktree does not hold, and none whose commit a later one took back (M2)", async () => {
     const edits = await staged({ ".zshrc": "a\n", ".idea/run.xml": "run\n" }, (repo) => writes(repo, { ".mcp.json": "{}\n" }), (repo) => {
       git(repo, "add", ".mcp.json");
       git(repo, "commit", "--quiet", "-m", "keep the servers");
-      writes(repo, { ".zshrc": "b\n", ".vscode/tasks.json": "{}\n", ".idea/run.xml": "other\n" });
+      writes(repo, { ".zshrc": "b\n", ".vscode/tasks.json": "{}\n", ".bashrc": "b\n", ".idea/run.xml": "other\n" });
       commits(repo, "change them");
       git(repo, "rm", "--quiet", "--cached", ".vscode/tasks.json");
       git(repo, "checkout", "--quiet", "HEAD~1", "--", ".idea/run.xml");
       git(repo, "commit", "--quiet", "-m", "take two back");
       writes(repo, { ".zshrc": "a\n" });
       rmSync(join(repo, ".vscode"), { recursive: true });
+      rmSync(join(repo, ".bashrc"));
     });
-    expect(short(edits)).toEqual([".mcp.json committed commit", ".zshrc committed commit"]);
+    expect(short(edits)).toEqual([".bashrc committed commit", ".mcp.json committed commit", ".zshrc committed commit"]);
   });
 
   it("names none of the files a merge under way before the stage brought from its other side, once the stage concludes it, and the one whose conflict it resolved", async () => {
