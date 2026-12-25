@@ -11,4 +11,4 @@ state: open
 
 ## Not done
 
-nothing
+The issue's first *Done when* item. After this work a repository's settings show the repository's command and edit neither a command nor the list of files a new worktree gets. A second work item in the same release builds that, as *Scope* of `frame/design.md` says.
