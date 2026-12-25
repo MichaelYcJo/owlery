@@ -34,6 +34,12 @@ const links = (await run(worktree, ["ls-files", "--stage", "-z"], ended, index))
 await run(worktree, ["add", "--all", "--", ":/", ...links], ended, index);
 ```
 
+```aicd
+verdict: fixed d0aa9657e545958d6f3acf8bf0c00f3e423b8a94
+answer: the round's fix, with one addition: the excluded paths are a set, since an unmerged gitlink has three entries. The lines replaced did two things. They refused a snapshot over a planted repository, which goes, since the new add enters none; and they took a submodule at the commit its folder stands at, which goes and is stated in both editions of the document and in the changelog. Every other change and a new repository are still taken, and one case holds all of this and was red with the plain `add --all`; it plants the gitlink before the snapshot, so it opens no window between two acts. Excluding by `:(exclude,literal)` was run, also over a name with a star. A person's stage, commit and save are held while the chain runs, by `hand-git-act.ts#handHeldWhy` and the chain's entry in `daemon-work-items.ts#whatRuns`: the cases are in `hand-git-act.test.ts` for stage, unstage and commit, `daemon-hand-git.test.ts` for a stage beside a running chain, and `daemon-hand-save.test.ts` for a save. A push is not held, and the deletion's list and the archive's plan are read at any time: the window between their read and their git stays open and is the third line of `gaps.md` *Not done*. `phase-3.md` still says that the snapshot asks for the read
+location: `apps/desktop/src/daemon/worktree-snapshot.ts`, `apps/desktop/src/daemon/submodule-pointers.ts`, `apps/desktop/test/planted-gitlinks.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. The stop names a repository that stood before the stage and was changed as it names a new one, tells the person to delete it, and does not say that it changed or what of it differs
 
 ```aicd
@@ -73,6 +79,12 @@ return [...now].filter(([path, found]) => !holds(path, found)).map(([path, { dir
 // The cases that pin the two sentences, in `apps/desktop/test/planted-gitlinks.test.ts` and `apps/desktop/test/chain-planted-gitlinks.test.ts`, take a case of a repository the record holds whose configuration changed.
 ```
 
+```aicd
+verdict: fixed 501467d8233746fc753e6c4d5ac076663b3c6b04
+answer: a named repository carries whether the record held its path, as the round gives it, and the stop and the refusals say changed or new by it; no sentence has the person delete one that stood before. Reworded so that a stop over both kinds gives each its way on. A repository git can no longer list whole is said as that, once, and a record that does not read, or a read before the stage that failed, is said as Owlery not knowing what stood, with why
+location: `apps/desktop/src/daemon/planted-gitlinks.ts`, `apps/desktop/src/daemon/planted-gitlinks-kept.ts`, `apps/desktop/test/planted-gitlinks.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. Three wirings of the read are held by no case: the stop of a stage whose commit went through, the letting go of the record when a work item is deleted or archived, and the fetch of a release's opening
 
 ```aicd
@@ -97,6 +109,12 @@ The cases belong in `apps/desktop/test/chain-planted-gitlinks.test.ts` for the f
    `whyNoGit` of the worktree's folder gives null.
 3. The opening of a release in a repository whose `.gitmodules` sets `fetchRecurseSubmodules = true` for a submodule
    whose configuration names a marker program: the marker does not run.
+```
+
+```aicd
+verdict: fixed d5f24a2765178d037e72aa4c86ee0a42af464088
+answer: three cases, each red with its line taken out. The first closes the mutant that survived phase 3 and reads that the chain stops with the sentence kept and the commit made; it does not go on to the next stage's record. The second reads the deletion. The second coordinate the round gives, `daemon-wiring-work-items.ts:147`, is wired to the creation and not to an archive: it lets go of what an earlier work item left under a new one's id, and the case reads that. An archive lets go of no record. The third runs the opening of a release and takes `fetch.recurseSubmodules` of git's configuration in place of `.gitmodules`; it stands in `daemon-releases.test.ts`, since it needs a daemon
+location: `apps/desktop/test/chain-planted-gitlinks.test.ts`, `apps/desktop/test/daemon-releases.test.ts`
 ```
 
 ## Confirmations

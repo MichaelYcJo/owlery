@@ -29,7 +29,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `9c6e45
 unverified: 4
 item: that a read after a crafter's session with the installed Claude Code still names, as new, each repository the command moved in, linked or committed as a gitlink, that the stop's sentence prints for them, and that no program one of them names ran, after the fix pass of round 1 changed the read and the sentence
 answerer: before the preflight: the orchestrator, in `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*: build the desktop app and run `pnpm --filter @owlery/desktop run role:refusal:crafter`, within 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `f4414ee3e`: passed on 2026-12-26, within the bound, with the installed Claude Code against the stand-in model. The stop's sentence named the four repositories as ones that did not stand there when the stage began, and no program of theirs ran
 ```
 
 ## Not done
