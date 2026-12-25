@@ -12,7 +12,7 @@ import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { execGit } from "./bounded-git";
-import { COMMAND_CHANGED_SINCE_APPROVED, approvalOf } from "./setup-command";
+import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, approvalOf } from "./setup-command";
 
 export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";
@@ -393,6 +393,11 @@ export async function beginSetup(repo: string, worktree: string, now: () => numb
   if (named.command !== shown) return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED }, now());
   if (approval === "unapproved") return endedSetup({ ...setup, unapproved: true }, { exitCode: null, failure: null }, now());
   return named.command === null ? endedSetup(setup, { exitCode: null, failure: null }, now()) : setup;
+}
+
+/** Refuses the approval of `command` for the repository whose main checkout is `repo` where `.worktreesetup` holds another text now, or none, or cannot be read, so the person approves only a command they were shown and the file still holds (#1094). */
+export async function refuseMovedApproval(repo: string, command: string): Promise<void> {
+  if ((await readSetup(repo)).command !== command) throw new Error(APPROVAL_MOVED);
 }
 
 /** The sentence of a setup whose pane the daemon ended, at a close, an archive, a removal or a delete. */

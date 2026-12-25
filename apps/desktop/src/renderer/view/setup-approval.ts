@@ -1,0 +1,86 @@
+// The person's approval of a repository's setup command (#1094), apart from
+// the page that draws it: what the "New work item" form asks and sends, what
+// a repository's settings show, tick and send, and the sentence of each other
+// place that shows a command the person has not approved. The daemon says of
+// each command it sends whether it is the approved one, and a command it says
+// nothing of, as a daemon of an earlier build, is asked about nowhere. Like
+// every module of this folder, it draws nothing.
+import type { Repository } from "../../shared/protocol-repository";
+import { type FormPlan, planOf } from "./form";
+import { type PlanAnswered } from "./plan";
+
+/** A command the person ticked or cleared the box of, whole. The mark is of that text, so a box drawn for another text stands as if untouched. */
+export interface CommandMark {
+  /** The repository the command was shown for: the form's folder, or a repository's folder in its settings. */
+  repo: string;
+  command: string;
+  ticked: boolean;
+}
+
+/** What the form says under the command it asks about. */
+export const ASK_SAYS = 'This repository names this command, and it runs with your rights in each new worktree. With the box clear, "Create" makes the work item and the command does not run: you can approve it later in the repository\'s settings, then press "Run setup again" in the work item\'s view.';
+
+/** The form's question about the repository's setup command: whether it stands, the command whole, and whether its box is ticked. */
+export interface SetupAsk {
+  shown: boolean;
+  command: string;
+  ticked: boolean;
+}
+
+/**
+ * The form's question, for the plan it holds and the repository field's text:
+ * it stands where the plan names a command the person has not approved, and
+ * its box is ticked only where the person ticked it for that command in that
+ * folder. A plan that names another command, as after the file changed, clears
+ * the box.
+ */
+export function setupAsk(plan: FormPlan | null, repo: string, mark: CommandMark | null): SetupAsk {
+  const shown = planOf(plan, repo);
+  if (shown === null || "error" in shown || shown.setupCommand === null || shown.setupCommandFrom !== "unapproved") return { shown: false, command: "", ticked: false };
+  const { setupCommand: command } = shown;
+  return { shown: true, command, ticked: mark !== null && mark.ticked && mark.repo === shown.repo && mark.command === command };
+}
+
+/** What a creation sends of the approval, beside the command the form showed: nothing unless the form asks about that command and its box is ticked. */
+export function approvesField(ask: SetupAsk): { approvesSetup?: true } {
+  return ask.shown && ask.ticked ? { approvesSetup: true } : {};
+}
+
+/** The part of a repository's settings that shows its setup command and approves it. */
+export interface CommandRow {
+  shown: boolean;
+  command: string;
+  ticked: boolean;
+  says: string;
+}
+
+const COMMAND_SAYS = "This repository names this command, and it runs with your rights in each new worktree.";
+
+/**
+ * The settings' part of the repository's setup command, for the plan the
+ * dialog asked: the command whole, and a box ticked while that command is the
+ * approved one, or as the person left it for that command. It does not stand
+ * until the plan answered, where the main checkout names no command, nor
+ * against a daemon of an earlier build.
+ */
+export function commandRow(repository: Pick<Repository, "folder" | "setupApproved">, plan: PlanAnswered | null, mark: CommandMark | null): CommandRow {
+  const { setupApproved } = repository;
+  if (setupApproved === undefined || plan === null || "error" in plan || plan.setupCommand === null) return { shown: false, command: "", ticked: false, says: "" };
+  const command = plan.setupCommand;
+  const marked = mark !== null && mark.repo === repository.folder && mark.command === command;
+  const changed = setupApproved !== null && setupApproved !== command;
+  return { shown: true, command, ticked: marked ? mark.ticked : setupApproved === command, says: changed ? `${COMMAND_SAYS} It changed since you approved it, so it does not run until you approve it again.` : COMMAND_SAYS };
+}
+
+/** What the settings send of the approval at "Save": the command shown where its box is ticked and it is not the approved one, null where the box is clear and an approval stands, and nothing otherwise, as where the part does not stand. */
+export function approvalField(repository: Pick<Repository, "setupApproved">, row: CommandRow): { setupApproved?: string | null } {
+  const { setupApproved } = repository;
+  if (!row.shown || setupApproved === undefined) return {};
+  if (row.ticked) return setupApproved === row.command ? {} : { setupApproved: row.command };
+  return setupApproved === null ? {} : { setupApproved: null };
+}
+
+/** Whether a plan's setup command is one the person has not approved, as the daemon says. */
+export function unapproved(plan: { setupCommand: string | null; setupCommandFrom?: "approved" | "unapproved" | undefined }): boolean {
+  return plan.setupCommand !== null && plan.setupCommandFrom === "unapproved";
+}

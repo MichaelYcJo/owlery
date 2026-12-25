@@ -17,7 +17,10 @@ import type { RepositoryStore } from "./repositories";
 export type Approval = "none" | "approved" | "unapproved" | "changed";
 
 /** The sentence of a setup whose `.worktreesetup` held another command than the one the person approved: no command ran. */
-export const COMMAND_CHANGED_SINCE_APPROVED = ".worktreesetup changed since you approved its command, so no command ran.";
+export const COMMAND_CHANGED_SINCE_APPROVED = ".worktreesetup changed since you approved its command, so no command ran. Approve the command it holds now in the repository's settings, then run the setup again.";
+
+/** The refusal of an approval whose text the file does not hold as the daemon takes it: the person read another command than the one that would run. */
+export const APPROVAL_MOVED = ".worktreesetup changed after its command was shown to you, so nothing was approved. Read the command it holds now, and choose again.";
 
 /** How `command`, the whole text of `.worktreesetup` or null where it names none, stands to `approved`, the whole text the person approved or null where there is none. */
 export function approvalOf(command: string | null, approved: string | null): Approval {

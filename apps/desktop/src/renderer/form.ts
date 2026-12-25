@@ -13,6 +13,7 @@ import { type PlanAnswered } from "./view/plan";
 import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { routeFields, routeModelsSays, routeOf } from "./view/route";
+import { approvesField, ASK_SAYS, type CommandMark, setupAsk, type SetupAsk } from "./view/setup-approval";
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
@@ -55,6 +56,9 @@ const branchPlace = byId("work-item-branch");
 const worktreePlace = byId("work-item-worktree");
 const warningPlace = byId("work-item-warning");
 const setupPlace = byId("work-item-setup");
+const approveField = byId("work-item-approve-field");
+const approveBox = byId<HTMLInputElement>("work-item-approve");
+const approveCommand = byId("work-item-approve-command");
 const baseField = byId<HTMLSelectElement>("work-item-base");
 const baseStatePlace = byId("work-item-base-state");
 const branchFieldPlace = byId("work-item-branch-field");
@@ -106,6 +110,8 @@ const REGISTERED_WAIT_MS = 1000;
 /** The route and the destination the person chose in this opening of the "New work item" form. */
 let routeChoice: RouteName = "whole";
 let destinationChoice: DestinationChoice | null = "pull-request";
+/** The command the person ticked or cleared the form's box of in this opening, or null before a press of it. */
+let commandMark: CommandMark | null = null;
 
 /** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place. Where the lists hold no repository at the folder typed, the `inbox` that follows the answer lists the one the daemon added, and `takeLateRegistration` opens the dialog then. */
 function afterRegistration(folder: string): void {
@@ -191,6 +197,8 @@ export function openWorkItemForm(folder?: string): void {
   baseChoice = null;
   branchChoice = null;
   formPlan = null;
+  // Each opening asks about a command that is not approved with its box clear.
+  commandMark = null;
   forgetBases();
   formError.textContent = "";
   createButton.disabled = false;
@@ -230,8 +238,22 @@ function optionGroup(label: string, options: readonly HTMLOptionElement[]): HTML
   return [element];
 }
 
+/** The form's question about the repository's setup command as it stands now (./view/setup-approval, `setupAsk`). A form that only registers the repository asks none. */
+function formAsk(): SetupAsk {
+  return setupAsk(registerOnly.checked ? null : formPlan, repoField.value, commandMark);
+}
+
+/** Draws the form's question about the repository's setup command: the box, the command whole under it, and what it does. */
+function showAsk(): void {
+  const asked = formAsk();
+  approveField.hidden = !asked.shown;
+  approveBox.checked = asked.ticked;
+  if (approveCommand.textContent !== asked.command.trim()) approveCommand.textContent = asked.command.trim();
+}
+
 /** Draws what the form holds of its plan: what the creation does of the branch, the folder, the setup and the warning of the room the worktree would take under the name, or the plan's error in their place, the menu of bases and the "Branch" menu. Where the form registers a repository alone, it shows none of the plan and both menus are off. */
 function showPlan(): void {
+  showAsk();
   if (registerOnly.checked) {
     branchPlace.replaceChildren();
     worktreePlace.textContent = "";
@@ -408,7 +430,7 @@ function createWorkItem(): void {
   // One creation per answer: the button stays off until the daemon answers.
   createButton.disabled = true;
   const route = routeOf(formRoute());
-  const creation = { type: "createWorkItem" as const, requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }), ...(form.handsOver ? { handOver: true as const } : {}) };
+  const creation = { type: "createWorkItem" as const, requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...approvesField(formAsk()), ...(route === undefined ? {} : { route }), ...(form.handsOver ? { handOver: true as const } : {}) };
   // The choice is kept before the creation is sent, whatever the daemon then answers it. A choice the app could not keep is said, and the creation goes on.
   const keep = toKeep(openMode, kindField.value, rememberBox.checked);
   if (keep === null) {
@@ -490,6 +512,8 @@ export function takeFormRefusal(message: { requestId: number }, said: string): b
     formRequest = undefined;
     formError.textContent = said;
     createButton.disabled = false;
+    // An approval is refused where the command changed after the form showed it, so the form reads and shows the command the file holds now, its box clear.
+    if (approveBox.checked) askPlan();
     return true;
   }
   return false;
@@ -513,6 +537,11 @@ export function initForm(): void {
     showPlan();
   });
   titleField.addEventListener("input", askPlanSoon);
+  // The mark is of the command the box stands over, so a plan with another command clears it.
+  approveBox.addEventListener("change", () => {
+    const { command } = formAsk();
+    commandMark = { repo: repoField.value.trim(), command, ticked: approveBox.checked };
+  });
   baseField.addEventListener("change", () => {
     baseChoice = { repo: repoField.value.trim(), base: baseField.value };
     showBase();
@@ -552,5 +581,6 @@ export function initForm(): void {
     else createWorkItem();
   });
   registerOnly.closest("label")?.setAttribute("title", REGISTER_ONLY_SAYS);
+  byId("work-item-approve-says").textContent = ASK_SAYS;
   registerOnly.addEventListener("change", () => showFormMode());
 }

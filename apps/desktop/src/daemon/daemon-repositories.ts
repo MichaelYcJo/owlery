@@ -29,6 +29,7 @@ import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from 
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
+import { refuseMovedApproval } from "./worktree-setup";
 import { planWorktree, worktreesRoot } from "./worktrees";
 
 /** What a removal carries where the person chose to delete the repository's work items from disk: the stamp of each one's loss, by the work item's id, and whether the deletes are forced. */
@@ -159,12 +160,14 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves and whether it keeps a worktree ready at a client's `setRepository`, and answers it. The switch is kept first, and a refusal of it sets nothing of the message. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then the switch is kept, and a refusal of either sets nothing of the message. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     const set = async (): Promise<void> => {
       try {
         // The account is read where the settings ask for it, after the icon's check, so a refused icon reads no account.
         const settings = repositorySettings(message, { accountSetting: (value) => this.accountsSubject.accountSetting(value) });
+        const approving = this.store.repository(message.id);
+        if (typeof settings.setupApproved === "string" && approving !== undefined) await refuseMovedApproval(approving.folder, settings.setupApproved);
         const keepReady = keepReadySetting((message as { keepReady?: unknown }).keepReady);
         if (keepReady !== undefined) {
           const repository = this.store.repository(message.id);

@@ -4,6 +4,7 @@
 // folder, it draws nothing.
 import type { RestorePlan } from "../../shared/protocol-work-item";
 import { keptWords } from "./removal";
+import { unapproved } from "./setup-approval";
 
 /** What the restore dialog says, from the plan the daemon answered with, or none while it is read (`restoreDialog`). */
 export interface RestoreDialog {
@@ -31,7 +32,8 @@ const short = (commit: string): string => commit.slice(0, 7);
  * for none while it is read: the folder the worktree comes back to, what it
  * puts back, a branch that moved or is gone since the archive, and the
  * setup, which copies the ignored files `.worktreeinclude` names and runs the
- * command `.worktreesetup` holds, as the "New work item" form says it. Where
+ * command `.worktreesetup` holds, as the "New work item" form says it, or shows a command the person has
+ * not approved with the sentence that it does not run. Where
  * the restore cannot run, its sentence stands in the lead's place and
  * "Restore" is off.
  */
@@ -39,7 +41,7 @@ export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
   if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, setupSays: null, setupCommand: null, enabled: false };
   const kept = keptWords(plan.kept);
   const moved = plan.moved === null ? null : plan.moved.to === null ? `The branch is gone since the archive, so the restore makes it again at the archived commit ${short(plan.moved.from)}.` : `The branch moved since the archive, from ${short(plan.moved.from)} to ${short(plan.moved.to)}. The worktree comes back on ${short(plan.moved.to)}, with the kept files laid over it.`;
-  const setupSays = [plan.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : "Then runs:"].filter((sentence) => sentence !== null).join(" ");
+  const setupSays = [plan.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : unapproved(plan) ? "This command does not run, since you have not approved it. The repository's settings approve it:" : "Then runs:"].filter((sentence) => sentence !== null).join(" ");
   return {
     lead: plan.blocked ?? "The worktree comes back at the folder it had:",
     folder: plan.blocked === null ? plan.folder : null,
@@ -51,7 +53,7 @@ export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
   };
 }
 
-/** What a restore the dialog holds sends beside its work item: the stamp of the plan the person read, the setup's command the dialog showed, which the daemon runs only where `.worktreesetup` still holds it, and the size of the setup's pane. */
+/** What a restore the dialog holds sends beside its work item: the stamp of the plan the person read, the setup's command the dialog showed, which the daemon runs only where the person approved it for the repository and `.worktreesetup` still holds it, and the size of the setup's pane. */
 export function restoreRequest(plan: RestorePlan, size: { cols: number; rows: number }): { stamp: string; setupCommand: string | null; cols: number; rows: number } {
   return { stamp: plan.stamp, setupCommand: plan.setupCommand, ...size };
 }

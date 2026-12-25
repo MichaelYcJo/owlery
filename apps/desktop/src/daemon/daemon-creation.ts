@@ -41,7 +41,7 @@ import type { BaseFetches } from "./worktree-bases";
 import { closed, git, withoutHooks } from "./worktree-git";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
-import { beginSetup, readSetup } from "./worktree-setup";
+import { beginSetup, readSetup, refuseMovedApproval } from "./worktree-setup";
 import { type PortsOptions, noBlockSaid } from "./worktree-ports";
 import { type Worktree, branchName, createWorktree, planWorktree, worktreesRoot } from "./worktrees";
 
@@ -447,12 +447,12 @@ export class CreationSubject {
     return repositoryOf(wholeFolder(folder));
   }
 
-  /** The setup command a creation's message approves: the one its form showed, whole, where the message says that the person approved it (`approvesSetup`) and the repository's `.worktreesetup` holds that text now. Null otherwise, as where the file holds another text or could not be read, so no approval is kept of a command the repository does not name. */
+  /** The setup command a creation's message approves: the one its form showed, whole, where the message says that the person approved it (`approvesSetup`), and null otherwise. A text the repository's `.worktreesetup` does not hold now refuses the creation before anything is made (`worktree-setup.ts#refuseMovedApproval`), and the form then shows the text it holds. */
   private async approvedBy(message: Extract<ClientMessage, { type: "createWorkItem" }>): Promise<string | null> {
     const shown = shownCommand(message);
     if (message.approvesSetup !== true || shown === null) return null;
-    const named = await repositoryOf(message.repo).then(readSetup).catch(() => null);
-    return named?.command === shown ? shown : null;
+    await refuseMovedApproval(await repositoryOf(message.repo), shown);
+    return shown;
   }
 
   /** Keeps the setup command the person approved with a creation, where it approved one, with its repository, which is added first where the store does not hold it, and writes the store before any setup of the creation begins. The keeper of ready worktrees then reads the approval. */

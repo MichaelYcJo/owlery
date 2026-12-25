@@ -1,9 +1,11 @@
 // The dialogs of a repository: its settings, with the plan that lists its
-// bases, the row that keeps a worktree ready and the box that settles its releases, the dialog that takes its icon, the dialog of its new group, and
+// bases, the row that keeps a worktree ready, the box that settles its releases and the
+// part that shows its setup command and approves it, the dialog that takes its icon, the dialog of its new group, and
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/. The settings
 // take the answer to their plan through the window's hold (./press), so a
 // press in them acts on what the person saw under it.
+import type { Repository } from "../shared/protocol-repository";
 import { byId, held, request, send } from "./shared";
 import { keepKeyboard } from "./keyboard";
 import { accountChoices, offersAccounts } from "./view/accounts";
@@ -11,6 +13,7 @@ import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
 import { keepReadyField, readyRow } from "./view/ready-worktree";
 import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
+import { approvalField, type CommandMark, type CommandRow, commandRow } from "./view/setup-approval";
 import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
 import type { DrawHold } from "./press";
 
@@ -23,6 +26,8 @@ const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
 const settingsReadyField = byId("settings-ready-field");
 const settingsReady = byId<HTMLInputElement>("settings-ready");
+const settingsCommandField = byId("settings-command-field");
+const settingsCommand = byId<HTMLInputElement>("settings-command");
 const settingsSettlesField = byId("settings-settles-field");
 const settingsSettles = byId<HTMLInputElement>("settings-settles");
 const iconDialog = byId<HTMLDialogElement>("icon-dialog");
@@ -40,6 +45,10 @@ let groupOf: number | undefined;
 // The plan the settings dialog asked for, to list the repository's bases: its request, and what the daemon answered.
 let settingsPlanRequest: number | undefined;
 let settingsPlan: PlanAnswered | null = null;
+// The command the person ticked or cleared the settings dialog's box of, or null before a press of it.
+let settingsMark: CommandMark | null = null;
+// The "Save" that approved a command, unanswered.
+let approving: number | undefined;
 let hold: DrawHold;
 
 /** The last part of a folder's path, which names a repository a person gave no name. */
@@ -81,12 +90,30 @@ function showSettingsReady(fresh: boolean): void {
   byId("settings-ready-says").textContent = row.says;
 }
 
-/** Draws again what the settings dialog shows of the ready worktree, where the dialog is open, once the daemon's lists arrive. */
-export function redrawSettingsReady(): void {
-  if (settingsDialog.open) showSettingsReady(false);
+/** The settings dialog's part of the repository's setup command as it stands now (./view/setup-approval, `commandRow`). */
+function settingsCommandRow(repository: Repository): CommandRow {
+  return commandRow(repository, settingsPlan, settingsMark);
 }
 
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, and the box that settles its releases. */
+/** Draws the settings dialog's part of the repository's setup command: the command whole, the box that approves it and what it says. */
+function showSettingsCommand(): void {
+  const repository = repositoryOf(settingsOf);
+  if (!repository) return;
+  const row = settingsCommandRow(repository);
+  settingsCommandField.hidden = !row.shown;
+  settingsCommand.checked = row.ticked;
+  byId("settings-command-text").textContent = row.command.trim();
+  byId("settings-command-says").textContent = row.says;
+}
+
+/** Draws again what the settings dialog shows of the ready worktree and of the setup command's approval, where the dialog is open, once the daemon's lists arrive. */
+export function redrawSettingsReady(): void {
+  if (!settingsDialog.open) return;
+  showSettingsReady(false);
+  showSettingsCommand();
+}
+
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, the box that settles its releases, and the part that shows the repository's setup command and approves it. */
 export function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -95,6 +122,7 @@ export function openSettings(repositoryId: number): void {
   // An empty name gives the repository the last part of its folder as its name.
   settingsName.placeholder = lastPart(repository.folder);
   settingsPlan = null;
+  settingsMark = null;
   showSettingsBases(repository.defaultBase ?? "");
   // The account's menu is shown only where there is an account to choose, and its first choice leaves the repository to the default.
   settingsAccountField.hidden = !offersAccounts(held.accounts);
@@ -103,12 +131,17 @@ export function openSettings(repositoryId: number): void {
   settingsMerges.value = mergesText(repository);
   settingsMergesHint.textContent = mergesHint(null);
   showSettingsReady(true);
+  showSettingsCommand();
   const settles = settlesRow(repository);
   settingsSettlesField.hidden = !settles.shown;
   settingsSettles.checked = settles.on;
   byId("settings-settles-says").textContent = SETTLES_SAYS;
   settingsName.select();
-  // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
+  askSettingsPlan(repository);
+}
+
+/** Asks the plan the settings dialog reads: it lists the repository's bases as the form's menu lists them, names its setup, and creates nothing. */
+function askSettingsPlan(repository: Repository): void {
   settingsPlanRequest = request();
   send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
 }
@@ -125,6 +158,7 @@ export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean
     settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
     if ("error" in plan) SETTINGS.error.textContent = plan.error;
     showSettingsReady(false);
+    showSettingsCommand();
   });
   return true;
 }
@@ -134,9 +168,21 @@ function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
-  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
+  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...approvalField(repository, settingsCommandRow(repository)), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
   if (Object.keys(fields).length === 0) settingsDialog.close();
-  else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
+  else
+    ask(SETTINGS, (requestId) => {
+      approving = typeof fields.setupApproved === "string" ? requestId : undefined;
+      return { type: "setRepository", requestId, id: repository.id, ...fields };
+    });
+}
+
+/** Reads the settings dialog's plan again at the daemon's refusal of a "Save" that approved a command, since it refuses one the file no longer holds: the dialog then shows the command it holds now, its box as the approval has it. */
+export function settingsRefused(requestId: number): void {
+  if (requestId !== approving) return;
+  approving = undefined;
+  const repository = repositoryOf(settingsOf);
+  if (repository && settingsDialog.open) askSettingsPlan(repository);
 }
 
 /** Opens the dialog that takes a repository's icon, with the one it has selected in the field. */
@@ -191,6 +237,11 @@ export function openHidden(): void {
 export function initRepositoryDialogs(draws: DrawHold): void {
   hold = draws;
   byId("settings-cancel").addEventListener("click", () => settingsDialog.close());
+  // The mark is of the command the box stands under, so a plan with another command leaves it.
+  settingsCommand.addEventListener("change", () => {
+    const repository = repositoryOf(settingsOf);
+    if (repository) settingsMark = { repo: repository.folder, command: settingsCommandRow(repository).command, ticked: settingsCommand.checked };
+  });
   byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
     event.preventDefault();
     saveSettings();

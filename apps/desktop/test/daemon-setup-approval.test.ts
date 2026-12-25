@@ -10,13 +10,13 @@
 // release's opening and its take-on run stands in `daemon-releases.test.ts`,
 // a setup that runs in its pane in `daemon-panes-setup.test.ts`, and the
 // judgment itself in `setup-command.test.ts` and `worktree-setup.test.ts`.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import type { MachineReader } from "../src/daemon/machine";
 import { UNAPPROVED_READY } from "../src/daemon/ready-worktree";
-import { COMMAND_CHANGED_SINCE_APPROVED } from "../src/daemon/setup-command";
+import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED } from "../src/daemon/setup-command";
 import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { VIEWED, create, picking } from "./creation-issues-cases";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
@@ -117,10 +117,11 @@ describe("the person's approval of a repository's setup command", () => {
     expect(next.asked).toEqual([COMMAND]);
   });
 
-  it("keeps no approval of a command a creation showed that the file does not hold, and runs neither it nor the file's", async () => {
+  it("refuses a creation that approves a command the file does not hold, makes nothing and keeps no approval, and runs nothing for one that approves no text", async () => {
     const repo = repositoryWithCommand();
     const { url, c, asked } = await running(repo);
-    expect((await made(c, repo.repo, { approvesSetup: true, setupCommand: "pnpm ci\n" })).setup).toMatchObject({ command: COMMAND, state: "failed", failure: COMMAND_CHANGED });
+    expect(await answerTo(c, { type: "createWorkItem", repo: repo.repo, title: "Moved on", cols: 80, rows: 24, setupCommand: "pnpm ci\n", approvesSetup: true })).toMatchObject({ type: "error", message: APPROVAL_MOVED });
+    expect((await (await client(url)).message("ready")).workItems).toEqual([]);
     expect((await made(c, repo.repo, { approvesSetup: true, setupCommand: undefined })).setup).toMatchObject({ command: COMMAND, state: "failed", failure: COMMAND_CHANGED });
     expect([asked, await listed(url)]).toEqual([[], [null]]);
   });
@@ -181,7 +182,9 @@ describe("the person's approval of a repository's setup command", () => {
     expect(await again()).toMatchObject({ type: "done" });
     expect(await setupOf()).toMatchObject({ ...UNAPPROVED, copied: [] });
     expect(await restored()).toMatchObject(["unapproved", { command: COMMAND, state: "succeeded", unapproved: true }]);
+    writeFileSync(join(repo.repo, ".worktreesetup"), CUT);
     await approveSetup(c, CUT);
+    writeFileSync(join(repo.repo, ".worktreesetup"), COMMAND);
     await again();
     expect(await setupOf()).toMatchObject(CHANGED);
     expect(await restored()).toMatchObject(["unapproved", CHANGED]);
@@ -208,6 +211,24 @@ describe("the person's approval of a repository's setup command", () => {
     await other.message("inbox", (m) => m.repositories[0]?.setupApproved === null);
     expect((await made(other, repo.repo)).setup).toMatchObject(UNAPPROVED);
     expect([asked, stored(repo.runDir)]).toEqual([[], [undefined]]);
+  });
+
+  it("refuses the settings' approval of a command the file does not hold now, or no longer holds at all, and sets nothing of that message", async () => {
+    const repo = repositoryWithCommand();
+    const { url, c } = await running(repo);
+    c.send({ type: "addRepository", requestId: 1, folder: repo.repo });
+    await c.message("done", (m) => m.requestId === 1);
+    await approveSetup(c, COMMAND);
+    writeFileSync(join(repo.repo, ".worktreesetup"), CUT);
+    const save = () => answerTo(c, { type: "setRepository", id: 1, name: "Renamed", setupApproved: "pnpm ci\n" });
+    expect(await save()).toMatchObject({ type: "error", message: APPROVAL_MOVED });
+    rmSync(join(repo.repo, ".worktreesetup"));
+    expect(await save()).toMatchObject({ type: "error", message: APPROVAL_MOVED });
+    const [kept] = (await (await client(url)).message("ready")).repositories;
+    expect([kept?.customName, kept?.setupApproved]).toEqual([null, COMMAND]);
+    // An approval is taken back whatever the file holds.
+    await approveSetup(c, null);
+    expect(await listed(url)).toEqual([null]);
   });
 
   it("forgets the approval with a repository it removes, so the repository added again holds none (S15)", async () => {

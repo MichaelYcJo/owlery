@@ -507,6 +507,9 @@ export interface SetupSection {
   runAgain: boolean;
 }
 
+/** What the "Setup" section says of a command that did not run because the person had not approved it, and how it runs later. */
+export const UNAPPROVED_SAYS = "The command did not run, since you had not approved it. Approve it in the repository's settings, then press \"Run setup again\".";
+
 /** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
 export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
 
@@ -524,11 +527,11 @@ export function setupSection(workItem: WorkItem, now: number): SetupSection | nu
   if (setup === null) return null;
   const running = setup.state === "running";
   const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
-  const how = setup.failure ?? ended;
+  const how = setup.failure ?? (setup.unapproved === true ? UNAPPROVED_SAYS : ended);
   const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
   return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }
 
 /** The tooltip of "Run setup again", which runs the command the section names and no other. */
-export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.";
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane, where you have approved it in the repository's settings. Where .worktreesetup holds another command now, none runs, and the section names the new one.";

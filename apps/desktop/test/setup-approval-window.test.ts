@@ -1,0 +1,134 @@
+// layer: app
+// The person's approval of a repository's setup command (#1094) in the built
+// app, on a temporary repository whose main checkout holds a
+// `.worktreesetup`: the "New work item" form asks with its box clear, and a
+// creation by Return runs no command; the approval of a command the file no
+// longer holds is refused, with the new command shown and its box clear; a
+// creation with the box ticked runs the command in its worktree; and the
+// repository's settings take the approval back, give it, and refuse a
+// command that moved on, after which "Run setup again" runs the command for
+// the work item made without it. The app's login shell is `/bin/sh`, and the
+// commands write one file in the worktree, whose lines the cases read. What
+// the daemon runs on each path stands in `daemon-setup-approval.test.ts`, and
+// what the window says and sends in `view-setup-approval.test.ts`.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { APPROVAL_MOVED } from "../src/daemon/setup-command";
+import { UNAPPROVED_SAYS } from "../src/renderer/view/facts";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { temporaryRepository } from "./repositories";
+import { until } from "./waits";
+
+const FIRST = "echo first >> setup-ran.txt";
+const SECOND = "echo second >> setup-ran.txt";
+
+describe("the approval of a repository's setup command in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  /** The worktree of the work item made without the command. */
+  let without: string;
+
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const names = (command: string): void => writeFileSync(join(made.repo, ".worktreesetup"), `${command}\n`);
+  /** What the commands wrote in a worktree, or null where none ran. */
+  const ran = (worktree: string): string | null => (existsSync(join(worktree, "setup-ran.txt")) ? readFileSync(join(worktree, "setup-ran.txt"), "utf8") : null);
+  /** Whether the form's question stands, its command and its box. */
+  const ASKED = `[!document.getElementById("work-item-approve-field").hidden, document.getElementById("work-item-approve-command").textContent, document.getElementById("work-item-approve").checked]`;
+  /** The same of the settings' part. */
+  const SHOWN = `[!document.getElementById("settings-command-field").hidden, document.getElementById("settings-command-text").textContent, document.getElementById("settings-command").checked]`;
+  const says = (part: string, expected: [boolean, string, boolean], what: string): Promise<void> => app.until(`JSON.stringify(${part}) === ${JSON.stringify(JSON.stringify(expected))}`, what);
+  const closed = (dialog: string): Promise<void> => app.until(`!document.getElementById("${dialog}").open`, `${dialog} closed`);
+  const SETUP_SAYS = `document.querySelector("#view-detail section.setup .setup-says")?.textContent`;
+
+  /** Opens the form on the repository, and gives the folder its plan names. */
+  const openForm = async (): Promise<string> => {
+    await app.click("#new-work-item");
+    await app.until(`document.getElementById("work-item-dialog").open`, "the form");
+    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(made.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("work-item-kind").value = "shell"; document.getElementById("work-item-kind").dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await app.until(`document.getElementById("work-item-worktree").textContent !== ""`, "the plan of the folder");
+    return value<string>(`document.getElementById("work-item-worktree").textContent`);
+  };
+  const openSettings = async (): Promise<void> => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settings").click()`);
+    await app.until(`document.getElementById("settings-dialog").open`, "the repository's settings");
+  };
+
+  /** Presses the settings' box, scrolled to as a person does, since the dialog is taller than the window. */
+  const tickInSettings = async (): Promise<void> => {
+    await value(`document.getElementById("settings-command-says").scrollIntoView({ block: "center" })`);
+    await app.click("#settings-command");
+  };
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    names(FIRST);
+    app = await BuiltApp.start({ OWLERY_WORKTREES: made.root, SHELL: "/bin/sh" });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("asks with the box clear, makes the work item at Return and runs no command, and its view says what did not run and how it runs later (S1)", async () => {
+    without = await openForm();
+    await says(ASKED, [true, FIRST, false], "the form's question about the command");
+    await app.click("#work-item-title");
+    await app.key("#work-item-title", KEYS.Enter);
+    await closed("work-item-dialog");
+    await app.until(`${SETUP_SAYS} === ${JSON.stringify(UNAPPROVED_SAYS)}`, "the view's section saying the command did not run");
+    expect(await value<string>(`document.querySelector("#view-detail section.setup .setup-command").textContent`)).toBe(`Command: ${FIRST}`);
+    expect([existsSync(without), ran(without)]).toEqual([true, null]);
+    expect(await value<string[]>(`[...document.querySelectorAll("#tabs .tab .label")].map((label) => label.textContent)`)).toEqual(["Shell"]);
+  });
+
+  it("refuses the approval of a command the file no longer holds, makes nothing, and shows the new command with its box clear, whose approval runs it in the new worktree, and then asks no more (S2, S3)", async () => {
+    const worktree = await openForm();
+    await says(ASKED, [true, FIRST, false], "the question asked again, its box clear");
+    await app.click("#work-item-approve");
+    await says(ASKED, [true, FIRST, true], "the box ticked");
+    names(SECOND);
+    await app.click("#work-item-create");
+    await app.until(`document.getElementById("work-item-error").textContent === ${JSON.stringify(APPROVAL_MOVED)}`, "the refusal in the form");
+    await says(ASKED, [true, SECOND, false], "the new command, its box clear");
+    expect([existsSync(worktree), await value<boolean>(`document.getElementById("work-item-create").disabled`)]).toEqual([false, false]);
+    await app.click("#work-item-approve");
+    await app.click("#work-item-create");
+    await closed("work-item-dialog");
+    await until(() => (ran(worktree) === "second\n" ? true : undefined), "the command's line in the new worktree", { read: () => ran(worktree) });
+    await openForm();
+    await app.until(`document.getElementById("work-item-setup").textContent === ${JSON.stringify(`Then runs: ${SECOND}`)}`, "the approved command in the form");
+    expect((await value<unknown[]>(ASKED))[0]).toBe(false);
+    await app.click("#work-item-cancel");
+    await closed("work-item-dialog");
+  });
+
+  it("takes the approval back and gives it in the repository's settings, refuses there a command that moved on with the new one shown, and then runs the command for the work item made without it (S5, S6)", async () => {
+    await openSettings();
+    await says(SHOWN, [true, SECOND, true], "the approved command, its box ticked");
+    await tickInSettings();
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    await openSettings();
+    await says(SHOWN, [true, SECOND, false], "the command, its approval taken back");
+    await tickInSettings();
+    names(FIRST);
+    await app.click("#settings-submit");
+    await app.until(`document.getElementById("settings-error").textContent === ${JSON.stringify(APPROVAL_MOVED)}`, "the refusal in the settings");
+    await says(SHOWN, [true, FIRST, false], "the new command, its box clear");
+    await tickInSettings();
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    await app.click(`#repositories button[data-work-item="1"]`);
+    await app.until(`${SETUP_SAYS} === ${JSON.stringify(UNAPPROVED_SAYS)}`, "the view of the work item made without the command");
+    await app.click("#view-detail section.setup button");
+    await until(() => (ran(without) === "first\n" ? true : undefined), "the command's line in the first worktree", { read: () => ran(without) });
+  });
+});
