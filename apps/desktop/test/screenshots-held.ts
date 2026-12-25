@@ -36,9 +36,7 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
       },
       "disk-held": async () => {
         await listed({ type: "setCaps", requestId: 1, diskKeptFree: KEPT_FREE });
-        const line = `#repositories button[data-work-item="${String(QUEUED_ID)}"]`;
-        await app.evaluate(`document.querySelector(${JSON.stringify(line)}).scrollIntoView({ block: "nearest" })`);
-        await app.click(line);
+        await openLine(QUEUED_ID);
         await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && ${FOOT}.startsWith("Waiting for disk space: ") && ${FOOT}.includes("${String(KEPT_FREE)} GB is kept free")`, `the view of ${QUEUED}, whose foot says that its stage waits for disk space while ${String(KEPT_FREE)} GB is kept free`);
       },
       "machine-hold": async () => {

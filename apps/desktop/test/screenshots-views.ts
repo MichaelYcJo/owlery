@@ -25,7 +25,7 @@ import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-word
 import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied, openLine } from "./screenshots-app";
+import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, place, QUEUED_ID, SHOWN_ID, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied, lineInSight, openLine } from "./screenshots-app";
 import { FINISHED_SAYS, OFFERED, UNREWRITTEN, UNREWRITTEN_PULL_REQUEST_NUMBER, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER , FAILING } from "./screenshots-scene";
 import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
@@ -120,7 +120,6 @@ const DRAFTS_SHOWN = "The run of package failed, and no draft stands|v0.3.1|proj
 const FAILING_ROWS = `[...document.querySelectorAll("#inbox-lines .failing-case")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".file").textContent, row.querySelector(".repo").textContent, String(row.querySelectorAll(".branch").length), [...row.querySelectorAll("button")].map((button) => button.textContent).join("+")].join("|")).join()`;
 /** What the scene's kept runs give the group (`FAILING`): one case, failed on two branches, with "Copy issue" alone. */
 const FAILING_SHOWN = `${FAILING.name}|${FAILING.file}|project|2|Copy issue`;
-const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 /** The count of the panes' tabs the view draws. */
 const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
 const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
@@ -169,8 +168,8 @@ const pressMenuItem = async (label: string): Promise<void> => {
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
-const openMenu = async (line: string): Promise<void> => {
-  await rightPress(line, "middle");
+const openMenu = async (id: number): Promise<void> => {
+  await rightPress(await lineInSight(id), "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
 
@@ -249,7 +248,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
     await app.until(`!document.getElementById("questions-screen").hidden && document.getElementById("questions-sentence").textContent === ${JSON.stringify(`${String(HANDED_QUESTIONS)} questions for ${String(HANDED_OVER.length)} work items`)} && [...document.querySelectorAll("#questions-screen .work-item-title")].map((title) => title.textContent).join("|") === ${JSON.stringify(HANDED_OVER.map(({ issue }) => `${issue.title}#${String(issue.number)}`).join("|"))} && document.querySelectorAll('#questions-screen fieldset.question input[type="radio"]:checked').length === ${String(HANDED_QUESTIONS)}`, "the question screen at the request, with each question's default chosen");
   },
   view: async () => {
-    await app.click(SIDEBAR_LINE);
+    await openLine(SHOWN_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup .setup-says")?.textContent.startsWith(${JSON.stringify(TAKEN_READY_SAYS)}) && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup taken ready, its issue among its facts, its approval line, whose framer's place is skipped, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
     // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
@@ -267,7 +266,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
     await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
   },
   parked: async () => {
-    await app.click(PARKED_LINE);
+    await openLine(1);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(PARKED)} && !document.getElementById("questions").hidden && document.querySelectorAll("#questions fieldset[data-question]").length === ${ASKED_OF_PARKED.length} && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("inspector")} .state-icon.waiting') && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.finished") && document.querySelector("#view-chain li.gate .command")?.textContent === ${JSON.stringify(GATE)} && [...document.querySelectorAll("#view-chain li.gate button")].map((button) => button.textContent).join() === "Show output" && document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(PARKED_OWED)}`, "the parked work item's view with its questions, its approval line, whose crafter's place counts its one commit of code and none of its records, the line of its broad gate, which passed, and the sentence of the reversal whose commit the hook refused");
     // The sentence of the word not committed stands above the decisions, past the column's first screen, which the questions fill, so the column is scrolled until the decisions are the last thing in it.
     await app.evaluate(`document.querySelector("#view-detail section.decisions").scrollIntoView({ block: "end" })`);
@@ -474,9 +473,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
     await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
   },
   resume: async () => {
-    // The sidebar's list stands scrolled to the work items the views before this one opened, past the queued work item's line, which the caption of the repositories then covers.
-    await app.evaluate(`document.querySelector(${JSON.stringify(QUEUED_LINE)}).scrollIntoView({ block: "nearest" })`);
-    await app.click(QUEUED_LINE);
+    await openLine(QUEUED_ID);
     // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
     await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
@@ -485,7 +482,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   },
   conversations: async () => {
     // The queued work item's view's head opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
-    await app.click(QUEUED_LINE);
+    await openLine(QUEUED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
     await app.click("#pane-buttons button[data-list]");
     await dialogOpen("conversations-dialog");
@@ -496,12 +493,12 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   },
   menu: async () => {
     await show.inbox();
-    await openMenu(SIDEBAR_LINE);
+    await openMenu(SHOWN_ID);
   },
   route: async () => {
     // "Route…" of the menu of the work item made on "Review only" opens its route dialog on that route, with its fields once the plan of the repository answered.
     await show.inbox();
-    await openMenu(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+    await openMenu(REVIEWED_ID);
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Route…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
     await dialogOpen("route-dialog");
@@ -627,7 +624,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   },
   delete: async () => {
     await show.inbox();
-    await openMenu(QUEUED_LINE);
+    await openMenu(QUEUED_ID);
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
     const queued = (await listed()).workItems.find((item) => item.title === QUEUED);
@@ -642,7 +639,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   archive: async () => {
     // "Archive" of the shown work item's menu opens the archive dialog on "Remove the folder", once the plan of the archive answered: what it keeps, the ignored folders the setup copied from the main checkout, which it leaves out with their sizes, what it frees, and its running pane.
     await show.inbox();
-    await openMenu(SIDEBAR_LINE);
+    await openMenu(SHOWN_ID);
     await pressMenuItem("Archive");
     await app.until(`document.getElementById("sessions-dialog").open && document.getElementById("archive-remove").checked && document.getElementById("archive-keeps").textContent.startsWith("Keeps ") && [...document.querySelectorAll("#archive-left-out .path")].some((path) => path.textContent === "node_modules/") && document.getElementById("archive-frees").textContent.startsWith("Frees about ") && document.querySelectorAll("#sessions-list li").length > 0`, `the archive dialog of ${SHOWN} on "Remove the folder", with what it keeps, node_modules/ left out with its size, what it frees and its running pane`);
   },

@@ -28,6 +28,7 @@ export const mergeLeftViews: { show: Record<MergeLeftView, () => Promise<void>>;
   show: {
     "merge-left": async () => {
       await open();
+      await app.until(`[...document.querySelectorAll("#back .stage")].length > 0`, `the inspection sheet of ${MERGE_LEFT} drawn`);
       await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
     },
     "merge-left-line": async () => {
