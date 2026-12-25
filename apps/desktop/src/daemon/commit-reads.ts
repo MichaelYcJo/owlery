@@ -59,7 +59,7 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`worktree-setup.ts#gitWith`).
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#gitWith`).
     child.stdin?.on("error", () => {});
     child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
   });
