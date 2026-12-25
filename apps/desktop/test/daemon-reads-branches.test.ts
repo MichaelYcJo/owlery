@@ -309,7 +309,7 @@ describe("the inbox", () => {
     await c.until(() => (heldAs(c) === null ? true : undefined));
   });
 
-  it("tells a client that a work item's folder is back where its `ready` alone said that the folder was gone (#1225)", async () => {
+  it.each(["came back", "stayed away"])("tells every client of a work item's folder that %s, where one client's `ready` alone said that the folder was gone (#1225)", async (moved) => {
     const { repo, root, base } = repository();
     const { url } = await daemon({ worktreesRoot: root, commitPollMs: 600_000, readyWaitMs: 0 });
     const c = await client(url);
@@ -318,15 +318,16 @@ describe("the inbox", () => {
     const { id, worktree } = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     await listsRead(c);
     const gone = `The folder of work item ${String(id)} is gone: ${worktree}.`;
-    // The hello's read is held at git until the folder is back, so the `ready` goes out before that read compares what was told.
+    // The hello's read is held at git until its `ready` has come, so the `ready` goes out before that read compares what was told.
     const held = heldGit(base, READ_OF_THE_BRANCHES);
     renameSync(worktree, `${worktree}.away`);
     const late = await client(url);
     await late.message("ready");
     expect([heldAs(late), heldAs(c)]).toEqual([gone, null]);
-    renameSync(`${worktree}.away`, worktree);
+    if (moved === "came back") renameSync(`${worktree}.away`, worktree);
     held.release();
-    await late.until(() => (heldAs(late) === null ? true : undefined));
+    const now = moved === "came back" ? null : gone;
+    await late.until(() => (heldAs(late) === now && heldAs(c) === now ? true : undefined));
   });
 
   it("tells every client that a work item's folder is back where one client alone was told so (#1225)", async () => {
