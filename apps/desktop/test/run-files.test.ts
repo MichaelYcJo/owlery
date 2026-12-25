@@ -9,9 +9,11 @@
 // grant's rule, whose readings of a path the call's names share, is
 // `role-grants.test.ts`'s. Each case that reads a worktree runs git in a
 // temporary repository.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall, withRunFiles } from "../src/daemon/run-files";
 import { dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { ownPath } from "./own-repository";
@@ -19,6 +21,7 @@ import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -28,6 +31,22 @@ function writes(folder: string, files: Record<string, string>): void {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
+}
+
+/** Writes a repository's index by hand, with the one path, which git itself would refuse to put there where it holds a part `..`. */
+function indexes(repo: string, path: string): void {
+  const name = Buffer.from(path);
+  const head = Buffer.alloc(12);
+  head.write("DIRC");
+  head.writeUInt32BE(2, 4);
+  head.writeUInt32BE(1, 8);
+  const entry = Buffer.alloc(Math.ceil((62 + name.length + 1) / 8) * 8);
+  entry.writeUInt32BE(0o100644, 24);
+  Buffer.from("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "hex").copy(entry, 40);
+  entry.writeUInt16BE(name.length, 60);
+  name.copy(entry, 62);
+  const body = Buffer.concat([head, entry]);
+  writeFileSync(join(repo, ".git", "index"), Buffer.concat([body, createHash("sha1").update(body).digest()]));
 }
 
 /** Commits everything the folder holds. */
@@ -290,15 +309,70 @@ describe("what a stage did to the files of the class (#469)", () => {
       return join(base, name);
     };
     const ran = (): boolean[] => ["monitor", "fetch"].map((name) => existsSync(join(base, `${name}-ran`)));
+    // The daemon's git, as one that does not read the variable `unread`.
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const older = (unread: string): void => {
+      mkdirSync(join(base, unread));
+      writeFileSync(join(base, unread, "git"), `#!/bin/sh\nunset ${unread}\nexec '${real}' "$@"\n`);
+      chmodSync(join(base, unread, "git"), 0o755);
+      vi.stubEnv("PATH", `${join(base, unread)}:${process.env.PATH ?? ""}`);
+    };
     // Git reads the ignore file from the index, whose object only a fetch would give.
     git(folder, "update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},.gitignore`);
     git(folder, "update-index", "--skip-worktree", ".gitignore");
-    for (const [key, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.url", repo], ["remote.origin.promisor", "true"], ["remote.origin.uploadpack", command("fetch")], ["core.fsmonitor", command("monitor")]] as const) git(folder, "config", key, value);
-    expect([...(await readRunFiles(repo)).files.keys()]).toEqual([".claude/worktrees/a/.mcp.json"]);
-    expect(ran()).toEqual([false, false]);
+    for (const [key, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.url", repo], ["remote.origin.promisor", "true"], ["remote.origin.uploadpack", command("fetch")], ["protocol.file.allow", "always"], ["core.fsmonitor", command("monitor")]] as const) git(folder, "config", key, value);
+    // Each guard on the fetch holds alone.
+    for (const unread of ["GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL"]) {
+      older(unread);
+      expect([...(await readRunFiles(repo)).files.keys()], unread).toEqual([".claude/worktrees/a/.mcp.json"]);
+      expect(ran(), unread).toEqual([false, false]);
+      vi.unstubAllEnvs();
+    }
     // The same listing without the guards runs both, so neither having run says that the guards held.
     git(folder, "ls-files", "--others", "--exclude-standard");
     expect(ran()).toEqual([true, true]);
+  });
+
+  it("reads no path of the index that leaves its folder, by `..` or past a link, in the worktree or in a checkout below `.claude/worktrees/`, and names one put there by its path alone (N6)", async () => {
+    // A read that opened the file outside would pass the bound first.
+    const bound = { entries: 50, bytes: 5_000 };
+    const outside = "x".repeat(10_000);
+    const past = (folder: string, to: string): void => {
+      mkdirSync(join(folder, "q/.vscode"), { recursive: true });
+      symlinkSync(to, join(folder, "q/.vscode/k"));
+      git(folder, "update-index", "--add", "--cacheinfo", "100644,e69de29bb2d1d6434b8b29ae775ad8c2e48c5391,q/.vscode/k/secret.txt");
+    };
+    const cases: [string, string, (folder: string, up: string) => void, string[]][] = [
+      ["`..` in the worktree", "", (folder, up) => indexes(folder, `x/.vscode/../${up}../person/secret.txt`), []],
+      ["`..` in a checkout", ".claude/worktrees/a", (folder, up) => indexes(folder, `x/.vscode/../${up}../person/secret.txt`), []],
+      ["a link in the worktree", "", (folder, up) => past(folder, `../../${up}person`), ["q/.vscode/k"]],
+      ["a link in a checkout", ".claude/worktrees/a", (folder, up) => past(folder, `../../${up}person`), [".claude/worktrees/a/q/.vscode/k"]],
+    ];
+    for (const [name, place, puts, held] of cases) {
+      const { base, repo } = repository();
+      const folder = join(repo, place);
+      writes(base, { "person/secret.txt": outside });
+      if (place !== "") git(repo, "init", "--quiet", folder);
+      const first = await readRunFiles(repo, [], bound);
+      puts(folder, "../".repeat(place === "" ? 1 : 4));
+      const before = await readRunFiles(repo, first.files.keys(), bound);
+      expect([...before.files.keys()], name).toEqual(held);
+      // The index of a checkout is not the one a person's commit of this worktree takes.
+      expect((await runFileEdits(repo, first, before)).filter(({ is }) => is === "staged").length, name).toBe(place === "" ? 1 : 0);
+      writes(base, { "person/secret.txt": `${outside}changed` });
+      expect(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys(), bound)), name).toEqual([]);
+    }
+  });
+
+  it("reads no file of an earlier read whose folder became a link that leads outside the worktree, and names it as removed (N6)", async () => {
+    const { base, repo } = repository();
+    writes(base, { "person/.vscode/tasks.json": "x".repeat(10_000) });
+    writes(repo, { "web/.vscode/tasks.json": "{}\n" });
+    const before = await readRunFiles(repo);
+    rmSync(join(repo, "web"), { recursive: true });
+    symlinkSync(join(base, "person"), join(repo, "web"));
+    const after = await readRunFiles(repo, before.files.keys(), { entries: 50, bytes: 5_000 });
+    expect((await runFileEdits(repo, before, after)).map(({ path, is }) => `${path} ${is}`)).toEqual(["web/.vscode/tasks.json removed"]);
   });
 
   it("leaves out the objects and the logs behind a link to the repository's git folder, and reads a link that leads to one of them (N6)", async () => {
@@ -311,15 +385,15 @@ describe("what a stage did to the files of the class (#469)", () => {
     expect(held).toEqual(expect.arrayContaining([".idea/HEAD", ".idea/held/logs/a", ".vscode/tasks.json"]));
   });
 
-  it("names no file whose mode alone changed, in the index or in a commit, and one that differs in its last byte alone", async () => {
+  it("names no file whose mode alone changed, in the index or in a commit, and one that differs in its last byte alone, and says of one whose text changed in the worktree and whose mode alone a commit changed that no commit changes it", async () => {
     const long = "x".repeat(300_000);
-    const edits = await staged({ ".zshrc": "a\n", ".profile": "p\n", ".mcp.json": `${long}a` }, nothing, (repo) => {
-      git(repo, "update-index", "--chmod=+x", ".profile");
+    const edits = await staged({ ".zshrc": "a\n", ".profile": "p\n", ".mcp.json": `${long}a`, ".idea/run.xml": "run\n" }, nothing, (repo) => {
+      git(repo, "update-index", "--chmod=+x", ".profile", ".idea/run.xml");
       git(repo, "commit", "--quiet", "-m", "let it run");
       git(repo, "update-index", "--chmod=+x", ".zshrc");
-      writes(repo, { ".mcp.json": `${long}b` });
+      writes(repo, { ".mcp.json": `${long}b`, ".idea/run.xml": "run it\n" });
     });
-    expect(short(edits)).toEqual([".mcp.json changed none"]);
+    expect(short(edits)).toEqual([".idea/run.xml changed none", ".mcp.json changed none"]);
   });
 
   it("names a file or a folder's file that a link of the class leads to in the repository's git folder, which stands outside a linked worktree, where the stage changes its bytes alone (N6)", async () => {

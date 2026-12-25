@@ -33,6 +33,13 @@ state: closed
 closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `9d5eb392f`: passed on 2026-12-25 in 3.3 minutes, with real sessions on the person's login. The file tool's write was named on the working stage and in the phase's decision, and the phase that wrote no such file named nothing
 ```
 
+```aicd
+unverified: 5
+item: The run on the real path of row 2, again over the fix pass of round 3: the read before and after a stage takes a path git lists only where it stands below its folder
+answerer: before the preflight: the orchestrator, with `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; the run puts no such path in an index, which cases on real git repositories hold
+state: open
+```
+
 ## Not done
 
 Whether the installed Claude Code can say that a call failed after the call wrote its file was not read: the name then leaves the line, and the decision at the stage's end still names the file.

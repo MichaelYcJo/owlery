@@ -92,9 +92,20 @@ async function listedBy(folder: string, env?: NodeJS.ProcessEnv): Promise<string
   return listed.flatMap(nul).map((path) => path.replace(/\/$/u, ""));
 }
 
-/** What git lists in a checkout that stands inside the worktree, or null where git cannot list it or reads the folder as part of another checkout. A stage may have written its configuration, so git runs none of its commands: no monitor of files, and no fetch of an object it lacks. */
+/** Whether a path git lists in a folder, or an earlier read held there, stands below that folder by its own parts: it is not absolute, holds no part `..`, and no folder above the entry is a link. The index holds any path a command put there, and a folder may have become a link since the earlier read. The entry itself may be a link, which the read holds by its own rule. */
+async function standsBelow(folder: string, path: string): Promise<boolean> {
+  const parts = path.split("/");
+  if (isAbsolute(path) || parts.includes("..")) return false;
+  for (let above = 1; above < parts.length; above += 1) {
+    const entry = await lstat(join(folder, ...parts.slice(0, above))).catch(() => null);
+    if (entry?.isSymbolicLink()) return false;
+  }
+  return true;
+}
+
+/** What git lists in a checkout that stands inside the worktree, or null where git cannot list it or reads the folder as part of another checkout. A stage may have written its configuration, so git runs none of its commands: no monitor of files, and no fetch of an object it lacks. A git that does not read `GIT_NO_LAZY_FETCH` is held from the fetch by `GIT_ALLOW_PROTOCOL`, which names no transport and stands above each `protocol.*` of a configuration. */
 async function checkoutLists(folder: string): Promise<string[] | null> {
-  const env = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
+  const env = { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" };
   try {
     const printed = await git(folder, ["rev-parse", "--path-format=absolute", "--show-toplevel"], undefined, env);
     return (await realpath(printed.replace(/\n$/u, ""))) === (await realpath(folder)) ? await listedBy(folder, env) : null;
@@ -116,7 +127,8 @@ const GIT_GROWS: ReadonlySet<string> = new Set(["objects", "logs"]);
  * git ignores whole, such as `node_modules`, or that is a repository of its
  * own is not walked. `stood` are the paths an earlier read
  * held, which are read even where git lists them no more, as where a stage
- * made the folder above them a repository. What the index holds of the class
+ * made the folder above them a repository. A path that leaves the folder it
+ * was listed in, by `..` or past a link, is not read. What the index holds of the class
  * is read beside the files, since a person's commit takes the index as it is.
  *
  * A file is read by its bytes. A link is read by its text and, where it leads
@@ -169,7 +181,7 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
     const below = stands.filter((name) => foldedPart(name) !== ".git");
     const checkout = below.length < stands.length && isCheckoutPlace(path) ? await checkoutLists(folder) : null;
     if (checkout !== null) {
-      for (const from of checkout) if (isRunFile(from)) await visits(`${path}/${from}`, `${at}/${from}`, through);
+      for (const from of checkout) if (isRunFile(from) && (await standsBelow(folder, from))) await visits(`${path}/${from}`, `${at}/${from}`, through);
       return;
     }
     // Only a link leads the walk into a git folder.
@@ -195,7 +207,7 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
     counts(target.size);
     files.set(path, { is: await hashOf(text, real), at: inGit ? [at] : [at, to] });
   };
-  for (const path of [...listed, ...stood]) if (isRunFile(path)) await visits(path, path, []);
+  for (const path of [...listed, ...stood]) if (isRunFile(path) && (await standsBelow(top, path))) await visits(path, path, []);
   return { head, merging, files, staged: await stagedOf(worktree) };
 }
 
@@ -235,11 +247,11 @@ export interface RunEdit {
   carried: RunCarried;
 }
 
-/** Each path that differs between the trees of two commits, with whether the later one holds it with another text, a rename as its two paths. */
+/** Each path whose text differs between the trees of two commits, with whether the later one holds it, a rename as its two paths and none whose mode alone differs. */
 async function differs(worktree: string, from: string, to: string): Promise<Map<string, boolean>> {
   if (from === to) return new Map();
   const entries = rawEntries(await git(worktree, ["diff-tree", "-r", "-z", "--no-renames", from, to], BRANCH_OUTPUT_BYTES));
-  return new Map(entries.map(({ path, letter, modeAlone }) => [path, letter !== "D" && !modeAlone]));
+  return new Map(entries.flatMap(({ path, letter, modeAlone }): [string, boolean][] => (modeAlone ? [] : [[path, letter !== "D"]])));
 }
 
 /** The paths of `asked` git ignores and tracks not, and null for each path git cannot say it of, such as one below a link or in a submodule. */
