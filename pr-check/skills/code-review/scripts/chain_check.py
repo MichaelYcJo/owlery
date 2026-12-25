@@ -215,8 +215,8 @@ proofer's judgment at review.
 
 A refusal of a line inside a block of a round record, `inspection.md` or
 `trail/gate.md`, of an operation of `## Rule changes`, and of a line of
-`pr.md` ends with the release of Owlery this check is and the releases the work item's records name
-as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
+`pr.md` ends with the release of Owlery this check is and the releases the
+work item's records name as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
 release writes does not read as a mistake in the record. A refusal of the
 Markdown around them, such as a fence that never closes or a comment line, and
 one of a state, such as an inspection that lapsed, ends with no such sentence.

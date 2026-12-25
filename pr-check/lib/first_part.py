@@ -30,7 +30,7 @@ record its path names is not read here.
 body. `open_rows` reads the rows of `gaps.md` that are open, each an `aicd`
 block, in the keys of the closing memo's form
 (`apps/desktop/src/daemon/closing-memo.ts` is the daemon's reader). It leaves
-out a row whose `answerer:` opens with the broad gate's run (`BROAD_RUN`):
+out a row whose `answerer:` opens with `the broad run` or `the broad gate`:
 `chain_check.py#broad_gate`, or the check on GitHub that `Test runner` names,
 answers that one itself, and a notice of it would stand on nearly every pull
 request.
@@ -55,12 +55,12 @@ _BETWEEN = r"[ \t.,]+(?:and[ \t.,]+)?"
 ISSUES = re.compile(rf"{_REFERENCE}(?:{_BETWEEN}{_REFERENCE})*\.?")
 CLOSES = re.compile(r"[Cc]loses #")
 QUOTE = re.compile(r'- ".+" \(`[^`]+`.*\)')
-_LINK = r"(?:https?://\S+|\[[^\]]{1,60}\]\(https?://\S+\))"
 ATTRIBUTIONS = re.compile(
     r"(?:[^\w\[]|_)*(?:"
-    rf"Generated (?:with|by) (?:{_LINK}|[A-Z]\w*(?: [A-Z]\w*)*)"
-    rf"|[A-Za-z]+(?:-[A-Za-z]+)+: (?:{_LINK}|[^<>]{{1,60}} <[^<>\s]+@[^<>\s]+>)"
-    rf"|{_LINK}"
+    r"(?:Generated (?:with|by) |[A-Za-z]+(?:-[A-Za-z]+)+: )?"
+    r"(?:https?://\S+|\[[^\]]{1,60}\]\(https?://\S+\))"
+    r"|Generated (?:with|by) [A-Z]\w*(?: [A-Z]\w*)*"
+    r"|[A-Za-z]+(?:-[A-Za-z]+)+: [^<>]{1,60} <[^<>\s]+@[^<>\s]+>"
     r")[\W_]*"
 )
 
@@ -87,7 +87,6 @@ STATE = "state:"
 CLOSURE = "closure:"
 GROUNDS = "grounds:"
 OPEN = "open"
-BROAD_RUN = re.compile(r"the broad (?:run|gate)\b")
 NOTHING = "none"
 _TEXT = fields.Spec(r"\S.*", fields.AT_MOST_ONE, "it takes text")
 MEMO_BLOCK = fields.Kind(
@@ -179,6 +178,8 @@ def open_rows(memo):
         lacks = next((k for k in (ITEM, ANSWERER, STATE) if k not in said), None)
         if lacks is not None:
             unread.append((block.line, LACKS.format(number=number, key=lacks)))
-        elif said[STATE] == OPEN and not BROAD_RUN.match(said[ANSWERER]):
+        elif said[STATE] == OPEN and not re.match(
+            r"the broad (?:run|gate)\b", said[ANSWERER]
+        ):
             rows.append((number, said[ITEM], said[ANSWERER]))
     return rows, sorted(unread)

@@ -214,7 +214,8 @@ def parse(text, policy_root):
     operation's word or a word alone, or with the name of a field. It goes to
     `unread` at its heading (`NO_OPERATION`) and nothing is refused for it, an
     empty section among them. Any other section is held to the form whole, so
-    an operation whose line is misspelt is refused and not lost. A section with a comment line, or with a fence
+    an operation whose line is misspelt is refused and not lost. A section
+    with a comment line, or with a fence
     that never closes, is refused whatever else it holds, since either hides
     lines from the reader. In a section that holds an operation, a first line that
     opens like the no-change block and is not it goes to `unread` too
