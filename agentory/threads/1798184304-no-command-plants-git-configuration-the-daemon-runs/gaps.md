@@ -18,5 +18,5 @@ state: open
 
 ## Not done
 
-- The merge of the base (`take-base.ts#mergeBase`) enters a submodule through the `git stash create` git starts for it, and no option of git's stops it. It is left as it is: it runs between stages, where phase 3's read stands before each git that enters a submodule, and `trail/phases/phase-1.md` names it for that phase.
+- The merge of the base (`take-base.ts#mergeBase`) enters a submodule through the `git stash create` git starts for it, and `git merge` takes no `--ignore-submodules`; only `submodule.<name>.ignore=dirty`, given for each submodule by name, kept it out. It is left as it is: it runs between stages, where phase 3's read stands before each git that enters a submodule, and `trail/phases/phase-1.md` names it for that phase.
 - Two fetches of the repository's own folder, `daemon-releases.ts` in its case `fetch` and `release-close-github.ts`, pass no `--no-recurse-submodules`, so git may fetch inside a submodule of that checkout and run the `core.sshCommand` its configuration names. This was read and not run. The folder is no worktree a role session writes, and phase 2 refuses a command that folder's `modules`.
