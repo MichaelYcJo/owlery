@@ -17,7 +17,6 @@ import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
 import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds } from "../src/daemon/request-hold";
 
-const NOW = Date.UTC(2026, 11, 9, 12);
 const REQUEST = 4;
 const STAGE = { kind: "frame", round: 0, state: "finished", failure: null, headlessId: 1, startedAt: 1, endedAt: 2 } as unknown as Chain["stages"][number];
 const RESTING: Chain = { state: "rested", says: "The work item waits for its request's other work items to be framed: Second.", stages: [STAGE], since: 1, waits: "request" };
