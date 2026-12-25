@@ -20,19 +20,16 @@ describe("the notes of what reached the page of the built app", () => {
     return at;
   }
 
-  /** Reads that a wait for the card runs out with a message `says` matches. */
-  async function missesTheCard(says: RegExp): Promise<void> {
-    // A bound shorter than `STATE_MS` whose running out is the fact.
-    await expect(withNotes(app, () => app.until(CARD_SHOWN, "the card of the address", 500))).rejects.toThrow(says);
-  }
+  /** A wait for the card that ends with the notes where it runs out. Its bound is shorter than `STATE_MS`, since its running out is the fact. */
+  const cardComes = (): Promise<void> => withNotes(app, () => app.until(CARD_SHOWN, "the card of the address", 500));
 
   it("names a press of a key, on a link and on a row with none", async () => {
     await ontoTheLink();
     await app.key("body", KEYS.Escape);
-    await missesTheCard(/; at \d+ ms a link came under the pointer; .*at \d+ ms a press of the key Escape/);
+    await expect(cardComes()).rejects.toThrow(/; at \d+ ms a link came under the pointer; .*at \d+ ms a press of the key Escape/);
     await pointAway();
     await app.key("body", KEYS.Escape);
-    await missesTheCard(/, the page saw at \d+ ms a press of the key Escape$/);
+    await expect(cardComes()).rejects.toThrow(/, the page saw at \d+ ms a press of the key Escape$/);
   });
 
   it("names a press of the mouse", async () => {
@@ -40,7 +37,7 @@ describe("the notes of what reached the page of the built app", () => {
     // The press is sent as the page stands: the pointer rests on the link already.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
-    await missesTheCard(/; at \d+ ms a link came under the pointer; .*at \d+ ms a press of the mouse/);
+    await expect(cardComes()).rejects.toThrow(/; at \d+ ms a link came under the pointer; .*at \d+ ms a press of the mouse/);
   });
 
   it("names a move of another to the place the harness's pointer rested at before", async () => {
@@ -49,6 +46,6 @@ describe("the notes of what reached the page of the built app", () => {
     // The main process sends the move, as the system does one of a person's.
     await app.evaluateMain(`void electron.BrowserWindow.getAllWindows()[0].webContents.sendInputEvent(${JSON.stringify({ type: "mouseMove", x: Math.floor(rest.x), y: Math.floor(rest.y) })})`);
     await app.until(`!(${OVER_LINK}) && !(${CARD_SHOWN})`, "no link under the pointer, and no card, at the move");
-    await missesTheCard(new RegExp(`a move of the pointer to ${Math.floor(rest.x)}, ${Math.floor(rest.y)}, which the harness did not send; at \\d+ ms the link under the pointer went`));
+    await expect(cardComes()).rejects.toThrow(new RegExp(`a move of the pointer to ${Math.floor(rest.x)}, ${Math.floor(rest.y)}, which the harness did not send; at \\d+ ms the link under the pointer went`));
   });
 });

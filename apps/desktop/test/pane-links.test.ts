@@ -492,7 +492,7 @@ describe("a terminal pane's basics in the built app", () => {
     await pointAt(9, 0);
     await app.until(CARD_SHOWN, "the card of the address");
     await app.key("body", KEYS.Escape);
-    // An act of the page's own stands for the system's here: a window of the suite is never hidden.
+    // An event the case dispatches stands for the system's here, and the window stays shown.
     await app.evaluate(`void [1, 2].forEach(() => document.dispatchEvent(new Event("visibilitychange")))`);
     await movesInOneTask([[30, EMPTY_ROW]]);
     const pane = await openPane("Shell");

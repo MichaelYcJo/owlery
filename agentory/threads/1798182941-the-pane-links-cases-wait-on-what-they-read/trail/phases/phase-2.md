@@ -11,7 +11,7 @@
 - The page is given its notes as the harness takes the pointer off the links, and not at the app's start, so the start is as it was and a page loaded again gets them the same way. A miss before that says that the page holds no notes.
 - A move is the harness's where it stands at a point the harness sent a mouse event to since then, or at the last point before. `apps/desktop/test/built-app.ts` keeps those points where every event of the harness passes. A move a case makes with the page's own code reads as such.
 - An event that comes again and again with no other between is one entry, with its count and its last time.
-- The page's visibility is held by an event the case dispatches in the page, since no case hides the window. Output, a replay, the sizes, the moves and the pointer's leaving are held by real ones.
+- The page's visibility is held by an event the case dispatches in the page, and the window stays shown. Output, a replay, the sizes, the moves and the pointer's leaving are held by real ones.
 
 **What a resize does, seen in N1's case:** the link under the resting pointer goes with the window's change of size, noted just before the two sizes, and it had not come back when the wait ran out 0.3 s later. This is one of the ways a card can be missed, and no run shows that #1681 met it.
 
