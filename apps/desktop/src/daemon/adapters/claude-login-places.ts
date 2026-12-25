@@ -25,9 +25,9 @@ export interface CommandReads {
  * Code's own places refused beside them, where `home` is the session's home
  * and `named` the other config folders the adapter knows, the one the
  * person's login shell names and the session's own, each null where there is
- * none. Of each config folder its snapshots are read again. In the folder of an account Owlery made they are a link into the
- * person's own config folder (`claude-accounts.ts#LINKED_NAMES`), so they
- * are named both by the link's own path, through which Claude Code 2.1.329
+ * none. Of each config folder its snapshots are read again. In the folder of
+ * an account Owlery made they are a link into the person's own config folder
+ * (`claude-accounts.ts#LINKED_NAMES`), so they are named both by the link's own path, through which Claude Code 2.1.329
  * and 2.1.332 each ran a command from the snapshot, and by where the link
  * leads, which can stand in another refused folder. `own` are the session's
  * worktree and its repository's git folder, each read again where a refused

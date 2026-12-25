@@ -1,12 +1,13 @@
-// The places where a person's credentials stand on this machine, which the
-// commands of every role session are refused every read in
-// (docs/architecture.md, "Agent adapters"): what a command prints reaches the
-// session's answer, and from there the records the daemon commits. The list
-// holds no login of an agent that has an adapter, which only that adapter can
-// name, as `adapters/claude-login-places.ts` does for Claude Code, and no
-// folder of an account, which the roles' subject adds from the store. It is a
-// sample of where a login can stand, and a login kept anywhere else stays
-// readable to a command. The roles' subject gives the places to each launch beside the run
+// The usual places of a person's credentials on this machine, which the
+// commands of every role session are refused every read in, but for what a
+// launch gives back (docs/architecture.md, "Agent adapters"): what a command
+// prints can reach the session's answer, and from there the records the daemon
+// commits. The list names no file or folder that is an agent's own where that
+// agent has an adapter, which only the adapter can name, as
+// `adapters/claude-login-places.ts` does for Claude Code, and no folder of an
+// account, which the roles' subject adds from the store. It is a sample of
+// where a login can stand, and a login kept anywhere else stays readable to a
+// command. The roles' subject gives the places to each launch beside the run
 // folder (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`). Nothing
 // here opens a file or lists a folder: a place is only resolved to its real
 // path.
@@ -16,7 +17,7 @@ import { basename, dirname, isAbsolute, join, sep } from "node:path";
 
 /** The places, each a path under the person's home, whether or not it stands there. */
 export const CREDENTIAL_PLACES: readonly string[] = [
-  // What Claude Code's own sandbox hides from version 2.1.341 on (its sandbox reference, read 2026-12-25). They are named here because the versions before that one are supported.
+  // Places Claude Code's own sandbox hides from version 2.1.341 on (its sandbox reference, read 2026-12-25). They are named here because the versions before that one are supported.
   ".ssh",
   ".gnupg",
   ".aws",
@@ -26,7 +27,7 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   ".vault-token",
   ".terraform.d/credentials.tfrc.json",
   ".terraformrc",
-  // The logins that reference leaves readable, because everyday commands reach a host with them. A role session's command reaches no host but the loopback, so none of them serves it.
+  // The logins that reference leaves readable, because everyday commands reach a host with them. A role session's command reaches no host but the loopback, so they serve it only for a server on this machine, and a step that needs one is left to the person.
   ".kube",
   ".docker/config.json",
   ".npmrc",
@@ -34,9 +35,9 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   ".netrc",
   ".git-credentials",
   ".config/git/credentials",
-  // The files of the system's keychains.
+  // The person's keychain files.
   "Library/Keychains",
-  // The sign-in of Codex, which a person runs in a pane and which has no adapter. The file alone: the rest of the folder is no credential.
+  // The sign-in of Codex, which a person runs in a pane and which has no adapter. The file alone, so the rest of the folder stays readable.
   ".codex/auth.json",
 ];
 

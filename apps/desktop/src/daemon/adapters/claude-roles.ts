@@ -111,7 +111,7 @@ const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
 };
 
 /** What every role session's head says of the reads its commands are refused, whatever its grant: the places the daemon names (`../credential-places.ts`) and those of Claude Code's own (`claude-login-places.ts`). */
-const COMMANDS_READ = "The system also refuses their reads of the places where the person's credentials stand, such as `.ssh`, `.npmrc` and the `.claude` folder of the home: where a step needs a file there, say in your report which step needed it.";
+const COMMANDS_READ = "The system also refuses their reads of the places where the person's credentials stand, such as `.ssh`, `.npmrc` and the `.claude` folder of the home: where a step needs a file there, say in your report which step needed it. Yarn 1 runs no script while the home holds an `.npmrc`: call it as `yarn --no-default-rc`, and where a script calls `yarn` itself, run that script's commands yourself, since the flag does not reach them.";
 
 /**
  * What a role session's head says of where its file tools write, by the
