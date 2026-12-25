@@ -37,6 +37,26 @@ export const BATCH_WAITS = "The work item waits for the answers of its batch, on
 /** Why no chain starts for a work item whose record holds an open question outside its batch. */
 export const QUESTIONS_WAIT = "The work item waits for the answers to its open questions. Answer them first.";
 
+/**
+ * A refusal of a chain's start that is a wait, which the answers end: what
+ * the start waits for, and the sentence a window shows. `request`: another
+ * work item of the request holds an open question of its batch or no batch yet
+ * (`StartReads.batchHeld`). `questions`: the work item's own record holds an
+ * open question (`BATCH_WAITS`, `QUESTIONS_WAIT`). A reader tells a wait from
+ * any other refusal by this value, and not by the sentence.
+ */
+export interface StartWait {
+  waits: "request" | "questions";
+  says: string;
+}
+
+/** What a start that a wait refuses throws (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the wait's sentence as its message. */
+export class StartWaits extends Error {
+  constructor(readonly wait: StartWait) {
+    super(wait.says);
+  }
+}
+
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {
   worktree: string;
@@ -102,7 +122,8 @@ export interface StartReads<H extends RefusedHeld> {
 /**
  * Why a chain cannot start for a work item something can run in
  * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a window
- * shows as it is, or null where it can. The first of these that holds is
+ * shows as it is, or as a `StartWait` with that sentence where the reason is
+ * a wait, or null where it can. The first of these that holds is
  * the reason: a chain of the work item is running; a session of it is
  * working; its pull request merged, which leaves no step of its route to run;
  * the person chose the direct route for it, in the "New work item"
@@ -150,7 +171,7 @@ export interface StartReads<H extends RefusedHeld> {
  * check before it passed, and the head is read on its own only where the
  * read of where the worktree stands gave none.
  */
-export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | null> {
+export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | StartWait | null> {
   const held = reads.workItem(workItemId);
   if (!held) return `no work item ${String(workItemId)}`;
   const { worktree, branch } = held.item;
@@ -202,11 +223,11 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   const record = directory === undefined ? null : reads.record(directory);
   // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
   if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {
-    if (record.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return BATCH_WAITS;
+    if (record.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return { waits: "questions", says: BATCH_WAITS };
     const requestWaits = reads.batchHeld(workItemId);
-    if (requestWaits !== null) return requestWaits;
+    if (requestWaits !== null) return { waits: "request", says: requestWaits };
   }
-  if (record !== null && record.questions.some((question) => question.state.is === "open")) return QUESTIONS_WAIT;
+  if (record !== null && record.questions.some((question) => question.state.is === "open")) return { waits: "questions", says: QUESTIONS_WAIT };
   return null;
 }
 

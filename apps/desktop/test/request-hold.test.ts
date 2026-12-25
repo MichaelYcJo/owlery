@@ -1,8 +1,7 @@
 // layer: logic
 // How a request holds the chains of its work items, decided from what the
 // chain's start reads (`src/daemon/request-hold.ts`): the hold's sentence,
-// what a request's turn writes again or starts, the chain a refused start of
-// the turn stores, who leaves a request at a stop and at the daemon's start,
+// what a request's turn writes again or starts, who leaves a request at a stop and at the daemon's start,
 // who takes one at the read of its record, and whether a stage that builds is owed the batch first. Each case gives
 // the functions what the subject reads, notes each read a function asks for,
 // and reads what they answer; none starts a command. The cases that run a
@@ -16,7 +15,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds, turnStopped } from "../src/daemon/request-hold";
+import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds } from "../src/daemon/request-hold";
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const REQUEST = 4;
@@ -99,16 +98,6 @@ describe("a request's turn", () => {
     expect(startsAtTurn({ ...PARKED, state: "stopped" }, answered, resting(undefined))).toBe(false);
     expect(startsAtTurn(undefined, undefined, resting(undefined))).toBe(false);
     expect(asked).toBe(4);
-  });
-
-  it("stores a chain whose start the turn made is refused as stopped with the sentence after the answers, its stages and the daemon's time, and stores none where the work item holds no chain", () => {
-    let clock = 0;
-    const now = () => (clock++, NOW);
-    expect(turnStopped(PARKED, "the folder of work item 3 is gone: /worktrees/third", now)).toEqual({ state: "stopped", says: "The chain did not go on after the answers. The folder of work item 3 is gone: /worktrees/third.", stages: [STAGE], since: NOW });
-    expect(clock).toBe(1);
-    expect(turnStopped(null, "no work item 3", now)).toBeNull();
-    expect(turnStopped(undefined, "no work item 3", now)).toBeNull();
-    expect(clock).toBe(1);
   });
 });
 

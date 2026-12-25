@@ -108,8 +108,11 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
   };
 };
 
+/** What refuses a start: a sentence, or a wait with its sentence, or null where nothing does. */
+type Refused = Awaited<ReturnType<typeof whyNoStart>>;
+
 /** The refusal of a start with what is given, and the reads it took. */
-const refusal = async (given: Given = {}): Promise<[string | null, string[]]> => {
+const refusal = async (given: Given = {}): Promise<[Refused, string[]]> => {
   const read: string[] = [];
   return [await whyNoStart(ID, startReads(read, given)), read];
 };
@@ -206,7 +209,7 @@ describe("why a work item's chain cannot start", () => {
 
   it("takes a change no commit holds where the newest stage left a draft: a build that did not finish, a ruling during the build and a fix pass the daemon's end cut; and refuses it after a finished build, a later ruling and a fix pass that failed otherwise", async () => {
     const stage = (kind: ChainStage["kind"], state: ChainStage["state"], round: number, failure: string | null = null) => ({ kind, state, round, failure });
-    const after = async (...stages: ReturnType<typeof stage>[]): Promise<string | null> => (await refusal({ item: { chain: { stages } }, uncommitted: ["feature.txt"] }))[0];
+    const after = async (...stages: ReturnType<typeof stage>[]): Promise<Refused> => (await refusal({ item: { chain: { stages } }, uncommitted: ["feature.txt"] }))[0];
     const refused = "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.";
     expect(await after(stage("build", "failed", 1, "the session failed"))).toBeNull();
     expect(await after(stage("build", "working", 2))).toBeNull();
@@ -224,7 +227,7 @@ describe("why a work item's chain cannot start", () => {
 
   it("takes a change no commit holds after a finished build that left its phase open and a question of it with no ruling, and refuses it, as a person's own, where that build closed its phase, where its question has its ruling, where another stage asked, after a round that asked and where the work item has no directory (#1969)", async () => {
     const question = (stage: "build" | "round", number: number): string => withStageQuestion("", { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: stage === "round" ? "proofer" : "crafter", at: { stage, number }, options: [], default: null });
-    const after = async (text: string, given: Given = {}, newest: { kind: ChainStage["kind"]; round: number } = { kind: "build", round: 1 }): Promise<string | null> => (await refusal({ item: { chain: { stages: [{ ...newest, state: "finished", failure: null }] } }, uncommitted: ["feature.txt"], record: readDecisionRecord(text), ...given }))[0];
+    const after = async (text: string, given: Given = {}, newest: { kind: ChainStage["kind"]; round: number } = { kind: "build", round: 1 }): Promise<Refused> => (await refusal({ item: { chain: { stages: [{ ...newest, state: "finished", failure: null }] } }, uncommitted: ["feature.txt"], record: readDecisionRecord(text), ...given }))[0];
     const refused = "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.";
     expect(await after(question("build", 1))).toBeNull();
     // The record of a phase is committed over a clean tree, so what stands after it is no draft of the build.
@@ -239,7 +242,7 @@ describe("why a work item's chain cannot start", () => {
 
   it("takes a change no commit holds after a fix pass that ended at the usage limit, whose draft the next fix pass is given, and refuses it after a round that ended there, whose session writes nothing outside the work item's directory (#74, Scope item 4)", async () => {
     const limited = (kind: ChainStage["kind"]) => ({ kind, state: "failed" as const, round: 1, failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" as const });
-    const after = async (stage: ReturnType<typeof limited>): Promise<string | null> => (await refusal({ item: { chain: { stages: [stage] } }, uncommitted: ["feature.txt"] }))[0];
+    const after = async (stage: ReturnType<typeof limited>): Promise<Refused> => (await refusal({ item: { chain: { stages: [stage] } }, uncommitted: ["feature.txt"] }))[0];
     expect(await after(limited("fix-pass"))).toBeNull();
     expect(await after(limited("round"))).toBe("The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.");
   });
@@ -283,13 +286,13 @@ describe("why a work item's chain cannot start", () => {
 
   it("refuses a record that holds an open question of its batch before it reads the request, the request's hold where the record holds its batch, and an open question that parks it; reads the request only for a record that holds its batch", async () => {
     const held = "The work item waits for its request's answers: Asked.";
-    expect(await refusal({ record: RECORDS.batchOpen, batchHeld: held })).toEqual([BATCH_WAITS, TAKEN]);
-    expect(await refusal({ record: RECORDS.noBatch, batchHeld: held })).toEqual([held, [...TAKEN, "batchHeld"]]);
-    expect(await refusal({ record: RECORDS.batchAnswered, batchHeld: held })).toEqual([held, [...TAKEN, "batchHeld"]]);
+    expect(await refusal({ record: RECORDS.batchOpen, batchHeld: held })).toEqual([{ waits: "questions", says: BATCH_WAITS }, TAKEN]);
+    expect(await refusal({ record: RECORDS.noBatch, batchHeld: held })).toEqual([{ waits: "request", says: held }, [...TAKEN, "batchHeld"]]);
+    expect(await refusal({ record: RECORDS.batchAnswered, batchHeld: held })).toEqual([{ waits: "request", says: held }, [...TAKEN, "batchHeld"]]);
     expect(await refusal({ record: RECORDS.batchAnswered })).toEqual([null, [...TAKEN, "batchHeld"]]);
-    expect(await refusal({ record: RECORDS.batchAnsweredParked })).toEqual(["The work item waits for the answers to its open questions. Answer them first.", [...TAKEN, "batchHeld"]]);
+    expect(await refusal({ record: RECORDS.batchAnsweredParked })).toEqual([{ waits: "questions", says: "The work item waits for the answers to its open questions. Answer them first." }, [...TAKEN, "batchHeld"]]);
     // A record that holds no batch yet waits for no request, though a question parks it.
-    expect(await refusal({ record: RECORDS.parked, batchHeld: held })).toEqual(["The work item waits for the answers to its open questions. Answer them first.", TAKEN]);
+    expect(await refusal({ record: RECORDS.parked, batchHeld: held })).toEqual([{ waits: "questions", says: "The work item waits for the answers to its open questions. Answer them first." }, TAKEN]);
   });
 
   it("reads no record where the work item has no directory, and throws the reader's reason where the record stands and cannot be read", async () => {
