@@ -65,10 +65,11 @@ describe("the repositories a read names", () => {
     ["moved in and entered in the index", (w) => w.enters("x", w.plants("x"))],
     ["linked and entered in the index", (w) => w.enters("x", w.plants("x", "linked"))],
     ["moved in, with no entry", (w) => void w.plants("x")],
-    ["moved in, in a commit and no more in the index", (w) => {
+    ["moved in, in a commit and no more in the index, where git ignores its path", (w) => {
       w.enters("x", w.plants("x"));
       git(w.repo, "commit", "--quiet", "-m", "x");
       git(w.repo, "update-index", "--force-remove", "x");
+      writeFileSync(join(w.repo, ".gitignore"), "x\n");
     }],
     ["with a `.git` that is a link", (w) => {
       const { at } = w.repository();
