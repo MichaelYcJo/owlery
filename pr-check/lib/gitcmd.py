@@ -49,9 +49,10 @@ Git's own options before the subcommand's name are passed over, each with its
 value. A command that carries the option already is left as it is. Every
 argument of a `diff` that is no option, no option's value and stands before
 `--` is read as a revision, so a caller puts `--` before its paths. Owlery's
-daemon holds the same rule (`apps/desktop/src/daemon/submodule-pointers.ts`),
-and the examples of `apps/desktop/test/submodule-pointer-cases.ts` hold both
-to it.
+daemon holds the same rule for what commits and the index hold, and another
+for what compares with the worktree, where a role session writes while it
+reads (`apps/desktop/src/daemon/submodule-pointers.ts`). The examples of
+`apps/desktop/test/submodule-pointer-cases.ts` hold each to its own.
 
 Every git command of a script under `lib/`, `skills/` or `.github/scripts/`
 whose output a key or the rule changes is built by `argv`. A key, a

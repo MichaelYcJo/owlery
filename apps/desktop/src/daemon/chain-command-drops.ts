@@ -8,6 +8,7 @@
 // file of the worktree, and asks the daemon nothing.
 import { execFile } from "node:child_process";
 import { type DroppedRun, type PathNotRead, mergeDrops } from "./merge-drops";
+import { namingPointers } from "./submodule-pointers";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { type CommandContext, Refusal, USAGE, gitSays, parsed } from "./chain-command-here";
 
@@ -29,11 +30,12 @@ const BEFORE_PATH: Readonly<Record<string, number>> = { "1": 8, "2": 9 };
  * that would stage them does. It is read from `git status`, which takes no
  * lock under `--no-optional-locks`, so the refresh of the index it makes to
  * tell a file whose time alone moved is not written; `git diff` writes it
- * under that option too.
+ * under that option too. A submodule is among them where its commit moved
+ * (`submodule-pointers.ts`).
  */
 function unstagedOf(top: string): Promise<string[] | { why: string }> {
   return new Promise((done) => {
-    execFile("git", ["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execFile("git", namingPointers(["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"]), { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error !== null) {
         const first = (stderr.trim().split("\n")[0] ?? "").trim();
         return done({ why: first !== "" ? first : "`git status` exited with an error" });

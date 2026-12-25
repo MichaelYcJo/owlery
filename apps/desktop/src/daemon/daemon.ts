@@ -31,6 +31,7 @@ import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
 import type { DaemonParts, Wiring } from "./daemon-parts";
+import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";
 import { wireSessions } from "./daemon-wiring-sessions";
 import { wireWord } from "./daemon-wiring-word";
@@ -517,9 +518,9 @@ export class Daemon {
     return this.parts.route.routeKept(line);
   }
 
-  /** The bounds of every commit the daemon makes: the limit its options name, and the signal its close fires. */
+  /** The bounds of every commit the daemon makes: the limit its options name, the signal its close fires, and the read that holds a git off a repository a stage planted. */
   private commitBounds(): CommitBounds {
-    return { limitMs: this.options.commitLimitMs, ended: this.ending.signal };
+    return { limitMs: this.options.commitLimitMs, ended: this.ending.signal, holds: whyNoGit };
   }
 
   /**
