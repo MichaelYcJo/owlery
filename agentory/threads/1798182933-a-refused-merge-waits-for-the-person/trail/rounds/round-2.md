@@ -42,6 +42,12 @@ M12 of `frame/design.md` reads "A later read with the same value raises none", s
 Given lists in which a work item's pull request carries a `personHold` that the lists before did not hold for it, or held with another value or at another head, then the window raises one notification, titled with the work item's title, that says the line's words. A later read with the same value at the same head raises none. Neither does a refusal the window told before, which a read between took off the pull request and a later read set again: the pull request, its head, the value and, for `call`, the hold's sentence name the refusal. A muted work item, the work item in front of a focused window and the first lists a window finds raise none
 ```
 
+```aicd
+verdict: fixed 8dc4de132c436e4f6e4e3163e3677ac5ba74709a
+answer: a refusal is known to the lists before only at the same head, in the record's text, and the sentence in the first case of `apps/desktop/test/merge-left.test.ts` tells the second refusal at another head with no list between. `agentic mutate` over `merge-left.ts` turned 13 of 13 mutants red, the dropped comparison of the heads and the dropped comparison of the values among them. The frame's M12 takes the record's text in 5b603d094ee042b772e516fa98f2e4f09b35d7b3, which also corrects *Scope* item 5 and the last cells of M11 and M12. The search of `evidence:` still prints M12 and the comment of `mergeLeftNotifications`, which now name the head, the round's own record, and two lines of the first case of `merge-left.test.ts`, its name and its comment on a hold with another sentence, which speak of one head and stand.
+location: `apps/desktop/src/shared/merge-left.ts:54`, `apps/desktop/test/merge-left.test.ts`, `agentory/threads/1798182933-a-refused-merge-waits-for-the-person/frame/design.md`
+```
+
 ### 2. The plan's row on #1266 names a file that holds no part of the new notification, and says that #1266 carries the kind with the others
 
 ```aicd
@@ -61,6 +67,11 @@ The row's reader is the party that merges the base into the work item that merge
 The notifications of a work item: this work adds a kind to those the window's page raises, in a module of its own, `apps/desktop/src/shared/merge-left.ts`. `apps/desktop/src/renderer/renderer.ts` calls `mergeLeftNotifications` beside the other kinds and keeps the map of the refusals told (`held.mergesLeftTold`) across the lists. #1266 carries the page's kinds to a person with no window connected
 
 This work adds nothing for the case with no window. The item that merges second takes the kind into what the other built. Where that is #1266, it adds `mergeLeftNotifications` to the kinds its comparison of two lists holds, has each caller of that comparison keep the map of the refusals told across the lists, as it keeps the ends of ways back told, and removes the renderer's own call, so one refusal is told once by one party. Where #1266 merges first, this work adds its kind to what #1266 built
+```
+
+```aicd
+verdict: fixed 5b603d094ee042b772e516fa98f2e4f09b35d7b3
+answer: the row of #1266 in *Overlap with the release* holds the record's texts in its second and fourth cells: it names the module, the renderer's call and the map of the refusals told, and what the item that merges second takes over. `git grep -n "mergeLeftNotifications\|mergesLeftTold" -- apps/desktop/src` prints the import and the one call in `renderer/renderer.ts`, the map in `renderer/shared.ts` and the function in `shared/merge-left.ts`, as the row says, so each stands.
 ```
 
 ## Confirmations
