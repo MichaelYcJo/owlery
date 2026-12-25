@@ -14,10 +14,13 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { listedWords } from "./chain/says";
+import { plantedIn } from "./planted-gitlinks";
 import { releaseGit } from "./release-close-github";
 import { type ReleaseDirectory, judgmentPaths, judgmentSubject } from "./release-settle-judgment";
 import type { SettleReach } from "./release-settle-github";
 import { SETTLE_TRAILER } from "./settle-removal";
+import { pathSaid } from "./taken-back-copies";
 
 /** The reason git's lock of a settle's worktree gives, which `git worktree list --porcelain` prints as `locked owlery settle worktree`. */
 export const SETTLE_WORKTREE_REASON = "owlery settle worktree";
@@ -122,8 +125,13 @@ export interface JudgmentMade {
  * made with the person's git identity in the repository's folder, and with no
  * hook. No commit is made where it takes no path. It writes no ref, and
  * changes no file of the worktree and no index of the repository's own.
+ * Before any of it, it throws where a repository stands inside the worktree:
+ * git made the worktree with none, so the session left it, and the adding of
+ * every path could enter it.
  */
 export async function judgmentCommit(reach: SettleReach, given: { worktree: string; tip: string; version: string; policyRoot: string | null; directories: readonly ReleaseDirectory[] }): Promise<JudgmentMade> {
+  const planted = await plantedIn(given.worktree, new Map());
+  if (planted.length > 0) throw new Error(`the session left ${listedWords(planted.map(({ path }) => pathSaid(path)))} in the settle's worktree, where git would run what the settings of a repository name, so Owlery commits nothing of it`);
   const made = mkdtempSync(join(tmpdir(), "owlery-settle-judgment-"));
   try {
     const indexed = (name: string) => releaseGit(given.worktree, { ...reach.cli, env: { ...reach.cli.env, GIT_INDEX_FILE: join(made, name) } });

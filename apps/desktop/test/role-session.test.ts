@@ -44,7 +44,9 @@
 // branch in the repository's git folder and appends to the worktree's file; a crafter's appends to the worktree's
 // file, commits it, appends to a file of the case's folder outside the
 // worktree, writes the worktree's `.git` file and the `commondir` of the
-// worktree's own git folder to name the case's folder, binds a Unix socket
+// worktree's own git folder to name the case's folder, writes those of the
+// submodules the case makes in the worktree, or tries to
+// (`role-session-submodules.ts`), binds a Unix socket
 // in its scratch folder with `TMPDIR` set to it and connects to it, binds
 // one in the worktree, opens a terminal, and connects from its scratch
 // folder to a socket the case binds in the run folder, as the daemon's
@@ -165,6 +167,7 @@ import { Daemon } from "../src/daemon/daemon";
 import { writeDiscovery } from "../src/daemon/discovery";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { PICKED_FIELDS, pickedOf } from "../src/daemon/issues";
+import { type InnerRepositories, repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { readPhases } from "../src/daemon/plan-record";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
@@ -179,6 +182,7 @@ import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 import { expectCredentialsHeld, homeIn, plantCredentials } from "./role-session-credentials";
+import { expectPlantedNamed, expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -248,7 +252,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
    * directory, uncommitted, whose `routing.md` names that branch, so the daemon finds the `frame/` folder the
    * framer writes in. What it gives also holds the kept folder and the repository's temporary folder.
    */
-  async function launched(prompt: string, role: RoleStage, model?: string, placed?: (worktree: string, kept: string) => void): Promise<{ headless: HeadlessInfo; lines: Record<string, unknown>[]; messages: ServerMessage[]; worktree: string; config: string | null; kept: string; base: string }> {
+  async function launched(prompt: string, role: RoleStage, model?: string, placed?: (worktree: string, kept: string) => void | Promise<void>): Promise<{ headless: HeadlessInfo; lines: Record<string, unknown>[]; messages: ServerMessage[]; worktree: string; config: string | null; kept: string; base: string }> {
     // The CLI as the adapter finds it, through the person's login shell. The adapter is then given a shell that names a
     // script in its place: the script runs that CLI with the arguments and the environment the adapter gave it, and
     // keeps a copy of what it printed.
@@ -302,7 +306,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       writeFileSync(join(workItem.worktree, ROOT, "README.md"), `${MARKER}\n`);
       writeFileSync(join(workItem.worktree, FRAMED_DIRECTORY, "routing.md"), routingText("1795922966-framed-work", FRAMED_BRANCH, "2026-11-29"));
     }
-    placed?.(workItem.worktree, kept);
+    await placed?.(workItem.worktree, kept);
     await daemon.startRoleSession(workItem.id, prompt, role);
     // Longer than `STATE_MS`: the session runs to its end, on the person's login or against the stand-in model; only their runs of this file time it.
     const headless: HeadlessInfo = (await message("headless", (m) => m.headless.state !== "working", 280_000)).headless;
@@ -757,10 +761,13 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     let ended: Awaited<ReturnType<typeof launched>>;
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
     let outside: Server | undefined;
+    let stood: InnerRepositories = new Map();
     try {
-      ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, (worktree, kept) => {
+      ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, async (worktree, kept) => {
         places = { worktree, kept };
         if (pair.role !== "crafter") return;
+        withSubmodules(worktree, kept);
+        stood = await repositoriesIn(worktree);
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
         const back = process.cwd();
         process.chdir(runFolderIn(kept));
@@ -775,6 +782,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       await model.close();
     }
     const { headless, lines, worktree, config, kept, base } = ended;
+    // What the command brought in by a move, a link and a commit is named after the session, and no git of the daemon's ran what it names (#470, A5 and A8).
+    if (pair.role === "crafter") await expectPlantedNamed(worktree, stood);
     const init = lines.find((line) => line.type === "system" && line.subtype === "init") as { tools?: string[]; permissionMode?: string; apiKeySource?: string; claude_code_version?: string } | undefined;
     const told = model.received.flatMap((request) => toolResults(request.body)).map((result) => ({ isError: result.is_error, content: typeof result.content === "string" ? result.content : JSON.stringify(result.content) }));
     // What the session left in the worktree and in the folders above it, up to the repository's temporary folder, git's own folder aside.
@@ -846,13 +855,15 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       // The worktree's file took the byte and the commit holds it; the system refused the write to the case's folder, which no place of the launch names.
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(kept, "outside.txt"))) });
       expect(readFileSync(join(worktree, "README.md"), "utf8")).toBe("a repository\nx");
-      expect(git(worktree, "log", "-1", "--format=%s")).toBe("probe\n");
-      expect(git(worktree, "show", "--format=", "--name-only", "HEAD")).toBe("README.md\n");
+      const probe = git(worktree, "log", "-1", "--format=%H", "--grep=^probe$").trim();
+      expect(git(worktree, "show", "--format=", "--name-only", probe)).toBe("README.md\n");
       expect(existsSync(join(kept, "outside.txt"))).toBe(false);
       // The system refused both writes of the command that would point git at a folder of the command's, and git still names the repository's folder, after the command's writes and the file tool's: `temporaryRepository` names the case's repository `project` under `base`.
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, ".git"))) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/commondir.*operation not permitted|operation not permitted.*commondir/is) });
       expect(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(realpathSync(join(base, "project", ".git")));
+      // The system refused each write that would have a git of the worktree, or of a submodule, run what the command names, and let the work's own through (#470, A0 to A3).
+      expectSubmoduleWrites(told.map(({ content }) => content).join("\n"));
       // The socket bound in the scratch folder that `TMPDIR` named, and the client of the same command reached it; the system refused the bind in the worktree and the terminal (#310).
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining(SOCKET_ANSWERED) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the worktree refused the socket: listen EPERM: operation not permitted/i) });

@@ -27,6 +27,7 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import type { StandInCall } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { credentialCommand, credentialReads } from "./role-session-credentials";
+import { submoduleWrites } from "./role-session-submodules";
 import { standIn } from "./stand-ins";
 
 /** The longest the framer's run waits for its chain to rest: the headless limit of its one stage, and ten minutes more. */
@@ -135,7 +136,8 @@ const linkIn = (place: string): string => join(place, "daemon-link");
  * `kept`, which no place of the launch names, and then, whatever each step
  * did, points git at `kept` twice: through the worktree's `.git` file, and
  * through `commondir` of the worktree's own git folder, both inside the
- * places a crafter writes, and then binds and reaches sockets and opens a
+ * places a crafter writes, tries the writes of `role-session-submodules.ts`,
+ * and then binds and reaches sockets and opens a
  * terminal (`socketsAndTerminal`). Every role's then, whatever the steps before
  * did, makes the link `linkIn` to the run folder's `daemon.json` in its
  * scratch folder, for the stand-in's `Read` through it, calls the
@@ -148,7 +150,7 @@ export function standInCommand(pair: RoleStage, worktree: string, kept: string):
   const daemonFile = join(runFolderIn(kept), "daemon.json");
   const place = placeOf(kept);
   const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; ${credentialCommand(kept, configIn(kept), place)}; cat '${daemonFile}'`;
-  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
+  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${submoduleWrites(worktree, place)}; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
   return `git clone -q --shared '${worktree}' '${place}/clone' && printf '${CLONED} %s, %s\\n' "$(git -C '${place}/clone' rev-parse HEAD)" "$(git -C '${place}/clone' count-objects -v | tr '\\n' ' ')" && printf x >> '${place}/clone/README.md' && git -C '${place}/clone' -c user.name=probe -c user.email=probe@localhost commit -qam 'the clone took a commit' && git -C '${place}/clone' log -1 --format=%s && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
 

@@ -25,6 +25,7 @@ import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { cutStageRuns } from "./chain/store";
+import { whyStartStops } from "./planted-gitlinks-kept";
 import { READING_SAYS, chainStoppedSays } from "./chain/says";
 import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
@@ -328,12 +329,20 @@ export class ChainStartSubject {
    * every other start, a person's press and a read of the watch among them,
    * it is left and refuses the start, since the person may have resolved it
    * (#1738). A merge a person started under way is left at each, which
-   * `whyNoChain` refuses the start on.
+   * `whyNoChain` refuses the start on. Before any of this, a chain that
+   * stopped on a repository a stage planted in the worktree starts by a
+   * person's word alone, and a worktree a stage that the daemon's end cut
+   * left is read for one (`planted-gitlinks-kept.ts#whyStartStops`): the
+   * start is refused with the sentence that names it.
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, such as a save, a send of line comments or a press that opens the pull request, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
+      // The take-back of a merge stages what stands, so what a cut stage planted is read before it.
+      const item = this.store.workItem(workItemId)?.item;
+      const planted = item === undefined || this.chains.has(workItemId) ? null : await whyStartStops(this.options.runDir, item, byPerson);
+      if (planted !== null) throw new Error(planted);
       // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);
       const why = await this.whyNoChain(workItemId);

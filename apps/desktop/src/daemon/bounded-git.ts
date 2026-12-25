@@ -49,6 +49,8 @@ export interface CommitBounds {
   aborted?: (args: readonly string[]) => string;
   /** How long an ended git may take to exit before it is killed, `COMMIT_END_GRACE_MS` where none is given: a git that takes back the files it wrote needs longer. */
   graceMs?: number;
+  /** Why a git does not start in a folder, asked before each git the runner starts there, or null where it does: a repository a stage planted stands inside it (`planted-gitlinks-kept.ts#whyNoGit`), which a `merge` and an `add` enter, and a hook of any commit may. */
+  holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
 }
@@ -222,15 +224,18 @@ function start(args: readonly string[], options: Start, done: (over: Over) => vo
  * The limit is counted from the call that makes the runner, so the commands
  * it runs share it. Each git is started and ended as `start` states, where
  * the limit passes or `ended` fires while it runs. A git whose turn comes
- * after `ended` fired is not started, and one whose turn comes after the
- * limit is ended as it starts.
+ * after `ended` fired is not started, nor is one `holds` gives a reason
+ * against, which it then gives as why it was ended, and one whose turn comes
+ * after the limit is ended as it starts.
  */
 export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string) => Promise<BoundedGit> {
   const limitMs = bounds.limitMs ?? COMMIT_LIMIT_MS;
   const until = Date.now() + limitMs;
-  const { ended, env, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
-  return (cwd, args, input) =>
-    new Promise((resolve) => {
+  const { ended, env, holds, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
+  return async (cwd, args, input) => {
+    const held = (await holds?.(cwd)) ?? null;
+    if (held !== null) return { code: null, said: "", ended: held };
+    return new Promise((resolve) => {
       if (ended?.aborted) {
         resolve({ code: null, said: "", ended: aborted(args) });
         return;
@@ -240,6 +245,7 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
         resolve({ code: over.code, said: `${stderr}${over.stdout.toString("utf8")}`.trim(), ended: over.ended });
       });
     });
+  };
 }
 
 /** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, and `limitMs`, `gitLimitMs` where none is given. */
