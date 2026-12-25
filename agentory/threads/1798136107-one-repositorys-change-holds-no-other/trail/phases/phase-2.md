@@ -73,3 +73,20 @@ git grep -nE "gained a commit of another|gained another's commit|남의 커밋�
 ```
 
 What the first prints and the build leaves standing says that a step waits in the queue of changes, or behind the creations, the renames or the deletes, which holds for the step's own repository, as the frame's R1 has it. In the second, `docs/architecture.md`, `terminal-input.ts`, `machine-turns.ts`, `agent-queue.ts`, `daemon-machine.ts`, `daemon-role-sessions.ts`, `turn-bounds.ts`, `turn-socket.ts`, `daemon-drafts.ts`, `daemon-release-milestones.ts` and the pull request and release files speak of other queues, or of a fork on GitHub. The third prints the two sentences the phase rewrote.
+
+The merge of the base, `2f66e7adc`, after the phase's records:
+
+- Two conflicts, at the start again of the chains a daemon's end cut (`daemon-chain-start.ts#resumeCuts`) and after an answer to a parked chain (`daemon-word.ts`). Each keeps the base's comment and this work's call, which names the work item. The other six files both sides changed merged without one, and both editions of `docs/architecture.md` hold the rules of both.
+- The base queues no new step: its diff adds no line that calls `queueChange`.
+- A read of a record now gives a work item in no request one of its own (`daemon-record.ts#RecordSubject.givesRequest`). It takes no turn and needs none: it counts the request up and stores it in one go, with no wait inside, for the one work item it read, and it changes no folder and no branch. The request is one work item's, so the repository `startRequest` finds for it is that work item's. The comment there says so now.
+- The commit of a stage's record that a daemon's end cut is finished in the chain's run, in the turn of its worktree, and so is the wait for a git the earlier daemon left. The step that starts the chain has ended by then, so neither holds the repository's order.
+- The new case stands in `test/chain-no-request.test.ts`: a request taken at a read while a change of its own repository and one of another do not end, whose answer starts the chain once its own repository's has ended.
+
+One statement of R1 the frame's search does not print: `test/chain-route-change.test.ts` read the removed promise through a cast, as `daemon.changing`, so neither the search nor the typecheck named it, and the run after the merge failed on it. It now reads the end of its repository's order and keeps what it asserts. `git grep -nwE "changing" -- apps scripts` prints no other reader of the field.
+
+The mutant on the seam where the merge's request meets the order:
+
+```
+agentic mutate src/daemon/daemon-chain-start.ts --cwd . --replace 'this.queueChange({ repository: one.repository.id }, async () => {' 'this.queueChange({ repository: -1 }, async () => {' --tests "node scripts/test-in-electron.mjs --bail=1 test/chain-no-request.test.ts"
+red: the cases failed against the mutation (exit 1) (62.0s)
+```
