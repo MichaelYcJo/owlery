@@ -23,6 +23,11 @@ The finding stands in a record alone and in no function. It is on no chain, name
 - A question asked after an inspection cleared the work lapses that inspection, as a later decision, answer or reversal does, and the work is inspected again.
 ```
 
+```aicd
+verdict: fixed eb9b94ceb
+answer: The round's text is taken word for word. It names a later decision, answer or reversal, and no longer every change, so a commit that only marks steps taken is not among them.
+```
+
 ## Confirmations
 
 ```aicd
