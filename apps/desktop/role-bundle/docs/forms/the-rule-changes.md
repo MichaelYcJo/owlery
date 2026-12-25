@@ -88,8 +88,8 @@ an example, and is no part of the form.
 - **A section that holds no operation is refused for nothing.** Another tool
   writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`,
   or one sentence that no rule changes. The pull request check names the
-  section as one it did not read, and the settler reads its rows as its
-  definition states. A section is this form's where a line of it, in a code
+  section as one it did not read. The proofer reads it at review and the
+  settler after the release, each as its definition states. A section is this form's where a line of it, in a code
   fence or out of one, is `- add`, `- change`, `- remove` or `- nothing` alone,
   or opens with `file:`, `section:`, `from:` or `to:`. Each of its lines is then
   held to the form. An operation written otherwise, with no such field below

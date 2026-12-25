@@ -508,7 +508,7 @@ describe("the role bundle", () => {
     expect(form).toContain("Where the finding's `evidence:` line names a command that lists the places stating a fact, the fix pass runs it again after its fix, and `answer:` names each place it still prints and why that place stands.");
   });
 
-  it("lists in the proofer's definition each record a later step acts on, and no field a check reads, which the check refuses, and has a pane's session name the listing command unrun where every `evidence:` line is `read`, in the review skill and in the form (Scope item 10 of #700's first work item, Scope item 11 of #1179)", () => {
+  it("lists in the proofer's definition each record a later step acts on, and no field a check reads, which the check refuses, but a section of rule changes it names as not read, and has a pane's session name the listing command unrun where every `evidence:` line is `read`, in the review skill and in the form (Scope item 10 of #700's first work item, Scope item 11 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const proofer = flat("agents/proofer.md");
@@ -528,6 +528,9 @@ describe("the role bundle", () => {
     expect(proofer).not.toContain("a field a check reads.");
     expect(proofer).toContain("A field a check reads is the check's: the check that reads it refuses it where it is malformed, at the pull request at the latest, so a round does not read a record for it.");
     expect(flat("skills/code-review/SKILL.md")).toContain("A field a check reads is the check's: the check that reads it refuses it where it is malformed, at the pull request at the latest, so a round does not read a record for it.");
+    // But for a section the pull request check names as not read (F3 of #735 and #1994).
+    for (const path of ["agents/proofer.md", "skills/code-review/SKILL.md"])
+      expect(flat(path), path).toContain("so a round does not read a record for it. One record is the exception: a `## Rule changes` that holds no operation is refused for nothing (`docs/forms/the-rule-changes.md` *Rule changes*), so a round reads it. A rule change it states in words of its own is a finding, unless it is a row of the AgenticSeal plugin's table.");
     expect(flat("skills/code-review/SKILL.md")).not.toContain("stays in a round's read in every record");
     expect(flat("docs/forms/the-round-record.md")).toContain("A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it.");
     expect(flat("skills/code-review/SKILL.md")).toContain("In a pane's session, where every `evidence:` line is `read`, the grounds name the command, unrun, for the fix pass to run.");

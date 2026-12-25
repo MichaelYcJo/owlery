@@ -54,16 +54,16 @@ describe("the settler's definition", () => {
     for (const reading of ["`rows`", "`none`", "`old form`", "`no block`", "`unread`"]) expect(settler, reading).toContain(reading);
   });
 
-  it("reads a released design's table of `Rule` and `Document` as rules, a sentence that no rule changes as nothing to write, and operations in a code fence as operations with none, and the form it carries says that it does (F5 and F7 of #735 and #1994)", () => {
+  it("reads a released design's table of `Rule` and `Document` as rules, a rule change in words the form does not have as an operation, a sentence that no rule changes as nothing to write, and operations in a code fence as operations with none, and the form it carries says that it does (F5 and F7 of #735 and #1994)", () => {
     for (const rule of [
       "Read operations that stand in a code fence as you read operations with none.",
       "A section that holds no operation and holds a table of `Rule` and `Document` is the form the AgenticSeal plugin writes: take each row as a rule, the document and the heading the row names as the place, and the row's sentence as the decision. Write it there where the section does not state it and the code bears it out.",
-      "Take any other line there that says a rule changes the same way.",
+      "A section that holds no operation, with such a table or with none, may also state a rule change in words the form does not have, such as an operation whose line or fields are misspelt. Read from it the document, the heading, the text it takes out and the text it puts in, write that as you write an operation, and name the design and the line in your answer.",
       "A sentence that no rule changes gives you nothing to write.",
     ])
       expect(settler, rule).toContain(rule);
     const form = flat("docs/forms/the-rule-changes.md");
-    expect(form).toContain("**A section that holds no operation is refused for nothing.** Another tool writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`, or one sentence that no rule changes. The pull request check names the section as one it did not read, and the settler reads its rows as its definition states.");
+    expect(form).toContain("**A section that holds no operation is refused for nothing.** Another tool writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`, or one sentence that no rule changes. The pull request check names the section as one it did not read. The proofer reads it at review and the settler after the release, each as its definition states.");
     expect(form).toContain("**Operations written in a code fence are read as the same operations without it**, by the check and by the settler,");
   });
 });

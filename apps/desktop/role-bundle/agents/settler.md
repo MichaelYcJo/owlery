@@ -80,10 +80,14 @@ directory of `skills/agent-contract/SKILL.md` rule 17.
    form the AgenticSeal plugin writes: take each row as a rule, the document
    and the heading the row names as the place, and the row's sentence as the
    decision. Write it there where the section does not state it and the code
-   bears it out. Take any other line there that says a rule changes the same
-   way. A sentence that no rule changes gives you nothing to write. Where the
-   policy root does not stand, write no rule change, and say in your answer
-   that the repository holds no policy root.
+   bears it out. A section that holds no operation, with such a table or with
+   none, may also state a rule change in words the form does not have, such as
+   an operation whose line or fields are misspelt. Read from it the document,
+   the heading, the text it takes out and the text it puts in, write that as
+   you write an operation, and name the design and the line in your answer. A
+   sentence that no rule changes gives you nothing to write. Where the policy
+   root does not stand, write no rule change, and say in your answer that the
+   repository holds no policy root.
 2. **Decide each open row of each memo against the tree.** A row is open
    where its `state:` reads `open`. Close it, in the way
    `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show*

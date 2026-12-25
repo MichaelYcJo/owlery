@@ -82,8 +82,9 @@ NEAR_HEADING = (
 NO_OPERATION = (
     "`## Rule changes` holds no operation, so nothing of it was read as one. An "
     "operation opens with a line `- add`, `- change`, `- remove` or `- nothing` "
-    "of its own. A table or a sentence, as the AgenticSeal plugin writes, is read "
-    "by the proofer and by the settle. {first}"
+    "of its own. What the section says, such as the table or the sentence the "
+    "AgenticSeal plugin writes, is for the proofer and the settler to read. "
+    "{first}"
 )
 SECOND_SECTION = "a second `## Rule changes`"
 INSIDE_SPAN = (
