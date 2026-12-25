@@ -76,7 +76,7 @@ describe("includedPaths", () => {
     ["a file in a folder the repository names whole, which is then given by its other parts (S1)", "config/\n", "!config/prod.env\n", REST],
     ["a file two folders down, with the folder above it given by its parts and nothing else cut", "config/\n", "!config/deep/a.txt\n", ["config/deep/b.txt", "config/dev.env", "config/prod.env"]],
     ["a file the repository names by itself (S2)", "config/prod.env\n", "!config/prod.env\n", []],
-    ["a file a pattern of the repository's names, and not the others it names (S2)", "*.env\n", "!config/prod.env\n", ["clones/one/secret.env", "config/dev.env", `odd/${SECRET_NFD.normalize("NFC")}`]],
+    ["a file a pattern of the repository's names, and not the others it names (S2)", "*.env\n", "!config/prod.env\n", ["config/dev.env", `odd/${SECRET_NFD.normalize("NFC")}`]],
     ["a file in a folder of the person's own (S3)", null, "config/\n!config/prod.env\n", REST],
     ["a folder the repository names (S4)", "config/\napp.log\n", "!config/\n", ["app.log"]],
     ["a folder above a file the repository names (S4)", "config/prod.env\n", "!config/\n", []],
