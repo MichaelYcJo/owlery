@@ -16,7 +16,7 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { PULL_REQUEST_URL, ghStandIn } from "./chain-run";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
-import { type Client, cleanups, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld, listsRead } from "./daemon-run";
+import { type Client, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld, listsRead } from "./daemon-run";
 import { world } from "./worlds";
 import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
 import { pause } from "./waits";
@@ -244,8 +244,10 @@ describe("the inbox", () => {
     await c.message("ready");
     await watching.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
-    const { id, worktree } = (await c.message("workItemCreated")).workItem;
+    const { id, worktree } = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 4);
     const gone = `The folder of work item ${String(id)} is gone: ${worktree}.`;
+    c.send({ type: "readLists", requestId: 5 });
+    await c.message("done", (m) => m.requestId === 5);
     await watching.until(() => (heldAs(watching) === null ? true : undefined));
     if (moved === "came back") {
       renameSync(worktree, `${worktree}.away`);
@@ -305,6 +307,26 @@ describe("the inbox", () => {
     back();
     watching.send({ type: "readLists", requestId: 3 });
     await c.until(() => (heldAs(c) === null ? true : undefined));
+  });
+
+  it("tells a client that a work item's folder is back where its `ready` alone said that the folder was gone (#1225)", async () => {
+    const { repo, root, base } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 600_000, readyWaitMs: 0 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
+    const { id, worktree } = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    await listsRead(c);
+    const gone = `The folder of work item ${String(id)} is gone: ${worktree}.`;
+    // The hello's read is held at git until the folder is back, so the `ready` goes out before that read compares what was told.
+    const held = heldGit(base, READ_OF_THE_BRANCHES);
+    renameSync(worktree, `${worktree}.away`);
+    const late = await client(url);
+    await late.message("ready");
+    expect([heldAs(late), heldAs(c)]).toEqual([gone, null]);
+    renameSync(`${worktree}.away`, worktree);
+    held.release();
+    await late.until(() => (heldAs(late) === null ? true : undefined));
   });
 
   it("tells every client that a work item's folder is back where one client alone was told so (#1225)", async () => {
