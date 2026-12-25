@@ -29,6 +29,7 @@ import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from 
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
+import { refuseMovedApproval } from "./worktree-setup";
 import { planWorktree, worktreesRoot } from "./worktrees";
 
 /** What a removal carries where the person chose to delete the repository's work items from disk: the stamp of each one's loss, by the work item's id, and whether the deletes are forced. */
@@ -81,8 +82,8 @@ export interface RepositoriesUses {
   archivingSays: WorkItemsSubject["archivingSays"];
   runningTold: WorkItemsSubject["runningTold"];
   deleteOne: WorkItemsSubject["deleteOne"];
-  /** The keeper of ready worktrees: a repository's ready worktree as a client is sent it, the switch a `setRepository` turns, and the turn-off at a removal. */
-  ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "turnOff">;
+  /** The keeper of ready worktrees: a repository's ready worktree as a client is sent it, the switch a `setRepository` turns, its refresh after an approval of the setup command, and the turn-off at a removal. */
+  ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "refresh" | "turnOff">;
 }
 
 export class RepositoriesSubject {
@@ -159,12 +160,14 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases and whether it keeps a worktree ready at a client's `setRepository`, and answers it. The switch is kept first, and a refusal of it sets nothing of the message. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then the switch is kept, and a refusal of either sets nothing of the message. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     const set = async (): Promise<void> => {
       try {
         // The account is read where the settings ask for it, after the icon's check, so a refused icon reads no account.
         const settings = repositorySettings(message, { accountSetting: (value) => this.accountsSubject.accountSetting(value) });
+        const approving = this.store.repository(message.id);
+        if (typeof settings.setupApproved === "string" && approving !== undefined) await refuseMovedApproval(approving.folder, settings.setupApproved);
         const keepReady = keepReadySetting((message as { keepReady?: unknown }).keepReady);
         if (keepReady !== undefined) {
           const repository = this.store.repository(message.id);
@@ -173,6 +176,9 @@ export class RepositoriesSubject {
         }
         const changed = this.store.setRepository(message.id, settings);
         if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
+        // An approval given lets the keeper make the ready worktree, and one taken back ends its setup and removes it.
+        const repository = this.store.repository(message.id);
+        if (settings.setupApproved !== undefined && repository !== undefined) void this.ready.refresh(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
         this.send(socket, { type: "done", requestId: message.requestId });
         if (changed) this.broadcastInbox();
@@ -328,8 +334,8 @@ export class RepositoriesSubject {
   readonly chosenBase = (repo: string): string | null => this.store.repositories().find((repository) => repository.folder === repo)?.defaultBase ?? null;
 
   /** A repository as a client is sent it: without its work items, which name it by its id, with the name a person reads, and with its account where the daemon keeps it (`daemon-accounts.ts#AccountsSubject.settingHeld`). */
-  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId: this.accountsSubject.settingHeld(accountId), personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder) };
+  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved }: StoredRepository): Repository {
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId: this.accountsSubject.settingHeld(accountId), personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder), setupApproved: setupApproved ?? null };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */
