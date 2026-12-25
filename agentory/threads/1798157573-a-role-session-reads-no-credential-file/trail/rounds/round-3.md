@@ -31,6 +31,11 @@ changelog.md, in place of "A `.yarnrc` committed in the repository that holds `-
 A `.yarnrc` that holds the line `--no-default-rc true` does. In your home it changes Yarn 1 for you alone, in every repository. Committed in a repository, it changes Yarn 1 for everybody who works there and for its checks. Either way Yarn 1 no longer uses a registry or a login that an `.npmrc` or a `.yarnrc` names, the repository's own among them, so do not add it where your packages come from a private registry.
 ```
 
+```aicd
+verdict: fixed ab60cb096
+answer: The round's text is taken word for word. It says whom the line changes in each of its two places, what it drops, and where not to add it.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. The fix changes no place of the list and no code that gives it to a launch: outside the texts, the range holds one constant of the head.
