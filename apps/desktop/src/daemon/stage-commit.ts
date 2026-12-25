@@ -36,7 +36,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, the questions it asked and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, the questions it asked and the marks of its edits of a `.env` file and of a file another program runs (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;

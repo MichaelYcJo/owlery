@@ -284,6 +284,14 @@ export function controlRequestOf(line: string): { id: string; subtype: unknown; 
   return { id: record.request_id, subtype: request.subtype, request };
 }
 
+/** The ids of the tool calls that a line of the output stream says failed: those of the `tool_result` blocks of a `user` message that hold `is_error`. */
+export function failedCallsOf(line: string): string[] {
+  const record = recordOf(line);
+  const content = record?.type === "user" ? (record.message as { content?: unknown } | null | undefined)?.content : undefined;
+  if (!Array.isArray(content)) return [];
+  return content.map(recordOrNothing).flatMap((block) => (block?.type === "tool_result" && block.is_error === true && typeof block.tool_use_id === "string" ? [block.tool_use_id] : []));
+}
+
 /** What a call of each of Claude Code's tools does, and the name of the input's field that holds the file it reads or writes. A tool that is not here does something else. */
 const CALLS: Record<string, { action: PermissionAction; path?: string }> = {
   Edit: { action: "write", path: "file_path" },
@@ -699,6 +707,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       child.stdin.write(promptLine(prompt));
       // The requests the session waits on, by their ids, each with the input of its call, which an allowance gives back unchanged.
       const waiting = new Map<string, unknown>();
+      // The requests made, by the id of the tool call each asked for, which the call's result names it by.
+      const requested = new Map<string, string>();
       const respond = (response: object): void => {
         child.stdin.write(`${JSON.stringify({ type: "control_response", response })}\n`);
       };
@@ -758,7 +768,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
           if (named) listener({ type: "session", ...named });
         }
         const control = controlRequestOf(line);
-        if (control?.subtype === "can_use_tool") waiting.set(control.id, control.request.input);
+        if (control?.subtype === "can_use_tool") {
+          waiting.set(control.id, control.request.input);
+          if (typeof control.request.tool_use_id === "string") requested.set(control.request.tool_use_id, control.id);
+        }
         // The CLI waits for an answer to every request it makes, so one the adapter does not take is answered as an error.
         else if (control) respond({ subtype: "error", request_id: control.id, error: `Owlery answers no control request of the subtype ${String(control.subtype)}` });
         for (const event of eventsForLine(line, launch === "refresh" ? undefined : launch.tools, keyed === true, open)) {
@@ -768,6 +781,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
           // A session that goes on with a conversation reports what the whole of it used, so what its earlier starts used is taken away.
           listener(event.type === "result" && event.usage !== null && resume !== undefined ? { ...event, usage: usageLess(event.usage, resume.used) } : event);
         }
+        for (const id of failedCallsOf(line)) if (requested.has(id)) listener({ type: "call-failed", id: requested.get(id)! });
       });
       // The CLI's own process, whose resident memory the daemon reads as the agent's.
       return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" || launch.rules === null ? {} : { rules: launch.rules }) };
