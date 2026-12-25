@@ -49,7 +49,12 @@ def items(body):
             found.append(item)
             continue
         if item is None:
-            return found, (no, "a line outside an item")
+            return found, (
+                no,
+                "a line outside an operation: each opens with `- add`, `- change`, "
+                f"`- remove` or `- {NOTHING}` alone on its line, and its fields "
+                "stand below it, each indented two spaces",
+            )
         m = FIELD_RE.match(line)
         if m:
             last = m.group(1)
@@ -60,7 +65,12 @@ def items(body):
         if last and (not line.strip() or line.startswith(CONTINUED)):
             item["fields"][last][1].append(line[len(CONTINUED) :])
             continue
-        return found, (no, "a line that is not a field of the item above")
+        return found, (
+            no,
+            "a line that is not a field of the operation above: a field is "
+            "`<name>: <value>` indented two spaces, and its value goes on below it "
+            "indented four",
+        )
     return found, None
 
 

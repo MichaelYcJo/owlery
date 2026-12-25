@@ -42,6 +42,9 @@ function parsed(sections: string[][]): Parsed[] {
 }
 
 const TABLE = ["| Rule | Document |", "|---|---|", "| **A gate reads one record.** Its reader is one. | `docs/architecture.md` *The gate* |"];
+/** What the refusal of a line that is no part of an operation says, and how an operation is written with it. */
+const OUTSIDE = "a line outside an operation: each opens with `- add`, `- change`, `- remove` or `- nothing` alone on its line, and its fields stand below it, each indented two spaces";
+const NO_FIELD = "a line that is not a field of the operation above: a field is `<name>: <value>` indented two spaces, and its value goes on below it indented four";
 const NO_OPERATION = expect.stringContaining("`## Rule changes` holds no operation") as string;
 
 /** A cleared work item whose design holds `lines` under `## Rule changes`. */
@@ -67,7 +70,7 @@ describe("a `## Rule changes` that holds no operation", () => {
     const fields = ["  file: docs/a.md", "  section: A", "  from: The old rule.", "  to: The new one."];
     const lines = ["- change docs/a.md", "* change", "-  change", "  - change", "1. change", "- **change** docs/a.md", "- `change` docs/a.md", "- chnage docs/a.md"];
     const wrong = [...lines.map((line) => [line, ...fields]), fields, ["- the operations", "", "  ```", "  - change", ...fields.map((line) => `  ${line}`), "  ```"], ...fields.map((line) => ["The rule moves.", line])];
-    for (const [index, found] of parsed(wrong).entries()) expect(found, String(wrong[index])).toEqual({ ops: [], errors: [[FIRST, "a line outside an item"]], unread: [], markdown: [false] });
+    for (const [index, found] of parsed(wrong).entries()) expect(found, String(wrong[index])).toEqual({ ops: [], errors: [[FIRST, OUTSIDE]], unread: [], markdown: [false] });
     for (const [index, found] of parsed(lines.map((line) => [line])).entries()) expect(found, lines[index]).toEqual({ ops: [], errors: [], unread: [[HEADING, expect.stringContaining(`reads: ${String(lines[index]).trim()}`)]], markdown: [] });
   });
 
@@ -80,11 +83,11 @@ describe("a `## Rule changes` that holds no operation", () => {
 
   it("keeps each refusal where one line is the form's or a line hides others: prose above an item, `- none` above one, a fence whose first line is prose, a comment line, a fence that never closes, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
     const rows: [string[], [number, unknown], markdown?: true][] = [
-      [["The rule moves.", "- nothing"], [FIRST, "a line outside an item"]],
+      [["The rule moves.", "- nothing"], [FIRST, OUTSIDE]],
       [["- none", "- nothing"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
-      [["```", "The rule moves.", "- nothing", "```"], [FIRST, "a line outside an item"]],
-      [["   ```", "- nothing", "   ```"], [FIRST, "a line outside an item"]],
-      [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, "a line that is not a field of the item above"]],
+      [["```", "The rule moves.", "- nothing", "```"], [FIRST, OUTSIDE]],
+      [["   ```", "- nothing", "   ```"], [FIRST, OUTSIDE]],
+      [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, NO_FIELD]],
       [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")], true],
       [["No rule changes.", "```", "x"], [FIRST + 1, expect.stringContaining("a fence opened here never closes")], true],
       [["```", "- nothing"], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
@@ -155,7 +158,7 @@ describe("operations in a code fence", () => {
   it("end at no heading the fence holds, which is refused at its line, and lose no operation below it (F6)", () => {
     const group = (heading: string): string[] => ["```", "- add", "  file: docs/a.md", "  to: A rule.", "", heading, "", "- ad", "  file: docs/b.md", "```"];
     const read = parsed(["## docs/b.md", "# B", "### B", "## Rule changes"].map(group));
-    for (const found of read) expect(found).toEqual({ ops: [], errors: [[FIRST + 5, "a line that is not a field of the item above"]], unread: [], markdown: [false] });
+    for (const found of read) expect(found).toEqual({ ops: [], errors: [[FIRST + 5, NO_FIELD]], unread: [], markdown: [false] });
   });
 
   it("pass the whole check in the section a framer of a real run wrote, `- nothing` in a fence, on a cleared work item, with no line said of the design (F6, #1994)", async () => {
