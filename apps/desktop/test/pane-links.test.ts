@@ -26,6 +26,7 @@ import {
   closeFromElsewhere,
   comeOnto,
   COMMAND,
+  EMPTY_ROW,
   linesFile,
   linkAt,
   NAMED,
@@ -319,6 +320,50 @@ describe("a terminal pane's basics in the built app", () => {
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
     expect(await openedNoMore(2)).toEqual(before);
+  });
+
+  /** Has the card stand at least `height` tall while `act` runs, with its own height back however that ends. */
+  async function withCardOf(height: string, act: () => Promise<void>): Promise<void> {
+    await app.evaluate(`void (document.getElementById("link-card").style.minHeight = ${JSON.stringify(height)})`);
+    try {
+      await act();
+    } finally {
+      await app.evaluate(`void document.getElementById("link-card").style.removeProperty("min-height")`);
+    }
+  }
+
+  /** Rests the pointer on the first row's link until its card shows, and reads that the card covers the cell the harness takes the pointer to first (./terminal-pane.ts, `pointAway`). */
+  async function cardOverTheEmptyRow(): Promise<void> {
+    await restOn(9, 0);
+    const { x, y } = await cell(9, EMPTY_ROW);
+    expect(await app.evaluate<boolean>(`document.getElementById("link-card").contains(document.elementFromPoint(${x}, ${y}))`), "the card over the row with no link").toBe(true);
+  }
+
+  // The first height ends one row under the row with no link. The second is taller than the window, so the card covers its own link as well.
+  it.each(["16 rows", "the window"])("takes the pointer off a link whose card is as tall as %s and covers the row with no link, and the card leaves (scenario L1)", async (tall) => {
+    const height = tall === "the window" ? "100vh" : `${16 * ((await cell(9, 1)).y - (await cell(9, 0)).y)}px`;
+    await withCardOf(height, async () => {
+      await cardOverTheEmptyRow();
+      await pointAway();
+      expect(await app.evaluate<boolean>(`${OVER_LINK} || ${CARD_SHOWN}`)).toBe(false);
+    });
+  });
+
+  it("fails at a card that stays once the pointer has left it, and does not hide it", async () => {
+    await withCardOf("100vh", async () => {
+      await cardOverTheEmptyRow();
+      // The app is kept from reading that the pointer left the card, so it keeps a card it should drop.
+      await app.evaluate(`void window.addEventListener("mouseleave", (window.__cardKept = (event) => { if (event.target.id === "link-card") event.stopImmediatePropagation(); }), true)`);
+      try {
+        // A bound shorter than `STATE_MS` whose running out is the fact.
+        await expect(pointAway(undefined, 1_000)).rejects.toThrow("the window never showed no link under the pointer, and no card");
+        expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
+      } finally {
+        await app.evaluate(`void window.removeEventListener("mouseleave", window.__cardKept, true)`);
+      }
+      // The pointer comes onto the card and off it again, which the app now reads.
+      await pointAway();
+    });
   });
 
   /** The worktree of the work item whose view is in front, as the strip says it. */
