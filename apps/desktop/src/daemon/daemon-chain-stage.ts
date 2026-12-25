@@ -265,7 +265,8 @@ export class ChainStageSubject {
    * runs a program in once it enters it. So what stands there is read before
    * the session and, as the first act after it, once more
    * (`planted-gitlinks-kept.ts`). Where the second read names one, the stage
-   * ends as it would have, but for its commit, which is kept and not made,
+   * ends as it would have, but for its commit, or the one of what it asked
+   * where it failed (`recordFailed`), which is kept and not made,
    * since a hook of it could enter the repository, and it throws a
    * `StageStopped` with the sentence that names it, over any hold on the usage
    * limit: only the person starts the chain again.
@@ -446,7 +447,8 @@ export class ChainStageSubject {
    * stays kept, for the chain's next start to make and go on from, where the
    * worktree can take no commit, as with a merge under way, whose take-back
    * takes what is written with it, and where the record does not hold all of
-   * it. Where a build owes questions alone and the worktree's record
+   * it, as where a repository the stage planted holds the commit back and
+   * nothing is written. Where a build owes questions alone and the worktree's record
    * holds a change no commit holds, which a session made, the questions are
    * written beside that change and nothing is committed: the next build is
    * refused over the file until the person commits it. It throws nothing.

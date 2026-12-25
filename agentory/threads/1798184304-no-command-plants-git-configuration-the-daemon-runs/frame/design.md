@@ -103,7 +103,7 @@ The user is the person who runs a work item's chain. The flow the work changes i
 - add
   file: docs/architecture.md
   section: Agent adapters
-  to: A bold rule of the third layer: after each stage whose role writes, the daemon reads the gitlinks and the nested repositories of the worktree and stops the chain, naming each, where one is new or changed since the stage began. It says how a command brings one in and what git then runs; what the read covers and compares; that the person deletes a new one, puts back a changed one, or continues the chain with either standing, that one git no longer lists whole is named once, that no other start passes the stop, and that the stage's commit waits for it; which of the daemon's gits ask for the same read, and until when; and that a daemon that ends during the stage leaves its record to the next. It carries a `check:` line naming its cases.
+  to: A bold rule of the third layer: after each stage whose role writes, the daemon reads the gitlinks and the nested repositories of the worktree and stops the chain, naming each, where one is new or changed since the stage began. It says how a command brings one in and what git then runs; what the read covers and compares; that the person deletes a new one, puts back a changed one, or continues the chain with either standing, that one git no longer lists whole is named once, that no other start passes the stop, and that the stage's commit, and that of what a failed stage asked or changed on the machine, waits for it; which of the daemon's gits ask for the same read, and until when; and that a daemon that ends during the stage leaves its record to the next. It carries a `check:` line naming its cases.
 - change
   file: docs/architecture.md
   section: Agent adapters
