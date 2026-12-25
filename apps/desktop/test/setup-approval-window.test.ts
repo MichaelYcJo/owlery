@@ -183,4 +183,22 @@ describe("a repository's setup in the built app", () => {
     await app.click("#work-item-cancel");
     await closed("work-item-dialog");
   });
+
+  it("shows the code of a character a person cannot see in the form and in the settings, and approves the file's own text (S11)", async () => {
+    names("echo hid\u200bden\n\techo two");
+    const shown = "echo hid\u27e8U+200B\u27e9den\n\techo two";
+    await openForm();
+    await says(ASKED, [true, shown, false], "the command with its code in the form");
+    await app.click("#work-item-cancel");
+    await closed("work-item-dialog");
+    await openSettings();
+    await says(SHOWN, [true, shown, false], "the command with its code in the settings");
+    await tickInSettings();
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    await openSettings();
+    await says(SHOWN, [true, shown, true], "the file's text approved");
+    await app.click("#settings-cancel");
+    await closed("settings-dialog");
+  });
 });
