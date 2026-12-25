@@ -8,7 +8,7 @@
 // that store a setting and send it through a daemon stand in
 // `daemon-repositories.test.ts` and `daemon-route-work-item.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type SettingMessage, type SettingReads, repositorySettings, SETTLES_RELEASES_REFUSED } from "../src/daemon/repository-settings";
+import { type SettingMessage, type SettingReads, repositorySettings, SETTLES_RELEASES_REFUSED, SETUP_APPROVED_REFUSED, SETUP_OWN_REFUSED } from "../src/daemon/repository-settings";
 
 const TYPES = "a repository's name, its icon and its base are each a text or null, and whether it is hidden is true or false";
 const UNREAD = (patterns: string): string => `Owlery does not read ${patterns}: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed.`;
@@ -33,7 +33,7 @@ function settings(message: SettingMessage): { taken: unknown; read: unknown[] } 
   }
 }
 
-const NOTHING = { name: undefined, icon: undefined, defaultBase: undefined, hidden: undefined, accountId: undefined, personMerges: undefined, settlesReleases: undefined };
+const NOTHING = { name: undefined, icon: undefined, defaultBase: undefined, hidden: undefined, accountId: undefined, personMerges: undefined, settlesReleases: undefined, setupApproved: undefined, setupOwn: undefined };
 
 describe("the settings a person sets on a repository", () => {
   it("leaves every setting the message does not name as it is, and reads the account once", () => {
@@ -82,5 +82,15 @@ describe("the settings a person sets on a repository", () => {
     for (const wrong of ["main", 7, ["main", 7], { 0: "main" }]) expect(settings({ accountId: 3, personMerges: wrong }), JSON.stringify(wrong)).toEqual({ taken: "the branches you merge are a list of patterns, each a text", read: [3] });
     expect(settings({ personMerges: ["release/*", "release/v?", "~ALL"] }).taken).toBe(UNREAD("release/v?, ~ALL"));
     expect(settings({ personMerges: [" refs/heads/main ", "a[b]", "back\\slash"] }).taken).toBe(UNREAD("refs/heads/main, a[b], back\\slash"));
+  });
+
+  it("takes the setup command the person approves as sent, whole, or null to take the approval back, and refuses a blank one and one that is no text before it reads the account (#1094)", () => {
+    for (const setupApproved of ["pnpm install\n", " pnpm install", null]) expect(settings({ setupApproved }).taken).toEqual({ ...NOTHING, setupApproved });
+    for (const setupApproved of ["", " \n", 7, true, {}]) expect(settings({ setupApproved, accountId: 3 }), JSON.stringify(setupApproved)).toEqual({ taken: SETUP_APPROVED_REFUSED, read: [] });
+  });
+
+  it("takes each text of the person's own setup as sent, whole, or null to clear it, leaves the one not sent, and refuses anything else before it reads the account (#1094)", () => {
+    for (const [setupOwn, taken] of [[{ command: " make\n" }, { command: " make\n", patterns: undefined }], [{ command: null, patterns: ".env\n" }, { command: null, patterns: ".env\n" }], [{}, { command: undefined, patterns: undefined }]]) expect(settings({ setupOwn }).taken).toEqual({ ...NOTHING, setupOwn: taken });
+    for (const setupOwn of [null, "make", 7, true, [], ["make"], { command: 7 }, { patterns: [".env"] }, { command: "make", patterns: false }]) expect(settings({ setupOwn, accountId: 3 }), JSON.stringify(setupOwn)).toEqual({ taken: SETUP_OWN_REFUSED, read: [] });
   });
 });

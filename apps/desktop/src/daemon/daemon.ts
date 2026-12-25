@@ -44,7 +44,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   paneKinds: readonly PaneKindInfo[];
   /** The command of a new pane of that kind, given the pane's id and what its start holds. */
   commandFor: (kind: PaneKind, id: number, start: PaneStart) => PaneCommand;
-  /** The command of a setup pane, given the command a repository's `.worktreesetup` holds, the pane's id and the ports its work item holds; `setupPaneCommand` of the daemon's environment when absent. */
+  /** The command of a setup pane, given the command the setup runs, the person's or the repository's, the pane's id and the ports its work item holds; `setupPaneCommand` of the daemon's environment when absent. */
   setupCommandFor?: (command: string, id: number, ports: WorkItemPorts | null) => PaneCommand;
   /** The pool a work item's ports are chosen from and the probe of one port (`worktree-ports.ts#PortsOptions`); `PORT_POOL` and `portRefused` when absent. */
   ports?: PortsOptions;

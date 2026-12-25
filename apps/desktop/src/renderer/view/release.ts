@@ -25,6 +25,8 @@ import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type Open
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
+import { unapproved } from "./setup-approval";
+import { shownText, whoseCommand } from "./shown-command";
 import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
@@ -351,12 +353,13 @@ export function releaseIssues(release: ListedRelease, releases: readonly ListedR
   return { lines, says };
 }
 
-/** What each work item of a hand-over copies and runs as its setup, from the plan the dialog asked (#1238, W1): that the dialog asks while the daemon has not answered, the plan's refusal, or the copy of the ignored files and the setup command, each where the plan names it. */
+/** What each work item of a hand-over copies and runs as its setup, from the plan the dialog asked (#1238, W1): that the dialog asks while the daemon has not answered, the plan's refusal, or the copy of the ignored files and the setup command, each where the plan names it, with whether the command is the person's own or the repository's, or that a command the person has not approved does not run and where it is approved. */
 export function handOverSays(setup: ReleaseDialog["setup"]): string {
   if (setup === null) return "Asking what a hand-over's work item runs…";
   if ("error" in setup) return setup.error;
-  const copies = setup.includes ? "copies the ignored files .worktreeinclude names from the main checkout" : "copies no ignored file";
-  return setup.setupCommand === null ? `A hand-over's work item ${copies} and runs no setup command.` : `A hand-over's work item ${copies}, then runs: ${setup.setupCommand.trim()}`;
+  const copies = setup.includes ? "copies the ignored files the setup names from the main checkout" : "copies no ignored file";
+  if (unapproved(setup)) return `A hand-over's work item ${copies}. Its setup command does not run, since you have not approved it, and the repository's settings approve it: ${shownText(setup.setupCommand ?? "")}`;
+  return setup.setupCommand === null ? `A hand-over's work item ${copies} and runs no setup command.` : `A hand-over's work item ${copies}, then runs ${whoseCommand(setup.setupCommandFrom)}: ${shownText(setup.setupCommand)}`;
 }
 
 /** The message of a press of "Hand over" for one issue of the release of that id, but its type and its request: the issue, and the setup command the row showed (W2). Or nothing while the dialog holds no plan of the setup, or one the daemon refused, so no setup runs that the row did not show (W1). */
@@ -457,7 +460,7 @@ export function planOf(dialog: ReleaseDialog): ReleasePlan | { error: string } |
   return dialog.plan !== null && dialog.plan.version === dialog.version.trim() ? dialog.plan.answer : null;
 }
 
-/** What the dialog says of an opening of the version typed, from the daemon's plan: the branch it cuts or takes, the milestone it makes or takes, and the setup each work item runs, or the plan's refusal, or nothing before the person typed a version. */
+/** What the dialog says of an opening of the version typed, from the daemon's plan: the branch it cuts or takes, the milestone it makes or takes, and the setup each work item runs, or once for the release that a command the person has not approved does not run, or the plan's refusal, or nothing before the person typed a version. */
 export function planSays(dialog: ReleaseDialog): string {
   if (dialog.version.trim() === "") return "";
   const plan = planOf(dialog);
@@ -466,7 +469,7 @@ export function planSays(dialog: ReleaseDialog): string {
   const remote = plan.remote ?? "the remote";
   const branch = plan.branchStands ? `Takes ${plan.branch}, which ${remote} already holds, as it stands.` : `Cuts ${plan.branch} on ${remote} from ${plan.defaultBranch ?? "its default branch"}.`;
   const milestone = plan.milestoneStands ? `Takes the open milestone "${plan.milestoneTitle}" and adds a paragraph to its description.` : `Makes the milestone "${plan.milestoneTitle}".`;
-  const setup = [plan.includes ? "Each work item copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : `Each work item then runs: ${plan.setupCommand.trim()}`].filter((sentence) => sentence !== null);
+  const setup = [plan.includes ? "Each work item copies the ignored files the setup names from the main checkout." : null, plan.setupCommand === null ? null : unapproved(plan) ? `The repository's setup command runs in no work item of the release, since you have not approved it, and the repository's settings approve it: ${shownText(plan.setupCommand)}` : `Each work item then runs ${whoseCommand(plan.setupCommandFrom)}: ${shownText(plan.setupCommand)}`].filter((sentence) => sentence !== null);
   return [branch, milestone, ...setup].join(" ");
 }
 

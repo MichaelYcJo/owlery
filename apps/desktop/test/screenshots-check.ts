@@ -36,7 +36,7 @@ import { APART_LINE, APART_NOTE, APART_PLACE, checkFailedSays } from "../src/ren
 import { testRunnerHeldSays, testRunnerRow } from "../src/shared/test-runner-says";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
-import { app, made } from "./screenshots-app";
+import { app, made, openLine } from "./screenshots-app";
 import { FINISHED, PULL_REQUEST_NUMBER, WORK_ITEMS } from "./screenshots-scene";
 
 /** The views this file draws. */
@@ -86,7 +86,7 @@ const LINE = `#inbox-lines button[data-work-item="${String(FINISHED_ID)}"]`;
 /** Opens the finished work item's view and has the daemon read its check `inspection` failed, until the view says the sentence with the run's title under its cleared head. */
 async function openApart(): Promise<void> {
   writeFileSync(APART_FILE(), "");
-  await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+  await openLine(FINISHED_ID);
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
   await pressRefresh(app);
   await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(APART_SAYS)}`, "the check's sentence with its title under the cleared head of the view's foot");
@@ -108,7 +108,7 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
       git(made.repo, "commit", "--quiet", "-m", "chore: name the check that runs the suite");
       // The sheet asks for its records as it comes in front, so another screen stands first.
       await app.click("#nav-inbox");
-      await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+      await openLine(FINISHED_ID);
       await pressRefresh(app);
       await app.until(`(() => { const [disabled, says] = ${OFFER}; return disabled && says === ${JSON.stringify(testRunnerHeldSays(NAMED, "absent"))}; })()`, "the merge button disabled, with the sentence of the named check");
       // The merge is delegated to Owlery, whose hold says the same sentence, and the view says it once.
@@ -119,7 +119,7 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
     "check-failed": async () => {
       // The finished work item's view once the daemon read its check failed and kept what GitHub gave of the failure: the row opens with the box that picks it for the hand to the crafter (#72) and ends with "Show output", and its press draws the text under the row.
       writeFileSync(FAILED_FILE(), "");
-      await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+      await openLine(FINISHED_ID);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
       await pressRefresh(app);
       await app.until(`[...document.querySelectorAll("${ROW} button")].some((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)})`, "the failed check's row with Show output");

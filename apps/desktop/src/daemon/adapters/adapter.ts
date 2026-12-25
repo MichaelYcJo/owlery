@@ -25,6 +25,8 @@ export type RoleEvent =
   | { type: "permission"; id: string; tool: string; action: PermissionAction; path: string | null; text: string }
   // The agent no longer waits for an answer to the request `id`.
   | { type: "permission-withdrawn"; id: string }
+  // The call the request `id` asked for failed, or was refused, as the agent's stream says it. An adapter whose agent does not say so reports none.
+  | { type: "call-failed"; id: string }
   // What the agent's stream says of the usage limit of the account the session runs under, each value null where the agent gave none: whether the limit is far (`ok`), near or reached, the part of it used as a fraction from 0 to 1, the time in milliseconds since the epoch at which it resets, and the limit's name where the agent names one.
   | { type: "limit"; status: "ok" | "near" | "reached" | null; used: number | null; resetsAt: number | null; window: string | null };
 
