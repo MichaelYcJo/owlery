@@ -41,6 +41,7 @@ import { hangingProgram } from "./hanging-hook";
 import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
 import { TITLE, milestone, releaseGh, viewed } from "./release-gh";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 /** The 2026-12-15 09:00 of the machine's clock the cases' daemons read. */
@@ -467,6 +468,21 @@ describe("a release opened from a milestone's issues", () => {
     // The hand-over the hook refused is taken back, and the press behind it runs what is left.
     await c.message("error", (m) => m.requestId === 1);
     await c.message("releaseOpened", (m) => m.requestId === 2);
+  });
+
+  it("refuses a press from a folder whose repository git did not say as it arrived, though git would say it at the press's turn, and opens nothing (#1981)", async () => {
+    const { base, repo, c } = await releasing();
+    const [inside, bin, refused] = [join(repo, "src"), join(base, "bin"), join(base, "refused.txt")];
+    for (const folder of [inside, bin]) mkdirSync(folder);
+    const path = process.env.PATH ?? "";
+    cleanups.push(() => void (process.env.PATH = path));
+    // The turn asks git twice for the folder's repository, and git answers from the third time on.
+    standIn(join(bin, "git"), `case "$PWD" in */src) echo . >> '${refused}'; if [ "$(wc -l < '${refused}')" -le 2 ]; then exit 128; fi ;; esac\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    c.send(press(inside, 1));
+    const answer = await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "releaseOpened") && m.requestId === 1));
+    expect(answer).toMatchObject({ type: "error", message: expect.stringMatching(/src is not inside a git repository$/u) });
+    expect(c.messages.some((m) => m.type === "inbox" && (m.releases ?? []).length > 0)).toBe(false);
   });
 
   it("refuses, while a release of the repository on release/next is opening or open, the plan and the press of another version with the sentence that names it, before anything is pushed, written or kept, and takes the plan of the stopped opening's own version, which names that branch (#1672's O4 to O6)", async () => {
