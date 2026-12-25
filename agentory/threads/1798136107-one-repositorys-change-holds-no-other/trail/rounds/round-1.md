@@ -55,6 +55,12 @@ The statements the search printed that the fix rewrites are the module comment a
   }
 ```
 
+```aicd
+verdict: fixed 26c201236
+answer: The presses stand in a `ChangeQueue` of their own, `daemon-releases.ts#presses`, in place of the paste-ready map: an order for each repository, apart from the changes a press's hand-over waits among. The round's case stands in `daemon-releases.test.ts`: while a hook hangs in one repository's hand-over, another repository's opening, continue and take-on are answered, the hung repository's own next press waits, and it is taken once the hook ended. It is red with one order for all. What the replaced turn handled, each kept with its case: the order of one repository's presses (A10, O10, T6, and the new case for a continue); a failed press holds back none after it (the new case, and S8 of `change-queue.test.ts`); a press whose turn comes after the close is refused with the closing sentence (T7); the close waits for each press (A11, A12, T7). Across repositories the turn also protected these without saying so. The store of releases needs no turn, since each write is whole and made with no wait and the next id is counted with none. The daemon's start continues no opening. One thing is dropped: two clones of one GitHub repository, kept as two repositories whose folders differ in name, no longer take turns to read a milestone's description and write it back, so one write can lose the line the other added, as a write by another machine already could. Two repositories whose folders bear one name still share an order. A press whose folder git could not say is refused with why, and one that names no release kept is refused by its own reads; neither waits. `68bedc3f8` adds the case of the first. Seven mutants are red: one order for all, no repository named by the opening, by the continue and by the take-on, the unread guard, the refusal after the close, and the place not taken after the close. The last survived at first, and `429bffe79` adds its assertion to T7. The finding's search, run again, prints the module comment, the field, the comments of the three users and `inTurn`; each now speaks of one repository's presses.
+location: `apps/desktop/src/daemon/change-queue.ts`, `apps/desktop/test/daemon-releases.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798136107-one-repositorys-change-holds-no-other/frame/design.md`, `agentory/threads/1798136107-one-repositorys-change-holds-no-other/changelog.md`
+```
+
 ### 2. An archive, a restore, a repository's setup, an adoption, a carry and a setup run again can stop waiting for their own repository, and no case fails
 
 ```aicd
@@ -106,6 +112,12 @@ it("wait in one repository for the change under way in it, whichever message ask
   writeFileSync(goes, "");
   await until(() => (early().length === asked.length ? true : undefined), "the answer of each change");
 });
+```
+
+```aicd
+verdict: fixed c86fefa5b
+answer: The code cannot refuse a wrong name in one place. An id the store does not hold is also what a client's stale press names, which its own reads refuse with their sentence (S5), and a chain's start changes no folder a check could compare. So a table in `changes-named.test.ts` asks for 20 steps in the second of two repositories and reads the order each is placed in, with no step run and no wait that measures time. It holds the finding's messages, `startChain`, `startAfterCreation`, a request's turn, the hand-over, the carry and the turns of both holds; a second case holds `resumeCuts` and a removal with no manifest at a daemon's start. The starts after an answer and after a taken step are read in `chain-no-request.test.ts` and `chain-pull-request.test.ts`. Each name was broken by a mutant and each is red. One survived at first, the step of the hold on earlier work that starts the chain (`daemon-prerequisites.ts`); `ddea461bf` adds its case to `prerequisites-turn.test.ts`, red with the name taken, and `3395cfe6a` closes a race in that case, which had failed once. `phase-2.md` now says that no case or mutant of the phase held these names, says which removal its archive mutant broke, and that its search missed the turn of the presses.
+location: `apps/desktop/test/changes-named.test.ts`, `apps/desktop/test/chain-no-request.test.ts`, `apps/desktop/test/chain-pull-request.test.ts`, `apps/desktop/test/prerequisites-turn.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798136107-one-repositorys-change-holds-no-other/trail/phases/phase-2.md`
 ```
 
 ## Confirmations
