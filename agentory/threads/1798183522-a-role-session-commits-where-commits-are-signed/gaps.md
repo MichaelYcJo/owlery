@@ -14,7 +14,7 @@ unverified: 2
 item: the runs of the person's own CLI in the real sandbox after the merge with #470, which changed the places a role's commands may write
 answerer: before the preflight: the orchestrator
 state: closed
-closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` and `role:refusal:crafter:build` at `c62938c513ae8b3c65061703852a3488d30e6738`, after the merge `e48687650`: exit 0, one case passed in each. Nothing under `apps/desktop/src/daemon/adapters` changed since
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `c62938c513ae8b3c65061703852a3488d30e6738`: exit 0, one case passed, after the merge `e48687650`. `role:refusal:crafter:build` ran at the same commit with the same result, and nothing under `apps/desktop/src/daemon/adapters` changed since
 ```
 
 ## Not done
