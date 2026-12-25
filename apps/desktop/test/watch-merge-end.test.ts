@@ -55,6 +55,13 @@ describe("the end of the watch's merge (#1641)", () => {
     expect(await heldAs(w, says)).toMatchObject({ state: "open", personHold: "call" });
     await readAgain(w, 7);
     expect([pull(w)?.held, pull(w)?.personHold, merges(w).length]).toEqual([says, "call", 1]);
+    // A read that holds the merge for another reason is no wait for the person, and the hold stands again at the head and checks of the call.
+    w.gh.set("running-1");
+    await readAgain(w, 8);
+    expect([pull(w)?.checks, pull(w)?.held === says, pull(w)?.personHold]).toEqual(["pending", false, undefined]);
+    w.gh.unset("running-1");
+    await readAgain(w, 9);
+    expect([pull(w)?.held, pull(w)?.personHold, merges(w).length]).toEqual([says, "call", 1]);
     w.gh.unset("refuse-1");
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1 });
     const stored = await merged(w);

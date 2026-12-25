@@ -53,7 +53,7 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * A stand-in for the person's `gh` in a folder of its own, which notes each
  * call and answers the calls of a delegated merge: the repository's methods,
  * or a failure where `repo-fails` stands; the reviews of the pull request,
- * none; rules on `main` that allow a merge commit alone; no workflow run at
+ * none; the rules on `main` that `rules` holds, or ones that allow a merge commit alone; no workflow run at
  * the head; a head that lacks as many commits of the base as `behind` holds,
  * none where it is absent, of a base whose tip is named `tip-of-main`, or a failure where `compare-fails` stands; the base read again as
  * the name `base` holds, `main` where it is absent, or a failure with the
@@ -90,7 +90,7 @@ function mergeGh() {
       `    elif [ -e "$d/merged" ]; then echo '${viewed("MERGED", `{"oid":"${MERGE_COMMIT}"}`)}'; else echo '${viewed("OPEN", "null")}'; fi ;;`,
       '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; [ -e "$d/took" ] || touch "$d/merged"; if [ -e "$d/cut" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "api "*) case "$2" in',
-      '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
+      '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '      echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) if [ -e "$d/compare-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; printf \'{"behind_by":%s,"base_commit":{"sha":"tip-of-main"}}\\n\' "$(cat "$d/behind" 2>/dev/null || echo 0)" ;;',
@@ -206,7 +206,8 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again." });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN, MERGE, VIEW]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
-    await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, calls: w.kept, pullRequest, judge: owedOnReads });
+    w.set("rules", JSON.stringify([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "check" }] } }]));
+    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, calls: w.kept, pullRequest, judge: owedOnReads })).toEqual({ asked: false, says: `${end.asked ? "" : String(end.says)} The rules on main require \`check\`, of which GitHub lists no passed run at the head.` });
     expect(w.calls().filter((call) => call === MERGE)).toHaveLength(2);
   });
 
