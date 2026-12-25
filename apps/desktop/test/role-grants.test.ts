@@ -417,6 +417,11 @@ describe("what stops a role session's start, and the folders its tools and comma
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });
 
+  it("refuses them the worktree's own places by their whole paths too, so those hold under a sandbox that reads no pattern (#470, A1)", () => {
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [] }, () => "/run/scratch/1-a");
+    expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`]));
+  });
+
   it("refuses them those of a submodule and of one inside it, a `.git` that would make a folder a repository, and those of the repository's own checkout and of another work item's worktree (#470, A0)", () => {
     const control = ["config", "hooks/post-commit", "config.worktree", "commondir", "gitdir", "info/attributes"];
     const places = [

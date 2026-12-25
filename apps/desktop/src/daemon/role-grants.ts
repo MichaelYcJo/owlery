@@ -280,7 +280,9 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  * any folders between, or none (#470). `gitDirectory` is the worktree's own,
  * below `worktrees/` of the repository's git folder `gitFolder`. A place is
  * named whether or not anything stands there, and a submodule's by pattern,
- * so one a command would make is refused too.
+ * so one a command would make is refused too. The worktree's own places are
+ * named by their whole paths beside the patterns that hold them, so they are
+ * refused under a sandbox that reads no pattern.
  *
  * - A `.git` at any depth of the worktree: its own pointer, a submodule's,
  *   and one that would make a folder a repository.
