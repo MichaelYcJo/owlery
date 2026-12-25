@@ -17,7 +17,7 @@ The issue lists three parts and no *Done when*. This frame is built to these fou
 2. **The hold of a call that left the pull request open names the required checks the reads show missing** (M3). The rules of the base are the answer `apps/desktop/src/daemon/merge-method.ts` already reads in the merge's turn, so the work adds no call for them.
 3. **While no read has said what became of a call, Owlery asks no other delegated merge into that base and brings no other work item up to it** (M5, M6). The wait of the merges stands with the turns of a base in `apps/desktop/src/daemon/merge-turns.ts`, whose subject it is, and the turn of the bring-up in `apps/desktop/src/daemon/base-bring-up.ts`.
 4. **The pull request says where its hold is the person's, and the line waits** (H1, H2, M2, M9, M10), in `apps/desktop/src/shared/protocol-github.ts`, `apps/desktop/src/shared/protocol-work-item.ts` and `apps/desktop/src/shared/line-state.ts`.
-5. **The window says the wait on the line and raises one notification** (M11, M12), in `apps/desktop/src/renderer/view/line.ts` and `apps/desktop/src/renderer/view/notifications.ts`.
+5. **The window says the wait on the line and raises one notification** (M11, M12), in `apps/desktop/src/renderer/view/line.ts` and `apps/desktop/src/shared/merge-left.ts`.
 6. **The screenshot run holds a work item whose delegated merge GitHub did not make** (M13). A scene file the build adds is added to the entry `screenshots` of `Check inputs` in `agentory/config.json`.
 7. **The policy documents say the rule**, as `## Rule changes` gives it, in both editions.
 
@@ -44,10 +44,10 @@ In each scenario the merge is owed on every condition Owlery reads before the ca
 | M6 the bring-up while not known | Given M4 for the work item that holds its base's turn, then that read does not free the turn, and the work item behind it says it waits for the one ahead, as it does today | a case of `apps/desktop/test/base-bring-up.test.ts` |
 | M7 open after a call that ended with 0 | Given a call that ended with 0, when the read after says the pull request is open, then the hold says GitHub took the call and holds the pull request open, as where a merge queue merges it later, and that Owlery asks no second merge at that head and those checks. The pull request carries no `personHold`, and the line stays as it was | a case of the layer `daemon` |
 | M8 a release's merge | Given the release's merge, then M1, M3, M4 and M7 hold for its pull request and the release's row keeps the hold. Where the call did not end with 0 and the read after says the pull request is open, the hold opens as M2's does and says that Owlery asks again at each read of the release's close, and the close asks again at each such read, after it has read the pull request open, since a release's row holds no "Merge". After M7 the row no longer says GitHub reads the pull request as merged, and the close asks no second merge at that head and those checks | cases of `apps/desktop/test/release-merge.test.ts` and of `apps/desktop/test/daemon-release-close.test.ts` |
-| M9 a conflict that is the person's | Given a delegated merge held on the base's tip, where git cannot merge the base into the branch alone and the chain hands that merge to no crafter, then the pull request carries `personHold` `base` beside the sentence it carries today | a case of the layer `daemon` |
+| M9 a conflict that is the person's | Given a delegated merge held on the base's tip, where git cannot merge the base into the branch alone and the chain hands that merge to no crafter, then the pull request carries `personHold` `base` beside the sentence it carries today. Where Owlery could not read whether the chain hands it over, the pull request carries no `personHold`, and its sentence says so, until a read answers | a case of the layer `daemon` |
 | M10 the line waits | Given an open pull request that carries `personHold`, then the line's state is `waiting` with the row `merge` (H2), below a person's writing that holds the line and a request for changes | cases of `apps/desktop/test/line-state.test.ts` |
-| M11 the window's words | Given M10, then the line says "GitHub did not merge the pull request" for `call` and "The merge of the base is yours" for `base`, in the group "Needs you", and the view shows the hold under the pull request, where "Merge" stands | cases of `apps/desktop/test/view-line.test.ts`, and a built-app case |
-| M12 one notification | Given lists in which a work item's pull request carries a `personHold` that the lists before did not hold for it, or held with another value, then the window raises one notification, titled with the work item's title, that says the line's words. A later read with the same value raises none. A muted work item, the work item in front of a focused window and the first lists a window finds raise none | cases of `apps/desktop/test/view-notifications.test.ts` |
+| M11 the window's words | Given M10, then the line says "GitHub did not merge the pull request" for `call` and "The merge of the base is yours" for `base`, in the group "Needs you", and the view shows the hold under the pull request, where "Merge" stands | cases of `apps/desktop/test/view-line-state.test.ts`, and a built-app case |
+| M12 one notification | Given lists in which a work item's pull request carries a `personHold` that the lists before did not hold for it, or held with another value or at another head, then the window raises one notification, titled with the work item's title, that says the line's words. A later read with the same value at the same head raises none. Neither does a refusal the window told before, which a read between took off the pull request and a later read set again: the pull request, its head, the value and, for `call`, the hold's sentence name the refusal. A muted work item, the work item in front of a focused window and the first lists a window finds raise none | cases of `apps/desktop/test/merge-left.test.ts` |
 | M13 the shot | Given the screenshot run, then one view shows the waiting line of M11 and one the hold under the pull request | the view waits for those words before its capture |
 | M14 an older build | Given a daemon of an earlier build, which sends no `personHold`, then the line is the one that daemon sent. Given a store an earlier build wrote, then the first read sets the field or leaves it absent | a case of `apps/desktop/test/line-state.test.ts` |
 | M15 the daemon ends | Given a daemon that closes during the call or before the read after, then it stores nothing of the merge, and the next daemon reads the pull request before any call, as today | a case of the layer `daemon` |
@@ -87,6 +87,26 @@ The work changes a flow the person follows, so it owes `user-flow.md`. The perso
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 사람이 맡긴 머지를 리뷰의 변경 요청 때문에 Owlery가 멈추고 있으면 기다리고, 누가 변경을 요청했는지 댑니다.
   to: 사람이 맡긴 머지를 리뷰의 변경 요청 때문에 Owlery가 멈추고 있으면 기다리고, 누가 변경을 요청했는지 댑니다. 사람이 맡긴 머지가 사람의 몫으로 남으면 기다리고 어느 쪽인지 말합니다. Owlery의 요청에 GitHub가 머지하지 않았을 때와, git이 base를 브랜치에 혼자 머지할 수 없고 crafter의 패스도 그 머지를 하지 않을 때입니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: change no state, and the line marks them in every state.
+  to: change no state, and the line marks them in every state. While a window is connected, one notification comes each time a merge the person delegated is newly left to the person and says the line's words, but for a work item whose notifications are muted or whose view is in front of a focused window. A merge that the window finds left to the person as it connects raises none.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 상태를 바꾸지 않고, 줄은 어느 상태에서든 그것을 표시합니다.
+  to: 상태를 바꾸지 않고, 줄은 어느 상태에서든 그것을 표시합니다. 창이 연결되어 있는 동안에는 사람이 맡긴 머지가 새로 사람의 몫으로 남을 때마다 줄과 같은 말을 하는 알림이 하나 오고, 알림을 끈 작업과 화면이 초점을 가진 창의 앞에 있는 작업에는 오지 않습니다. 창이 연결될 때 이미 사람의 몫으로 남아 있던 머지는 알리지 않습니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: where the clone's ref of the base holds no commit the head lacks, or where git gave the test no answer, and the pull request says which.
+  to: where the clone's ref of the base holds no commit the head lacks, where git gave the test no answer, or where Owlery could not read whether the chain hands the merge over, and the pull request says which.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: git이 그 물음에 답하지 못했을 때도 아무것도 머지하지 않으며,
+  to: git이 그 물음에 답하지 못했을 때, 체인이 머지를 넘기는지를 Owlery가 읽지 못했을 때도 아무것도 머지하지 않으며,
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
