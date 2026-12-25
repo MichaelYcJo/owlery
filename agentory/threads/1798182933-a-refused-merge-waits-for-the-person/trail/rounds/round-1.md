@@ -52,6 +52,11 @@ export const CLOSE_ASKS_AGAIN = "Owlery asks again at each read of the release's
 const became = await mergeBecame(() => viewPullRequest(cli, url), { head, base, required: method.why === null ? (method.required ?? []) : [], failed }, CLOSE_ASKS_AGAIN);
 ```
 
+```aicd
+verdict: fixed 329d17e3c
+answer: The behaviour stands, and the round's texts stand in M8, in the second row of *Alternatives considered*, in `CLOSE_ASKS_AGAIN` beside `WATCH_ASKS_AGAIN` and in the comment of `asksAt`; `delegatedMerge` gives the constant to the judgment, so the release's and the settle's rows end with it, and `design.md` *Scope* speaks of a work item's pull request alone. The cases of `release-merge.test.ts`, `daemon-release-close.test.ts` and `daemon-release-settle.test.ts` carry the sentence, and `release-merge.test.ts` was red with the constant taken from the call. The evidence command ran again at a70ef91a8: each place it still prints is of the watch's merge (`design.md` M2, both editions' `from:` and `to:` text and its row on `pull-request-watch.ts`, `daemon-pull-request.ts`, `pull-request-watch.ts`, `WATCH_ASKS_AGAIN`, `docs/architecture.md`), or carries the release's exception beside it (`plan.md`). `phase-1.md` line 8 says that the release's sentence does not say when Owlery asks again, which was so at that phase and is not now.
+```
+
 ### 2. A press of "Merge" that GitHub refuses takes the hold and `personHold` off the pull request until the watch's next read, which sets them again
 
 ```aicd
@@ -69,6 +74,11 @@ The base dropped `held` the same way, so phases 1 and 2 change nothing a person 
 The choice the frame leaves open: what the pull request holds of `held` and `personHold` after a press of "Merge" that GitHub refused, between the press and the watch's next read. Either the press keeps both where its merge did not go through, or it stores them again with what its own call's end says, or the watch reads the pull request at once after such a press. Phase 3's line (H2) and phase 4's notification (M12) read the field through that gap, and the choice decides whether a refused press raises a second notification.
 ```
 
+```aicd
+verdict: fixed 329d17e3c
+answer: As the judgment of 2026-12-25 decides, a press whose own read finds the pull request open at the head the store holds leaves `held`, `changesHold`, `releaseHold` and `personHold` as they stood, until the watch's next read; a press that merges, or whose read finds it merged, closed or at another head, drops them. M16, H1, the press's comment and that of `PullRequest.personHold` say so. `watch-merge-end.test.ts` holds every list through a refused press, and the drop at another head. Red under four mutants of `daemon-merge-pull-request.ts`: the hold always dropped, never dropped, kept at another head, and kept without the state read. Three older cases of `watch-merge.test.ts` and `daemon-merge-pull-request.test.ts` waited on the drop and were rewritten in a70ef91a8; what each says of the merged pull request stands.
+```
+
 ### 3. No case fails where the watch stops telling the bring-up that a merge's end is not read, so a work item can be brought up to a tip that merge may still move
 
 ```aicd
@@ -84,6 +94,11 @@ With `waits` replaced by `null` at that call, every case of the three files pass
 
 The case belongs in `apps/desktop/test/daemon-bring-up.test.ts`, on the world of M6's case there. The round names no helper of that world it did not run, so the case is given in sentences: the second work item holds the base's turn and lacks a commit of the base that git can merge, when the read after the first's merge fails. The watch's next read of the second then starts no chain, its branch's head stays where it was, and its pull request's hold ends with the sentence of `merge-turns.ts#unreadSays` that names the first work item. Once a read of the first answers, the second is brought up.
 
+```aicd
+verdict: fixed a70ef91a8
+answer: A case of `daemon-bring-up.test.ts` has the second work item hold the base's turn and lack the first's merge while no read answers for the first: its head stays, its hold ends with `unreadSays` naming the first, and it is brought up once a read answered. The round's mutant, `owing.why, waits` to `owing.why, null`, was red against it, in a file that passed whole without the mutant. The case came in 329d17e3c and failed there on its own order of flags; a70ef91a8 puts that right.
+```
+
 ### 4. No case fails where the close stops noting that a read of the release's pull request answered, so the row can go on saying that Owlery does not know after a read said the pull request is open
 
 ```aicd
@@ -98,6 +113,11 @@ Why it matters: M4, which M8 gives a release, has the hold say that Owlery does 
 Without the line, a release whose pull request was read open, and whose close then fails at a later step such as the fetch or the list of its pull requests, keeps "Owlery does not know whether GitHub merged the pull request, since its read after the merge failed", which is then false, and hides the failure that holds the close.
 
 The case belongs in `apps/desktop/test/daemon-release-close.test.ts`, beside the case of M4 and M8, in sentences since the round ran no helper of that world for it: after the row says that Owlery does not know, the stand-in answers the pull request open and fails a later call of the same read of the close. The row then says that Owlery could not read the close, with that call's words, and no longer the sentence of the unread merge.
+
+```aicd
+verdict: fixed 329d17e3c
+answer: A case of `daemon-release-close.test.ts` has a read find the release's pull request open while the list of the pull requests into its branch fails in that same read: the row then says that Owlery could not read the close, with that call's words. The round's mutant, `this.calls.answered(stored.url)` taken out, was red against it. The stand-in gained `fail-list`, and marks a lost read before it refuses a merge.
+```
 
 ## Confirmations
 
