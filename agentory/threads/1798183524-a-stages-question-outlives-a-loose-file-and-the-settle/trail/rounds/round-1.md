@@ -53,6 +53,12 @@ The check has one cost. Where a failed stage owes a decision on an edited file a
   });
 ```
 
+```aicd
+verdict: fixed e0de3eeda771eed5fc885d646efecad7de71988b
+answer: The daemon asks again whether it closed once the commit of a failed stage has ended, and then stores nothing of the stage. The race's case is "are committed once by the next daemon over the file a fix pass left, ..." of `chain-failed-questions.test.ts`: a `commit-msg` hook holds git inside that commit while the daemon closes, and the loose file still stands when the next daemon starts, for a question alone, for a question with a decision on an edited file, and for that decision alone. The commit of such a decision alone is now kept too, so a close during it starts no second session. The exception is a pass that ended at the usage limit: its commit is not kept, since the chain rests on the limit and a kept commit would stop it, so a close there runs the pass again once the limit resets. The drop of a refused commit asks whether the daemon closed after its last awaited read. Six mutants of the unit were red and none survived. In `trail/phases/phase-1.md` the account that this check was taken out since a case passed with it and without it no longer holds: HEAD has the check, and that case ran a round with no loose file.
+location: `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/src/daemon/stage-commit-kept.ts`, `apps/desktop/test/chain-failed-questions.test.ts`
+```
+
 ### 2. A start after the cause is mended says the old failure again and runs nothing
 
 ```aicd
@@ -77,6 +83,12 @@ With the change below the case at line 148 went on after one press: the question
   dropKeptCommit(acts.runDir, item.id);
   if (stops !== null && !said) throw new StageStopped(withheld ? stops : stoppedSays(kind, round, afterFailure(stops)));
   return true;
+```
+
+```aicd
+verdict: fixed e0de3eeda771eed5fc885d646efecad7de71988b
+answer: Where the stored stage failed with the sentence the kept commit names, the chain has said it, so the start makes the commit, leaves the stage as it is listed and goes on in the same turn. It gives false, where the round's text gave true, so the turn goes on in place and the run keeps what the person's press set. The comparison leaves out the clause of a copy written into the failure afterwards. The case of the other branch now goes on after one press, and `cut-commit.test.ts` holds the unit with that clause and without it. Three mutants of the condition were red and none survived.
+location: `apps/desktop/src/daemon/cut-commit.ts`, `apps/desktop/test/cut-commit.test.ts`, `apps/desktop/test/chain-failed-questions.test.ts`
 ```
 
 ### 3. No case fails where a fix pass or a round loses its commit over a changed record, or where a kept question is dropped that the record lacks
@@ -121,6 +133,12 @@ Both cases below passed with the conditions in place and failed with them taken 
     await c.until(() => (alone(worktree).length > 0 && !existsSync(keptAt(runDir)) ? true : undefined));
     expect(asked(worktree)).toEqual([STORE]);
   });
+```
+
+```aicd
+verdict: fixed e0de3eeda771eed5fc885d646efecad7de71988b
+answer: Both cases stand: a fix pass whose session changed the record of decisions has its question committed with that change (S2), and a question that the refusing hook took out of the record stays kept and is committed by the next start (S6). Each was red with its condition taken out. A third case has the stage leave a merge under way, the row of "Not judged" given to this pass. The condition on the record now compares each block that the commit adds, a decision on an edited file among them.
+location: `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/test/chain-failed-questions.test.ts`
 ```
 
 ## Confirmations
