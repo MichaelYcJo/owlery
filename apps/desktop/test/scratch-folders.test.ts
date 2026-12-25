@@ -148,15 +148,20 @@ describe("a look for the scratch folders an earlier daemon left", () => {
     const kept = left(runDir, "1-aB3dE6");
     let ended = false;
     let closed = false;
-    const { made, seen } = folders(runDir, { earlierEnded: () => ended, closed: () => closed });
+    let closing = false;
+    const { made, seen } = folders(runDir, { earlierEnded: () => ended, closed: () => closed, read: () => ((closed = closing), running("/sbin/launchd")) });
     await made.look();
     await folders(runDir, { earlierEnded: undefined }).made.look();
     expect(seen.reads).toBe(0);
     ended = true;
     closed = true;
     await made.look();
-    expect(existsSync(kept)).toBe(true);
-    closed = false;
+    expect(seen.reads).toBe(0);
+    // Closed while the processes were read.
+    [closed, closing] = [false, true];
+    await made.look();
+    expect([seen.reads, existsSync(kept)]).toEqual([1, true]);
+    [closed, closing] = [false, false];
     await made.look();
     expect(existsSync(kept)).toBe(false);
   });
