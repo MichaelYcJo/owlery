@@ -1,0 +1,21 @@
+# Closing memo: 1798182935-what-happens-with-no-window-is-notified
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The test files of the layers process, daemon, pty and app that read a file phase 1 changed, but for the five built-app files the phase ran
+answerer: the broad run: the whole suite
+state: open
+```
+
+```aicd
+unverified: 2
+item: The screenshot run over a diff that changes files under apps/desktop/src/renderer and apps/desktop/src/shared, with no view changed and no shot committed
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path, once the last phase is built
+state: open
+```
+
+## Not done
+
+nothing
