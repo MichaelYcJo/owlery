@@ -12,7 +12,7 @@
 // the repair writes the file back. The keeper's other arms stand in
 // `ready-worktree.test.ts`.
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { setGitLimit } from "../src/daemon/bounded-git";
@@ -99,6 +99,32 @@ describe("a ready worktree the keeper removes", () => {
     const next = k.again();
     await next.start();
     expect([linked(k.repo), readKeepings(k.runDir)]).toEqual([[], NOTHING]);
+  });
+
+  it("is removed at a start, and a new one made, while a change of another repository does not end, whose own waits for that change (#1981)", async () => {
+    const k = await keeperOf();
+    await k.keeper.close();
+    // A second repository in a folder of another name, whose worktrees git makes from the same files.
+    const other = join(k.base, "other");
+    cpSync(k.repo, other, { recursive: true });
+    k.repos.push(other);
+    const left = [k.repo, other].map((repo) => {
+      const folder = join(k.root, basename(repo), `${READY_PREFIX}c0ffee`);
+      git(repo, "worktree", "add", "--quiet", "--detach", "--lock", "--reason", READY_REASON, folder);
+      return folder;
+    });
+    writeKeepings(k.runDir, new Map([k.repo, other].map((repo) => [repo, { command: COMMAND, state: "waiting", why: null, since: 1, made: null, worktree: null, kilobytes: null, taking: null }])), new Map());
+    let release = (): void => {};
+    void k.queueChange(() => new Promise<void>((resolve) => (release = resolve)));
+    cleanups.push(() => release());
+    const next = k.again();
+    const started = next.start();
+    await until(() => (next.shown(other)?.state === "setting up" ? true : undefined), "the second repository's new ready worktree");
+    expect([linked(other).map(({ folder }) => folder).includes(left[1]!), linked(k.repo).map(({ folder }) => folder)]).toEqual([false, [left[0]]]);
+    release();
+    await started;
+    expect(linked(k.repo).map(({ folder }) => folder)).not.toContain(left[0]);
+    expect(next.shown(k.repo)?.state).toBe("waiting");
   });
 
   it("is listed as leaving at a start that cannot list its repository's worktrees, as the worktree and the folders of a cut take a forgotten keeping names, with why git could not list them given for each folder that stands, and the next start that can list them removes them", async () => {

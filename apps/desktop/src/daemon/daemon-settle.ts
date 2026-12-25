@@ -8,6 +8,7 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { CommitBounds } from "./bounded-git";
+import type { QueueChange } from "./change-queue";
 import type { RepositoryStore } from "./repositories";
 import { planSettle, settleRecords } from "./settle-removal";
 
@@ -18,7 +19,7 @@ export interface SettleUses {
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Queues a step behind the creations, the renames of a branch and the deletes, which change the main checkout too. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  queueChange: QueueChange;
   /** The bounds of every commit the daemon makes: its limit, and the signal its close fires. */
   commitBounds: () => CommitBounds;
 }
@@ -52,7 +53,7 @@ export class SettleSubject {
         this.uses.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
     };
-    void this.uses.queueChange(settle);
+    void this.uses.queueChange({ repository: message.id }, settle);
   }
 
   private folderOf(id: number): string {

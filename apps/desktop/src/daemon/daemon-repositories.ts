@@ -13,6 +13,7 @@ import { basename, isAbsolute } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { RecordsPlace, Repository } from "../shared/protocol-repository";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
+import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { FailingCasesSubject } from "./daemon-failing-cases";
@@ -72,8 +73,8 @@ export interface RepositoriesUses {
   broadcastInbox: () => void;
   /** Asks the daemon to exit where nothing holds it. */
   checkIdle: () => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** The acts of the work items the repositories call. */
   endSessions: WorkItemsSubject["endSessions"];
   dropWorkItems: WorkItemsSubject["dropWorkItems"];
@@ -259,7 +260,7 @@ export class RepositoriesSubject {
         if (deleted > 0) this.checkIdle();
       }
     };
-    void this.queueChange(remove);
+    void this.queueChange({ repository: message.id }, remove);
   }
 
   /** Answers a client's `planRecords` with the plan of a repository's records place, or of the move of its records. */
@@ -305,7 +306,7 @@ export class RepositoriesSubject {
       }
     };
     // A setup commits in the main checkout, so it waits behind the creations, the renames of a branch and the deletes.
-    void this.queueChange(setUp);
+    void this.queueChange({ repository: message.id }, setUp);
   }
 
   /** Adds a group to a repository at a client's `addGroup`, and answers it. */

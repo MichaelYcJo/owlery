@@ -186,11 +186,13 @@ describe("the person's change of the route in the work item's view, as the work 
     const held = heldGit(cleanups, made.base, '[ "$1" = worktree ] && [ "$2" = add ]');
     c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Other work", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
-    const daemon = d as unknown as { changing: Promise<void>; branchReads: Set<Promise<void>> };
-    const behind = daemon.changing;
+    const daemon = d as unknown as { branchReads: Set<Promise<void>> };
+    // The end of the last change of the one repository, another promise once a change is queued behind it.
+    const last = () => [...d["changes"]["orders"].values()].at(-1);
+    const behind = last();
     await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
     // The commit is made, the start it owes is queued behind the creation, and the read of the branch after the commit has ended.
-    await c.until(() => (daemon.changing !== behind && daemon.branchReads.size === 0 ? true : undefined));
+    await c.until(() => (last() !== behind && daemon.branchReads.size === 0 ? true : undefined));
     expect(subjects(a.worktree).at(-1)).toBe(CHANGED);
     const closing = d.close();
     writeFileSync(marked, "");
