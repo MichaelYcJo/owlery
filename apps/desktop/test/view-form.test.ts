@@ -121,7 +121,7 @@ describe("planLine", () => {
 
   it("names, with two issues or more picked, no branch and no folder, since each work item takes its issue's, and keeps the setup and a warning that counts every worktree the creation makes (scenario 11)", () => {
     const several = planLine({ ...PLAN, setupCommand: "pnpm install", disk: { ...ROOM, standing: 1, cap: 2 } }, "/r/project", "", 2);
-    expect(several).toEqual({ branch: [], worktree: "", setup: "Then runs: pnpm install", warning: "These are worktrees 2 to 3 of a cap of 2.", failed: false });
+    expect(several).toEqual({ branch: [], worktree: "", setup: "Then runs the repository's setup command: pnpm install", warning: "These are worktrees 2 to 3 of a cap of 2.", failed: false });
     expect(planLine({ ...PLAN, disk: { ...ROOM, standing: 1, cap: 3 } }, "/r/project", "", 2).warning).toBe("");
     expect(planLine({ ...PLAN, disk: { ...ROOM, freeBytes: 10_800_000_000, needsBytes: 440_000_512 } }, "/r/project", "", 2).warning).toBe("The disk may not hold these 2 worktrees: 10.8 GB free, 10 GB kept free, and a worktree of this repository takes 440 MB.");
     expect(planLine({ ...PLAN, disk: { ...ROOM, freeBytes: 10_800_000_000, needsBytes: 440_000_512 } }, "/r/project", "", 1).warning).toBe("");
@@ -131,13 +131,13 @@ describe("planLine", () => {
     expect(planLine({ ...PLAN, held: null }, "/r/project", "").branch).toEqual([{ text: "owlery/amber-heron", fact: true }]);
   });
 
-  it("names the setup the repository's two files name: the copy where .worktreeinclude stands, and the command .worktreesetup holds", () => {
-    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout. Then runs: pnpm install");
-    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n" }, "/r/project", "").setup).toBe("Then runs: pnpm install");
+  it("names the setup the plan names: the copy of ignored files, and the command that runs with whose it is", () => {
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files the setup names from the main checkout. Then runs the repository's setup command: pnpm install");
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n" }, "/r/project", "").setup).toBe("Then runs the repository's setup command: pnpm install");
     // A command the person has not approved is asked about in its own place, so this line promises no run of it.
-    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "unapproved", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout.");
-    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "approved" }, "/r/project", "").setup).toBe("Then runs: pnpm install");
-    expect(planLine({ ...PLAN, includes: true }, "/r/project", "").setup).toBe("Copies the ignored files .worktreeinclude names from the main checkout.");
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "unapproved", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files the setup names from the main checkout.");
+    expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", setupCommandFrom: "approved" }, "/r/project", "").setup).toBe("Then runs the repository's setup command: pnpm install");
+    expect(planLine({ ...PLAN, includes: true }, "/r/project", "").setup).toBe("Copies the ignored files the setup names from the main checkout.");
   });
 
   it("shows the error's message in the place of the branch where the daemon refused the plan", () => {

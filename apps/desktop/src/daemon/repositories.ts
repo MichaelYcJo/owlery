@@ -6,6 +6,7 @@ import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
+import { type PersonSetup, type PersonSetupChange, type StoredPersonSetup, changedPersonSetup, isStoredPersonSetup, personSetupOf, samePersonSetup, storedPersonSetup } from "./person-setup";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, drawnNextId, idAbove, readStateFile } from "./state-file";
 import { type Gone, type Known, type Names, UnknownFields } from "./unknown-fields";
 import { isPorts } from "./worktree-ports";
@@ -34,7 +35,7 @@ export interface StoredWorkItem {
   groupId: number | null;
   /** When it was archived, or null while it is not. */
   archivedAt: number | null;
-  /** The setup of its worktree, the last one run, or null where its repository named neither file. */
+  /** The setup of its worktree, the last one run, or null where neither its repository nor the person named one. */
   setup: WorktreeSetup | null;
   /** Its chain: where the run `Daemon#startChain` started stands, with the stages of every start, or null where none ran for it. */
   chain: Chain | null;
@@ -108,6 +109,8 @@ export interface StoredRepository {
   settlesReleases?: true;
   /** The whole text of the setup command the person approved for the repository, the one command of `.worktreesetup` the daemon runs in its worktrees (`setup-command.ts`); absent where they approved none, and in a store an earlier build wrote. */
   setupApproved?: string;
+  /** The setup the person set for the repository, a command and patterns of their own (`person-setup.ts`), each key absent where they set none; absent where neither is set, and in a store an earlier build wrote. */
+  setupOwn?: StoredPersonSetup;
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -202,7 +205,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest))) &&
     (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest))) &&
     (value.settlesReleases === undefined || typeof value.settlesReleases === "boolean") &&
-    (value.setupApproved === undefined || typeof value.setupApproved === "string")
+    (value.setupApproved === undefined || typeof value.setupApproved === "string") &&
+    (value.setupOwn === undefined || isStoredPersonSetup(value.setupOwn))
   );
 }
 
@@ -276,12 +280,19 @@ function setupRead(setup: WorktreeSetup | null | undefined): WorktreeSetup | nul
   return read.state === "running" ? { ...read, state: "failed", failure: DAEMON_STOPPED } : read;
 }
 
+/** The field `setupOwn` of a repository whose person set `own`, none where they set neither text. */
+function ownField(own: PersonSetup): Pick<StoredRepository, "setupOwn"> {
+  const stored = storedPersonSetup(own);
+  return stored === undefined ? {} : { setupOwn: stored };
+}
+
 /** What the store says of a `repositories.json` it could not read (`state-file.ts#asideSays`). */
 const WORDS: AsideWords = { what: "its list of repositories", did: "started with none", lost: "no change to the repositories" };
 
 /** The fields this build knows beside the repositories, and of a repository, of a group and of a work item (`unknown-fields.ts#UnknownFields`). */
 const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: true, nextGroupId: true, nextRequestId: true, repositories: true };
-const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, paneChain: "gone" };
+const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, setupOwn: true, paneChain: "gone" };
+const SETUP_OWN_FIELDS: Known<StoredPersonSetup> = { command: true, patterns: true };
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
 const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
@@ -440,7 +451,7 @@ export class RepositoryStore {
     }
     // The store's objects hold only its own fields. Those the file holds beside them are kept apart (`keepUnknown`).
     for (const written of read.repositories) {
-      const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved } = written;
+      const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved, setupOwn } = written;
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       const repository: StoredRepository = {
         id,
@@ -458,6 +469,7 @@ export class RepositoryStore {
         ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(settlesReleases === true ? { settlesReleases } : {}),
         ...(setupApproved === undefined ? {} : { setupApproved }),
+        ...ownField(personSetupOf(setupOwn)),
       };
       this.held.push(repository);
       this.keepUnknown(repository, written);
@@ -478,6 +490,7 @@ export class RepositoryStore {
     this.unknown.keepEntry(repository, written, REPOSITORY_FIELDS);
     repository.groups.forEach((group, at) => this.unknown.keepEntry(group, written.groups[at]!, GROUP_FIELDS));
     repository.hotfixPullRequests?.forEach((entry, at) => this.unknown.keepValue(entry, written.hotfixPullRequests?.[at], HOTFIX_FIELDS));
+    this.unknown.keepValue(repository.setupOwn, written.setupOwn, SETUP_OWN_FIELDS);
     repository.hotfixMerges?.forEach((entry, at) => this.unknown.keepValue(entry, written.hotfixMerges?.[at], HOTFIX_FIELDS));
     repository.workItems.forEach((item, at) => {
       const { setup, chain, pullRequest, worktreeSize, route, routeChange, ports } = written.workItems[at]!;
@@ -660,22 +673,30 @@ export class RepositoryStore {
    * its account, an account's id or
    * null for none, the patterns of the branches the person merges, or
    * null for none, which reads as the repository's default branch alone,
-   * whether Owlery settles its releases, kept only where true, and the setup
-   * command the person approved, or null for none. It answers whether the repository is another than it was,
+   * whether Owlery settles its releases, kept only where true, the setup
+   * command the person approved, or null for none, and what a change sets of
+   * the person's own setup (`person-setup.ts#changedPersonSetup`). It answers whether the repository is another than it was,
    * and writes the store only where it is. Undefined where no repository has
    * the id.
    */
-  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">> & { settlesReleases?: boolean | undefined; setupApproved?: string | null | undefined }): boolean | undefined {
+  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">> & { settlesReleases?: boolean | undefined; setupApproved?: string | null | undefined; setupOwn?: PersonSetupChange | undefined }): boolean | undefined {
     const repository = this.repository(id);
     if (!repository) return undefined;
     const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges, settlesReleases = repository.settlesReleases === true, setupApproved = repository.setupApproved ?? null } = fields;
+    const ownNow = personSetupOf(repository.setupOwn);
+    const own = changedPersonSetup(ownNow, fields.setupOwn);
     const sameMerges = JSON.stringify(personMerges) === JSON.stringify(repository.personMerges);
-    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges && settlesReleases === (repository.settlesReleases === true) && setupApproved === (repository.setupApproved ?? null)) return false;
+    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges && settlesReleases === (repository.settlesReleases === true) && setupApproved === (repository.setupApproved ?? null) && samePersonSetup(own, ownNow)) return false;
     Object.assign(repository, { name, icon, defaultBase, hidden, accountId, personMerges: personMerges === null ? null : [...personMerges] });
     if (settlesReleases) repository.settlesReleases = true;
     else delete repository.settlesReleases;
     if (setupApproved === null) delete repository.setupApproved;
     else repository.setupApproved = setupApproved;
+    // The object the load made stays where the texts do, so what a later build wrote inside it is written back.
+    if (!samePersonSetup(own, ownNow)) {
+      delete repository.setupOwn;
+      Object.assign(repository, ownField(own));
+    }
     this.write();
     return true;
   }

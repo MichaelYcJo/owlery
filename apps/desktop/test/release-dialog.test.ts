@@ -133,7 +133,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-submit");
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/next: stopped at the milestone.")`, "the release listed stopped at the milestone");
     // With the version still typed, the release's moves drop the plan read before the press pushed the branch, and the dialog asks it again: the row and the plan under the version say what the release takes now.
-    const setup = `Each work item then runs: echo \`basename "$PWD"\` >> '${setups}'`;
+    const setup = `Each work item then runs the repository's setup command: echo \`basename "$PWD"\` >> '${setups}'`;
     const pushed = `Takes release/next, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
     expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.8.0");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
@@ -205,7 +205,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // The opening handed #7 and #8 over, so the row offers "Hand over" on #9 and #10 alone, once the plan of the release's version says what a hand-over's work item runs.
     await app.until(`${lines}.length === 4 && ${offered} === 2`, "the release's open issues, with Hand over on the two no work item was made from");
     expect(await value<string[]>(`${lines}.map((line) => [line.querySelector("span").textContent, line.querySelectorAll("button").length].join("|"))`)).toEqual(["#7 Issue 7|0", "#8 Issue 8|0", "#9 Issue 9, with no work item of the release|1", "#10 Issue 10, with no work item of the release|1"]);
-    const setup = `A hand-over's work item copies no ignored file, then runs: echo \`basename "$PWD"\` >> '${setups}'`;
+    const setup = `A hand-over's work item copies no ignored file, then runs the repository's setup command: echo \`basename "$PWD"\` >> '${setups}'`;
     // The row's sentences after the issues, apart from the hint of the person's word on the release's number, which the open release offers too (#1699).
     expect(await value<string[]>(`[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`)).toEqual(["The milestone's closed issues: #5.", setup]);
     // While the press of #9 waits on its read of the issue's milestone, no "Hand over" sends; ended there, the press is refused, and the refusal stands above the dialog's foot.

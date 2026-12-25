@@ -32,10 +32,11 @@ import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues 
 import { routingSays } from "./release-opening";
 import type { ReadyKeeper, ReadyTaken } from "./ready-worktree";
 import type { RecordTimes } from "./record-times";
+import { newSetup, personSetupIn } from "./person-setup";
 import type { PortClaim, PortClaims } from "./port-claims";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
-import { approvedIn, commandFrom } from "./setup-command";
+import { commandFrom, keptIn } from "./setup-command";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
 import { closed, git, withoutHooks } from "./worktree-git";
@@ -278,8 +279,8 @@ export class CreationSubject {
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
         const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
         this.keepApproval(place.repo, approves);
-        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the person approved it for the repository and the form showed it. A taken worktree's setup ran ahead, and no pane starts for it.
-        const setup = took.taken?.setup ?? (await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => approvedIn(this.store, place.repo)));
+        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it, and a repository's command only as the person approved it. A taken worktree's setup ran ahead, and no pane starts for it.
+        const setup = took.taken?.setup ?? (await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => keptIn(this.store, place.repo)));
         // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
         const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest(), ports);
         if (ports === null) console.error(noBlockSaid(stored.item.id, this.options.ports?.pool));
@@ -376,12 +377,13 @@ export class CreationSubject {
       try {
         checkNaming(message);
         const planned = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase });
-        // The files are read from the main checkout, as a creation reads them. One that cannot be read names nothing here, and a creation says why.
+        // The files are read from the main checkout, as a creation reads them. One that cannot be read names nothing here, and a creation says why. The setup is the one a new worktree gets, what the person set among it, and the two files' texts go beside it for the settings.
         const repo = await repositoryOf(message.repo).catch(() => null);
-        const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
+        const files = repo === null ? { include: false, patterns: null, command: null, unread: null } : await readSetup(repo);
+        const named = newSetup(files, repo === null ? { command: null, patterns: null } : personSetupIn(this.store, repo));
         const disk = this.machine.planDisk(repo);
         // Whether the form offers a route is read from the main checkout, as a repository's chain is (`daemon-repositories.ts#RepositoriesSubject.readRecords`).
-        this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, ...(repo === null ? {} : commandFrom(this.store, repo, named.command)), includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
+        this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, ...(repo === null ? {} : commandFrom(this.store, repo, named.command)), includes: named.includes, repositorySetup: { command: files.command, patterns: files.patterns }, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
         // A plan is the moment a person is about to create, so the ready worktree is read against the repository as it stands now.
         if (repo !== null) void this.ready.refresh(repo);
       } catch (error) {
@@ -612,8 +614,8 @@ export class CreationSubject {
     const [first] = places;
     if (first !== undefined) this.keepApproval(first.place.repo, given.approves);
     for (const { place, title, claim: { ports } } of places) {
-      // The included paths are copied, and the command runs only as the person approved it and the form showed it, as for one creation: each work item's setup reads the file and the approval as they stand when it begins.
-      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => approvedIn(this.store, place.repo));
+      // The included paths are copied, and the command runs only as for one creation: each work item's setup reads the files, the approval and the person's own setup as they stand when it begins.
+      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => keptIn(this.store, place.repo));
       const held = this.store.addWorkItem({ title, ...place }, route, request, ports);
       if (ports === null) console.error(noBlockSaid(held.item.id, this.options.ports?.pool));
       this.times.drop([held.item.id]);

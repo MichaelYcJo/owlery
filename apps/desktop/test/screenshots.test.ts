@@ -35,7 +35,8 @@
 // typed and the issue GitHub's search found, the form with two issues picked, the
 // form with one issue picked, asking what Create does, the form with one issue
 // picked and the remembered "Nothing: Owlery builds it" in "Open", the
-// repository's settings, the Accounts dialog, the Accounts dialog while the
+// repository's settings, the settings with a setup of the person's own typed,
+// the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
 // the delete dialog of a work item with many commits, the archive dialog

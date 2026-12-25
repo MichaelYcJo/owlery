@@ -1,5 +1,7 @@
-// Whether a repository's setup command may run (#1094). The command is the
-// text `.worktreesetup` holds at the top of the main checkout, which whoever
+// Whether the command of a repository's setup may run (#1094). A command the
+// person set for the repository (`person-setup.ts`) needs no approval: the
+// person wrote it. Where they set none, the command is the text
+// `.worktreesetup` holds at the top of the main checkout, which whoever
 // lands a commit on the checked out branch writes, and it runs with the
 // person's rights. So it runs only where it is, whole, the text the person
 // approved for that repository, which the store keeps with the repository
@@ -11,6 +13,7 @@
 // `worktree-setup.ts#beginSetup`, and a ready worktree's through its keeper
 // (`ready-worktree.ts#ReadyKeeper`).
 import type { SetupCommandFrom } from "../shared/protocol-work-item";
+import { type PersonSetup, personSetupIn } from "./person-setup";
 import type { RepositoryStore } from "./repositories";
 
 /** How a repository's command stands to the approval: no command stands, the command is the approved one, the person approved no command of the repository, or the person approved another. */
@@ -34,8 +37,28 @@ export function approvedIn(store: Pick<RepositoryStore, "repositories">, repo: s
   return store.repositories().find((repository) => repository.folder === repo)?.setupApproved ?? null;
 }
 
-/** What an answer that carries the repository's command to a client says beside it: whether that command is the approved one, and nothing where no command stands. */
+/** What the store keeps of a repository that decides which command its setup runs: the text the person approved, or null, and the setup the person set. */
+export interface KeptSetup {
+  approved: string | null;
+  own: PersonSetup;
+}
+
+/** What the store keeps now of the setup of the repository whose main checkout is `repo`. */
+export function keptIn(store: Pick<RepositoryStore, "repositories">, repo: string): KeptSetup {
+  return { approved: approvedIn(store, repo), own: personSetupIn(store, repo) };
+}
+
+/** Whether a new worktree may run `command`, or run none where it is null: while the person's command stands, that command and no other, and otherwise no command but the approved one. */
+export function mayRun(command: string | null, { approved, own }: KeptSetup): boolean {
+  if (own.command !== null) return command === own.command;
+  const approval = approvalOf(command, approved);
+  return approval === "approved" || approval === "none";
+}
+
+/** What an answer that carries the command of a new worktree's setup to a client says beside it: that it is the person's own, or whether the repository's command is the approved one, and nothing where no command stands. */
 export function commandFrom(store: Pick<RepositoryStore, "repositories">, repo: string, command: string | null): { setupCommandFrom?: SetupCommandFrom } {
   if (command === null) return {};
-  return { setupCommandFrom: approvalOf(command, approvedIn(store, repo)) === "approved" ? "approved" : "unapproved" };
+  const { approved, own } = keptIn(store, repo);
+  if (command === own.command) return { setupCommandFrom: "person" };
+  return { setupCommandFrom: approvalOf(command, approved) === "approved" ? "approved" : "unapproved" };
 }

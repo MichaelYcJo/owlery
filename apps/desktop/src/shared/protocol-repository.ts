@@ -68,12 +68,12 @@ export interface RecordsPlan {
   stamp: string;
 }
 
-/** Where a repository's ready worktree stands: `waiting` until the keeper's step or the machine's turn comes, `setting up` while the copy or the command runs, `ready` once the setup succeeded, `failed` once it failed or ran past its bound, and `held` where a limit, a change of the command, a command the person has not approved, the setup files' removal or a main checkout that could not be read keeps none. */
+/** Where a repository's ready worktree stands: `waiting` until the keeper's step or the machine's turn comes, `setting up` while the copy or the command runs, `ready` once the setup succeeded, `failed` once it failed or ran past its bound, and `held` where a limit, a change of the command, a command the person has not approved, a setup that names nothing any more or a main checkout that could not be read keeps none. */
 export type ReadyState = "waiting" | "setting up" | "ready" | "failed" | "held";
 
 /** The worktree a repository keeps ready, as the daemon's keeper of ready worktrees holds it (`daemon/ready-worktree.ts`). */
 export interface ReadyWorktree {
-  /** The command kept with the person's switch: the text of `.worktreesetup` the window showed when the person turned keeping on, whole, or null where it showed none. */
+  /** The command kept with the person's switch, whole, or null where there is none: the one the window showed when the person turned keeping on, and once they save or clear a command of their own, the one a new worktree runs as of that save. */
   command: string | null;
   state: ReadyState;
   /** The ready worktree's commit, where one stands. */
@@ -134,8 +134,10 @@ export interface Repository {
   failedTagsFailure?: string;
   /** The worktree the repository keeps ready, or null where the person has not turned keeping on. A daemon of an earlier build sends no such field, and a window then shows no switch. */
   readyWorktree?: ReadyWorktree | null;
-  /** The whole text of the repository's setup command the person approved, the one command of `.worktreesetup` the daemon runs in the repository's worktrees, or null where they approved none. The file may hold another text now, and that one does not run. A daemon of an earlier build sends no such field, and asks for no approval. */
+  /** The whole text of the repository's setup command the person approved, the one command of `.worktreesetup` the daemon runs in the repository's worktrees, and runs in none while the person set a command of their own (`setupOwn`), or null where they approved none. The file may hold another text now, and that one does not run. A daemon of an earlier build sends no such field, and asks for no approval. */
   setupApproved?: string | null;
+  /** The setup the person set for the repository: `command`, whole, which runs in new worktrees in place of the repository's and needs no approval, and `patterns`, in the syntax of `.gitignore`, a pattern a line, which git reads after those of `.worktreeinclude`, each null where they set none. The daemon keeps it and writes it nowhere in the repository. A daemon of an earlier build sends no such field, and a window then offers no setup of the person's own. */
+  setupOwn?: { command: string | null; patterns: string | null };
   /** Each case that the broad gates of two branches or more failed on this machine, as the daemon last read the suite's kept records of the repository's clone (H2 of #1587, `daemon/failing-cases.ts`), the newest failure first: `[]` where none stands. The daemon sends none until it has read the repository's records once, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as no case. */
   failingCases?: FailingCase[];
 }

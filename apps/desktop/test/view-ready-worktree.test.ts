@@ -15,20 +15,20 @@ describe("readyRow", () => {
     expect(readyRow({ readyWorktree: null }, PLAN, NOW).shown).toBe(true);
   });
 
-  it("offers keeping, off, once the plan names a setup file, with the command it read and what keeping does", () => {
-    expect(readyRow({ readyWorktree: null }, PLAN, NOW)).toEqual({ shown: true, on: false, enabled: true, command: "pnpm install", says: READY_OFF_SAYS });
+  it("offers keeping, off, once the plan names a setup, with the command it read and what keeping does", () => {
+    expect(readyRow({ readyWorktree: null }, PLAN, NOW)).toEqual({ shown: true, on: false, enabled: true, command: "The repository's setup command: pnpm install", says: READY_OFF_SAYS });
     // A `.worktreeinclude` alone is a setup to run ahead too, with no command.
     expect(readyRow({ readyWorktree: null }, { ...PLAN, setupCommand: null, includes: true }, NOW)).toMatchObject({ enabled: true, command: "", says: READY_OFF_SAYS });
   });
 
-  it("takes no tick while the plan is asked or refused, nor where the main checkout names no setup, and says why in the last case", () => {
+  it("takes no tick while the plan is asked or refused, nor where a new worktree gets no setup, and says why in the last case", () => {
     expect(readyRow({ readyWorktree: null }, null, NOW)).toEqual({ shown: true, on: false, enabled: false, command: "", says: "" });
     expect(readyRow({ readyWorktree: null }, { error: "/r/project is not inside a git repository" }, NOW)).toMatchObject({ enabled: false, says: "" });
     expect(readyRow({ readyWorktree: null }, { ...PLAN, setupCommand: null, includes: false }, NOW)).toMatchObject({ enabled: false, says: READY_NO_SETUP_SAYS });
   });
 
   it("stands ticked while keeping is on, and says each state of the ready worktree with since when", () => {
-    expect(readyRow({ readyWorktree: WAITING }, PLAN, NOW)).toEqual({ shown: true, on: true, enabled: true, command: "pnpm install", says: "Waiting to be set up, for 3 min." });
+    expect(readyRow({ readyWorktree: WAITING }, PLAN, NOW)).toEqual({ shown: true, on: true, enabled: true, command: "The repository's setup command: pnpm install", says: "Waiting to be set up, for 3 min." });
     expect(readyRow({ readyWorktree: { ...WAITING, state: "setting up" } }, PLAN, NOW).says).toBe("Being set up, for 3 min.");
     expect(readyRow({ readyWorktree: { ...WAITING, state: "ready", commit: "44bb55f74aa0" } }, PLAN, NOW).says).toBe("Ready at 44bb55f, for 3 min.");
     expect(readyRow({ readyWorktree: { ...WAITING, state: "held", why: "A ready worktree would be worktree 2 of a cap of 1." } }, PLAN, NOW).says).toBe("Held. A ready worktree would be worktree 2 of a cap of 1.");
@@ -38,13 +38,13 @@ describe("readyRow", () => {
     expect(readyRow({ readyWorktree: { ...WAITING, state: "failed", why: "The setup command exited with 1." } }, PLAN, NOW).says).toBe("The setup failed. The setup command exited with 1. Save sets it up again.");
   });
 
-  it("shows the command .worktreesetup holds now where it changed, and says that Save keeps it, and shows the kept one until the plan answers", () => {
+  it("shows the command a new worktree runs now where it changed, and says that Save keeps it, and shows the kept one until the plan answers", () => {
     const held = { ...WAITING, state: "held" as const, why: "The command changed." };
-    expect(readyRow({ readyWorktree: held }, { ...PLAN, setupCommand: "make setup\n" }, NOW)).toMatchObject({ command: "make setup", says: "Held. The command changed. Save keeps it with the command shown." });
-    expect(readyRow({ readyWorktree: held }, null, NOW)).toMatchObject({ command: "pnpm install", says: "Held. The command changed." });
+    expect(readyRow({ readyWorktree: held }, { ...PLAN, setupCommand: "make setup\n" }, NOW)).toMatchObject({ command: "The repository's setup command: make setup", says: "Held. The command changed. Save keeps it with the command shown." });
+    expect(readyRow({ readyWorktree: held }, null, NOW)).toMatchObject({ command: "Setup command: pnpm install", says: "Held. The command changed." });
   });
 
-  it("offers no Save where the plan names no setup file, as where the main checkout could not be read, nor while the plan is asked, since a Save then sends no switch", () => {
+  it("offers no Save where the plan names no setup, as where the main checkout could not be read, nor while the plan is asked, since a Save then sends no switch", () => {
     const unread = { ...WAITING, state: "held" as const, why: "The main checkout could not be read for the ready worktree: EACCES: permission denied, open '/r/project/.worktreesetup'." };
     expect(readyRow({ readyWorktree: unread }, { ...PLAN, setupCommand: null, includes: false }, NOW)).toMatchObject({ command: "", says: `Held. ${unread.why}` });
     const failed = { ...WAITING, state: "failed" as const, why: "The setup command exited with 1." };
@@ -75,7 +75,7 @@ describe("keepReadyField", () => {
     expect(keepReadyField({ readyWorktree: { ...WAITING, state: "failed", why: "The setup command exited with 1." } }, true, PLAN)).toEqual({ keepReady: { setupCommand: "pnpm install\n" } });
   });
 
-  it("sends no switch where the plan names no setup file, as where the main checkout could not be read, so keeping stays as it is and never keeps no command", () => {
+  it("sends no switch where the plan names no setup, as where the main checkout could not be read, so keeping stays as it is and never keeps no command", () => {
     const nothing = { ...PLAN, setupCommand: null, includes: false };
     expect([keepReadyField({ readyWorktree: { ...WAITING, state: "held", why: "The main checkout could not be read." } }, true, nothing), keepReadyField({ readyWorktree: { ...WAITING, state: "failed", why: "The setup command exited with 1." } }, true, nothing), keepReadyField({ readyWorktree: null }, true, nothing)]).toEqual([{}, {}, {}]);
   });
