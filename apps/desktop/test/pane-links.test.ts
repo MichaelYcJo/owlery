@@ -322,13 +322,14 @@ describe("a terminal pane's basics in the built app", () => {
     expect(await openedNoMore(2)).toEqual(before);
   });
 
-  /** Has the card stand at least `height` tall while `act` runs, with its own height back however that ends. */
-  async function withCardOf(height: string, act: () => Promise<void>): Promise<void> {
-    await app.evaluate(`void (document.getElementById("link-card").style.minHeight = ${JSON.stringify(height)})`);
+  /** Has the card stand at least so tall and so wide while `act` runs, its own width where none is given, with its own size back however that ends. */
+  async function withCardOf(height: string, width: string | null, act: () => Promise<void>): Promise<void> {
+    const size = { "min-height": height, ...(width === null ? {} : { "min-width": width, "max-width": "none" }) };
+    await app.evaluate(`void Object.entries(${JSON.stringify(size)}).forEach(([name, value]) => document.getElementById("link-card").style.setProperty(name, value))`);
     try {
       await act();
     } finally {
-      await app.evaluate(`void document.getElementById("link-card").style.removeProperty("min-height")`);
+      await app.evaluate(`void ["min-height", "min-width", "max-width"].forEach((name) => document.getElementById("link-card").style.removeProperty(name))`);
     }
   }
 
@@ -339,10 +340,15 @@ describe("a terminal pane's basics in the built app", () => {
     expect(await app.evaluate<boolean>(`document.getElementById("link-card").contains(document.elementFromPoint(${x}, ${y}))`), "the card over the row with no link").toBe(true);
   }
 
-  // The first height ends one row under the row with no link. The second is taller than the window, so the card covers its own link as well.
-  it.each(["16 rows", "the window"])("takes the pointer off a link whose card is as tall as %s and covers the row with no link, and the card leaves (scenario L1)", async (tall) => {
-    const height = tall === "the window" ? "100vh" : `${16 * ((await cell(9, 1)).y - (await cell(9, 0)).y)}px`;
-    await withCardOf(height, async () => {
+  // Sixteen rows under the first row end one row under the row with no link. A card as tall as the window covers its own link as well.
+  it.each([
+    { card: "sixteen rows tall", rows: 16, from: null },
+    { card: "to the bottom and right edges", rows: null, from: 3 },
+    { card: "sixteen rows, the window wide", rows: 16, from: "edge" },
+  ] as const)("takes the pointer off a link whose card covers the row with no link, $card, and the card leaves (scenario L1)", async ({ rows, from }) => {
+    const height = rows === null ? "100vh" : `${rows * ((await cell(9, 1)).y - (await cell(9, 0)).y)}px`;
+    const width = from === null ? null : from === "edge" ? "100vw" : `calc(100vw - ${(await cell(from, 0)).x}px)`;
+    await withCardOf(height, width, async () => {
       await cardOverTheEmptyRow();
       await pointAway();
       expect(await app.evaluate<boolean>(`${OVER_LINK} || ${CARD_SHOWN}`)).toBe(false);
@@ -350,7 +356,7 @@ describe("a terminal pane's basics in the built app", () => {
   });
 
   it("fails at a card that stays once the pointer has left it, and does not hide it", async () => {
-    await withCardOf("100vh", async () => {
+    await withCardOf("100vh", null, async () => {
       await cardOverTheEmptyRow();
       // The app is kept from reading that the pointer left the card, so it keeps a card it should drop.
       await app.evaluate(`void window.addEventListener("mouseleave", (window.__cardKept = (event) => { if (event.target.id === "link-card") event.stopImmediatePropagation(); }), true)`);
@@ -364,6 +370,14 @@ describe("a terminal pane's basics in the built app", () => {
       // The pointer comes onto the card and off it again, which the app now reads.
       await pointAway();
     });
+  });
+
+  it("says so where the card leaves the pointer no cell to go to", async () => {
+    await withCardOf("100vh", "100vw", async () => {
+      await cardOverTheEmptyRow();
+      await expect(pointAway()).rejects.toThrow("the link's card covers every cell of the rows with no link");
+    });
+    await pointAway();
   });
 
   /** The worktree of the work item whose view is in front, as the strip says it. */
