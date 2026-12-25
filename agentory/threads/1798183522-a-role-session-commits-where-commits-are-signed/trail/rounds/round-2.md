@@ -58,6 +58,12 @@ The search printed the sentences and cases that owe the change. It is a sample. 
 // The case of the kept head in apps/desktop/test/role-signing.test.ts and the lines on "unsigned-since" in apps/desktop/test/chain-planted-gitlinks.test.ts go with the file.
 ```
 
+```aicd
+verdict: fixed 790b631f5db45c10816393b4ca3a740f8372e97f
+answer: The round's design is built: the commits are read as the stage ends, over a repository it left too, and the decision waits in the stage's own commit. The kept head, its folder, its drops, its cases and the sentences on it are out, and the finding's search prints this record alone. What the replaced code handled: a cut stage starts from the kept read of the files another program runs, held by the case of the cut stage; a stop on a repository is told at once, held by the cases of a fix pass and of a build with no review and no inspection; a later stage of a role that writes nothing is dropped, since no read is put off; a deleted work item, one under a freed id and a file that does not read are the kept read's, held by `apps/desktop/test/run-files.test.ts` and the drops that stood. The person's own unsigned commit after the stop is told of by nothing, held by its case. A planted repository's program does not run at the read, untracked or committed, and neither does a program the person's settings name for a log, `log.showSignature` with its checking program among them. Each break of the pass is red, `--no-show-signature` taken out among them, and none survived.
+location: `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/src/daemon/role-signing.ts`, `apps/desktop/src/daemon/daemon-wiring-work-items.ts`, `apps/desktop/test/chain-role-signing.test.ts`, `apps/desktop/test/role-signing.test.ts`, `apps/desktop/test/chain-planted-gitlinks.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/frame/design.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/frame/plan.md`
+```
+
 ### 2. The decision says that no agent's commit on the branch is signed, which is false of an agent in a pane
 
 ```aicd
@@ -80,6 +86,12 @@ export const UNSIGNED_DECIDED = "The commits the chain's agents make on this bra
 export const UNSIGNED_GROUNDS = "`commit.gpgsign` is on here, and a commit made on the branch since an agent of the chain started its work carries no signature. A signature says that you stand behind a commit, and Owlery gives no agent of the chain your key, so git signs none of their commits.";
 
 export const UNSIGNED_HEAVY = "No later commit adds a signature to one of these, and a rule that requires signed commits refuses them. Reversing this decision signs none of them, since no agent of the chain holds your key. Where such a rule stands, signing them yourself, which gives each a new id, or changing the rule is up to you.";
+```
+
+```aicd
+verdict: fixed 790b631f5db45c10816393b4ca3a740f8372e97f
+answer: The three sentences are the round's, word for word, and the case quotes the first and the third whole. `changelog.md` and `user-flow.md` say the chain's agents too, as the orchestrator asked, though the round let them stand. The finding's search prints this record alone.
+location: `apps/desktop/src/daemon/role-signing.ts`, `apps/desktop/test/chain-role-signing.test.ts`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/changelog.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/user-flow.md`
 ```
 
 ## Confirmations
