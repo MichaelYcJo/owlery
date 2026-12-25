@@ -52,6 +52,12 @@ Add these to the group "what the daemon reads of a role's commits" of `apps/desk
   });
 ```
 
+```aicd
+verdict: fixed 4ee1f5d956fda1899a697c4e9f64023a6f3c0d0d
+answer: The three S9 cases are calls in `apps/desktop/test/role-signing.test.ts`, as the round gives them, with the signed merge of an unsigned branch and the SHA-256 repository beside them, and the chain's file holds none of them. The breaks of `--first-parent`, the SHA-256 header, the read of the setting and the caught failure are each red there, and no mutant of the pass survived. `trail/phases/phase-2.md` says that only a case of the chain holds the read of the setting, which was true of its commit and is not of this one.
+location: `apps/desktop/test/role-signing.test.ts`, `apps/desktop/test/chain-role-signing.test.ts`
+```
+
 ### 2. A person who reverses the decision to have the commits signed reads "Applied in" a commit, and nothing is signed
 
 ```aicd
@@ -82,6 +88,12 @@ In `changelog.md`, after "A rule on GitHub that requires signed commits still re
 Reversing the decision does not change that, because no agent of Owlery's holds your key: signing the commits yourself, or changing the rule, is up to you.
 ```
 
+```aicd
+verdict: fixed 4ee1f5d956fda1899a697c4e9f64023a6f3c0d0d
+answer: The decision says in its `heavy:` line that a reversal signs none of the commits, since no agent holds the person's key, and that signing them or changing the rule is the person's. Its sentence and its grounds speak of the agents and no longer of a role session, and `changelog.md` says the same. The words differ from the round's in order alone, so that the reversal follows the refusal. The two searches of the finding were run again: `UNSIGNED_HEAVY` stands in its unit and the case that quotes it, and `signature to one` in both, in the rule of `docs/architecture.md`, its case and `frame/design.md`, which stay true, and in this record. What the window calls a reversal nobody carried out is left to the orchestrator, as its message has it.
+location: `apps/desktop/src/daemon/role-signing.ts`, `apps/desktop/test/chain-role-signing.test.ts`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/changelog.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/user-flow.md`
+```
+
 ### 3. The window heads the decision "Changed on the machine", though nothing on the machine changed
 
 ```aicd
@@ -98,6 +110,12 @@ Why it matters: every heavy decision of the kind `local` is drawn under that hea
 ```ts
 // apps/desktop/src/renderer/view/decisions.ts, in DECISION_KIND, with the case at apps/desktop/test/view-decisions.test.ts:130 that quotes it
 local: "Found after a stage"
+```
+
+```aicd
+verdict: deferred #2006
+answer: The head of the decision in the window and the subject of a failed stage's commit stay as they are, since the frame leaves the window out. The line stands in #2006, and `gaps.md` names it.
+location: `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/gaps.md`
 ```
 
 ## Confirmations
