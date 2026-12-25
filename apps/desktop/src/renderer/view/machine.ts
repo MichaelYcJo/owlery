@@ -3,32 +3,40 @@
 // control that keeps the Mac awake, and what the Machine dialog shows and
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
-import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
+import { agentsSays, CAP_NAMES, capRefusal, diskHoldSays, diskKeptFreeSays, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
 import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
 import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { type Ahead, machineWaits } from "./line";
 import { sessionName } from "./removal";
 import { ageOf } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
 
-/** How many sessions go before the first of a work item's sessions that wait for the machine, in the daemon's queue, or null where none of them waits and against a daemon that keeps no cap. */
-export function queuedAhead(workItemId: number, headless: readonly HeadlessInfo[], machine: Machine | null): number | null {
+/** What a session at the place `at` of the daemon's queue is behind, or null where it is not in the queue. A daemon of an earlier build sends no hold of the disk, and none then stands. */
+function aheadOf(at: number, machine: Machine | null): Ahead | null {
+  if (at < 0) return null;
+  return machine?.diskKeptFree?.holds === true ? "disk" : at;
+}
+
+/** What the first of a work item's sessions that wait for the machine is behind, in the daemon's queue, or null where none of them waits and against a daemon that keeps no cap. */
+export function queuedAhead(workItemId: number, headless: readonly HeadlessInfo[], machine: Machine | null): Ahead | null {
   const at = machine?.agents.queue.findIndex((id) => headless.some((info) => info.id === id && info.workItemId === workItemId)) ?? -1;
-  return at < 0 ? null : at;
+  return aheadOf(at, machine);
 }
 
 /**
- * How many go before a work item's wait for the machine, or null where none
- * of it waits: a session of it that waits for the cap on agents
+ * What goes before a work item's wait for the machine, or null where none
+ * of it waits: a session of it that waits for the cap on agents or for the disk
  * (`queuedAhead`), and a heavy command of its worktree that waits for its
- * turn (`WorkItem.machineWait`). Where both wait, the one that began to wait
- * first is the line's, and a session the daemon gave no time of its wait is
+ * turn (`WorkItem.machineWait`). Where both wait, a session the disk
+ * holds is the line's, since the person may have to end that wait. Otherwise the one that began to wait
+ * first is, and a session the daemon gave no time of its wait is
  * taken as the first.
  */
-export function machineAhead(workItem: WorkItem, headless: readonly HeadlessInfo[], machine: Machine | null): number | null {
+export function machineAhead(workItem: WorkItem, headless: readonly HeadlessInfo[], machine: Machine | null): Ahead | null {
   const session = queuedAhead(workItem.id, headless, machine);
   const heavy = workItem.machineWait ?? null;
-  if (heavy === null) return session;
+  if (heavy === null || session === "disk") return session;
   if (session === null) return heavy.ahead;
   const first = machine?.agents.queue.find((id) => headless.some((info) => info.id === id && info.workItemId === workItem.id));
   const since = headless.find((info) => info.id === first)?.queuedAt ?? Number.NEGATIVE_INFINITY;
@@ -74,12 +82,33 @@ export function leftWorktreeRows(machine: Machine | null): { title: string; deta
   return (machine?.worktrees.left ?? []).map(({ folder, why }) => ({ title: folder, detail: `${/[.!?]$/.test(why) ? why : `${why}.`} ${LEFT_BY_HAND}` }));
 }
 
-/** How many sessions go before the session of the stage a work item's running chain begins, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
-export function stageAhead(workItem: WorkItem, machine: Machine | null): number | null {
+/** What the session of the stage a work item's running chain begins is behind, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
+export function stageAhead(workItem: WorkItem, machine: Machine | null): Ahead | null {
   const chain = chainOf(workItem);
   const id = chain?.state === "running" ? chain.stages.at(-1)?.headlessId : undefined;
   const at = id === undefined || id === null ? -1 : (machine?.agents.queue.indexOf(id) ?? -1);
-  return at < 0 ? null : at;
+  return aheadOf(at, machine);
+}
+
+/** The label over the sessions that wait, in the Machine dialog's row of the cap on agents: what they wait for. */
+export function queueLabel(machine: Machine | null): string {
+  return machineWaits(machine?.diskKeptFree?.holds === true ? "disk" : 0);
+}
+
+/**
+ * What the window says while the disk holds the session that `of` waits on
+ * (`diskHoldSays`), or null where the disk does not hold it. `of` is a work
+ * item, whose chain's stage begins the session (`stageAhead`), or what a
+ * session of a release was begun for (`HeadlessInfo.begunFor`), which is
+ * looked for among the sessions of `headless` that wait.
+ */
+export function stageDiskSays(of: WorkItem | NonNullable<HeadlessInfo["begunFor"]>, machine: Machine | null, headless: readonly HeadlessInfo[] = []): string | null {
+  const disk = machine?.reading.disk ?? null;
+  if (machine === null || disk === null) return null;
+  const says = (starts: "stage" | "session"): string => diskHoldSays(disk.freeBytes, machine.worktrees.keepFreeBytes, starts);
+  if ("title" in of) return stageAhead(of, machine) === "disk" ? says("stage") : null;
+  const session = headless.find(({ id, begunFor }) => begunFor?.repositoryId === of.repositoryId && begunFor.releaseId === of.releaseId && machine.agents.queue.includes(id));
+  return session !== undefined && aheadOf(machine.agents.queue.indexOf(session.id), machine) === "disk" ? says("session") : null;
 }
 
 /** The sessions that wait for the machine, as the Machine dialog lists them under the agent row in the order they start: each by its work item's title and what it waits to run, by its stage's name (`sessionName`). A session the window holds no line of is listed by its number. */
@@ -116,7 +145,9 @@ export interface CapRow {
  * What the Machine dialog shows: what the daemon read of the machine, in one
  * sentence, and a row for each cap, whose field holds the value a person set or
  * else the proposal. The scrollback's row stands after the panes', and not
- * against a daemon of an earlier build, which sends no scrollback. The row of
+ * against a daemon of an earlier build, which sends no scrollback. The row
+ * "Disk kept free", in whole gigabytes, stands after the limit on heavy
+ * commands, and not against a daemon that sends no `diskKeptFree`. The row of
  * the share at which runs are held, "Hold runs at usage", stands last, and
  * not against a daemon of an earlier build, which sends no `usageHold`. Nothing
  * against a daemon that sent no `machine`, one of an earlier build or one
@@ -124,7 +155,7 @@ export interface CapRow {
  */
 export function machineDialog(machine: Machine | null): { reading: string; rows: CapRow[] } | null {
   if (!machine) return null;
-  const { reading, agents, worktrees, panes, heavy, scrollback, usageHold } = machine;
+  const { reading, agents, worktrees, panes, heavy, scrollback, diskKeptFree, usageHold } = machine;
   const row = (cap: Cap, set: number | null, proposed: number | null, says: string): CapRow => ({ cap, label: CAP_NAMES[cap].label, value: set ?? proposed, proposed, isDefault: set === null, says });
   return {
     reading: readingSays(reading),
@@ -134,6 +165,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
       row("panes", panes.set, panes.proposed, panesSays(reading, panes.proposed)),
       ...(scrollback === undefined ? [] : [row("scrollback", scrollback.set, scrollback.proposed, scrollbackSays())]),
       row("heavyCommands", heavy.set, heavy.proposed, heavySays(heavy)),
+      ...(diskKeptFree === undefined ? [] : [row("diskKeptFree", diskKeptFree.set, diskKeptFree.proposed, diskKeptFreeSays())]),
       ...(usageHold === undefined ? [] : [row("usageHold", usageHold.set, usageHold.proposed, usageHoldSays())]),
     ],
   };
@@ -146,7 +178,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
  * proposal sends nothing while its field still shows the proposal, so the
  * cap keeps following it. A row a person set returns to its proposal, as
  * null, where "Use the default" was pressed or its field emptied. A value
- * that is no whole number from 1, or over the row's most, the limit on heavy
+ * that is no whole number from 1, or from 0 for the disk kept free, or over the row's most, the limit on heavy
  * commands over the machine's `cores`, is refused here in the daemon's own
  * sentence, and nothing is sent.
  */
