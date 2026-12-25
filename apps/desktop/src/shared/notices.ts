@@ -55,6 +55,37 @@ export interface NoticeLists {
   repositories: readonly Repository[];
 }
 
+/**
+ * What a caller keeps of lists until it compares the next ones with them
+ * (`noticesBetween`, its `before`), where it cannot hold the lists
+ * themselves: the daemon changes a pane's facts in place, and its lists
+ * hold commits, changed files, records and texts that no kind reads. A
+ * field is kept unless it is emptied here, so a kind that reads a new one of
+ * the lists before reads it here too. The state of each line has to
+ * stand in the lists (`WorkItem.state`), since the rule that gives it reads
+ * some of what is emptied.
+ */
+export function keptLists({ sessions, workItems, archived, repositories }: NoticeLists): NoticeLists {
+  const kept = ({ commitMarks: _marks, recorded: _recorded, ...workItem }: WorkItem): WorkItem => ({
+    ...workItem,
+    commits: null,
+    changes: null,
+    decisions: [],
+    steps: [],
+    unread: [],
+    setup: null,
+    questions: workItem.questions.map((question) => ({ ...question, asks: "", grounds: "", options: [], default: null })),
+    chain: workItem.chain && { ...workItem.chain, says: "", stages: [] },
+    pullRequest: workItem.pullRequest && { ...workItem.pullRequest, list: [] },
+  });
+  return {
+    sessions: sessions.map((session) => ({ ...session, stateText: null, stateQuestions: null })),
+    workItems: workItems.map(kept),
+    archived: archived.map(kept),
+    repositories: repositories.map(({ drafts: _drafts, failedTags: _tags, failingCases: _cases, ...repository }) => repository),
+  };
+}
+
 /** What is in front of a focused window, which the person is looking at: the work item whose view is in front, or undefined where another screen is, and the panes on the stage. */
 export interface InFront {
   workItem: number | undefined;

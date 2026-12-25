@@ -10,6 +10,7 @@ import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { readDiscovery, readyOf } from "../daemon/discovery";
+import { takeNotifierText } from "../daemon/notifier";
 import { answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { findOrStart, startedInside } from "./daemon-files";
@@ -74,6 +75,8 @@ const instance = singleInstance(app, {
 });
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
+// The program `OWLERY_NOTIFIER` names, which shows what happens while no window is connected: the daemon this app starts is given it, and nothing else is, so the variable leaves the environment here too. Without it the daemon shows nothing.
+const notifier = takeNotifierText(process.env);
 // Who opens a link's address: that program, nobody in the background, and the system's opener otherwise (./links).
 const opener = chooseOpener(program, background, (address) =>
   shell.openExternal(address).then(
@@ -134,7 +137,7 @@ const appDir = join(__dirname, "..");
 const replaced = new Set<string | undefined>();
 // Finds the daemon that answers, or starts one: the packaged app from a copy of its build's daemon files in `builds/` of the run folder, which outlives a replacement of the app's folder, and an app started from a checkout from `dist/` (./daemon-files, `findOrStart`). Where the copy cannot be made it starts none, and the window shows why.
 const attach = () =>
-  findOrStart({ appDir, runDir, packaged: app.isPackaged, answering: () => answeringDaemon(runDir), start: (script) => ensureDaemon(runDir, script) });
+  findOrStart({ appDir, runDir, packaged: app.isPackaged, answering: () => answeringDaemon(runDir), start: (script) => ensureDaemon(runDir, script, undefined, notifier) });
 // The one place that stops and starts the daemon, in turn (./daemon-control). It stops the daemon of this app's run folder and no other (./daemon-client, `stopDaemon`). A load's replacement of a daemon of another build that runs nothing runs inside the load's own turn, before the window attaches.
 const control = daemonControl({
   start: () => daemonForLoad(runDir, daemonScript, replaced, attach),

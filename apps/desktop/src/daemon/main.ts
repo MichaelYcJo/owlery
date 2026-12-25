@@ -23,12 +23,15 @@ import { TURN_SOCKET, TurnServer } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
 import { PANE_KINDS } from "./pane-kinds";
 import { HELD_EXIT, heldSays, holdRunFolder } from "./run-folder-hold";
+import { notifierOf, takeNotifierText } from "./notifier";
 import { loadWorkflow } from "./workflow";
 
 /** The version `package.json` holds, which the build writes in place of this name (build.mjs). */
 declare const OWLERY_VERSION: string;
 
 async function main(): Promise<void> {
+  // Out of the environment before anything is started from it, so no pane and no session sees the program (./notifier).
+  const notifier = notifierOf(takeNotifierText(process.env));
   const runDir = process.env.OWLERY_RUN_DIR;
   if (!runDir) {
     console.error("OWLERY_RUN_DIR is not set");
@@ -125,6 +128,8 @@ async function main(): Promise<void> {
     releaseNumber: true,
     // The issues of each open release's milestone are read through the person's `gh` while a window is connected, for the release's row in the dialog "Open a release".
     releaseMilestones: true,
+    // The app's program that shows a notification while no window is connected. A daemon started without `OWLERY_NOTIFIER` shows none.
+    ...(notifier === undefined ? {} : { notifier }),
     onIdle: () => void stop(0, "idle"),
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.

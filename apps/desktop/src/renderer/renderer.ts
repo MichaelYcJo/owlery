@@ -32,7 +32,7 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
-import { noticesBetween } from "../shared/notices";
+import { type Notice, noticesBetween } from "../shared/notices";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
@@ -393,6 +393,11 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
+/** Raises a notification for each notice, which answers a click with what the notice opens. */
+function raise(notices: readonly Notice[]): void {
+  for (const { title, body, opens } of notices) notifier.raise(title, body).onclick = () => onNoticeClick(opens);
+}
+
 /** Takes the daemon's lists at an `inbox`: raises a notification that answers a click for each notice of what changed since the lists before (../shared/notices, `noticesBetween`), drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = { sessions: held.sessions, workItems: held.workItems, archived: held.archived, repositories: held.repositories };
@@ -404,9 +409,7 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   takeRepositories(next);
   // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
   const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
-  for (const { title, body, opens } of noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold })) {
-    notifier.raise(title, body).onclick = () => onNoticeClick(opens);
-  }
+  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold }));
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -431,7 +434,7 @@ function takeOutput(message: Extract<ServerMessage, { type: "replay" | "output" 
 
 const HANDLERS: Handlers = {
   ready(message) {
-    // The states as the window finds them, so no notification. Nothing is attached and nothing started.
+    // The states as the window finds them, so no notification but for what happened while no window was connected and nobody was told, which `ready` names at its end. Nothing is attached and nothing started.
     held.ready = true;
     // A daemon of a build before `answersUnknown` leaves a request it does not know unanswered, so each request sent to it from now on but a creation has a wait (./view/connection, `answerWaits`).
     waits.ready(message);
@@ -476,6 +479,8 @@ const HANDLERS: Handlers = {
     else openList("inbox");
     // The dialog that asks before the daemon ends can be open before the lists are here, in a window the menu's click made.
     if (daemonDialog.open) showDaemonEnding();
+    for (const { workItemId, commit } of message.wayBacksTold ?? []) held.wayBacksTold.set(workItemId, commit);
+    raise(message.notices ?? []);
   },
   inbox(message) {
     takeLists(message);

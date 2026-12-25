@@ -34,6 +34,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
+import type { NoticesSubject } from "./daemon-notices";
 import type { HoldAwake } from "./keep-awake";
 import type { LastLook } from "./last-look";
 import type { RepositoryStore } from "./repositories";
@@ -99,11 +100,15 @@ export interface ClientsUses {
   releases: Pick<ReleasesSubject, "listed" | "notice">;
   /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
   releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
+  /** What happens while no window is connected, which reads each lists built here before a client is sent them. */
+  notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "handOnNow">;
 }
 
 export class ClientsSubject {
   // The clients that said hello and were not yet sent `ready`. Nothing is sent to one before its `ready`, which carries the lists whole.
   private readonly greeting = new Set<WebSocket>();
+  // The clients that were sent their `ready` and did not say that they are no window (`ClientMessage`, `hello`).
+  private readonly windows = new Set<WebSocket>();
   idleTimer: NodeJS.Timeout | undefined;
   // What the adapter last said a person should know of its agent, or null where it said nothing or has not answered yet.
   private agentNotice: string | null = null;
@@ -139,6 +144,7 @@ export class ClientsSubject {
   private readonly releaseMilestones: ClientsUses["releaseMilestones"];
   private readonly releases: ClientsUses["releases"];
   private readonly releaseClose: ClientsUses["releaseClose"];
+  private readonly notices: ClientsUses["notices"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -167,7 +173,13 @@ export class ClientsSubject {
     this.releaseMilestones = uses.releaseMilestones;
     this.releases = uses.releases;
     this.releaseClose = uses.releaseClose;
+    this.notices = uses.notices;
     this.storeNotice = uses.storeNotice;
+  }
+
+  /** Whether a window is connected: a client that was sent its `ready`, but for one that said it is none. */
+  windowStands(): boolean {
+    return this.windows.size > 0;
   }
 
   /** Whether the daemon closed (`ClientsUses.isClosed`). */
@@ -203,7 +215,11 @@ export class ClientsSubject {
         this.clients.set(socket, new Set());
         this.greeting.add(socket);
         this.checkIdle();
-        void this.greet(socket, early, this.readOutside().commits);
+        const { commits, pullRequests } = this.readOutside();
+        // The first of these to end after the daemon's start ends its first whole read, so what it finds then is told by none.
+        const begins = (): void => this.notices.begins();
+        void Promise.all([commits, pullRequests]).then(begins, begins);
+        void this.greet(socket, early, commits, message.window !== false);
         return;
       }
       if (this.greeting.has(socket)) early.push(message);
@@ -213,6 +229,7 @@ export class ClientsSubject {
       clearTimeout(helloTimer);
       this.clients.delete(socket);
       this.greeting.delete(socket);
+      this.windows.delete(socket);
       this.checkIdle();
     });
     socket.on("error", () => socket.terminate());
@@ -251,9 +268,12 @@ export class ClientsSubject {
    * that landed while no client was connected and a daemon that just started
    * sends counts. Where the read takes longer than the wait, `ready` carries
    * the counts the daemon holds and the read's result follows in an inbox.
-   * What the client sent meanwhile is handled after its `ready`.
+   * What the client sent meanwhile is handled after its `ready`. A client
+   * that is a window (`isWindow`) is handed there what happened while none
+   * was connected and was not told yet, and raises the notifications from
+   * then on.
    */
-  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>): Promise<void> {
+  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>, isWindow: boolean): Promise<void> {
     let waitTimer: NodeJS.Timeout | undefined;
     const waited = new Promise<void>((resolve) => {
       waitTimer = setTimeout(resolve, this.options.readyWaitMs ?? 500);
@@ -265,7 +285,10 @@ export class ClientsSubject {
     // A client that connects reads the load and the free disk as they are now.
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
+    const lists = this.takenLists();
+    const untold = isWindow ? this.notices.forWindow() : {};
+    if (isWindow) this.windows.add(socket);
+    this.send(socket, { type: "ready", ...lists, ...untold, paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
     for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
   }
 
@@ -296,7 +319,7 @@ export class ClientsSubject {
       clearTimeout(waitTimer);
     }
     if (this.closed || !this.clients.has(socket)) return;
-    this.send(socket, { type: "inbox", ...this.lists() });
+    this.send(socket, { type: "inbox", ...this.takenLists() });
     this.send(socket, { type: "done", requestId });
   }
 
@@ -360,9 +383,16 @@ export class ClientsSubject {
     };
   }
 
+  /** The lists for a message about to be sent (`lists`), which the notices of what happens while no window is connected take first (`daemon-notices.ts#NoticesSubject.take`), so no window is sent a change that they would tell too. */
+  private takenLists(): ReturnType<ClientsSubject["lists"]> {
+    const lists = this.lists();
+    this.notices.take(lists);
+    return lists;
+  }
+
   /** Sends every client the whole of the lists, after one of them changed, and arranges the watch's next turn from the work items they now hold. */
   broadcastInbox(): void {
-    this.broadcast({ type: "inbox", ...this.lists() });
+    this.broadcast({ type: "inbox", ...this.takenLists() });
     // Every change of a pane's `alive` or `state` ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
@@ -408,12 +438,24 @@ export class ClientsSubject {
     for (const [client, sessions] of this.clients) if (sessions.has(id)) client.send(text);
   }
 
+  /** Whether something keeps the daemon: a client, a pane alive, a headless session that works, or a chain that goes on without the person. */
+  private busy(): boolean {
+    // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
+    return this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
+  }
+
+  /** Arranges the daemon's exit where nothing keeps it, and cancels it where something does. What happened with no window and was not told yet is handed on before the exit, which waits for the program that shows it, and does not come where something keeps the daemon again by then. */
   checkIdle(): void {
     clearTimeout(this.idleTimer);
-    // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
-    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
-    if (busy || !this.options.onIdle) return;
-    this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
+    this.idleTimer = undefined;
+    if (this.busy() || !this.options.onIdle) return;
+    const timer = setTimeout(() => {
+      const shown = this.notices.handOnNow();
+      if (shown === undefined) this.options.onIdle?.();
+      // Each start of something that keeps the daemon, and each end of it, takes the timer from here.
+      else void shown.then(() => (this.idleTimer === timer && !this.closed && !this.busy() ? this.options.onIdle?.() : undefined));
+    }, this.options.idleExitMs ?? 60_000);
+    this.idleTimer = timer;
   }
 
   /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */

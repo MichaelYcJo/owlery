@@ -1,0 +1,248 @@
+// layer: logic
+// What the daemon gathers while no window is connected, and where it goes
+// (`src/daemon/daemon-notices.ts`, #1266 N3 to N12), on a clock of the cases'
+// own, with lists made by the case and a program that notes what it was
+// handed. The program run for real is `notice-program.test.ts`'s, and the
+// daemon that builds the lists `daemon-notices-run.test.ts`'s.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NoticesSubject, type NoticesOptions } from "../src/daemon/daemon-notices";
+import type { HandedNotice, Notifier, NotifierRun } from "../src/daemon/notifier";
+import type { NoticeLists } from "../src/shared/notices";
+import type { Question } from "../src/shared/protocol-decisions";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
+
+const PROGRAM: Notifier = { command: ["/bin/show"], needs: "/Owlery.app/notices.js" };
+const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "inspector", options: [], default: null, answer: null, since: 5 };
+const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+
+const idle = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
+const parked = (id: number, fields: Partial<WorkItem> = {}): WorkItem => idle(id, { questions: [PARKS], ...fields });
+const lists = (workItems: WorkItem[], fields: Partial<NoticeLists> = {}): NoticeLists => ({ sessions: [], workItems, archived: [], repositories: [], ...fields });
+const waits = (id: number) => ({ title: `Work item ${String(id)}`, body: "Waiting for your answer", opens: `work-item/${String(id)}` });
+
+/** The subject, past the daemon's first read and with lists of three work items in which nothing happened, unless `fresh`. `handed` is what the program was handed at each run, and `answer` ends the oldest run with why. */
+function subject({ window = false, fresh = false, ...options }: Partial<NoticesOptions> & { window?: boolean; fresh?: boolean } = {}) {
+  const state = { window };
+  const handed: (readonly HandedNotice[])[] = [];
+  const answers: ((why: string | null) => void)[] = [];
+  const ended: number[] = [];
+  const logged: string[] = [];
+  const run = (_program: Notifier, notices: readonly HandedNotice[]): NotifierRun => {
+    const at = handed.push(notices) - 1;
+    return { ended: new Promise((resolve) => answers.push(resolve)), end: () => void ended.push(at) };
+  };
+  const notices = new NoticesSubject({ paneKinds: KINDS, runDir: "/run", notifier: PROGRAM, ...options }, { windowStands: () => state.window, run, log: (line) => void logged.push(line) });
+  if (!fresh) {
+    notices.begins();
+    notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
+  }
+  /** What each run was handed, without the identifiers. */
+  const said = () => handed.map((run) => run.map(({ title, body }) => ({ title, body })));
+  return { notices, state, handed, said, ended, logged, answer: async (why: string | null) => (answers.shift()?.(why), await vi.advanceTimersByTimeAsync(0)) };
+}
+
+/** The five work items, those named parked with a question. */
+const withParked = (...ids: number[]): NoticeLists => lists([1, 2, 3, 4, 5].map((id) => (ids.includes(id) ? parked(id) : idle(id))));
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+describe("what happens while no window is connected (#1266)", () => {
+  it("is handed on once, 5 s after the first of it, with an identifier that names the run folder and what a click opens", () => {
+    const s = subject();
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(3_000);
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(1_999);
+    expect(s.handed).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(s.said()).toEqual([[1, 2].map((id) => ({ title: `Work item ${String(id)}`, body: "Waiting for your answer" }))]);
+    // The first 12 digits of `printf /run | shasum -a 256`.
+    expect(s.handed[0]!.map(({ id }) => id.replace(/[0-9a-f-]{36}/u, "<unique>"))).toEqual(["owlery:b3d46fe883f3:<unique>:work-item/1", "owlery:b3d46fe883f3:<unique>:work-item/2"]);
+    expect(new Set(s.handed[0]!.map(({ id }) => id.split(":")[2])).size).toBe(2);
+    // The same lists again tell of nothing more.
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(600_000);
+    expect(s.handed).toHaveLength(1);
+  });
+
+  it("goes again 60 s after the last hand at the soonest, with all that came meanwhile", () => {
+    const s = subject();
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(10_000);
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(40_000);
+    s.notices.take(withParked(1, 2, 3));
+    vi.advanceTimersByTime(9_999);
+    expect(s.handed).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(s.said()[1]?.map(({ title }) => title)).toEqual(["Work item 2", "Work item 3"]);
+    // Long after the last hand, the gathering alone is waited for.
+    vi.advanceTimersByTime(300_000);
+    s.notices.take(withParked(1, 2, 3, 4));
+    vi.advanceTimersByTime(5_000);
+    expect(s.handed).toHaveLength(3);
+  });
+
+  it("goes as three notifications where three things happened, and as one that counts them and opens the window where more did", () => {
+    const three = subject();
+    three.notices.take(withParked(1, 2, 3));
+    vi.advanceTimersByTime(5_000);
+    expect(three.handed[0]).toHaveLength(3);
+    const more = subject();
+    more.notices.take(withParked(1, 2, 3));
+    // A session of work item 1, one of no work item, and a published draft: the count of the work items holds neither of the last two and work item 1 once.
+    const now = lists(withParked(1, 2, 3).workItems.slice(), { sessions: [session(7, { workItemId: 1, state: "waiting" }), session(8, { workItemId: null, state: "finished" })], repositories: [{ ...PROJECT, published: [{ tag: "v1", title: "One", offer: "offered" }] }] });
+    more.notices.take(now);
+    vi.advanceTimersByTime(5_000);
+    expect(more.said()).toEqual([[{ title: "Owlery", body: "6 things happened in 3 work items" }]]);
+    expect(more.handed[0]![0]!.id).toMatch(/:window$/u);
+  });
+
+  it("counts the work items of a request whose batch is ready", () => {
+    const s = subject({ fresh: true });
+    s.notices.begins();
+    const asked = (id: number, request: number, ready: boolean) => idle(id, { request, ...(ready ? { questions: [{ ...PARKS, asked: "batch" as const }] } : {}) });
+    s.notices.take(lists([asked(1, 7, false), asked(2, 7, false), ...[3, 4, 5].map((id) => asked(id, id + 10, false))]));
+    s.notices.take(lists([asked(1, 7, true), asked(2, 7, true), ...[3, 4, 5].map((id) => asked(id, id + 10, true))]));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Owlery", body: "4 things happened in 5 work items" }]]);
+  });
+
+  it("goes in the `ready` of a window that connects while it gathers, and is then handed to nobody else", () => {
+    const s = subject();
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(4_000);
+    expect(s.notices.forWindow()).toEqual({ notices: [waits(1)] });
+    s.state.window = true;
+    // The window's page tells what comes now, and tells it before it leaves.
+    s.notices.take(withParked(1, 2));
+    s.state.window = false;
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(600_000);
+    expect(s.handed).toEqual([]);
+    expect(s.notices.forWindow()).toEqual({});
+    // More than three go to the window as the one that counts them.
+    s.notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
+    s.notices.take(withParked(1, 2, 3, 4));
+    expect(s.notices.forWindow()).toEqual({ notices: [{ title: "Owlery", body: "4 things happened in 4 work items", opens: "window" }] });
+  });
+
+  it("is told of none that the daemon found before its first whole read ended, however much changed while it did not run", () => {
+    const s = subject({ fresh: true });
+    s.notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
+    s.notices.take(withParked(1, 2, 3, 4));
+    s.notices.begins();
+    s.notices.take(withParked(1, 2, 3, 4));
+    vi.advanceTimersByTime(600_000);
+    expect(s.handed).toEqual([]);
+    expect(s.notices.forWindow()).toEqual({});
+    s.notices.take(withParked(1, 2, 3, 4, 5));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Work item 5", body: "Waiting for your answer" }]]);
+  });
+
+  it("holds no notice of a muted work item, nor of an archived one", () => {
+    const s = subject();
+    s.notices.take(lists([parked(1, { muted: true }), idle(2)], { archived: [parked(3, { archivedAt: 5 })] }));
+    vi.advanceTimersByTime(5_000);
+    expect(s.handed).toEqual([]);
+  });
+
+  it("reads a pane's change though the daemon changes the pane's facts in place", () => {
+    const s = subject();
+    const pane = session(7, { state: "working" });
+    s.notices.take(lists([idle(1)], { sessions: [pane] }));
+    pane.state = "waiting";
+    s.notices.take(lists([idle(1)], { sessions: [pane] }));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Work item 1", body: "Needs you" }]]);
+  });
+
+  describe("the end of a way back, which reads as ended again once GitHub lists the new head's checks (N5)", () => {
+    const back = (why: string, commit = HEAD): NoticeLists => lists([idle(1, { inspection: { state: "cleared", commit, why: null }, cameBack: { events: [{ kind: "check", name: "records", batch: 1, close: "fixed" }], cleared: commit }, pullRequest: { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: commit, pushed: commit, checks: "pending", list: [], listCount: 0, readAt: 10, failure: null }, state: { is: why === "checks" ? "working" : "cleared", why, since: null } })]);
+    const CLEARED_AGAIN = "Inspection cleared again after check records came back";
+
+    it("is told by the daemon once, and named to the window that connects", () => {
+      const s = subject();
+      s.notices.take(back("checks"));
+      s.notices.take(back("cleared"));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[{ title: "Work item 1", body: CLEARED_AGAIN }]]);
+      s.notices.take(back("checks"));
+      s.notices.take(back("cleared"));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toHaveLength(1);
+      expect(s.notices.forWindow()).toEqual({ wayBacksTold: [{ workItemId: 1, commit: HEAD }] });
+      // A work item that is gone is named no more.
+      s.notices.take(lists([idle(2)]));
+      expect(s.notices.forWindow()).toEqual({});
+    });
+
+    it("is told by the daemon not at all where a window told it, and again at another cleared commit", () => {
+      const s = subject();
+      s.state.window = true;
+      s.notices.take(back("checks"));
+      s.notices.take(back("cleared"));
+      s.state.window = false;
+      s.notices.take(back("checks"));
+      s.notices.take(back("cleared"));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toEqual([]);
+      s.notices.take(back("checks", "1".repeat(40)));
+      s.notices.take(back("cleared", "1".repeat(40)));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[{ title: "Work item 1", body: CLEARED_AGAIN }]]);
+    });
+  });
+
+  it("is handed on at once where the daemon ends by itself, which waits for the program, and is dropped at its close, which ends the program", async () => {
+    const s = subject();
+    expect(s.notices.handOnNow()).toBeUndefined();
+    s.notices.take(withParked(1));
+    const shown = s.notices.handOnNow();
+    expect(s.said()).toEqual([[{ title: "Work item 1", body: "Waiting for your answer" }]]);
+    let over = false;
+    void shown!.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(over).toBe(false);
+    await s.answer(null);
+    expect(over).toBe(true);
+    // The wait between two hands does not hold what the daemon hands on as it ends.
+    s.notices.take(withParked(1, 2));
+    void s.notices.handOnNow();
+    expect(s.handed).toHaveLength(2);
+    s.notices.take(withParked(1, 2, 3));
+    s.notices.close();
+    expect(s.ended).toEqual([1]);
+    s.notices.take(withParked(1, 2, 3, 4));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(s.handed).toHaveLength(2);
+  });
+
+  it("is said on one line of the log where the program did not show it, and not tried again", async () => {
+    const s = subject();
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(5_000);
+    await s.answer("1 of 1: macOS refused it");
+    expect(s.logged).toEqual(["notifications not shown, 1 of 1: macOS refused it"]);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(s.handed).toHaveLength(1);
+    s.notices.take(withParked(1, 2));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await s.answer(null);
+    expect(s.logged).toHaveLength(1);
+  });
+
+  it("starts nothing in a daemon that was given no program, and is dropped where no window took it in that time", () => {
+    const s = subject({ notifier: undefined });
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(5_000);
+    expect(s.handed).toEqual([]);
+    expect(s.notices.forWindow()).toEqual({});
+    s.notices.take(withParked(1, 2));
+    expect(s.notices.forWindow()).toEqual({ notices: [waits(2)] });
+  });
+});

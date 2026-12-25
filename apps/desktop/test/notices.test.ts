@@ -1,13 +1,13 @@
 // layer: logic
 // The comparison of two lists of the daemon (`src/shared/notices.ts`, #1266
 // H1 and H2): the notice of each kind with what a click on it opens, the order
-// of the notices, what is in front of a focused window, and the text of a
-// target. When each kind is told and when it is not is held by the cases of
+// of the notices, what is in front of a focused window, what is kept of the
+// lists until the next ones, and the text of a target. When each kind is told and when it is not is held by the cases of
 // its own function, in `view-notifications.test.ts`, `view-line.test.ts`,
 // `view-line-state.test.ts`, `view-questions.test.ts`,
 // `view-inspection.test.ts` and `inspection-apart.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type Compared, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
+import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
@@ -93,6 +93,32 @@ describe("the comparison of two lists (#1266, N2)", () => {
     expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toHaveLength(1);
     expect(endsTold).toEqual(new Map([[1, HEAD]]));
     expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toEqual([]);
+  });
+});
+
+describe("what is kept of lists until the next ones (#1266)", () => {
+  /** A comparison with what is kept of the lists before gives what one with the lists themselves gives, and tells of nothing against the same lists. */
+  const alike = (before: NoticeLists, now: NoticeLists): void => {
+    expect(told(keptLists(before), now)).toEqual(told(before, now));
+    expect(told(before, now)).not.toEqual([]);
+    expect(told(keptLists(now), now)).toEqual([]);
+  };
+
+  it.each(WORK_ITEM_KINDS)("tells of %s alike", (_kind, before, now) => {
+    alike(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }));
+  });
+
+  it("tells of a session, a request and a published draft alike", () => {
+    const batch = { ...PARKS, asked: "batch" as const };
+    alike(
+      lists({ workItems: [of(1, { request: 7 })], sessions: [session(3, { state: "working" })], repositories: [PROJECT] }),
+      lists({ workItems: [of(1, { request: 7, questions: [batch] })], sessions: [session(3, { state: "waiting" })], repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "", offer: "offered" }] }] }),
+    );
+  });
+
+  it("holds no commit, no changed file, no decision and none of an agent's or a question's texts", () => {
+    const kept = keptLists(lists({ workItems: [of(1, { questions: [{ ...PARKS, grounds: "Private grounds", options: [{ label: "Main", implies: "Private" }] }], commits: [{ hash: HEAD, subject: "Private subject", author: "dana", date: 5 } as never], decisions: [{ says: "Private decision" } as never] })], sessions: [session(3, { state: "waiting", stateText: "Private words" })] }));
+    expect(JSON.stringify(kept)).not.toMatch(/Private|Which base/u);
   });
 });
 
