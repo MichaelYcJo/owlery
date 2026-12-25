@@ -3,7 +3,7 @@
 // and in the commit bar's place of the way back in the built app (#66, #927).
 // It starts the app once, in the background, on a temporary
 // repository whose main branch holds the records root, with a broad gate
-// that passes after four seconds. The run folder stores four work items, each on a branch of
+// that passes once no case holds it (`holdGate`). The run folder stores four work items, each on a branch of
 // its own. The records of the first two hold a chain's cleared inspection:
 // after the first's, one commit by hand, which lapses that inspection, and
 // the second's worktree holds a file of twelve lines changed in two hunks
@@ -92,6 +92,13 @@ describe("the control of a new inspection at the view's foot in the built app", 
       };
     })()`);
 
+  /** Holds the broad gate of every chain at its start until the call it returns, so a case reads the running chain whatever the machine's load. */
+  const holdGate = (): (() => void) => {
+    const hold = join(made.base, "hold");
+    writeFileSync(hold, "");
+    return () => rmSync(hold);
+  };
+
   /** Presses the element `selector` finds with the pointer, once it is drawn. */
   const press = async (selector: string): Promise<void> => {
     await app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`);
@@ -101,7 +108,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
   beforeAll(async () => {
     made = temporaryRepository();
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
-    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "sleep 4" }, null, 2)}\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": `while [ -e '${join(made.base, "hold")}' ]; do sleep 0.1; done` }, null, 2)}\n`);
     commitAll(made.repo, "chore: add the place for work records");
     const at = await branchedWorktree({ folder: made.repo, title: TITLE, root: made.root });
     worktree = at.worktree;
@@ -139,7 +146,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     const placeFirst = { id: 3, title: FIRST, createdAt: Date.now() - 20 * 60_000, worktree: third.worktree, baseCommit: third.baseCommit, baseBranch: third.baseBranch, branch: third.branch, ownsBranch: true };
     const placeStopped = { id: 4, title: STOPPED, createdAt: Date.now() - 10 * 60_000, worktree: goesOn, baseCommit: fourth.baseCommit, baseBranch: fourth.baseBranch, branch: fourth.branch, ownsBranch: true };
     const failedAt = Date.now() - 5 * 60_000;
-    const chain = { state: "stopped", says: "The broad gate failed: the command exited with code 1.", since: failedAt, stages: [{ kind: "gate", round: 1, state: "failed", failure: "the command exited with code 1", startedAt: failedAt - 4000, endedAt: failedAt, headlessId: null, refusals: 0, gate: { command: "sleep 4", check: "broad gate", exitCode: 1, output: false } }] };
+    const chain = { state: "stopped", says: "The broad gate failed: the command exited with code 1.", since: failedAt, stages: [{ kind: "gate", round: 1, state: "failed", failure: "the command exited with code 1", startedAt: failedAt - 4000, endedAt: failedAt, headlessId: null, refusals: 0, gate: { command: "sh scripts/check.sh", check: "broad gate", exitCode: 1, output: false } }] };
     const pullRequest = { number: 3, url: "https://github.com/owner/project/pull/3", state: "open", head: firstHead, pushed: firstHead, checks: "none", list: [], listCount: 0, readAt: Date.now(), failure: null };
     const writeRun = (runDir: string): void => {
       writeStore(runDir, made.repo, [place, placeTwice, placeFirst, placeStopped]);
@@ -235,10 +242,12 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(handHead).not.toBe(firstHand);
     expect(await app.evaluate(`document.querySelector("#changes .commit-bar .hand-said")?.textContent`)).toBe(`Committed ${handHead.slice(0, 7)}.`);
     await app.until(`${listDrawnAt(handHead)} && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "the tab drawn from the list read at the second commit by hand, and New inspection in the bar's place again");
-    // The two commits by hand are small, so the chain runs the gate first. While the gate runs, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
+    // The two commits by hand are small, so the chain runs the gate first. While the case holds the gate, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
+    const letGo = holdGate();
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse");
     expect({ head: git(twice, "rev-parse", "HEAD").trim(), sessions: roles.prompts.length }).toEqual({ head: handHead, sessions: 0 });
+    letGo();
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot");
     // The inspector's session alone ran, and its verdict clears the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
@@ -275,10 +284,11 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(storedChain()).toEqual(stopped);
 
     rmSync(join(goesOn, "notes.txt"));
+    const letGo = holdGate();
     await press("#view-inspection .new-inspection button");
-    // The gate runs for four seconds, so the window draws the running chain, and the store holds it, before the run ends.
     await app.until(`document.querySelector("#view-inspection .new-inspection").hidden`, "no control at the foot while the chain runs");
     expect(await until(() => (storedChain()?.stages.length === 2 ? storedChain() : undefined), "the chain stored with a second stage")).toEqual({ state: "running", stages: [["gate", "failed"], ["gate", "working"]] });
+    letGo();
     // The gate passes, and the inspector's session fails, so the chain stops again and the same way on stands again.
     await app.until(`!document.querySelector("#view-inspection .new-inspection").hidden`, "the control at the foot once the chain stopped again");
     expect(await drawn()).toMatchObject({ ...stands, refusal: "" });

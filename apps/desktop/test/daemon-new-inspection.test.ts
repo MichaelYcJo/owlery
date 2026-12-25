@@ -219,6 +219,12 @@ describe("the press of the control that starts the chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, commitPollMs: 100 });
     const a = workItems[0]!;
     const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? true : undefined));
+    /** The chain at its rest after a press: the answer comes before the lists that carry the running chain, so the rest before the press is told apart by its stages. */
+    const restedPast = (before: Chain) =>
+      c.until(() => {
+        const chain = c.workItem(a.id)?.chain;
+        return chain?.state === "rested" && chain.stages.length > before.stages.length ? chain : undefined;
+      });
     git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
     commitAll(a.worktree, "chore: declare the work item's routing");
@@ -231,7 +237,7 @@ describe("the press of the control that starts the chain", () => {
     await readAt(commitAll(a.worktree, "feat: greet"));
     expect(c.workItem(a.id)?.chain).toEqual(rested);
     expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "chain" });
-    expect((await c.chain(a.id, "rested")).says).toBe(reviewedSays(0));
+    expect((await restedPast(rested)).says).toBe(reviewedSays(0));
     await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
     expect(noting.started.map(({ role }) => role?.role)).toEqual(["orchestrator", "orchestrator"]);
 
@@ -239,11 +245,12 @@ describe("the press of the control that starts the chain", () => {
     write(a.worktree, `${DIRECTORY}/routing.md`, crafterRouting(branchOf(a)));
     await readAt(commitAll(a.worktree, "chore: declare the routing"));
     expect(await c.startChain(a.id)).toBe("done");
-    expect((await c.chain(a.id, "rested")).says).toBe(unplannedSays());
+    const unplanned = await c.chain(a.id, "rested");
+    expect(unplanned.says).toBe(unplannedSays());
     expect(await press(c, 3, a.id)).toMatchObject({ type: "error" });
     await readAt(framedForBuild(a, planOf([""])));
     expect(await press(c, 4, a.id)).toEqual({ type: "inspectionStarted", requestId: 4, workItemId: a.id, offered: "chain" });
-    const built = await c.chain(a.id, "rested");
+    const built = await restedPast(unplanned);
     expect([built.says, built.stages.at(-1)?.kind]).toEqual([reviewedSays(1), "round"]);
     expect(noting.started.map(({ role }) => role?.role).slice(2)).toEqual(["crafter", "proofer"]);
   });

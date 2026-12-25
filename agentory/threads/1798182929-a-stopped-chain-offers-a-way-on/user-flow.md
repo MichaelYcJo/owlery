@@ -4,7 +4,7 @@
 flowchart TD
     view["You open a work item's view and read the foot. It says where the chain stands and why it stopped or rests"] --> goes{"Does the chain run, or wait for something?"}
     goes -->|"It runs"| runs["No button stands. The foot says the stage"]
-    goes -->|"It waits for your answers, or for a hold to end"| waits["No button stands. Your answers, or the end of the hold, start the chain again"]
+    goes -->|"It waits for your answers, or for a hold to end"| waits["None of these buttons stands. Your answers, or the end of the hold, start the chain again. On the usage limit, 'Start now' starts it before the reset"]
     waits --> runs
     goes -->|"Neither"| over{"Is the work item archived, or its pull request merged?"}
     over -->|"Yes"| none["No button stands. No step is left"]
@@ -18,8 +18,8 @@ flowchart TD
     state -->|"The inspection is cleared, and the chain did not stop"| section["The way on is in the pull request section: 'Open pull request' or 'Merge'"]
     state -->|"The inspection lapsed or the newest verdict clears nothing, and the records owe a step"| new["'New inspection' stands"]
     state -->|"The chain stopped at any other point"| chain["'Continue chain' stands"]
-    state -->|"The chain rested for your commit, and the commit came: a build after the route was judged direct, or a frame for the crafter"| chain
     state -->|"A build with no verdict, on a route that takes an inspection, or an open pull request with none"| first["'First inspection' stands"]
+    state -->|"The chain rested for your commit, and the commit came: a build after the route was judged direct, or a frame for the crafter"| chain
     state -->|"None of these"| rests["No button stands. The foot says what the chain rests for, where it ran"]
     rests -->|"You commit what it rests for"| view
     review -->|"Yes"| chain

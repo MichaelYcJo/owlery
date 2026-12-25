@@ -90,6 +90,18 @@ describe("what the press offers for a work item's pull request", () => {
     for (const route of ["whole", "inspection", "left"] as const) expect(pullRequestOffer(item({ route: { route, destination: "stop" } })), route).toEqual(refused(`${why} ${PANE}`));
   });
 
+  it("names no pane's chain where the routing names a crafter and the branch holds no build, which a pane hands to none, and names it for the person's own session; and says the chain's own state there while it runs (W18 of #927)", () => {
+    const why = "The head commit holds no inspection, so the pull request does not open.";
+    const crafter: WorkItem["roles"] = { planning: "the session", implementation: "crafter" };
+    const rested: Chain = { state: "rested", says: "", stages: [], since: 1 };
+    expect(pullRequestOffer(item({ roles: crafter, chain: rested }))).toEqual(refused(why));
+    expect(pullRequestOffer(item({ roles: crafter, chain: { ...rested, state: "running" } }))).toEqual(refused(`${why} The work item's chain is running already.`));
+    expect(pullRequestOffer(item({ roles: { ...crafter, implementation: "the session" }, chain: rested }))).toEqual(refused(`${why} ${PANE}`));
+    // A build whose records hold a cleared verdict at another commit offers no start, and what is left of its chain a pane runs.
+    const cleared = { framed: true, rounds: 1, gate: CLEARED, verdict: { is: "cleared" as const, commit: CLEARED, says: null } };
+    expect(pullRequestOffer(item({ roles: crafter, recorded: cleared, buildCommits: 2, chain: rested }))).toEqual(refused(`${why} ${PANE}`));
+  });
+
   it("offers nothing for an archived work item, one with no branch, one whose stored pull request is open or merged, and one whose branch the daemon has not read; and offers again where it was closed (H5)", () => {
     const cleared = { inspection: { state: "cleared" as const, commit: CLEARED, why: null } };
     expect(pullRequestOffer(item({ ...cleared, archivedAt: 5 }))).toBeNull();
