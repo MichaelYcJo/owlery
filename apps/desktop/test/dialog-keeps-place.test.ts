@@ -128,7 +128,7 @@ describe("the two dialogs that open before their plan, in the built app", () => 
         rmSync(join(made.repo, ".worktreesetup"), { force: true });
         if (setup !== null) writeFileSync(join(made.repo, ".worktreesetup"), setup);
         const { first, then, tall } = await beforeAndAfter(SETTINGS, 920);
-        expect(await value<string>(`document.getElementById("settings-ready-command").textContent`)).toBe(setup?.trim() ?? "");
+        expect(await value<string>(`document.getElementById("settings-ready-command").textContent`)).toBe(setup === null ? "" : `The repository's setup command: ${setup.trim()}`);
         expect(then).toEqual(first);
         expect(first[0]?.[3]).toBe(tall);
         await app.click("#settings-cancel");

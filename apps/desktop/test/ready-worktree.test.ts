@@ -65,7 +65,7 @@ describe("the keeper of ready worktrees", () => {
     await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`The main checkout of ${basename(k.repo)} could not be read, so no worktree is kept ready with no setup command. Nothing was changed.`);
     chmodSync(join(k.repo, ".worktreesetup"), 0o644);
     rmSync(join(k.repo, ".worktreeinclude"));
-    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`${basename(k.repo)} holds a .worktreesetup and no .worktreeinclude at the top of its main checkout, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
+    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`A new worktree of ${basename(k.repo)} runs a setup command and copies no files, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
     expect([k.keeper.shown(k.repo), readKeepings(k.runDir).keepings.get(k.repo)?.command, linked(k.repo).length]).toEqual([before, COMMAND, 1]);
   });
 

@@ -89,7 +89,8 @@ const delegatedWork = world(delegatedCleared);
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, until a `pr merge` of it
- * went through, at the head of the worktree it runs in, its check
+ * went through, at the head of the worktree it runs in, or at the one
+ * `head-<number>` holds, its check
  * `inspection` passed, or running where `running-<number>` stands, and
  * holds while `view-held-<number>` stands until
  * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
@@ -102,7 +103,11 @@ const delegatedWork = world(delegatedCleared);
  * `base-again-<number>` holds where it stands, taking the file away either
  * way. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
- * `merged <number>`. `repo view` gives every method allowed and merge as the
+ * `merged <number>`; but it fails with the words `refuse-<number>` holds and
+ * merges nothing where that stands, ends well with nothing merged where
+ * `took-<number>` stands, and fails though it merged where `cut-<number>`
+ * stands, and where `lost-<number>` stands each `pr view` of the number fails
+ * from then on, until `view-fails-<number>` is taken away. `repo view` gives every method allowed and merge as the
  * person's default; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
@@ -144,10 +149,12 @@ function mergeGh(base: string) {
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(git rev-parse HEAD)" "$b" "$r" ;;`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
+      '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
+      '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
+      '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "pr list") echo "[]" ;;',
       `  "api graphql") case "$*" in *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
@@ -165,17 +172,12 @@ function mergeGh(base: string) {
 }
 
 /**
- * The world's two work items, each storing an open pull request into
- * `release/x` at its branch's head, or into the base `stored` names for its
- * id, numbered by its id, and a daemon started
- * on them with the stand-in `mergeGh` after `before` wrote its files, whose
- * watch reads every pull request at its start and again only after a minute,
- * or at a `readLists`; and a client of that daemon. Where the case gives a
- * `release`, `releases.json` holds it, and the daemon runs the close of
- * releases, whose first read comes at its start, unless `closes` is false.
- * `more` gives the daemon's further options.
+ * The world's two work items on a copy, with no daemon running: each stores
+ * an open pull request into `release/x` at its branch's head, or into the
+ * base `stored` names for its id, numbered by its id, and `before` wrote the
+ * files of the stand-in `mergeGh`. `file` is the store.
  */
-export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null, closes = true, more: Partial<DaemonOptions> = {}) {
+export async function delegated(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
   const gh = mergeGh(stood.made.base);
@@ -186,15 +188,29 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
     item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  if (release !== null) writeRelease(stood.runDir, release);
   before(gh);
+  return { ...stood, gh, file };
+}
+
+/**
+ * The work items of `delegated`, and a daemon started on them, whose watch
+ * reads every pull request at its start and again only after a minute, or at
+ * a `readLists`; and a client of that daemon. Where the case gives a
+ * `release`, `releases.json` holds it, and the daemon runs the close of
+ * releases, whose first read comes at its start, unless `closes` is false.
+ * `more` gives the daemon's further options.
+ */
+export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null, closes = true, more: Partial<DaemonOptions> = {}) {
+  const stood = await delegated(before, stored);
+  const { gh } = stood;
+  if (release !== null) writeRelease(stood.runDir, release);
   const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...(release === null || !closes ? {} : { releaseClose: true }), ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
   /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
-  return { ...stood, ...started, c, gh, first, second, callsIn };
+  return { ...stood, ...started, c, first, second, callsIn };
 }
 
 /** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */

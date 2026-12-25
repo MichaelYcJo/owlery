@@ -15,7 +15,6 @@ import { type BatchItem, type RequestBatch, holdsBatch, openInBatch } from "../s
 import type { Chain } from "../shared/protocol-chain";
 import type { Question } from "../shared/protocol-decisions";
 import type { QuestionBlock } from "./decision-record-text";
-import { notResumedSays } from "./chain/says";
 import { joinedWithAnd } from "./daemon-text";
 
 /** The questions of a work item's record as its request reads them: those of the record its worktree holds, or, where a person removed the folder by hand, those the daemon holds of it (`heldRecord`). */
@@ -72,11 +71,6 @@ export function heldAgain(resting: Chain | undefined, says: () => string | null)
 export function startsAtTurn(chain: Chain | null | undefined, record: BatchRecord | null | undefined, resting: () => Chain | undefined): boolean {
   const parked = chain?.state === "parked" && !(record?.questions ?? []).some((question) => question.state.is === "open");
   return parked || resting() !== undefined;
-}
-
-/** The chain a request's turn stores where the start it made is refused: `stopped` with `chain/says.ts#notResumedSays` of the refusal, the stages it held and the daemon's time; and null where the work item holds no chain. The time is read only where a chain is stored. */
-export function turnStopped(chain: Chain | null | undefined, why: string, now: () => number): Chain | null {
-  return chain ? { state: "stopped", says: notResumedSays(why), stages: chain.stages, since: now() } : null;
 }
 
 /** A work item as the leave of a request reads it, each member as `repositories.ts#StoredWorkItem` holds it. */

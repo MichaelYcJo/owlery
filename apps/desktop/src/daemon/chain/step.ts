@@ -182,7 +182,7 @@ export interface Standing {
   rounds: RoundStanding[];
   /** Whether the work item's record of decisions and questions holds an `open` question. */
   openQuestion: boolean;
-  /** The questions of the work item's stages that have no ruling, in the record's order, as the record of decisions the branch's head holds gives them (`stage-questions.ts#unruledQuestions`), whichever copy of the record the other members are read from: a ruling that stands in the worktree alone is still to commit. */
+  /** The questions of the work item's stages that have no ruling, in the record's order, as the record of decisions the branch's head holds gives them (`stage-rulings.ts#unruledQuestions`), whichever copy of the record the other members are read from: a ruling that stands in the worktree alone is still to commit. */
   unruledQuestions: StageQuestion[];
   /** The decisions that stand `reversed`, in the record's order. */
   reversals: Reversal[];

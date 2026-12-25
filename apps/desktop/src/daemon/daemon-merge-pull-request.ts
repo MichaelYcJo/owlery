@@ -162,7 +162,11 @@ export class MergePullRequestSubject {
    * than `route`, the one it held when the press came, where the branch's head moved, and, with that read's sentence, where
    * the base is not the one it read or the read fails. A change of the route
    * stored before the press stands in no way, though its commit was refused:
-   * the press is the person's newer word. Where `gh pr merge` fails it refuses with what `gh` printed; where
+   * the press is the person's newer word. A press that asks no merge or that
+   * GitHub refuses leaves the hold the watch stored, and whether that hold is
+   * the person's, as they stood, until the watch's next read judges them, but
+   * where its own read found the pull request merged, closed or at another
+   * head (#1641's M16). Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the fields `gh pr view` reads again, or its
    * state `merged` alone where that read fails (`store`), and gives the
    * pull request with the offer it merged under, `cleared` or `hotfix`; a
@@ -203,7 +207,7 @@ export class MergePullRequestSubject {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
     const base = viewed.base;
-    const read = this.store(item.id, stored.url, (current) => ({ ...afterRead(current), ...viewed, readAt: now(), failure: null }));
+    const read = this.store(item.id, stored.url, (current) => ({ ...afterRead(current, viewed.state === "open" && viewed.head === current.head), ...viewed, readAt: now(), failure: null }));
     if (read === null) throw new Refused(this.closing.signal.aborted ? "The daemon closed before Owlery stored what it read." : `Work item ${String(item.id)} holds no pull request at ${stored.url} now, so Owlery does not merge it. Press Merge again.`);
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
@@ -318,12 +322,13 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held`, `changesHold` and `releaseHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold` and `personHold`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, releaseHold: _release, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
-  return rest;
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first four stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
+function afterRead(pullRequest: PullRequest, holdStands = false): PullRequest {
+  const { mergeState: _, inspectionCheck: __, testRunner: ___, ...rest } = pullRequest;
+  return holdStands ? rest : withoutHeld(rest);
 }

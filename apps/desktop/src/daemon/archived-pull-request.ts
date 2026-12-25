@@ -26,7 +26,7 @@ export interface ArchivedPullRequestUses {
   waitedFor: () => ReadonlySet<number>;
   /** The person's `gh` for the work item, whose calls the daemon's close ends. It throws where none stands. */
   cli: (held: Held) => Promise<GitHubCli>;
-  /** Removes the text kept of each failed check's event of the work item that is not among those given (`daemon-pull-request.ts#PullRequestSubject.settleFailures`). */
+  /** Removes the text kept of each failed check's event of the work item that is not among those given (`daemon-check-output.ts#CheckOutputSubject.settleFailures`). */
   settle: (workItemId: number, standing: readonly FailedCheck[]) => void;
   /** How many times every watched pull request was made due at once, as where a window connects or a person has the lists read again. */
   asks: () => number;

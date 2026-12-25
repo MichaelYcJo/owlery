@@ -5,7 +5,8 @@
 // request's head, a person's writing on a pull request, a session
 // whose agent waits or finished, and a draft release of the repository a
 // signed Owlery updates from that was published, and what a click on a
-// session's notification opens. Like every module of this folder, it draws
+// session's notification opens. The one for a merge left to the person
+// stands in `merge-left.ts` of the shared folder. Like every module of this folder, it draws
 // nothing.
 import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "../../shared/protocol-github";
 import type { Repository } from "../../shared/protocol-repository";

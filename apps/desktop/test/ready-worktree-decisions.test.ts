@@ -114,8 +114,10 @@ describe("the keeper's file", () => {
 describe("what a ready worktree was made from", () => {
   it("reads the same where the commit, both texts and each path's digest are the same, in any order, and differs where any of them does", () => {
     expect(sameMadeFrom(MADE, { ...MADE, paths: { "node_modules/": "d2", ".env": "d1" } })).toBe(true);
-    const others: Partial<MadeFrom>[] = [{ commit: "b".repeat(40) }, { include: null }, { setup: "npm ci\n" }, { paths: { ".env": "d1" } }, { paths: { ".env": "d9", "node_modules/": "d2" } }];
+    const others: Partial<MadeFrom>[] = [{ commit: "b".repeat(40) }, { include: null }, { setup: "npm ci\n" }, { own: { command: "make\n" } }, { own: { patterns: ".env\n" } }, { paths: { ".env": "d1" } }, { paths: { ".env": "d9", "node_modules/": "d2" } }];
     for (const other of others) expect(sameMadeFrom(MADE, { ...MADE, ...other })).toBe(false);
+    // One an earlier build wrote names no setup of the person's, which reads as none set (#1094).
+    expect([sameMadeFrom(MADE, { ...MADE, own: {} }), sameMadeFrom({ ...MADE, own: { command: "make\n" } }, { ...MADE, own: { command: "make\n" } })]).toEqual([true, true]);
   });
 
   it("digests a path and every entry under it by kind, size and modification time, without following a link, and changes where an entry changes, comes or goes", async () => {

@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { PersonSetupChange } from "../src/daemon/person-setup";
 import { RepositoryStore } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -385,6 +386,20 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
   });
 
+  it("keeps whether a pull request's hold is the person's, and drops a value it does not know while it reads the rest (#1641, H1)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Owlery's merge did not go through: no." };
+    for (const personHold of ["base", "call"] as const) {
+      expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
+      expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
+    }
+    const path = join(dir, "repositories.json");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"personHold":"call"', '"personHold":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+  });
+
   it("keeps why Owlery did not rewrite a pull request's body, reads a store of an earlier build or a null as holding no sentence, and refuses a file where it is of another kind (#1435 S8)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
@@ -529,6 +544,30 @@ describe("RepositoryStore", () => {
       writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupApproved: wrong }] }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
+  });
+
+  it("keeps the setup the person set for a repository, each text whole and with that repository alone, writes no key once it is cleared and no field once both are, reads a store of an earlier build and a text of white space as none, and refuses a file of another form (#1094)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    store.addRepository("/r/docs");
+    const set = (setupOwn: PersonSetupChange) => store.setRepository(1, { setupOwn });
+    const held = () => (file(dir) as { setupOwn?: unknown }[]).map(({ setupOwn }) => setupOwn);
+    expect([set({ command: " make\n" }), set({ command: " make\n" }), set({ command: undefined, patterns: ".env\n" })]).toEqual([true, false, true]);
+    // A field that is not given leaves the person's setup as it is.
+    store.setRepository(1, { name: "The project", setupApproved: "pnpm install" });
+    expect([held(), new RepositoryStore(dir).repositories().map(({ setupOwn }) => setupOwn)]).toEqual([[{ command: " make\n", patterns: ".env\n" }, undefined], [{ command: " make\n", patterns: ".env\n" }, undefined]]);
+    expect([set({ command: " \n" }), held()[0], set({ patterns: null }), set({ patterns: "" })]).toEqual([true, { patterns: ".env\n" }, true, false]);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("setupOwn");
+    const read = (setupOwn: unknown) => {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupOwn }] }));
+      return new RepositoryStore(dir);
+    };
+    expect(read({ command: "\n", patterns: ".env" }).repository(1)?.setupOwn).toEqual({ patterns: ".env" });
+    for (const wrong of [7, null, "make", ["make"], { command: null }, { patterns: [".env"] }]) expect(read(wrong).repositories(), JSON.stringify(wrong)).toEqual([]);
+    // What a later build keeps inside it is written back while the person changes neither text.
+    read({ command: "make", shell: "fish" }).setRepository(1, { name: "Renamed" });
+    expect(held()).toEqual([{ command: "make", shell: "fish" }]);
   });
 
   it("keeps whether Owlery settles a repository's releases, writes the field true where it is on and no field where it is off, reads a repository written before it was kept and a file's false as off, and refuses a file whose value is no boolean (H1, A3 of #239)", () => {
