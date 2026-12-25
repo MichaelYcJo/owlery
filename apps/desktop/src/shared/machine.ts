@@ -78,7 +78,7 @@ export function usageHoldSays(): string {
 
 /** The sentence under the row of the disk kept free: its default, what waits for it, and what counts with it. */
 export function diskKeptFreeSays(): string {
-  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a stage that has not started waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
+  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */
