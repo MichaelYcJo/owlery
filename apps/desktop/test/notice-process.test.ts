@@ -102,14 +102,16 @@ describe("showNotices", () => {
     expect(await run({ notices: [ONE, TWO], background: true })).toEqual([`say kept ${ONE.id}\nkept ${TWO.id}\n`, "end"]);
   });
 
-  it("opens the app once where a person opens Owlery or clicks a notification meanwhile, and ends once macOS has the notices (P3)", async () => {
+  it.each([
+    ["a person opens Owlery", (open: () => void) => open()],
+    ["a person clicks one of them", (_open: () => void, click?: () => void) => click?.()],
+  ])("opens the app once where %s meanwhile, and ends once macOS has the notices (P3)", async (_way, way) => {
     let open: () => void = () => undefined;
     const acts = await run({
       notices: [ONE, TWO],
       during: (heard) => (open = heard),
       macos: (heard) => {
-        open();
-        heard.click?.();
+        way(open, heard.click);
         heard.show?.();
       },
     });
