@@ -94,7 +94,7 @@ async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}
   // The stand-in for `gh` lists no check until the case sets one, so the daemon's first turn finds none that failed.
   const s = await standing(cleanups, titles, { world: from, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: GATHER, noticeApartMs: 0, notifier: program.notifier, ...options });
   const at = head(s.workItems[0]!.worktree);
-  /** The checks GitHub lists at the pull request's head from now on. */
+  /** The checks GitHub lists from now on, whichever pull request is asked for. */
   const checks = (...list: Check[]): void => answer(list);
   /** The same, with the next read of a pull request held until the case's release (`GhAnswer.held`). */
   const answer = (list: readonly Check[], held = false): void =>
@@ -102,7 +102,7 @@ async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}
       ...(held ? { held } : {}),
       out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: list.map(([name, conclusion]) => ({ __typename: "CheckRun", name, status: conclusion === null ? "IN_PROGRESS" : "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check" })) }),
     });
-  /** The state of the pull request's checks, as the store holds it after the watch's last read. */
+  /** The state of each work item's checks, as the store holds it after the watch's last read. */
   const stored = (): (PullRequest["checks"] | undefined)[] => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest?.checks);
   const read = (state: PullRequest["checks"]) => until(() => (stored().every((each) => each === state) ? true : undefined), `the daemon's read of the checks as ${state}`);
   /** Has a check fail on the pull requests of `TWO` with GitHub's answer for one of them held, and gives the title of the one the daemon stored so and that of the other. The hello of a client that is no window has the daemon read both in one turn, and it sends no list of either before the release. */
