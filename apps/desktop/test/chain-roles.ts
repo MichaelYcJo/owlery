@@ -526,6 +526,11 @@ export function leavesInRoundOne(): Roles {
   return { proofer: (given) => `${given.round === 1 ? `${leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.")}\n` : ""}${clean(given)}` };
 }
 
+/** Roles whose round 1 finds nothing and whose answer asks one question, above the record. */
+export function asksInRoundOne(): Roles {
+  return { proofer: (given) => `${given.round === 1 ? `${askBlock({ asks: "Does the greeting end with a full stop?", grounds: "The frame does not say." })}\n` : ""}${clean(given)}` };
+}
+
 /** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
 export function answered(opens: string, worked: string | null): string {
   return worked === null ? opens : `${opens}\n\n${worked}`;

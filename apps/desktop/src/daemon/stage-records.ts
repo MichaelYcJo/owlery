@@ -48,7 +48,6 @@ import { GATE_FILE, INSPECTION_FILE, type Verdict, baseWord, gateText, holdsNote
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { keptThen } from "./stage-commit-kept";
 import { commitNamed, commitsOutside, diffBetween, fileAt, heldCommit, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
@@ -399,6 +398,6 @@ export async function recordVerdict(
   const newest = readInspection(written).verdicts.at(-1);
   if (newest === undefined) throw new ChainStop("the section appended to the inspection holds no verdict");
   if (given.offersUndecided === false && newest.is === "undecided") throw new ChainStop("its verdict is `undecided`, and this inspection offered `cleared` and `withheld` alone, since the ceiling of rulings is past");
-  await commitRecords(place, [file], VERDICT_SUBJECT, { texts: [[file, written]], then: keptThen("inspection", step.round, [], newest.is === "withheld" ? withheldSays(newest.says ?? "") : null), refused: given.refused }, inTurn);
+  await commitRecords(place, [file], VERDICT_SUBJECT, { texts: [[file, written]], stops: newest.is === "withheld" ? withheldSays(newest.says ?? "") : null, refused: given.refused }, inTurn);
   return newest;
 }

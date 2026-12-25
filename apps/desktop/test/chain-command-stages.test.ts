@@ -328,7 +328,7 @@ describe("the chain command", () => {
     const pass = await on.said(["owed"]);
     expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
     expect([read(join(on.repo, recordOf(1))), status(on.repo)]).toEqual([roundText, []]);
-    expect(read(pass.prompt)).not.toContain("An earlier stage left these paths uncommitted.");
+    expect(read(pass.prompt)).not.toContain("These paths held a change no commit holds");
     // A record the worktree no longer holds is written back too.
     rmSync(join(on.repo, recordOf(1)));
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");

@@ -23,7 +23,7 @@ import { A, B, DIRECTORY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 
 /** A check of the module beyond the broad gate. */
 const LINT = { name: "lint", command: { config: "lint" } };
@@ -98,6 +98,19 @@ describe("the skeletons Owlery holds", () => {
     const roles = ["framer", "crafter", "proofer", "orchestrator", "inspector"] as const;
     expect(roles.map((role) => skeletonRuns("rounds-then-inspection", role))).toEqual([true, true, true, true, true]);
     expect(roles.map((role) => skeletonRuns("inspection-alone", role))).toEqual([true, true, false, true, true]);
+  });
+});
+
+describe("the step under each skeleton", () => {
+  it("is the ruling where the head's record holds a stage's question with no ruling, before the park and wherever the records stand, under a routing the skeleton refuses too (#1969, Q3)", () => {
+    const unruledQuestions = [{ id: 1, asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter" as const, at: { stage: "build" as const, number: 1 }, options: [], default: null, line: 5 }];
+    for (const skeleton of SKELETON_NAMES) {
+      for (const rows of Object.values(JUDGED_ROWS)) {
+        for (const { name, standing } of RECORDS) {
+          for (const openQuestion of [false, true]) expect(stepUnder(skeleton, { ...standing, ...rows, openQuestion, unruledQuestions }), `${skeleton}, ${name}`).toEqual({ is: "ruling", at: { stage: "build", number: 1 }, asks: unruledQuestions });
+        }
+      }
+    }
   });
 });
 

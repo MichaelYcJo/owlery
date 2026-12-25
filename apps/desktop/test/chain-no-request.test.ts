@@ -4,7 +4,8 @@
 // for it, whichever commit of a stage would hold one, and a record that holds
 // an open one all the same, as a picked branch carries it or a pane's chain
 // command wrote it, gives the work item a request of its own, through which
-// the question is answered and the chain goes on. Who takes a request is
+// the question is answered and the chain goes on. A question a stage asked is
+// none of these, and the orchestrator rules on it (#1969). Who takes a request is
 // decided in `request-hold.test.ts`, what a judgment at the head owes such a
 // work item stands in `chain-branch-name.test.ts`, and the questions of a work
 // item in a request in `stages-before-build.test.ts`. Every session runs on
@@ -16,7 +17,7 @@ import { chainCommand } from "../src/daemon/chain-command";
 import { ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { PARKED_SAYS } from "../src/daemon/chain/says";
-import { readDecisionRecord, withBatchQuestion } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, readDecisionRecord, withBatchQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { questionScreen, batchSection } from "../src/renderer/view/questions";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -42,6 +43,8 @@ const ROUTING = `${DIRECTORY}/routing.md`;
 const RECORD = `${DIRECTORY}/decisions.md`;
 const ISSUE = { number: 7, url: "https://github.com/owner/project/issues/7", title: "Cleared work", state: "open" as const, labels: [], assignees: [], updatedAt: "", body: "Greet the person.", author: null, createdAt: "2026-11-20T09:00:00Z", comments: [] };
 const LEFT = { route: "left", destination: "pull-request", answered: TODAY } as const;
+/** A question the crafter's fix pass before any round asked, which the orchestrator rules on. */
+const STAGE_ASKS: NewStageQuestion = { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "fix-pass", number: 0 }, options: [], default: null };
 /** A pass over the work items' records every 50 ms, so a case waits for no interval. */
 const READS = { commitPollMs: 50 } as const;
 
@@ -106,6 +109,24 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     expect(commitsAfterMain(worktree)[2]).toEqual({ subject: ROUTE_SUBJECT, body: TRAILER, paths: [ROUTING] });
     expect([atHead(worktree, ROUTING).includes("recommends:"), holds(worktree, RECORD), started[0]?.prompt.includes("recommend:")]).toEqual([false, false, false]);
     expect(c.workItem(id)?.request ?? null).toBeNull();
+  });
+
+  it("rules first on a question a stage asked that its record holds, is parked on none, takes no request and sends the window no question, and goes on by the route judged (#1969, #1978)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ orchestrator: judgesRoute("inspection") }), ...READS });
+    const { id, worktree } = workItems[0]!;
+    carries(worktree, branchOf(workItems[0]!));
+    write(worktree, RECORD, withStageQuestion("", STAGE_ASKS));
+    commitAll(worktree, "chore: record the questions a stage asked");
+    expect(await c.startChain(id)).toBe("done");
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return ["rested", "parked", "stopped"].includes(now?.state ?? "") ? now : undefined;
+    });
+    expect([chain?.state, chain?.stages.map(({ kind }) => kind).slice(0, 2), c.workItem(id)?.pullRequest?.number]).toEqual(["rested", ["ruling", "route"], 1]);
+    const record = readDecisionRecord(atHead(worktree, RECORD));
+    expect([record.stageQuestions.length, record.questions, record.noBatch, record.decisions[0]?.grounds.startsWith("On question 1: ")]).toEqual([1, [], null, true]);
+    const sent = listed(c).flatMap((list) => list.workItems.filter((item) => item.id === id));
+    expect(sent.filter((item) => item.questions.length > 0 || (item.request ?? null) !== null)).toEqual([]);
   });
 
   it("commits a judgment an earlier run left as it stands, and writes no question (#1978, N2)", async () => {
@@ -190,6 +211,20 @@ describe("a work item in no request whose record holds an open question of the b
     expect(c.workItem(id)?.chain?.state).toBe("parked");
     await answers(c, id, worktree, request);
     expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+  });
+
+  it("takes one for that question alone where the record holds a question a stage asked too, whose ruling is the first stage once the person answered (#1969)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), ...READS });
+    const { id, worktree } = workItems[0]!;
+    carriesQuestion(worktree, branchOf(workItems[0]!));
+    write(worktree, RECORD, withStageQuestion(readFileSync(join(worktree, RECORD), "utf8"), STAGE_ASKS));
+    commitAll(worktree, "chore: record the questions a stage asked");
+    const request = await asked(c, id);
+    expect(c.workItem(id)?.questions.map((question) => question.id)).toEqual([1]);
+    expect(await c.startChain(id)).toBe("The work item waits for the answers of its batch, on the question screen.");
+    await answers(c, id, worktree, request);
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["ruling", "round", "gate", "inspection", "pull-request"]);
   });
 
   it("takes one while changes of its repository and of another do not end, and its answer starts the parked chain once its own repository's has ended, whatever the other's does (#1981)", async () => {

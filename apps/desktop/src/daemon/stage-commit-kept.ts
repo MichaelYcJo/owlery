@@ -11,17 +11,20 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { Ask } from "./chain/answers";
+import { stageQuestion } from "./chain/stage-questions";
 import { storedKind } from "./chain/store";
-import type { AddedBlock, AppliedReversal } from "./decision-record-text";
+import { type AddedBlock, type AppliedReversal, type AskingStage, addedStageQuestion } from "./decision-record-text";
 import { isRecord } from "./json-values";
-import type { Asker } from "./judgment-records";
 import { writeWholeFile } from "./whole-file";
 
 /** The folder of the run folder that holds the kept commits, one file for each work item. */
 export const STAGE_COMMITS_FOLDER = "stage-commits";
 
-/** The number of the file's form, which a build that reads another number takes no commit from. */
-const FORM = 1;
+/** The number of the file's form. A build takes no commit from a file of a form it does not read, and runs that stage again. */
+const FORM = 2;
+
+/** The form an earlier build wrote, which is still read: the questions the stage asked stand in `then.asks`, and in no block. */
+const FORM_BEFORE = 1;
 
 /** The kinds of the stages whose answer comes from a framer, a crafter, a proofer or an inspector. No stage of another kind keeps its commit. */
 export const KEPT_KINDS: readonly ChainStageKind[] = ["frame", "build", "round", "fix-pass", "inspection"];
@@ -36,9 +39,9 @@ export interface KeptText {
   after: string | null;
 }
 
-/** What follows the commit: the questions the orchestrator rules on, as `daemon-chain-run.ts#ChainRunSubject.runRuling` takes them, or null, and the sentence the stage fails or the chain stops with, or null. */
+/** What follows the commit: the sentence the stage fails or the chain stops with, or null. `asks` is null: the questions the stage asked are blocks of the commit. */
 export interface KeptThen {
-  asks: { asked: Asker; round: number; questions: Ask[] } | null;
+  asks: null;
   stops: string | null;
 }
 
@@ -71,13 +74,8 @@ export interface CommitKeeper {
   keep: (commit: Omit<KeptCommit, "stage">) => void;
   /** Writes into what is kept that the commit was refused, with git's first words or why Owlery could not write a file of it, so the chain's next run makes it once more. A daemon that closed writes nothing: its close ends git's commit, which is no refusal. Where the run folder refuses the write, the log says so and the commit stays kept as one the daemon's end cut. */
   refused: (why: string) => void;
-  /** Removes what is kept, once the commit stands. A daemon that closed removes nothing: it stores nothing of the stage and rules on no question of it, so the next daemon reads from the file what the commit came to and what follows it. */
+  /** Removes what is kept, once the commit stands. A daemon that closed removes nothing: it stores nothing of the stage, so the next daemon reads from the file what the commit came to and what follows it. */
   drop: () => void;
-}
-
-/** What follows a stage's commit: the stop where one is given, before which no question is ruled on, and otherwise the questions asked, where any was. */
-export function keptThen(asked: Asker, round: number, questions: Ask[], stops: string | null = null): KeptThen {
-  return { asks: stops !== null || questions.length === 0 ? null : { asked, round, questions }, stops };
 }
 
 const fileOf = (runDir: string, workItemId: number): string => join(runDir, STAGE_COMMITS_FOLDER, `${String(workItemId)}.json`);
@@ -134,21 +132,32 @@ const isList = <T>(value: unknown, is: (each: unknown) => each is T): value is T
 const isStage = (value: unknown): value is KeptStage => isRecord(value) && isText(value.kind) && storedKind(value.kind) === (value.kind as ChainStageKind) && isWhole(value.round) && typeof value.startedAt === "number" && isWhole(value.refusals);
 const isKeptText = (value: unknown): value is KeptText => isRecord(value) && isText(value.path) && isTextOrNull(value.before) && isTextOrNull(value.after);
 const isCell = (value: unknown): value is KeptCommit["cell"] => value === null || (isRecord(value) && isText(value.path) && isWhole(value.phase));
-const isBlock = (value: unknown): value is AddedBlock => isRecord(value) && isText(value.text) && (value.is === "batch" ? value.id === null : ["step", "decision", "question"].includes(value.is as string) && isWhole(value.id));
+const isBlock = (value: unknown): value is AddedBlock => isRecord(value) && isText(value.text) && (value.is === "batch" ? value.id === null : ["step", "decision", "question", "ask"].includes(value.is as string) && isWhole(value.id));
 const isApplied = (value: unknown): value is AppliedReversal => isRecord(value) && isWhole(value.id) && isText(value.commit);
 const isOption = (value: unknown): value is Ask["options"][number] => isRecord(value) && isText(value.label) && isText(value.implies);
 const isAsk = (value: unknown): value is Ask => isRecord(value) && isText(value.asks) && isText(value.grounds) && isList(value.options, isOption) && isTextOrNull(value.default);
-const ASKERS: readonly string[] = ["build", "round", "fix-pass", "inspection"] satisfies Asker[];
-const isAsks = (value: unknown): value is KeptThen["asks"] => value === null || (isRecord(value) && ASKERS.includes(value.asked as string) && isWhole(value.round) && isList(value.questions, isAsk));
-const isThen = (value: unknown): value is KeptThen => isRecord(value) && isAsks(value.asks) && isTextOrNull(value.stops);
+const ASKERS: readonly string[] = ["build", "round", "fix-pass"] satisfies AskingStage["stage"][];
+/** What follows a commit of the form before: the questions the stage asked, with its kind and its round, or null, and the stop. */
+interface ThenBefore {
+  asks: { asked: AskingStage["stage"]; round: number; questions: Ask[] } | null;
+  stops: string | null;
+}
+const isAsks = (value: unknown): value is ThenBefore["asks"] => value === null || (isRecord(value) && ASKERS.includes(value.asked as string) && isWhole(value.round) && isList(value.questions, isAsk));
+const isThen = (value: unknown): value is ThenBefore => isRecord(value) && isAsks(value.asks) && isTextOrNull(value.stops);
 
-/** The kept commit a value of JSON holds, with the fields of the form alone, or null where the value's `form` is another build's or a field is of another shape. */
+/** The blocks of a commit of the form before with one more for each question it kept beside them, under ids above theirs, so every read of the file gives the same blocks. The finishing gives a block another id where the record holds its own already (`decision-record-text.ts#withAddedBlocks`). */
+function withAsks(blocks: readonly AddedBlock[], { asks }: ThenBefore): AddedBlock[] {
+  const above = Math.max(0, ...blocks.map(({ id }) => id ?? 0));
+  return [...blocks, ...(asks === null ? [] : asks.questions.map((ask, at) => addedStageQuestion(above + at + 1, stageQuestion({ stage: asks.asked, number: asks.round }, ask))))];
+}
+
+/** The kept commit a value of JSON holds, with the fields of the form alone, or null where the value's `form` is neither this build's nor the one before it, or a field is of another shape. One of the form before gives the questions its stage asked as blocks of the commit, as this build keeps them. */
 export function keptCommitOf(value: unknown): KeptCommit | null {
-  if (!isRecord(value) || value.form !== FORM) return null;
+  if (!isRecord(value) || (value.form !== FORM && value.form !== FORM_BEFORE)) return null;
   const { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then } = value;
   if (!isStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || !isList(applied, isApplied)) return null;
-  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then)) return null;
-  return { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then };
+  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form === FORM && then.asks !== null)) return null;
+  return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops } };
 }
 
 /** What stands of a work item's kept commit: none, one that does not read, or the commit. */

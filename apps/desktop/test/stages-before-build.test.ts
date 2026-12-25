@@ -20,7 +20,7 @@ import { isRecordSubject, reframeSubject } from "../src/daemon/chain/record-name
 import { ChainStop } from "../src/daemon/chain/says";
 import { standingOf } from "../src/daemon/chain/standing";
 import { type Standing, stepOwed } from "../src/daemon/chain/step";
-import { readDecisionRecord, withAnswer, withDecision, withReversal, withStepTaken } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withDecision, withReversal, withStageQuestion, withStepTaken } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
 import { commitLeftRoute, commitRouteOwes, declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
 import { issueRecordText } from "../src/daemon/issue-record";
@@ -520,6 +520,27 @@ describe("the orchestrator's judgment of a route left to it", () => {
       expect(await owes(unbuilt)).toBe(false);
     });
 
+    it("is committed where the head owes the ruling on a stage's question too, and still waits for the judgment on the built diff that is owed after that ruling (#1969)", async () => {
+      const asks = ({ repo }: Made): void => {
+        write(repo, RECORD, withStageQuestion("", { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null }));
+        commitAll(repo, "chore: record a question of a stage");
+      };
+      for (const again of [false, true]) {
+        const made = again ? fromIssue() : routed();
+        if (!again) built(made.repo);
+        await leaves(made, again ? RECOMMENDED : LOOKED);
+        cutsRecord(made);
+        taken(made);
+        if (again) built(made.repo);
+        asks(made);
+        const standing = await made.read();
+        expect([stepOwed(standing).is, stepOwed({ ...standing, unruledQuestions: [] }).is], String(again)).toEqual(["ruling", again ? "route" : "reviewed"]);
+        expect(await owes(made), String(again)).toBe(!again);
+        const { questions, steps } = recordAt(made.repo);
+        expect([questions.length, steps.length], String(again)).toEqual([0, again ? 0 : 1]);
+      }
+    });
+
     it("has no question written for a work item in no request, whose questions no screen shows, and still has its step to look at the change (#1959, round 1 finding 1)", async () => {
       const made = fromIssue();
       built(made.repo);
@@ -552,7 +573,7 @@ describe("the orchestrator's judgment of a route left to it", () => {
 
 describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The routing a first start writes, with `Planning` `framer`, as the handover to the daemon's chain writes it. */
   const framerRouting = (branch: string): string => routingText(NAME, branch, TODAY).replace("| Planning | the session |", "| Planning | framer |");
   /** The design a framer writes, with its mark as its last line unless `mark` gives another. */

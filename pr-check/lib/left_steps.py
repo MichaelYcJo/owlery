@@ -95,6 +95,13 @@ LEFT, TAKEN = "left", "taken"
 # Owlery that left steps has written
 # (`apps/desktop/src/daemon/decision-record.ts#head`).
 HEADING = "# Decisions and questions: {name}"
+_LATEST = (
+    "Each `aicd` block below is one decision made for this work item without "
+    "asking the person, one question of its batch or one it was parked with, one "
+    "question a stage of its chain asked, one step left for the person, or the "
+    "one block that says its batch held no question. A line outside a block is "
+    "prose."
+)
 _LATER = (
     "Each `{opener}` block below is one decision made for this work item without "
     "asking the person, one question of its batch or one it was parked with, one "
@@ -102,6 +109,7 @@ _LATER = (
     "question. A line outside a block is prose."
 )
 OPENINGS = (
+    _LATEST,
     _LATER.format(opener="aicd"),
     _LATER.format(opener="iadd"),
     "Each `iadd` block below is one decision made for this work item without "
