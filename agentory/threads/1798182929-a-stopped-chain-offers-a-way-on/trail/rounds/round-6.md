@@ -87,6 +87,12 @@ it("offers and starts nothing with nothing built once the base branch is gone, a
 });
 ```
 
+```aicd
+verdict: fixed 88aa77de1d1e697af7b173f4781c2e557cd0668e
+answer: `buildAt` and `standingOf` read the build at the base's name and, where it names no commit, at the first stored base that names one, the base branch and then the commit the work started from, so the offer and the order part in no base; the pasted case and one over both readings are red on the code before. What stays, a base merged in before its name went, is a row of `gaps.md`, and the policy and the changelog say it.
+location: `apps/desktop/src/daemon/chain/standing.ts`, `apps/desktop/src/daemon/chain/step.ts`, `apps/desktop/src/daemon/daemon-reads.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/test/daemon-new-inspection.test.ts`, `apps/desktop/test/chain-standing.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/gaps.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/user-flow.md`
+```
+
 ### 2. "Continue chain" stands for a frame nobody committed, and for a plan whose phases are all built, where the chain has nothing to build
 
 ```aicd
@@ -141,6 +147,12 @@ routing이 crafter를 밝혔고 구현이 없을 때의 프레임이 그것입�
 <!-- design.md H1 (9): "`recorded.framed` holds" -> "`buildOwed` holds"; H4 gains: `WorkItem.buildOwed`, true where the head holds no round record and a `frame/plan.md` with an open phase, read at the head beside `built`; gaps.md: the row "Continue chain" after a frame goes -->
 ```
 
+```aicd
+verdict: fixed 88aa77de1d1e697af7b173f4781c2e557cd0668e
+answer: "Continue chain" of a named crafter stands by `WorkItem.buildOwed`, which `buildOwedAt` reads at the head by the functions `standingOf` reads its rounds and phases by; a case of the daemon over seven states, with presses, is red on the code before, and one of the process layer holds `buildOwedAt` against `stepOwed`. The row of `gaps.md` on the design and the plan is gone.
+location: `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/src/daemon/chain/standing.ts`, `apps/desktop/src/daemon/daemon-reads.ts`, `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/src/daemon/daemon-creation.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/test/new-inspection.test.ts`, `apps/desktop/test/daemon-new-inspection.test.ts`, `apps/desktop/test/chain-standing.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/gaps.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/user-flow.md`
+```
+
 ### 3. The new case of W20 fails where the daemon's read of the branches is slow
 
 ```aicd
@@ -161,6 +173,11 @@ const frame = mergedBase(framed);
 await c.until(() => (c.workItem(a.id)?.branchHead === frame && c.workItem(a.id)?.recorded?.framed === true ? true : undefined));
 const unbuiltFrame = await offered(frame);
 // and in the comparison: `unbuiltFrame,` in place of `unbuiltFrame: await offered(mergedBase(framed)),`
+```
+
+```aicd
+verdict: deferred the orchestrator's report
+answer: a chain of findings stands at its third, so this pass takes the `must` findings alone and the case takes no change of its own. The repair of 2 ends what it failed on: with 2 s put before the read of the branches, the cases of W19 and W20 passed in three runs of three.
 ```
 
 ### 4. No case holds three of the four things the new reading of the build decides
@@ -193,6 +210,11 @@ it("sends `built` as null, and no value that offers a start, where git refuses t
 });
 // apps/desktop/test/chain-standing.test.ts: a case of `buildAt` on a head whose round 1 names `other`, which holds the build, and a stored base `main`, which does not: false. Red with `recorded` left out.
 // apps/desktop/test/daemon-branch-facts.test.ts: `built` stays as read where the folder is gone, the head then names no directory, and the base moves. Red with `builtOf` asked at any place.
+```
+
+```aicd
+verdict: deferred the orchestrator's report
+answer: a chain of findings stands at its third, so this pass takes the `must` findings alone. No case of 1 or 2 holds one of the three breaks: a refused git that answers true, the recorded base left out, and the build asked where the records' place is gone stay unheld.
 ```
 
 ## Confirmations
