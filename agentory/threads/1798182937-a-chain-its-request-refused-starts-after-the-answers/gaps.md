@@ -6,7 +6,8 @@
 unverified: 1
 item: The first work item of each of two requests starts by itself after the answers, S1's and S2's, in the built app with a real session
 answerer: before the preflight: the orchestrator: the built app runs in the background on a run folder and a repository of its own, whose store holds two requests of two work items on a route that ends with nothing sent. The run answers them in S1's and S2's order, and ends once each first work item's chain lists its next stage; it then stops both chains. Its bound is 20 minutes
-state: open
+state: closed
+closure: ran the built app at `7ba296377` on 2026-12-25, on a run folder and a repository of its own, with real sessions on the person's login: after the batches' answers each first work item's chain listed its build within a second, both the one the daemon's end cut and the one its own question had parked, and the run then stopped every session. It took 11 seconds of the bound of 20 minutes
 ```
 
 ```aicd
