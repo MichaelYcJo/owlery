@@ -23,7 +23,7 @@ describe("machineDialog", () => {
   /** The owner's Mac as the framer's probe read it, with one work item standing and nothing measured. */
   it("states the reading in one sentence, and gives each cap a row with its value, its default's sentence and whether it follows the default (scenario 1)", () => {
     expect(machineDialog(MACHINE)).toEqual({
-      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25.1 GB free of 494.4 GB on the worktrees' disk.",
+      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25 GB free of 494.4 GB on the worktrees' disk.",
       rows: [
         { cap: "agents", label: "Agents at once", value: 6, proposed: 6, isDefault: true, says: "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet)." },
         { cap: "worktrees", label: "Worktrees", value: null, proposed: null, isDefault: true, says: "Nothing is proposed until a worktree is measured on this Mac." },

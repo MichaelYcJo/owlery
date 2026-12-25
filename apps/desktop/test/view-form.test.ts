@@ -146,6 +146,7 @@ describe("planLine", () => {
 
   it("warns where the disk would not hold the worktree, with the free disk, the 10 GB kept free and what a worktree of the repository takes, and not where it holds it (scenario 11)", () => {
     const warning = (disk: Partial<PlanDisk>) => planLine({ ...PLAN, disk: { ...ROOM, ...disk } }, "/r/project", "").warning;
+    expect(warning({ freeBytes: 9_960_000_000, needsBytes: 440_000_512 })).toContain("9.9 GB free, 10 GB kept free");
     expect(warning({ freeBytes: 10_200_000_000, needsBytes: 440_000_512 })).toBe("The disk may not hold this worktree: 10.2 GB free, 10 GB kept free, and a worktree of this repository takes 440 MB.");
     // The number a person set stands in place of 10 GB (N2 of #1258).
     expect(warning({ freeBytes: 10_200_000_000, keepFreeBytes: 20_000_000_000, needsBytes: 440_000_512 })).toBe("The disk may not hold this worktree: 10.2 GB free, 20 GB kept free, and a worktree of this repository takes 440 MB.");

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { placesFree, queueOrder } from "../src/daemon/agent-queue";
 import { AgentMemoryStore, LimitsStore, type MachineProbes, type MachineReader, readMachine, turnReading } from "../src/daemon/machine";
-import { agentsProposal, agentsSays, capRefusal, DISK_KEPT_FREE_DEFAULT, diskKeptFreeSays, GIB, heavyProposal, heavySays, keptFreeBytes, MIB, panesProposal, panesSays, readingSays, usageHoldSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
+import { agentsProposal, agentsSays, capRefusal, DISK_KEPT_FREE_DEFAULT, diskHoldSays, diskKeptFreeSays, GIB, heavyProposal, heavySays, keptFreeBytes, MIB, panesProposal, panesSays, readingSays, usageHoldSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
 import type { MachineReading } from "../src/shared/protocol-machine";
 
 const cleanups: (() => void)[] = [];
@@ -95,7 +95,7 @@ describe("the proposal of the cap on worktrees", () => {
     expect(worktreesSays(OWNERS_MAC, { proposed: null, standing: 3, perWorktreeBytes: null, keepFreeBytes: KEPT })).toBe("Nothing is proposed until a worktree is measured on this Mac.");
     // (25.1 GB - 10 GB) / 440 MB is 34.
     expect(worktreesProposal(OWNERS_MAC, 3, 440_000_000, KEPT)).toBe(37);
-    expect(worktreesSays(OWNERS_MAC, { proposed: 37, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes: KEPT })).toBe("The default is 37: the 3 that stand, and 34 more that 25.1 GB free holds at 440 MB a worktree, with 10 GB kept free.");
+    expect(worktreesSays(OWNERS_MAC, { proposed: 37, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes: KEPT })).toBe("The default is 37: the 3 that stand, and 34 more that 25 GB free holds at 440 MB a worktree, with 10 GB kept free.");
     // A disk with less free than is kept free holds no more.
     expect(worktreesProposal({ ...OWNERS_MAC, disk: { freeBytes: 9_000_000_000, totalBytes: 1 } }, 3, 440_000_000, KEPT)).toBe(3);
     expect(worktreesProposal({ ...OWNERS_MAC, disk: null }, 3, 440_000_000, KEPT)).toBeNull();
@@ -107,10 +107,10 @@ describe("the proposal of the cap on worktrees", () => {
       const proposed = worktreesProposal(OWNERS_MAC, 3, 440_000_000, keepFreeBytes);
       return { proposed, says: worktreesSays(OWNERS_MAC, { proposed, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes }) };
     };
-    expect(given(0)).toEqual({ proposed: 60, says: "The default is 60: the 3 that stand, and 57 more that 25.1 GB free holds at 440 MB a worktree, with 0 GB kept free." });
-    expect(given(20)).toEqual({ proposed: 14, says: "The default is 14: the 3 that stand, and 11 more that 25.1 GB free holds at 440 MB a worktree, with 20 GB kept free." });
+    expect(given(0)).toEqual({ proposed: 60, says: "The default is 60: the 3 that stand, and 57 more that 25 GB free holds at 440 MB a worktree, with 0 GB kept free." });
+    expect(given(20)).toEqual({ proposed: 14, says: "The default is 14: the 3 that stand, and 11 more that 25 GB free holds at 440 MB a worktree, with 20 GB kept free." });
     // The disk holds 494.4 GB.
-    expect(given(1000)).toEqual({ proposed: 3, says: "The default is 3: the 3 that stand, and 0 more that 25.1 GB free holds at 440 MB a worktree, with 1000 GB kept free." });
+    expect(given(1000)).toEqual({ proposed: 3, says: "The default is 3: the 3 that stand, and 0 more that 25 GB free holds at 440 MB a worktree, with 1000 GB kept free." });
   });
 });
 
@@ -130,7 +130,12 @@ describe("the proposal of the limit on heavy commands", () => {
 
 describe("what the window says of the reading, and of a value a person gives a cap", () => {
   it("states the reading in one sentence, the performance cores only where they are fewer than the cores", () => {
-    expect(readingSays(OWNERS_MAC)).toBe("36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25.1 GB free of 494.4 GB on the worktrees' disk.");
+    expect(readingSays(OWNERS_MAC)).toBe("36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25 GB free of 494.4 GB on the worktrees' disk.");
+    // The free disk is rounded down in every sentence that names it, so none gives a disk under the 10 GB kept free as 10 GB free, nor another figure than the foot's.
+    const low = { ...OWNERS_MAC, disk: { freeBytes: 9_960_000_000, totalBytes: 494_384_795_648 } };
+    expect(readingSays(low)).toContain("and 9.9 GB free of 494.4 GB on the worktrees' disk.");
+    expect(worktreesSays(low, { proposed: 3, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes: 1e10 })).toContain("0 more that 9.9 GB free holds");
+    expect(diskHoldSays(low.disk.freeBytes, 1e10)).toContain("9.9 GB of the worktrees' disk is free");
     expect(readingSays({ ...OWNERS_MAC, performanceCores: 12, load: 0, disk: null })).toBe("36 GB of memory, 12 cores, a load of 0, and the worktrees' disk not read.");
   });
 

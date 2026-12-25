@@ -161,12 +161,12 @@ function memoryWords(bytes: number): string {
   return `${trimmed(bytes / GIB)} GB`;
 }
 
-/** A disk's bytes as the Finder names them: decimal gigabytes, to one place. */
-function diskWords(bytes: number): string {
+/** A disk's bytes in the decimal gigabytes the Finder counts in, to one place. */
+export function diskWords(bytes: number): string {
   return `${trimmed(bytes / 1e9)} GB`;
 }
 
-/** A disk's free bytes in decimal gigabytes, to one place and rounded down, so a disk that holds a session back never reads as having free what is kept free. */
+/** A disk's free bytes in decimal gigabytes, to one place and rounded down, so a disk with less free than is kept free never reads as having that much. Each sentence that names the free disk takes this figure. */
 export function freeWords(bytes: number): string {
   return `${String(Math.floor(bytes / 1e8) / 10)} GB`;
 }
@@ -208,7 +208,7 @@ export function panesSays(reading: MachineReading, proposed: number): string {
 export function worktreesSays(reading: MachineReading, worktrees: Pick<Machine["worktrees"], "proposed" | "standing" | "perWorktreeBytes" | "keepFreeBytes">): string {
   if (worktrees.perWorktreeBytes === null) return "Nothing is proposed until a worktree is measured on this Mac.";
   if (reading.disk === null || worktrees.proposed === null) return "Nothing is proposed: the disk of the worktrees' folder could not be read.";
-  return `The default is ${String(worktrees.proposed)}: the ${String(worktrees.standing)} that stand, and ${String(more(reading.disk.freeBytes, worktrees.perWorktreeBytes, worktrees.keepFreeBytes))} more that ${diskWords(reading.disk.freeBytes)} free holds at ${String(Math.round(worktrees.perWorktreeBytes / 1e6))} MB a worktree, with ${diskWords(worktrees.keepFreeBytes)} kept free.`;
+  return `The default is ${String(worktrees.proposed)}: the ${String(worktrees.standing)} that stand, and ${String(more(reading.disk.freeBytes, worktrees.perWorktreeBytes, worktrees.keepFreeBytes))} more that ${freeWords(reading.disk.freeBytes)} free holds at ${String(Math.round(worktrees.perWorktreeBytes / 1e6))} MB a worktree, with ${diskWords(worktrees.keepFreeBytes)} kept free.`;
 }
 
 /**
@@ -221,7 +221,7 @@ export function worktreesSays(reading: MachineReading, worktrees: Pick<Machine["
  */
 export function planWarning(disk: PlanDisk, count = 1): string {
   const these = count === 1 ? "this worktree" : `these ${String(count)} worktrees`;
-  const room = disk.needsBytes !== null && disk.freeBytes - disk.needsBytes * count < disk.keepFreeBytes ? `The disk may not hold ${these}: ${diskWords(disk.freeBytes)} free, ${diskWords(disk.keepFreeBytes)} kept free, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB.` : null;
+  const room = disk.needsBytes !== null && disk.freeBytes - disk.needsBytes * count < disk.keepFreeBytes ? `The disk may not hold ${these}: ${freeWords(disk.freeBytes)} free, ${diskWords(disk.keepFreeBytes)} kept free, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB.` : null;
   const over = disk.cap !== null && disk.standing + count > disk.cap;
   const cap = !over || disk.cap === null ? null : count === 1 ? `This is worktree ${String(disk.standing + 1)} of a cap of ${String(disk.cap)}.` : `These are worktrees ${String(disk.standing + 1)} to ${String(disk.standing + count)} of a cap of ${String(disk.cap)}.`;
   return [room, cap].filter((sentence) => sentence !== null).join(" ");
@@ -230,7 +230,7 @@ export function planWarning(disk: PlanDisk, count = 1): string {
 /** What the daemon read of the machine, in one sentence. */
 export function readingSays(reading: MachineReading): string {
   const cores = reading.performanceCores < reading.cores ? `${String(reading.cores)} cores of which ${String(reading.performanceCores)} are performance cores` : `${String(reading.cores)} cores`;
-  const disk = reading.disk === null ? "the worktrees' disk not read" : `${diskWords(reading.disk.freeBytes)} free of ${diskWords(reading.disk.totalBytes)} on the worktrees' disk`;
+  const disk = reading.disk === null ? "the worktrees' disk not read" : `${freeWords(reading.disk.freeBytes)} free of ${diskWords(reading.disk.totalBytes)} on the worktrees' disk`;
   return `${memoryWords(reading.memoryBytes)} of memory, ${cores}, a load of ${trimmed(reading.load)}, and ${disk}.`;
 }
 

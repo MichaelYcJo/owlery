@@ -50,6 +50,8 @@ describe("which limit holds a ready worktree", () => {
 
   it("holds one that does not stand where the free disk less the repository's largest worktree, or less nothing where none is measured, falls under what is kept free, and one that stands where the free disk is under it", () => {
     expect(heldBy({ ...DISK, freeBytes: 10.9e9 }, false)).toBe("The disk would fall under the 10 GB kept free: 10.9 GB free, and a worktree of this repository takes 1000 MB.");
+    // What is free is rounded down, as every sentence that names it has it.
+    expect(heldBy({ ...DISK, freeBytes: 9_960_000_000, needsBytes: null }, false)).toBe("The disk would fall under the 10 GB kept free: 9.9 GB free.");
     expect(heldBy({ ...DISK, freeBytes: 11e9 }, false)).toBeNull();
     expect(heldBy({ ...DISK, freeBytes: 9.9e9, needsBytes: null }, false)).toBe("The disk would fall under the 10 GB kept free: 9.9 GB free.");
     // The number a person set holds it in place of 10 GB, and 0 holds back none that the disk has room for (N2 of #1258).
