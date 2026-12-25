@@ -38,6 +38,11 @@ if (counted < behind) return `GitHub counts ${String(behind)} commits of \`${bas
 
 The docstring of `baseChangeSays`, the header of `release-merge.ts` and the description of `lacked` state what the read is given and need the count too. A case with a remote whose `url` is a stale mirror in `base-adds-nothing.test.ts`, and the number handed over in the `behind` case of `release-merge.test.ts`, hold it.
 
+```aicd
+verdict: fixed ef0e08cd5
+answer: The round's count is not taken, since two tips can lack the same number of commits. GitHub's comparison names its tip (`base_commit.sha`), `baseTipOf` gives that name, and `baseChangeSays` judges only where the clone's fetch brings that commit. Another tip, or none named, holds the merge with a sentence, and the next read of the close asks again. The judgment's git runs with no replacement ref and no grafts file. The case "is held where the clone fetches another tip than GitHub names" holds the lagging mirror and the missing name, and "is read from the commits as they were made" holds `git replace` and grafts. `agentic mutate` turned each red with its own guard removed. *Scope*, S10, the `to:` texts of `## Rule changes` and the second row of *Alternatives considered* are rewritten with it.
+```
+
 ### 2. A release held after a squashed one reads that main holds changes the branch was not checked with, though the branch holds them
 
 ```aicd
@@ -61,6 +66,11 @@ from === undefined ? "no commit this clone holds" : "more than one newest commit
 ```
 
 The three expected sentences of the first and the `untold("no commit")` case at `apps/desktop/test/base-adds-nothing.test.ts:112` take the new words.
+
+```aicd
+verdict: fixed 9660fe033
+answer: The first sentence takes the round's statement: `main` holds commits the branch lacks, which changed the named files since the last commit the two share, with the two ways on unchanged. A case holds it for a squashed release and one for a fix written again on the branch. For the shallow clone the round's text is not taken, since it tells the person nothing to do and a shallow clone can also show an older shared commit as the newest. A shallow clone is asked for first and held with a sentence of its own that gives `git fetch --unshallow <remote>`; its case runs that command and the merge then goes on. The cases are red against `ef0e08cd5`.
+```
 
 ## Confirmations
 
