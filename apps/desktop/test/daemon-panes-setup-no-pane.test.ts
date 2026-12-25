@@ -41,7 +41,7 @@ describe("the setup of a new worktree", () => {
   }
 
   it("runs at a creation no command but the one the creation carries: where .worktreesetup changed after the plan, or the creation carries none, it copies, starts no setup pane and says why", async () => {
-    const changed = ".worktreesetup changed after the setup was shown, so no command ran.";
+    const changed = "The setup's command changed after the setup was shown, so no command ran.";
     const made = repositoryNaming({ include: ".env\n", command: "echo ran > ran.txt" });
     const { url, c, answer } = await createdIn(made, {}, "pnpm install\n");
     expect(answer.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "echo ran > ran.txt", paneId: null, state: "failed", exitCode: null, failure: changed, startedAt: 1234, endedAt: 1234 });

@@ -132,9 +132,9 @@ export interface RestorePlan {
   /** The archived commit and the branch's tip now, `to` null where the branch is gone; null where the branch stands at the archived commit or the work item has no branch. */
   moved: { from: string; to: string | null } | null;
   kept: ArchiveKept;
-  /** The command the main checkout's `.worktreesetup` holds now, or null where it holds none. */
+  /** The command a new worktree of the repository runs now: the person's own where they set one, and the text the main checkout's `.worktreesetup` holds otherwise, or null where neither names one. */
   setupCommand: string | null;
-  /** Whether the main checkout holds a `.worktreeinclude` now. */
+  /** Whether a new worktree copies ignored paths now: the main checkout holds a `.worktreeinclude`, or the person set patterns of their own. */
   includes: boolean;
   /** A text that differs wherever anything above differs. A restore carries the stamp of the plan the person read. */
   stamp: string;
@@ -142,13 +142,15 @@ export interface RestorePlan {
   setupCommandFrom?: SetupCommandFrom;
 }
 
-/** Whether the command a plan carries, `setupCommand`, is the one the person approved for the repository (`protocol-repository.ts#Repository.setupApproved`): `approved`, which the act the plan is for would run, or `unapproved`, which it would not. It is absent where `setupCommand` is null and from a daemon of an earlier build. */
-export type SetupCommandFrom = "approved" | "unapproved";
+/** Whose the command a plan carries, `setupCommand`, is, and whether the act the plan is for would run it: `person`, the person's own (`protocol-repository.ts#Repository.setupOwn`), which it would; `approved`, the repository's, as the person approved it (`protocol-repository.ts#Repository.setupApproved`), which it would; or `unapproved`, the repository's, which it would not. It is absent where `setupCommand` is null and from a daemon of an earlier build, and a daemon of a build before the person's own setup sends no `person`. */
+export type SetupCommandFrom = "person" | "approved" | "unapproved";
 
 /**
  * What the daemon did to set up a work item's worktree, as the repository's
- * two files named it when the setup began: `.worktreeinclude`, the ignored
- * paths copied from the main checkout, and `.worktreesetup`, the command run
+ * two files and the person's own setup (`protocol-repository.ts#Repository.setupOwn`)
+ * named it when the setup began: the ignored paths that the patterns of
+ * `.worktreeinclude` or the person's matched, copied from the main checkout,
+ * and the person's command, or else the one of `.worktreesetup`, run
  * in a pane of the work item, or ahead, with no pane, in a worktree the
  * daemon kept ready and the work item took (`takenReady`).
  */
@@ -158,15 +160,15 @@ export interface WorktreeSetup {
   copiedCount: number;
   /** The paths that could not be copied, each with the error, 500 at most. Where the staging folder of a failed copy could not be removed, the error names that folder, which stays beside the path's place. */
   failedCopies: { path: string; why: string }[];
-  /** The command `.worktreesetup` held, whole, whether or not it ran, or null where it named none. */
+  /** The command a new worktree would run as the setup began, the person's own or the one `.worktreesetup` held, whole, whether or not it ran, or null where neither named one. */
   command: string | null;
   /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands or none ran, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
   paneId: number | null;
-  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, or none ran for want of an approval (`unapproved`), and no copy failed, the daemon did not end the pane and `.worktreesetup` held the command shown; `failed` otherwise. A process a signal ended reports the code 0. */
+  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, or none ran for want of an approval (`unapproved`), and no copy failed, the daemon did not end the pane and the command to run was the one shown; `failed` otherwise. A process a signal ended reports the code 0. */
   state: "running" | "succeeded" | "failed";
   /** The code the command's process exited with, or null while it runs and where no process exited. A process a signal ended reports 0, and `failure` names the signal. */
   exitCode: number | null;
-  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed since the person approved its command, or after the setup was shown, so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
+  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed since the person approved its command, or the command to run changed after the setup was shown, so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
   failure: string | null;
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */

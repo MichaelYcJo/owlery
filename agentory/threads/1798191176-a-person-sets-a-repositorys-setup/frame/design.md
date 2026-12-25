@@ -159,6 +159,16 @@ Each name below that this work does not add, such as `setupCommandFrom`, `setupA
   to: `.worktreesetup`이 담은 명령이 사람이 그 저장소에 승인한 것이 아니고 사람이 거기에 자기 명령을 정하지도 않은 동안,
 - change
   file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Where the base moved, a setup file or an included path changed, or
+  to: Where the base moved, a setup file, the person's own setup or an included path changed, or
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 기준이 움직였거나, 설정 파일이나 복사할 경로가 바뀌었거나,
+  to: 기준이 움직였거나, 설정 파일이나 사람이 정한 설정이나 복사할 경로가 바뀌었거나,
+- change
+  file: docs/product.md
   section: File explorer and editor
   from: A new worktree gets the ignored files its repository names in `.worktreeinclude`, such as `.env`, copied from the main checkout. Where the repository names none,
   to: A new worktree gets the ignored files its repository names in `.worktreeinclude`, and those the person names in the repository's settings, such as `.env`, copied from the main checkout. Where neither names any,

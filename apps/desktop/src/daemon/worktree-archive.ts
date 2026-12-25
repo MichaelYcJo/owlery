@@ -29,6 +29,7 @@ import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-w
 import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
+import { type PersonSetup, newSetup } from "./person-setup";
 import { SHOTS_FOLDER } from "./shot-links";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
@@ -580,11 +581,12 @@ async function holds(repo: string, commit: string): Promise<boolean> {
  * checked out, and where the archived commit is needed, git holds it no
  * longer and the store holds no bundle of it. `moved` names the archived
  * commit and the branch's tip where the two differ, the tip null where the
- * branch is gone.
+ * branch is gone. The setup is the one a new worktree of the repository gets,
+ * `own`, what the person set, among it, so the plan's stamp covers it.
  */
-export async function planRestore(store: string, manifest: Manifest): Promise<RestorePlan> {
+export async function planRestore(store: string, manifest: Manifest, own: PersonSetup = { command: null, patterns: null }): Promise<RestorePlan> {
   const { repo, worktree, head } = manifest;
-  const setup = await readSetup(repo).catch(() => ({ include: false, command: null }));
+  const setup = newSetup(await readSetup(repo), own);
   let listed: string;
   let blocked: string | null = null;
   let moved: RestorePlan["moved"] = null;
@@ -603,7 +605,7 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
     else if (elsewhere !== undefined) blocked = `The branch ${head.branch ?? ""} is checked out in ${elsewhere.folder}, so the restore cannot check it out.`;
     else if (tip === null && !manifest.bundle && !(await holds(repo, head.commit))) blocked = `The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
   }
-  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.include };
+  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.includes };
   return { ...plan, stamp: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
 }
 

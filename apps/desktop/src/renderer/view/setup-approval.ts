@@ -7,6 +7,7 @@
 // it says nothing of, as a daemon of an earlier build. Like every module of
 // this folder, it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
+import type { SetupCommandFrom } from "../../shared/protocol-work-item";
 import { type FormPlan, planOf } from "./form";
 import { type PlanAnswered } from "./plan";
 
@@ -82,6 +83,6 @@ export function approvalField(repository: Pick<Repository, "setupApproved">, row
 }
 
 /** Whether a plan's setup command is one the person has not approved, as the daemon says. */
-export function unapproved(plan: { setupCommand: string | null; setupCommandFrom?: "approved" | "unapproved" | undefined }): boolean {
+export function unapproved(plan: { setupCommand: string | null; setupCommandFrom?: SetupCommandFrom | undefined }): boolean {
   return plan.setupCommand !== null && plan.setupCommandFrom === "unapproved";
 }

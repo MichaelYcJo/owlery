@@ -268,8 +268,8 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
 }
 
 /**
- * The command of a setup pane: the command a repository's `.worktreesetup`
- * holds, passed whole to the user's interactive login shell, as a Claude Code
+ * The command of a setup pane: the command the setup runs, the person's own
+ * or the one a repository's `.worktreesetup` holds, passed whole to the user's interactive login shell, as a Claude Code
  * pane's command is, so it finds the PATH their profile sets and reads the
  * text as a line typed in a pane. The pane ends when the command does. Its
  * environment holds the pane's id, the runner of heavy commands where
