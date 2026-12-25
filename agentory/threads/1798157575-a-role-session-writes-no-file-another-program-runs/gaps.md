@@ -29,7 +29,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `8ad9c1dc
 unverified: 4
 item: The run on the real path of row 2, again over the fix pass of round 2: the read before and after a stage hashes each file in parts and reads a checkout below .claude/worktrees/ by git's list
 answerer: before the preflight: the orchestrator, with `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; the run makes no checkout below .claude/worktrees/, which cases on real git repositories hold
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `9d5eb392f`: passed on 2026-12-25 in 3.3 minutes, with real sessions on the person's login. The file tool's write was named on the working stage and in the phase's decision, and the phase that wrote no such file named nothing
 ```
 
 ## Not done
