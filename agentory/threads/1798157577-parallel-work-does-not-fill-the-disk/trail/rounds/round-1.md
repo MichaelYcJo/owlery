@@ -40,7 +40,7 @@ export function releaseDiskSays(machine: Machine | null, headless: readonly Head
 ```
 
 ```aicd
-verdict: fixed 955f96210
+verdict: fixed 72913808e
 answer: The ask for a release's number and order, and the sessions that judge a release's number and its settle at its close, now say the foot's sentence in the place of the one that says the session works, with "the session" for "the stage". The sentence stands once, in `apps/desktop/src/shared/machine.ts#diskHoldSays`, and `apps/desktop/src/renderer/view/machine.ts#stageDiskSays` decides for a work item and for a release. The round's fix looked for any waiting session of no work item, so one release's wait would have shown on another; the session now carries what it was begun for, the optional `HeadlessInfo.begunFor` (H3 of `frame/design.md`), and only that ask or that release's row says it. D11 and H3 of the frame, both editions of the two documents and the changelog say so. Each case was red with its change taken out: the view's, the daemon's for the number and the settle, and two in the built app for the ask and the row. One mutant survived at first, the read of the queue in `stageDiskSays`, and an earlier ask that ended, listed first, now turns it red. Under the cap on agents alone these sentences stay as they were.
 ```
 
