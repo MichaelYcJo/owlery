@@ -229,6 +229,12 @@ index 873be93a..a0316c6a 100644
      const [cut, ended] = [cutDecisions(READ, SAID, reads), cutDecisions(READ, SAID, reads, stageDiffers("The build of phase 1"))];
 ```
 
+```aicd
+verdict: fixed df0db3bf5f6c0dffb92cbc1b6de8bfe83adabfc7
+answer: The kept read holds the ids of the decisions the record held before the session (`stood`), and none of those counts as told, but for the one on unsigned commits. It differs from the pasted fix in one point: a read that names no ids, as one of an earlier build, counts none of the decisions that stand as the act begins, so it is told once too often rather than never, and an empty list is written as such. H1, T11 and the `chosen` row of `frame/plan.md` say so. Each break of it turns a case red, among them the daemon's case of a pass cut twice.
+location: `apps/desktop/src/daemon/cut-stage-files.ts`, `apps/desktop/src/daemon/run-files-kept.ts`, `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/test/cut-stage-files.test.ts`, `apps/desktop/test/chain-cut-files.test.ts`, `apps/desktop/test/run-files.test.ts`
+```
+
 ### 2. A merge that waited for its turn judges the chain as it stood before the wait, and passes by a commit that a stage left waiting meanwhile
 
 ```aicd
@@ -284,6 +290,12 @@ index a0316c6a..c7b89b7e 100644
      rmSync(hook);
 ```
 
+```aicd
+verdict: fixed df0db3bf5f6c0dffb92cbc1b6de8bfe83adabfc7
+answer: `beforeMerge` and `beforeStage` read the work item from the store as they begin. Two more values were read before a wait. A chain that ran as the act was asked gave the merge no hold, though it could end before the merge's last look with a commit waiting: the act now gives the sentence that the chain runs. And `cut-commit.ts#finishCut` read the kept commit before it waited for the worktree's turn, in which a merge's act may give its blocks other ids: it now reads it after that turn. Each has a case that is red with the change out.
+location: `apps/desktop/src/daemon/cut-stage-files.ts`, `apps/desktop/src/daemon/cut-commit.ts`, `apps/desktop/test/cut-stage-files.test.ts`, `apps/desktop/test/cut-commit.test.ts`
+```
+
 ### 3. Two bullets of the changelog say more than the tree does
 
 ```aicd
@@ -303,6 +315,12 @@ The search printed the changelog's own line alone. The sentence "It records a he
 ```markdown
 - **What a stage's waiting commit holds is told before a merge too.** Where a stage left a repository inside the worktree, Owlery holds back the commit of what that stage decided, asked and left to you. If you then finished in a pane and merged, none of it was shown. Owlery now records what the work item does not show yet, and does not merge that time. Where Owlery can no longer read what it kept of that commit, it cannot tell you what was in it, and the merge goes on.
 - **Where Owlery could not compare the files that run, the decision says that**, and names those the stage was allowed to write, if there were any. Where only what it read of the `.env` files before the stage is missing, it says nothing of them. That is so for a stage that was cut before this update.
+```
+
+```aicd
+verdict: fixed df0db3bf5f6c0dffb92cbc1b6de8bfe83adabfc7
+answer: The bullet on what Owlery could not compare has the round's words. The one on a waiting commit differs, since the same commit changes what happens: a kept commit that does not read is told once in a heavy decision, and the merge is held that time (T15 of `frame/design.md`).
+location: `agentory/threads/1798200998-what-a-cut-stage-left-is-told/changelog.md`
 ```
 
 ## Confirmations
