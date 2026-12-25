@@ -135,9 +135,11 @@ stands, say what was asked.
    commit holds all that the item asks to be built, while neither reading it
    nor a case that can fail tells whether the result the item asks for comes
    out. Where the commit lacks something the item asks to be built, it does
-   not do the item, whatever a row of the memo says. For an item only a run can
-   show, and for it alone, read the `item:` line of each row of the memo, the
-   work item's `gaps.md`:
+   not do the item, whatever a row of the memo or a step of `decisions.md`
+   says. For an item only a run can show, and for it alone, read the `item:`
+   line of each row of the memo, the work item's `gaps.md`. For such an item
+   read each step of `decisions.md` too, one that stands `taken` as one that
+   stands `left`:
    - A closed row holds what its `closure:` shows of the item, read as the
      rule that opens **A row of the memo that no round read** reads one,
      whichever opening it has. A part it does not show is read as an item no
@@ -151,7 +153,21 @@ stands, say what was asked.
    - An open row under `a later act, phase <N>`, `` the pull request checks, `<path>` ``
      or `the person`: the item holds, whether or not `decisions.md` holds a
      step for it.
-   - No row that holds it: it is a reason of ground (a).
+   - A step of `decisions.md`, as the audited commit holds it, holds the item
+     where both of these are true: its `does:` and `how:` lines name the act
+     the item asks for, and only the person can take that act. An act that
+     leaves the machine is one, such as a deployment or a value set in an
+     outside account, Owlery's own acts aside, which `skills/core/SKILL.md`
+     names. That a step stands is no ground to clear an item: a step that
+     names another act holds nothing of it, and neither does a step for an act
+     that a stage of the chain or Owlery itself could have taken, such as a
+     run of the tests. Judge that from the act, and not from the step's
+     `grounds:`. A step that names a part of what the item asks holds that
+     part alone. `taken` is the person's word that they took the act, and you
+     ask no other proof of it. The item's row in your section's second table
+     names the step's id.
+   - What no row and no step holds of the item is a reason of ground (a), which
+     names the item and the part that nothing holds.
 
    A promise that the frame makes and the issue does not is no ground, and
    you open no record to look for one.
@@ -542,7 +558,11 @@ record:
 - the reason, read against the audited commit with each other statement
   of its fact in `changelog.md`, in a step of `decisions.md` that stands
   `left` and in the memo's open rows, and a claim it names read again as
-  step 2 reads one. A reason that is no ground of the rule *A withhold names
+  step 2 reads one. An item of the issue that the reason names is read again as
+  step 3 reads an item, by each row and each step that step 3 has you read for
+  it, a step that stands `taken` among them. Where a step holds the item, that
+  the memo holds no row for it is no reason and no record note, whatever the
+  earlier verdict said. A reason that is no ground of the rule *A withhold names
   the change, and a record of the run gives a record note*, as a verdict of an
   earlier version of Owlery may give, is a record note where it still holds,
   and no reason. An item that the reason names as a question is no record
