@@ -62,6 +62,12 @@ editions of `docs/architecture.md` with its item of `## Rule changes`; and
 the comment above `readRunFiles`.
 ```
 
+```aicd
+verdict: fixed 2ce009b35
+answer: A folder below `.claude/worktrees/` that holds an entry `.git`, with no part of the class between, is read by the paths git lists there, and of those the read takes the ones that are of the class from that checkout's own top. Where git cannot list it, or reads another folder as its top, each file below it is read as before. Of what the replaced lines handled: each file of such a checkout read by its bytes is dropped for the files of other names; an entry `.git` that is no repository, a submodule or a repository at any other folder of the class, and a repository inside the checkout's own `.claude` are still read file by file. Git runs there with no monitor of files and no fetch, since a crafter's command can write that checkout's configuration. Cases hold a linked worktree with a bound its dependencies would pass, the folders git cannot list, and the two commands the configuration may name, each seen red; `b9b87b42c` and `44de8998c` complete the last two. The finding's search still prints the lines on a folder of any other name of the class, which stand; the plan's row that opens "After round 1" stays as a dated row, and the row "After round 2" says what replaces it.
+location: `apps/desktop/src/daemon/run-files.ts`, `apps/desktop/test/run-files.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798157575-a-role-session-writes-no-file-another-program-runs/frame/design.md`, `agentory/threads/1798157575-a-role-session-writes-no-file-another-program-runs/frame/plan.md`
+```
+
 ### 2. No case holds that a stage which followed a cut one keeps no `runFilesChanged` once it ended
 
 ```aicd
@@ -86,6 +92,12 @@ expect(chain.stages.at(-1)).not.toHaveProperty("runFilesChanged");
 expect(chain.stages.at(-1)).not.toHaveProperty("runFiles");
 ```
 
+```aicd
+verdict: fixed 2ce009b35
+answer: A case ends the daemon during a fix pass that wrote a file of the class, has the next daemon's fix pass fail, and reads neither field on the failed stage. It was seen red on the round's break of `withoutLive`.
+location: `apps/desktop/test/chain-run-files-live.test.ts`
+```
+
 ### 3. No case holds `.zed` in the class
 
 ```aicd
@@ -104,6 +116,12 @@ Why it matters: the unit is `RUN_NAMES`, to which the pass added `.cursor` and `
 // no other text in backticks but `.git`. The Korean edition's runs from "그런 파일은" to "`.zlogin`입니다".
 const named = [...sentence.matchAll(/`(\.[^`]+)`/gu)].map(([, name]) => name).filter((name) => name !== ".git"); // NAME NOT IN TREE: `sentence`, that sentence of `rule`
 expect(named.sort()).toEqual([...RUN_NAMES].sort());
+```
+
+```aicd
+verdict: fixed 2ce009b35
+answer: The case of D1 now holds the names in the rule's sentence and `RUN_NAMES` equal, in both editions. It was seen red with `.zed` taken out of the list and with a name added to the list.
+location: `apps/desktop/test/run-files.test.ts`
 ```
 
 ## Confirmations
