@@ -266,9 +266,11 @@ describe("what a stage did to the files of the class (#469)", () => {
       ["an empty file", (folder) => writes(folder, { ".git": "" })],
       ["an empty folder", (folder) => mkdirSync(join(folder, ".git"))],
       ["a repository of another folder", (folder) => (git(folder, "init", "--quiet"), git(folder, "config", "core.worktree", "../../src"))],
+      ["a repository of a folder above", (folder) => (git(folder, "init", "--quiet"), git(folder, "config", "core.worktree", "../.."))],
     ];
     for (const [name, makes] of gits) {
-      const edits = await staged({ "src/a.ts": "a\n" }, (repo) => {
+      // Git lists the ignored folder as one, so the read walks to the checkout.
+      const edits = await staged({ ".gitignore": ".claude/\n", "src/a.ts": "a\n" }, (repo) => {
         const folder = join(repo, ".claude/worktrees/a");
         writes(folder, { "tasks.json": "{}\n" });
         makes(folder);
