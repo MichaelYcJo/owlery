@@ -109,6 +109,9 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 **마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`, 그리고 작업 디렉터리 바로 아래에서 이름이 `pr.*.md`에 맞는 파일, 곧 `pr.md` 옆의 `pr.<lang>.md`이며, 경로는 글자 그대로 맞춰 봅니다.** 앞의 셋은 Owlery의 코드가 씁니다. 전체 검사의 실행, 판정, 그리고 검수자의 역할이 거절당한 호출입니다. `pr.md`와 `pr.<lang>.md`는 Owlery가 어느 본문에도 옮기지 않는 글이고, AgenticSeal 플러그인 아래의 실행은 합격 판정 뒤에 어느 쪽도 검수하지 않는 보고로 이것을 씁니다. PR의 검사와 데몬은 같은 목록을 읽으므로, 판정 뒤에 커밋한 `pr.md`는 GitHub에서도 창에서도 검수를 그대로 둡니다(#1189).
 check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-hand-save.test.ts
 
+**사람에게 남긴 단계는 `decisions.md`의 두 가지 변경에서만 마감 기록으로 칩니다. 판정의 커밋이 검수자 자신의 단계를 더한 것과, 단계를 끝냈다고 표시할 뿐 거기서 다른 것은 바꾸지 않은 커밋입니다.** 앞의 것은 검수자가 한 말의 일부입니다. 뒤의 것은 사람이 브랜치 밖에서 할 일을 했다는 말이라, 검수자가 브랜치에서 읽을 것이 없습니다. 그 파일의 다른 변경은 모두 여느 파일의 변경처럼 읽고, 사람의 다른 말과 함께 커밋한 표시도 그렇습니다. 데몬과 PR 검사는 누가 썼는지가 아니라 적힌 글자를 읽으므로, 손으로 적은 표시도 "Mark taken"으로 한 표시와 같습니다.
+check: apps/desktop/test/left-steps.test.ts
+
 **`trail/comments/batch-N.md`는 사람의 줄 댓글 한 묶음이나, 다른 사람이 PR에 쓴 댓글과 PR에서 실패한 검사 가운데 사람이 넘긴 것의 한 묶음을 담습니다.** 댓글은 crafter의 패스가 닫는 지적 사항입니다. 순서는 보류, 경로의 판단, 설계 다음에, 그리고 다른 모든 단계보다 먼저 그 패스를 빚지며, 모든 댓글에 닫는 블록이 설 때까지 빚집니다. 작업 항목의 워크플로가 수정 패스가 없는 뼈대를 돌리면, 묶음은 그 이유를 말하며 체인을 멈춥니다. PR 검사는 이 폴더를 읽지 않습니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts
 
@@ -165,7 +168,7 @@ check: apps/desktop/test/merge-drops.test.ts apps/desktop/test/chain-command-dro
 **회차의 프롬프트는 그 회차의 커밋에 든 머지마다 빠진 묶음을 그 머지의 메시지와 함께 늘어놓고, 각 묶음이 어디로 갔는지는 proofer가 판단합니다.** 1회차는 브랜치가 base를 떠난 뒤 가진 머지를 모두 읽고, 검증 회차는 마지막 회차의 target 뒤의 머지를 모두 읽습니다. 묶음을 뺀 머지 아래에서 프롬프트는 각 묶음을 `drops`가 밝히는 대로 밝히고, 해결한 쪽의 설명이 있는 머지 커밋의 메시지를 인용합니다. proofer는 묶음마다 그 설명과 head에 대어 판단합니다. head 어디에도 없고 메시지가 일부러 뺐다고 말하지 않는 묶음은 지적입니다. 그 설명을 읽는 코드는 없고 순서에도 그것을 위한 단계가 없습니다. 묶음이 어디로 갔는지는 의미의 문제이고, 밝혀진 묶음이 그 자체로 결함은 아니기 때문입니다. 묶음을 빼지 않은 머지는 한 줄도 더하지 않고, 읽지 못한 경로는 밝히며, 묶음을 읽을 수 없는 머지는 이유와 함께 밝힙니다. 데몬의 체인과 체인 명령은 같은 프롬프트를 건넵니다.
 check: apps/desktop/test/merge-drops-lines.test.ts
 
-PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 뒤집힌 결정이 있어도 검사는 합격으로 남습니다. 베이스 머지 앞뒤에서 `Test runner`가 밝힌 이름을 견주지도 않습니다. 그래서 머지가 가져온 이름 때문에 창에서 검수가 효력을 잃어도 검사는 합격으로 남고, GitHub 페이지에서 하는 머지는 새 검수를 기다리지 않습니다. 검사가 거절하는 기록은 효력을 잃음이 아니라 거절로 검사를 실패시킵니다([pr-check/README.md](../pr-check/README.md)).
+PR 검사는 `decisions.md`에서 검수자가 남긴 단계와 끝냈다고 표시한 단계만 알아봅니다([작업의 디렉터리](#작업의-디렉터리)). 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 뒤집힌 결정이 있어도 검사는 합격으로 남습니다. 베이스 머지 앞뒤에서 `Test runner`가 밝힌 이름을 견주지도 않습니다. 그래서 머지가 가져온 이름 때문에 창에서 검수가 효력을 잃어도 검사는 합격으로 남고, GitHub 페이지에서 하는 머지는 새 검수를 기다리지 않습니다. 검사가 거절하는 기록은 효력을 잃음이 아니라 거절로 검사를 실패시킵니다([pr-check/README.md](../pr-check/README.md)).
 
 ### trailer
 
