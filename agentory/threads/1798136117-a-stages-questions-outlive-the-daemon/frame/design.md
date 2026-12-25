@@ -94,13 +94,13 @@ The work changes no flow a user follows. A chain that was cut after a stage aske
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: and the prompt names what the phase's earlier stages left, committed or not, as a draft.
-  to: and the prompt names what the phase's earlier stages committed, as a draft, and each path no commit holds. Nothing tells a stage's file from one the person changed meanwhile, so the prompt of a build, and of each fix pass, has the crafter undo only what is plainly an earlier stage's draft, leave any other as it stands and name it.
+  from: A build stage that failed, or that asked a question the person then answers, is built again at the next start, and the prompt names what the phase's earlier stages left, committed or not, as a draft.
+  to: A build stage that failed is built again at the next start, and one that asked and left no phase record is built again once its questions have their ruling. The prompt then names what the phase's earlier stages committed, as a draft, and each path no commit holds. Nothing tells a stage's file from one the person changed meanwhile, so the prompt of a build, and of each fix pass, has the crafter undo only what is plainly an earlier stage's draft, leave any other as it stands and name it.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 프롬프트는 그 페이즈의 앞 단계가 남긴 것을, 커밋했든 하지 않았든, 초안으로 밝힙니다.
-  to: 프롬프트는 그 페이즈의 앞 단계가 커밋한 것을 초안으로 밝히고, 커밋되지 않은 변경이 있는 경로도 하나하나 밝힙니다. 앞 단계가 남긴 파일과 그사이 사람이 바꾼 파일을 구별할 방법은 없습니다. 그래서 구현 단계와 모든 수정 단계의 프롬프트는 앞 단계의 초안임이 분명한 것만 되돌리고, 나머지는 그대로 두고 이름을 밝히라고 crafter에게 말합니다.
+  from: 실패했거나 사람이 답할 질문을 남긴 구현 단계는 다음 시작에서 다시 만들고, 프롬프트는 그 페이즈의 앞 단계가 남긴 것을, 커밋했든 하지 않았든, 초안으로 밝힙니다.
+  to: 실패한 구현 단계는 다음 시작에서 다시 만들고, 질문을 남기고 페이즈 기록을 쓰지 않은 구현 단계는 그 질문이 판단을 받은 뒤에 다시 만듭니다. 이때 프롬프트는 그 페이즈의 앞 단계가 커밋한 것을 초안으로 밝히고, 커밋되지 않은 변경이 있는 경로도 하나하나 밝힙니다. 앞 단계가 남긴 파일과 그사이 사람이 바꾼 파일을 구별할 방법은 없습니다. 그래서 구현 단계와 모든 수정 단계의 프롬프트는 앞 단계의 초안임이 분명한 것만 되돌리고, 나머지는 그대로 두고 이름을 밝히라고 crafter에게 말합니다.
 - change
   file: docs/aicd.md
   section: The record blocks
@@ -125,12 +125,12 @@ The work changes no flow a user follows. A chain that was cut after a stage aske
   file: docs/aicd.md
   section: The three states, as Owlery reads them
   from: so an open question or a reversed decision that lapses the inspection in the window leaves the check cleared.
-  to: so an open question, a stage's question with no ruling or a reversed decision that lapses the inspection in the window leaves the check cleared.
+  to: so where the inspected commit already held an open question, a stage's question with no ruling or a reversed decision, and that lapses the inspection in the window, the check stays cleared. One committed after the inspected commit lapses the inspection in the check too, as every other change of the file does.
 - change
   file: docs/aicd.ko.md
   section: Owlery가 읽는 세 상태
   from: 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 뒤집힌 결정이 있어도 검사는 합격으로 남습니다.
-  to: 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 판단 없는 단계의 질문, 뒤집힌 결정이 있어도 검사는 합격으로 남습니다.
+  to: 그래서 검수한 커밋에 이미 있던 열린 질문이나 판단 없는 단계의 질문, 뒤집힌 결정 때문에 창에서 검수가 효력을 잃어도 검사는 합격으로 남습니다. 검수한 커밋 뒤에 커밋된 것은 이 파일의 다른 변경과 마찬가지로 검사에서도 검수의 효력을 잃게 합니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
