@@ -9,7 +9,7 @@
 // and acts on the answer is `daemon-bring-up.ts`; the test of the merge is
 // `merge-tree.ts`.
 import type { Chain } from "../shared/protocol-chain";
-import type { PullRequest } from "../shared/protocol-github";
+import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import type { MergeTest } from "./merge-tree";
 
@@ -24,7 +24,8 @@ import type { MergeTest } from "./merge-tree";
  * null where the daemon did not ask it, since one of the others already
  * answers; `hands`, whether the work item's chain hands a merge git
  * cannot make to its crafter (`daemon-merge-pass.ts#handsMergeAt`), read only
- * where the test found a conflict, and false otherwise; and `rests`, whether
+ * where the test found a conflict, and false otherwise, or `unread`, why that
+ * read gave no answer; and `rests`, whether
  * the store holds that chain resting on its account's usage limit
  * (`usage-hold.ts#restsOnLimit`).
  */
@@ -35,12 +36,12 @@ export interface TipReads {
   fetchFailed: string | null;
   lacks: boolean;
   test: MergeTest | null;
-  hands: boolean;
+  hands: boolean | { unread: string };
   rests: boolean;
 }
 
-/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; and the sentence the pull request carries in `held` meanwhile. */
-export type BringUp = { merges: boolean; held: string };
+/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`). */
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base"> };
 
 /** What the two sentences of a merge of the base git cannot make alone open with, naming the base and each path in conflict, where git names one. */
 function stopsInConflict(base: string, paths: readonly string[]): string {
@@ -51,6 +52,11 @@ function stopsInConflict(base: string, paths: readonly string[]): string {
 /** The sentence of a merge of the base git cannot make alone and that is the person's (H2's second case). */
 export function conflictSays(base: string, paths: readonly string[]): string {
   return `${stopsInConflict(base, paths)}, so Owlery merged nothing and the merge of the base is yours.`;
+}
+
+/** What is owed where git cannot make the merge of the base alone and no pass of the crafter makes it: nothing, with `conflictSays`, whose wait the person ends. */
+export function conflictHold(base: string, paths: readonly string[]): BringUp {
+  return { merges: false, held: conflictSays(base, paths), personHold: "base" };
 }
 
 /** The sentence of a merge of the base git cannot make alone while the chain that hands it to the crafter rests on its account's usage limit (H1 of #1738). It names no time, since the chain's own sentence does. */
@@ -141,18 +147,20 @@ export const CHECKS_LIMIT_MS = 6 * 60 * 60_000;
  * What the reads of a turn's holder gave so far (H1 and H2 of #1903), kept in
  * memory beside its turn: `empty`, whether the last read gave nothing to wait
  * for; `asked`, whether another work item asked for the turn since that read;
- * and `running`, the head whose checks were found running and the machine's
+ * `unread`, whether Owlery asked for the holder's merge and no read has said
+ * since what became of it (#1641's M6); and `running`, the head whose checks were found running and the machine's
  * clock at the first such read, or null before any such read and after one
  * that found nothing running.
  */
 export interface HolderReads {
   empty: boolean;
   asked: boolean;
+  unread: boolean;
   running: { head: string; since: number } | null;
 }
 
 /** What is held of a holder that has just taken a turn. */
-export const NO_READS: HolderReads = { empty: false, asked: false, running: null };
+export const NO_READS: HolderReads = { empty: false, asked: false, unread: false, running: null };
 
 /**
  * What one read of a holder's open pull request gave, where it keeps the turn
@@ -176,14 +184,18 @@ export type PassedWhy = "none" | "unanswered" | "running";
  * that count again, and passes the holder over `limitMs` or more after the
  * first that found them so at the same head. A new head starts that length
  * again, and so does a read that finds nothing running; an unanswered read
- * says nothing of the checks and leaves it.
+ * says nothing of the checks and leaves it. An unanswered read of a holder
+ * whose merge's end no read has said adds nothing, however many come, since
+ * that merge may still move the base; the first read that answers counts as
+ * any other.
  */
 export function holderRead(before: HolderReads, found: HolderFound, now: number, limitMs: number): { reads: HolderReads; passes: PassedWhy | null } {
+  if (found.is === "unanswered" && before.unread) return { reads: before, passes: null };
   if (found.is === "running") {
     const running = before.running?.head === found.head ? before.running : { head: found.head, since: now };
     return { reads: { ...NO_READS, running }, passes: running === before.running && now - running.since >= limitMs ? "running" : null };
   }
-  return { reads: { empty: true, asked: false, running: found.is === "unanswered" ? before.running : null }, passes: before.empty && before.asked ? found.is : null };
+  return { reads: { empty: true, asked: false, unread: false, running: found.is === "unanswered" ? before.running : null }, passes: before.empty && before.asked ? found.is : null };
 }
 
 /** Why a holder was passed over, in the middle of `passedOverSays`'s sentence. */
@@ -279,7 +291,9 @@ export class BaseTurns {
 /**
  * What a merge held on the base's tip owes, the first case that holds in the
  * order of H2: git cannot merge the base, with the paths in conflict, where
- * the work item's chain hands no such merge over, and otherwise the merge,
+ * the work item's chain hands no such merge over, as a wait the person ends,
+ * or, where the read of that gave no answer, the paths and why, as no wait of
+ * the person's (#1641), and otherwise the merge,
  * which the chain leaves under way for the crafter's pass on it (#920), with
  * the tip's sentence until it is made, but for a chain that rests on its
  * account's usage limit, whose merge waits for the limit with
@@ -293,7 +307,8 @@ export class BaseTurns {
 export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
   if (test?.merges === false) {
-    if (!reads.hands) return { merges: false, held: conflictSays(base, test.paths) };
+    if (!reads.hands) return conflictHold(base, test.paths);
+    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.` };
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };

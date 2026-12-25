@@ -73,6 +73,11 @@ export const BEHIND_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pul
 export const CLOSING_RELEASE = { version: "0.2.0", branch: "release/v0.2.0" } as const;
 /** What that work item's line says in its second row. */
 export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEASE.version}`;
+/** The work item the run stores as `BEHIND` is, but into `main`, where no release holds the merge: Owlery asks for it, the stand-in for `gh` refuses that one merge and reads the pull request open after it, and the rules it answers for `main` require the check `unit`, which it lists no run of. So the merge is left to the person (#1641), which the views of ./screenshots-merge-left.ts show. */
+export const MERGE_LEFT = "Name the export's sheets";
+export const MERGE_LEFT_RECORDS = "1795396369-name-the-exports-sheets";
+export const MERGE_LEFT_PULL_REQUEST_NUMBER = 17;
+export const MERGE_LEFT_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/17";
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
@@ -107,6 +112,8 @@ export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEA
  * for its head on GitHub (`UNREWRITTEN`).
  * The seventeenth is the one whose merge the person gave Owlery and which waits
  * for the release that closes on its base (`BEHIND`).
+ * The eighteenth is the one whose merge the person gave Owlery and GitHub did
+ * not make (`MERGE_LEFT`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -154,6 +161,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: STOPPED, kind: "shell", events: [], setup: null },
   { title: UNREWRITTEN, kind: "shell", events: [], setup: null },
   { title: BEHIND, kind: "shell", events: [], setup: null },
+  { title: MERGE_LEFT, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -378,7 +386,7 @@ export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "
 /** The case the broad gates of the finished work item's and the shown work item's branches failed, which the run keeps in the scene's shared git folder before the app starts, as the suite's launcher keeps a failed run (`scripts/kept-failures.mjs#keep`): its file, its name, and the first line of what it threw, which names no folder. The finished one's run started `FAILING_HOURS[0]` hours before the store and the shown one's `FAILING_HOURS[1]`, so the shown one's branch stands first. */
 export const FAILING = { file: "apps/web/test/uploads.test.ts", name: "the uploads > retries a failed upload once", message: "AssertionError: expected 'failed' to be 'retried'", hours: [5, 2] } as const;
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN, BEHIND];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN, BEHIND, MERGE_LEFT];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";

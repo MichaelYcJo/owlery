@@ -19,7 +19,7 @@ import type { SkeletonName } from "../shared/protocol-skeletons";
 import { handsOver } from "./chain/failed-gate";
 import { ChainStop, StageStopped } from "./chain/says";
 import { type Standing, failedPass } from "./chain/step";
-import { fileAt } from "./commit-reads";
+import { fileReadAt } from "./commit-reads";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
@@ -38,18 +38,21 @@ import { UsageHeld } from "./usage-hold";
  * workflow at that head, which `skeletonAt` reads
  * (`daemon-chain-stage.ts#ChainStageSubject.skeletonAt`), holds a stage of the
  * kind `fix-pass`. The daemon's chain settles, so only those two are read.
- * False where the work item has no directory or no branch, where its routing
- * does not read at the head, and where its workflow does not read.
+ * False where the work item has no directory or no branch, where the head
+ * holds no routing or one that does not parse, and where the workflow is
+ * refused. Where git cannot read the head it throws git's words, since that
+ * says nothing of whose the merge is (#1641).
  */
 export async function handsMergeAt(item: Pick<Held["item"], "worktree" | "branch">, head: string, skeletonAt: (worktree: string, directory: string | null, head: string) => Promise<SkeletonName>): Promise<boolean> {
   const directory = item.branch === null ? null : workItemDirectory(item.worktree, item.branch);
   if (directory === null) return false;
   try {
-    const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+    const rows = routeRows((await fileReadAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
     if (rows === null) return false;
     return handsOver({ settles: true, skeleton: await skeletonAt(item.worktree, directory, head) }, rows);
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof StageStopped) return false;
+    throw error;
   }
 }
 
