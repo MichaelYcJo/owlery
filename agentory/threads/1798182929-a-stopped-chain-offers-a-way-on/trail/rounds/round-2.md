@@ -60,6 +60,12 @@ nothing where the route takes no inspection, what the daemon's chain does where 
 
 The comments of `PANE_TAKES_IT` and `pullRequestOffer` and the row W18 of `frame/design.md` name the same condition and move with it.
 
+```aicd
+verdict: fixed 551124762cd4abb93cbe35389ca2ea6a43ddc817
+answer: While the daemon's own chain runs, is parked or rests on a hold, the refusal ends with the offer's own sentence for that state. A resting chain with no hold still names the pane. A private helper, `wayElsewhere`, holds the condition in place of the round's nested expression, since the direct route now says nothing of records either, and direct is asked first. The unit's paths, each held by a case of `apps/desktop/test/pull-request-offer.test.ts`: running, parked, resting on a hold, resting with none, direct, direct with no records root, no records root, the review alone, and a start offered. The three states were seen red on mutants. The evidence's search still prints the constant, the arm that uses it, the policy row in both editions, the frame, and cases whose work item stores no chain or a chain that rests with no hold: in each the pane is the way.
+location: `apps/desktop/src/shared/pull-request-offer.ts`, `apps/desktop/test/pull-request-offer.test.ts`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`
+```
+
 ### 2. Two chains that rested for the person's next commit offer nothing after that commit, while the view says the chain goes on
 
 ```aicd
@@ -108,6 +114,12 @@ Neither does one that none of these cases names, such as one whose branch holds 
 
 The two `add` items of `frame/design.md` *Rule changes*, H1 and W3 move with the paragraph. The old words of the two chain sentences are pinned in `apps/desktop/test/chain-orchestrator.test.ts`, `apps/desktop/test/chain-judgments-route.test.ts`, `apps/desktop/test/chain-command-stages.test.ts` and `apps/desktop/test/chain-prompts.test.ts`. The chain command prints the judgment's sentence in a pane too, where the session goes on with `owed`, so the fix pass reads that the new words hold there.
 
+```aicd
+verdict: fixed 551124762cd4abb93cbe35389ca2ea6a43ddc817
+answer: Both parts are taken, as W19, W3 and H1 of the frame now state. It departs from the paste in three places. Under the review alone a named crafter's committed frame offered nothing with the paste, because that route returns first; a case of `apps/desktop/test/daemon-new-inspection.test.ts` found it red, and the arm now reads the frame too. The judged route's sentence tells a pane to run `owed` again once the work is built and committed, since a pane has no start of the daemon's chain to press. The unplanned sentence ends its second path with "build the work yourself", since a start with nothing built and the session as builder offers no control until a build stands. The unit's paths, held by `apps/desktop/test/new-inspection.test.ts`: a build under a direct route judged with nothing built, the same judged on a built branch or chosen by the person, a frame with and without a named crafter, a frame beside a build, a frame under the review alone, and a verdict in the records. The daemon case commits each of the two and presses. Mutants of each condition are red; the one that took "nothing built" away from the frame's arm survived at first, and the case of a frame beside a build under direct, committed in `5524210309ce19e48a274846e4585411f6dd6960`, turns it red. What stays: the offer reads that `frame/design.md` stands and the build reads `frame/plan.md`, which `gaps.md` names.
+location: `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/src/daemon/chain/judgments.ts`, `apps/desktop/src/daemon/chain/says.ts`, `apps/desktop/src/daemon/chain-command-stages.ts`, `apps/desktop/test/new-inspection.test.ts`, `apps/desktop/test/daemon-new-inspection.test.ts`, `apps/desktop/test/chain-orchestrator.test.ts`, `apps/desktop/test/chain-judgments-route.test.ts`, `apps/desktop/test/chain-command-stages.test.ts`, `apps/desktop/test/chain-prompts.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/gaps.md`
+```
+
 ### 3. A branch with no records root and an open pull request lost its button, and nothing in the view says why
 
 ```aicd
@@ -140,6 +152,12 @@ Where the branch's head holds no records root, the sentence goes on with that th
 ```
 
 A case of `apps/desktop/test/merge-offer.test.ts` holds it: `inspection: null` with `noRecords: true` gives both sentences, and a hotfix branch still merges. The two items of design.md are new items of `frame/design.md` *Rule changes*.
+
+```aicd
+verdict: fixed 551124762cd4abb93cbe35389ca2ea6a43ddc817
+answer: "Merge" goes on with the reason where the branch holds no records root and the route is not direct. The direct route is the departure from the paste, on the orchestrator's word: no inspection follows there, so neither the merge nor "Open pull request" speaks of records. The sentence itself is new, since a root in the earlier form reads as none: it says that Owlery reads no place there, and that "Records and check…" sets the records up or moves the earlier ones, which is true of both. The unit's paths, held by `apps/desktop/test/merge-offer.test.ts`: no records root, the same under direct, a hotfix branch, which still merges, and a field no daemon sent. The earlier arms, a draft and a lapse, keep their own sentences. The two conditions were seen red on mutants. The changelog's item was rewritten to the round's lead, and narrowed again when phase 2 closed to where "Open pull request" or "Merge" waits for an inspection.
+location: `apps/desktop/src/shared/merge-offer.ts`, `apps/desktop/src/shared/new-inspection.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/test/merge-offer.test.ts`, `apps/desktop/test/open-pull-request-view.test.ts`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`
+```
 
 ## Confirmations
 
