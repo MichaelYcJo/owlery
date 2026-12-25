@@ -72,6 +72,16 @@ The work has no handover: it has one phase, stores nothing new and sends clients
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고,
   to: head와 기본 브랜치의 끝 커밋이 함께 품은 가장 새 커밋을 git이 하나만 찾고 끝 커밋의 트리가 그 커밋의 트리와 같으면, head가 품지 않은 커밋은 바꾸는 것이 없습니다. 앞선 릴리스들이 그 브랜치에서 머지 커밋으로 닫힌 뒤가 그렇고, 그때 머지는 검사가 돈 트리를 그대로 남깁니다. 기본 브랜치에서만 한 변경과 기본 브랜치에 squash된 릴리스는 머지를 막고, 릴리스의 행이 어떻게 이어지는지 말합니다. 그 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고,
+- change
+  file: docs/aicd.md
+  section: What holds for every workflow
+  from: A pull request whose head lacks the base's tip waits, since
+  to: A pull request whose head lacks the base's tip waits, except a release's that lacks only commits that change nothing, since
+- change
+  file: docs/aicd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다.
+  to: head가 base의 끝 커밋을 품지 않은 PR은, 바꾸는 것이 없는 커밋만 품지 않은 릴리스의 PR 말고는, 기다립니다.
 
 ## Statements of a rewritten fact
 
