@@ -7,8 +7,9 @@ the no-change block are spelt once in `lib/items.py`. `parse` reads a section
 into operations, refusing at its line any operation that does not match
 whole. It reads operations that stand in a code fence as the same operations
 with none, and names a section that holds no operation, such as the table the
-AgenticSeal plugin writes, without refusing it. It also names, without
-refusing it, a line that opens like one of the section's forms and is not it.
+AgenticSeal plugin writes, without refusing it for holding none. It also
+names, without refusing it, a line that opens like one of the section's forms
+and is not it.
 Each operation carries its fields' lines at their lines in the design
 (`Op.lines`), by which `skills/code-review/scripts/chain_check.py` names a
 check line inside a `to` at its line, and `section_lines` finds a
@@ -207,17 +208,18 @@ def parse(text, policy_root):
     is read, nothing is refused for it, and it goes to `unread` at its line
     (`NEAR_HEADING`), so the settle reads the design whole. Such a heading
     below level 2 inside the section is a line of the section, refused as
-    the items refuse a line outside them, and is not named.
+    the items refuse a line outside them where the section holds a line of the
+    form, and is not named.
 
     Operations in a code fence are read as with none (`without_fences`), each
     at its own line of TEXT. A section holds no operation where no line of it,
     in a fence or out of one, is one of the form's: an operation's line in its
     own spelling, or a line that opens with a field's name, `why` apart. It goes
     to `unread` at its heading (`NO_OPERATION`), with its first line quoted, and
-    nothing is refused for it, an empty section among them. Any other section
-    is held to the form whole. A section with a comment line, or with a fence
-    that never closes, is refused whatever else it holds, since either hides
-    lines from the reader. In a section that holds an operation, a first line that
+    is not refused for holding none, an empty section among them. Any other
+    section is held to the form whole. A section with a comment line, or with a
+    fence that never closes, is refused whatever else it holds, since either
+    hides lines from the reader. In a section that holds an operation, a first line that
     opens like the no-change block and is not it goes to `unread` too
     (`lib/items.py#unread_block`), beside the refusal the items give it.
     Whether any of these meant the form is the judgment of the agent that
@@ -227,8 +229,8 @@ def parse(text, policy_root):
     marks = headings(lines, comments=False)
     found = [(n, lv) for n, lv, t in marks if lv == 2 and t == HEADING]
     # A section runs to the next heading of level 2 or higher, so a heading
-    # below level 2 inside one is a line of it, read and refused as the
-    # items refuse a line outside them, and not named.
+    # below level 2 inside one is a line of it, read as any other line of the
+    # section is, and not named.
     inside = set()
     for start, _ in found:
         end = next((n for n, lv, _ in marks if n > start and lv <= 2), len(lines))

@@ -63,7 +63,10 @@ describe("the settler's definition", () => {
     ])
       expect(settler, rule).toContain(rule);
     const form = flat("docs/forms/the-rule-changes.md");
-    expect(form).toContain("**A section that holds no operation is refused for nothing.** Another tool writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`, or one sentence that no rule changes. The pull request check names the section as one it did not read. The proofer reads it at review and the settler after the release, each as its definition states.");
+    expect(form).toContain("**A section that holds no operation is not refused for holding none.** Another tool writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`, or one sentence that no rule changes. The pull request check names the section as one it did not read. The proofer reads it at review and the settler after the release, each as its definition states.");
+    // What the check still refuses there, and where a heading in the section is refused (F3 and F4).
+    expect(form).toContain("A line that opens an HTML comment and a fence that never closes are refused in any section, since either hides lines from the reader.");
+    expect(form).toContain("Such a heading below level 2 inside the section is a line of the section, refused where the section holds a line of the form, as any line outside an item is.");
     expect(form).toContain("**Operations written in a code fence are read as the same operations without it**, by the check and by the settler,");
   });
 });

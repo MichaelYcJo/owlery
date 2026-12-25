@@ -2,7 +2,7 @@
 // How the pull request check reads a design's `## Rule changes` that is not
 // written as the role bundle's form shows it (`pr-check/skills/settle/scripts/
 // rule_changes.py#parse`): a section that holds no operation, as the
-// AgenticSeal plugin writes one, is named and refused for nothing (#735), and
+// AgenticSeal plugin writes one, is named and not refused for it (#735), and
 // operations in a code fence are read as with none (#1994). The form's own
 // examples, read by the same reader, stand in `pr-check-records.test.ts`.
 import { spawnSync } from "node:child_process";
@@ -57,8 +57,8 @@ afterEach(async () => {
 });
 
 describe("a `## Rule changes` that holds no operation", () => {
-  it("is named once at its heading with its first line quoted, and refused for nothing: the plugin's table, a sentence that nothing changes in each way a person writes it, a table in a fence, prose whose code span crosses lines, a list, and a section left empty (F1, F2, F4)", () => {
-    const none = [TABLE, ["No rule changes."], ["nothing — the work moves a file."], ["- Nothing changes."], ["- nothing — the work moves a file."], ["- Nothing: the repository holds no policy root."], ["- none"], ["- None."], ["Why: the work changes no rule."], ["- none", "  why: the work changes no rule."], ["```", ...TABLE, "```"], ["The span `opens here", "and closes` here."], ["- The gate reads one record."], []];
+  it("is named once at its heading with its first line quoted, and not refused for holding none: the plugin's table, a sentence that nothing changes in each way a person writes it, a table in a fence or below a heading, prose whose code span crosses lines, a list, and a section left empty (F1, F2, F4)", () => {
+    const none = [TABLE, ["No rule changes."], ["nothing — the work moves a file."], ["- Nothing changes."], ["- nothing — the work moves a file."], ["- Nothing: the repository holds no policy root."], ["- none"], ["- None."], ["Why: the work changes no rule."], ["- none", "  why: the work changes no rule."], ["```", ...TABLE, "```"], ["### Rule changes", ...TABLE], ["The span `opens here", "and closes` here."], ["- The gate reads one record."], []];
     for (const [index, found] of parsed(none).entries()) {
       expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
       const [first] = none[index] ?? [];
@@ -74,14 +74,14 @@ describe("a `## Rule changes` that holds no operation", () => {
     for (const [index, found] of parsed(lines.map((line) => [line])).entries()) expect(found, lines[index]).toEqual({ ops: [], errors: [], unread: [[HEADING, expect.stringContaining(`reads: ${String(lines[index]).trim()}`)]], markdown: [] });
   });
 
-  it("is refused for nothing by the whole check, which names it as not read, and a cleared work item passes (F1)", async () => {
+  it("is not refused by the whole check, which names it as not read, and a cleared work item passes (F1)", async () => {
     const made = await tabled.copy(cleanups);
     const ran = check(made, "ready");
     expect(ran.output.split("\n").filter((line) => line.includes("frame/design.md"))).toEqual([expect.stringMatching(/^agentory\/threads\/1-x\/frame\/design\.md:3 {2}not read: `## Rule changes` holds no operation/u)]);
     expect(ran.exit, ran.output).toBe(0);
   });
 
-  it("keeps each refusal where one line is the form's or a line hides others: prose above an item, `- none` above one, a fence whose first line is prose, a comment line, a fence that never closes, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
+  it("keeps each refusal where one line is the form's or a line hides others: prose above an item, `- none` above one, a fence whose first line is prose, a heading above one, a comment line and a fence that never closes in a section with no operation too, a code span that crosses lines and a second section; and which of them are errors of the Markdown, which name no release (F3, F4, V5)", () => {
     const rows: [string[], [number, unknown], markdown?: true][] = [
       [["The rule moves.", "- nothing"], [FIRST, OUTSIDE]],
       [["- none", "- nothing"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
@@ -89,6 +89,9 @@ describe("a `## Rule changes` that holds no operation", () => {
       [["   ```", "- nothing", "   ```"], [FIRST, OUTSIDE]],
       [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, NO_FIELD]],
       [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")], true],
+      [["<!-- a comment -->", ...TABLE], [FIRST, expect.stringContaining("the line begins with `<!--`")], true],
+      [["```", ...TABLE], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
+      [["### Rule changes", "- nothing"], [FIRST, OUTSIDE]],
       [["No rule changes.", "```", "x"], [FIRST + 1, expect.stringContaining("a fence opened here never closes")], true],
       [["```", "- nothing"], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
       [["- nothing", "  why: the span `opens here", "    and closes` here."], [FIRST + 2, expect.stringContaining("this line begins inside a code span")], true],

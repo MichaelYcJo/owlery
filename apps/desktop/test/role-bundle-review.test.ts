@@ -530,7 +530,7 @@ describe("the role bundle", () => {
     expect(flat("skills/code-review/SKILL.md")).toContain("A field a check reads is the check's: the check that reads it refuses it where it is malformed, at the pull request at the latest, so a round does not read a record for it.");
     // But for a section the pull request check names as not read (F3 of #735 and #1994).
     for (const path of ["agents/proofer.md", "skills/code-review/SKILL.md"])
-      expect(flat(path), path).toContain("so a round does not read a record for it. One record is the exception: a `## Rule changes` that holds no operation is refused for nothing (`docs/forms/the-rule-changes.md` *Rule changes*), so a round reads it. A rule change it states in words of its own is a finding, unless it is a row of the AgenticSeal plugin's table.");
+      expect(flat(path), path).toContain("so a round does not read a record for it. One record is the exception: a `## Rule changes` that holds no operation is not refused for holding none (`docs/forms/the-rule-changes.md` *Rule changes*), so a round reads it. A rule change it states in words of its own is a finding, unless it is a row of the AgenticSeal plugin's table.");
     expect(flat("skills/code-review/SKILL.md")).not.toContain("stays in a round's read in every record");
     expect(flat("docs/forms/the-round-record.md")).toContain("A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it.");
     expect(flat("skills/code-review/SKILL.md")).toContain("In a pane's session, where every `evidence:` line is `read`, the grounds name the command, unrun, for the fix pass to run.");

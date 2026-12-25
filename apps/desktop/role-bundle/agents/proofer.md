@@ -184,7 +184,7 @@ the records:
 A field a check reads is the check's: the check that reads it refuses it
 where it is malformed, at the pull request at the latest, so a round does
 not read a record for it. One record is the exception: a `## Rule changes`
-that holds no operation is refused for nothing
+that holds no operation is not refused for holding none
 (`docs/forms/the-rule-changes.md` *Rule changes*), so a round reads it. A
 rule change it states in words of its own is a finding, unless it is a row of
 the AgenticSeal plugin's table. A finding round and a verifying round on a new

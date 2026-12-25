@@ -37,9 +37,9 @@ not judged (`carried_by`). The arms are eleven:
                 heading near `## Rule changes` outside the section is another
                 section; operations in a code fence are read as with none, and
                 a section that holds no operation, such as the table the
-                AgenticSeal plugin writes, is named as not read and refused
-                for nothing; in a section that parses, each `check:` line inside
-                an `add` or `change` `to` is read by `.github/scripts/rules.py`,
+                AgenticSeal plugin writes, is named as not read and not refused
+                for holding none; in a section that parses, each `check:` line
+                inside an `add` or `change` `to` is read by `.github/scripts/rules.py`,
                 the reader `rules.py --check` uses, and a line it refuses is
                 refused at its line in the design (`check_lines_in`); a `from`
                 is read for no check line; and against each operation, the
