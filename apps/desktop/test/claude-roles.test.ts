@@ -40,7 +40,7 @@ describe("a role's rules file", () => {
     ]);
   });
 
-  it("opens with a head that names the role, the stage, the bundle's root, the documents, the session's tools and where its commands write in the operating system's sandbox, a crafter's scratch folder among those places, and that the system refuses them a terminal device, and says what to do where a call is refused and where a step names what the bundle does not hold (scenario 6 of #127, scenario 5 of #310)", () => {
+  it("opens with a head that names the role, the stage, the bundle's root, the documents, the session's tools and where its commands write in the operating system's sandbox, a crafter's scratch folder among those places, that the system refuses them a terminal device and the reads of the person's credential places, and says what to do where a call is refused and where a step names what the bundle does not hold (scenario 6 of #127, scenario 5 of #310, C9 of #285)", () => {
     expect(rulesHead("/app/dist/bundle", stageOf(PROOFER))).toBe(
       [
         "# Owlery role session: proofer, round",
@@ -55,7 +55,7 @@ describe("a role's rules file", () => {
         "- `skills/agent-contract/SKILL.md`",
         "- `skills/code-review/SKILL.md`",
         "",
-        "You hold these tools and no other: Read, Glob, Grep, Bash. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.",
+        "You hold these tools and no other: Read, Glob, Grep, Bash. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device. The system also refuses their reads of the places where the person's credentials stand, such as `.ssh`, `.npmrc` and the `.claude` folder of the home: where a step needs a file there, say in your report which step needed it. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.",
         "",
         "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
         "",
@@ -85,7 +85,7 @@ describe("a role's rules file", () => {
     };
     for (const pair of ROLE_STAGES) {
       expect(rulesHead("/elsewhere", stageOf(pair)), pair.role).toContain(
-        `\n\nYou hold these tools and no other: ${toolsOf(pair).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${files[pair.role]} Your commands run in the operating system's sandbox. ${writes[pair.role]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.\n\n`,
+        `\n\nYou hold these tools and no other: ${toolsOf(pair).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${files[pair.role]} Your commands run in the operating system's sandbox. ${writes[pair.role]} The system also refuses their reads of the places where the person's credentials stand, such as \`.ssh\`, \`.npmrc\` and the \`.claude\` folder of the home: where a step needs a file there, say in your report which step needed it. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.\n\n`,
       );
     }
   });

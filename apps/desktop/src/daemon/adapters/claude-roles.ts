@@ -110,6 +110,9 @@ const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
   nowhere: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
 };
 
+/** What every role session's head says of the reads its commands are refused, whatever its grant: the places the daemon names (`../credential-places.ts`) and those of Claude Code's own (`claude-login-places.ts`). */
+const COMMANDS_READ = "The system also refuses their reads of the places where the person's credentials stand, such as `.ssh`, `.npmrc` and the `.claude` folder of the home: where a step needs a file there, say in your report which step needed it.";
+
 /**
  * What a role session's head says of where its file tools write, by the
  * place the grant gives them (`RoleGrant.writes`), where the head says
@@ -133,7 +136,8 @@ const FILES_WRITE: Record<RoleGrant["writes"], string> = {
  * hold. Two paragraphs say what holds in the launch. A role session of the
  * daemon has the documents in its system prompt, holds the tools its launch
  * names, is answered by the daemon, and runs its commands in the operating
- * system's sandbox, which lets them write where the role's grant names. A
+ * system's sandbox, which lets them write where the role's grant names and
+ * refuses them the reads of the person's credential places. A
  * subagent of a pane's session reads the file, holds those of the tools its
  * definition names that the session offers, and is answered by the person's
  * own permission settings. Where the stage runs a definition of the
@@ -162,7 +166,7 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane"
       ? `You hold, of the tools ${own ? "the stage agent that started you names" : "your definition names"}, those the session that started you offers, and that session's tools where ${own ? "it names" : "your definition names"} none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call.`
-      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
+      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} ${COMMANDS_READ} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
     "",
     "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
     "",

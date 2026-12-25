@@ -50,11 +50,14 @@ describe("the Claude adapter's role launch", () => {
     return args[args.indexOf("--append-system-prompt-file") + 1] ?? "";
   };
 
-  /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused or unread. */
-  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
+  /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, nothing refused or unread, and no folder of its own. */
+  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [], own: [] });
+
+  /** The reads a launch adds for Claude Code's own places where the home is `folder`, the shell names no config folder and the session is given no account: `.claude.json` and `.claude` of the home, less its shell snapshots. */
+  const ownReads = (folder: string) => ({ denyRead: [join(folder, ".claude.json"), join(folder, ".claude")], allowRead: [join(folder, ".claude", "shell-snapshots")] });
 
   /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number; resume?: RoleStart["resume"] } = {}): Promise<{ events: RoleEvent[] }> {
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: NonNullable<RoleStart["commands"]>; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number; resume?: RoleStart["resume"] } = {}): Promise<{ events: RoleEvent[] }> {
     const events: RoleEvent[] = [];
     await new Promise<void>((resolve, reject) => {
       adapter
@@ -76,7 +79,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "exit", exitCode: 0, errorOutput: "" },
     ]);
     const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stageOf(PROOFER))));
-    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], ...ownReads(folder) }, scratch: null }));
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageOf(PROOFER)));
     expect(statSync(rulesFile).mode & 0o777).toBe(0o600);
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
@@ -175,19 +178,22 @@ describe("the Claude adapter's role launch", () => {
     ]);
   });
 
-  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names but of the scratch folder and of the `shell-snapshots` folder of an account's folder, and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
+  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
+    const unread = ["/run", "/home/.ssh"];
+    // The worktree stands in no refused place, and the repository's git folder in one.
+    const own = ["/w/tree", "/home/.ssh/repo/.git"];
     const given = {
-      framer: { commands: { write: ["/run/scratch/4"], refuse: ["/w/tree", "/repo/.git"], unread: ["/run"] }, scratch: "/run/scratch/4" },
-      crafter: { commands: { write: ["/w/tree", "/repo/.git", "/run/scratch/3"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread: ["/run"] }, scratch: "/run/scratch/3", account: true },
-      proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/1", account: true },
-      inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/2" },
-      orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread: ["/run"] } },
-      settler: { commands: { write: ["/run/scratch/5"], refuse: ["/w/tree", "/repo/.git"], unread: ["/run"] }, scratch: "/run/scratch/5" },
+      framer: { commands: { write: ["/run/scratch/4"], refuse: ["/w/tree", "/repo/.git"], unread, own }, scratch: "/run/scratch/4" },
+      crafter: { commands: { write: ["/w/tree", "/repo/.git", "/run/scratch/3"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread, own }, scratch: "/run/scratch/3", account: true },
+      proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread, own }, scratch: "/run/scratch/1", account: true },
+      inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread, own }, scratch: "/run/scratch/2" },
+      orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread, own } },
+      settler: { commands: { write: ["/run/scratch/5"], refuse: ["/w/tree", "/repo/.git"], unread, own }, scratch: "/run/scratch/5" },
     };
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
       const { folder, env, bundleDir, rulesDir } = launch([init, RESULT]);
-      const { account, ...places }: { commands: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; account?: boolean } = given[pair.role];
+      const { account, ...places }: { commands: NonNullable<RoleStart["commands"]>; scratch?: string; account?: boolean } = given[pair.role];
       // An added account's folder, as the daemon makes it in its run folder, given through a link to that folder, so the launch names it by its real path as the daemon names the run folder; the case's shell names no config folder, so a pair given none runs under the default one.
       const accountDir = account === true ? join(folder, "run", "accounts", "a") : undefined;
       if (accountDir !== undefined) {
@@ -204,7 +210,7 @@ describe("the Claude adapter's role launch", () => {
         failIfUnavailable: true,
         allowUnsandboxedCommands: false,
         autoAllowBashIfSandboxed: false,
-        filesystem: { allowWrite: bound.commands.write, denyWrite: [...bound.commands.refuse, bundleDir], denyRead: bound.commands.unread, allowRead: [...(bound.scratch === undefined ? [] : [bound.scratch]), ...(accountDir === undefined ? [] : [join(accountDir, "shell-snapshots")])] },
+        filesystem: { allowWrite: bound.commands.write, denyWrite: [...bound.commands.refuse, bundleDir], denyRead: [...bound.commands.unread, ...ownReads(folder).denyRead, ...(accountDir === undefined ? [] : [accountDir])], allowRead: [...(bound.scratch === undefined ? [] : [bound.scratch]), ...ownReads(folder).allowRead, ...(accountDir === undefined ? [] : [join(accountDir, "shell-snapshots")]), "/home/.ssh/repo/.git"] },
         network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true, ...(bound.scratch === undefined ? {} : { allowUnixSockets: [bound.scratch] }) },
       });
       expect(args.slice(args.indexOf("--add-dir")), pair.role).toEqual(["--add-dir", folder, bundleDir, ...(bound.scratch === undefined ? [] : [bound.scratch])]);
@@ -279,7 +285,7 @@ describe("the Claude adapter's role launch", () => {
     const stage = stageFor(workflow, PROOFER);
     await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
     const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
-    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], ...ownReads(folder) }, scratch: null }));
     const rules = readFileSync(rulesFile, "utf8");
     expect(rules).toBe(rulesText(bundleDir, stage));
     expect(rules).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
@@ -302,7 +308,7 @@ describe("the Claude adapter's role launch", () => {
     const stage = stageFor(workflow, inspector);
     await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, inspector, { stage });
     const rulesFile = join(rulesDir, sessionRulesFileName(inspector, rulesText(bundleDir, stage)));
-    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:inspector", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:inspector", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], ...ownReads(folder) }, scratch: null }));
     const rules = readFileSync(rulesFile, "utf8");
     expect(rules).toBe(rulesText(bundleDir, stage));
     expect(rules).toContain("\n- `skills/verify/SKILL.md`\n- `agentory/inspectors/m/guide.md`, the repository's own, as the work item's commit holds it\n- `agentory/inspectors/m/record.md`, the repository's own, as the work item's commit holds it, the template of your answer\n");
@@ -351,7 +357,7 @@ describe("the Claude adapter's role launch", () => {
       const stage = ownStage(bundleDir, "---\nname: proofer\ndescription: The reviewer of mine\n---\nRead each change twice.\n");
       await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
       const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
-      expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:stage-round", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+      expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:stage-round", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], ...ownReads(folder) }, scratch: null }));
       const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
       expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep,Bash");
       expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:stage-round", "--model", "sonnet"]);

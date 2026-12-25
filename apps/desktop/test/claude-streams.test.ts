@@ -268,7 +268,7 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
     const events: RoleEvent[] = [];
     await new Promise<void>((resolve, reject) => {
       claudeAdapter({ SHELL: shell, HOME: folder }, { bundleDir: scratchBundle(folder), rulesDir: join(folder, "roles") })
-        .start({ prompt: "Q", cwd: folder, role: { role: "proofer", stage: "round" }, commands: { write: [folder], refuse: [], unread: [] } }, (event) => {
+        .start({ prompt: "Q", cwd: folder, role: { role: "proofer", stage: "round" }, commands: { write: [folder], refuse: [], unread: [], own: [] } }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
