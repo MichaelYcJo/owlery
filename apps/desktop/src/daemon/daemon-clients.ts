@@ -410,8 +410,9 @@ export class ClientsSubject {
 
   checkIdle(): void {
     clearTimeout(this.idleTimer);
+    // A session that waits for the machine keeps the daemon, which alone starts it, one of no chain among them.
     // A running chain keeps the daemon between two stages too, when no session of it works, and so does a chain that rests on its account's usage limit, which only this daemon's turn starts at the reset (`daemon-usage-hold.ts`).
-    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
+    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working" || s.info.state === "queued") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
     if (busy || !this.options.onIdle) return;
     this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
   }

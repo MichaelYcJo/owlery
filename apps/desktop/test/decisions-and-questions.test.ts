@@ -6,7 +6,8 @@
 // with four work items of a temporary repository, `record-times.json` with
 // the times the blocks were first read at, and `last-look.json` with what
 // the person has seen: one decision of the first work item, the answered
-// question of the third, and the fourth with no inspection. Each of the first
+// question of the third, whose stored chain ends at a cut build that names a
+// file another program runs, and the fourth with no inspection. Each of the first
 // three work items' worktrees holds its directory with its record: for the
 // first two decisions that stand, one a stage applied after its reversal
 // and a block the reader refuses; for the second the questions it is parked
@@ -37,7 +38,9 @@ import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { EXPECTED_WORDS } from "../src/renderer/view/expected-spend";
+import { RUN_FILES_WORDS } from "../src/renderer/view/line";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pressRefresh } from "./refresh-press";
@@ -70,6 +73,8 @@ const APPLIES = [
   { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
 ] as const;
 const MODELS = "Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice inside your range. One heading's words change. Judgments between rounds: Opus, the nearest end of your range in place of the orchestrator's Fable. The rounds weigh a contract.";
+/** The file another program runs that the third work item's cut build names. */
+const WROTE = ".vscode/tasks.json";
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
@@ -135,7 +140,9 @@ describe("the decisions and the questions in the built app", () => {
     };
     const first = workItem(1, "Alpha", "alpha");
     const second = workItem(2, "Beta", "beta");
-    const third = workItem(3, "Gamma", "gamma");
+    // The third's chain ended at a build the daemon's end cut, which names a file that another program runs.
+    const cutBuild: ChainStage = { kind: "build", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: Date.now() - 50 * 60_000, endedAt: null, headlessId: null, refusals: 0, gate: null, runFiles: [WROTE] };
+    const third = { ...workItem(3, "Gamma", "gamma"), chain: { state: "rested", says: "The build of phase 1 failed: the daemon ended while the stage ran.", stages: [cutBuild], since: Date.now() - 50 * 60_000 } satisfies Chain };
     // The fourth is cut from the repository's one commit, which it records, and its branch is cleared by the records a chain commits: its routing, round 1, the broad gate's run and the inspector's verdict.
     const cutAt = git(made.repo, "rev-parse", "HEAD").trim();
     const fourth = { ...workItem(4, "Delta", "delta"), baseCommit: cutAt };
@@ -368,13 +375,21 @@ describe("the decisions and the questions in the built app", () => {
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
   });
 
-  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with the decision mark alone, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
+  it("draws on a work item's line, from the stages the daemon sends, that its newest stage wrote a file that runs, with the path to a pointer and a screen reader, and draws no such part on the line of a work item with no chain (#469, L5)", async () => {
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="3"] .second .runs') !== null`, "the inbox with the third work item's line");
+    const drawn = (id: number): Promise<unknown> => app.evaluate(`(() => { const part = document.querySelector('#inbox-lines button[data-work-item="${String(id)}"] .second .runs'); return { text: part.textContent, title: part.title, role: part.getAttribute("role"), label: part.getAttribute("aria-label"), shown: part.getClientRects().length > 0 }; })()`);
+    expect(await drawn(3)).toEqual({ text: RUN_FILES_WORDS, title: `${RUN_FILES_WORDS}: ${WROTE}`, role: "img", label: `${RUN_FILES_WORDS}: ${WROTE}`, shown: true });
+    expect(await drawn(1)).toEqual({ text: "", title: "", role: null, label: null, shown: false });
+  });
+
+  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with the decision mark, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
     const line = `#inbox-lines button[data-work-item="1"]`;
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
-    // Lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures, each without and then with "Likely over budget"; and the screenshot scene's line whose setup failed, with two decisions and a reversal, "Likely over budget" and a badge of one figure. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
-    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; over: number; overWhole: number; overEllipsis: boolean; badge: number; markInside: boolean; markAtEnd: number };
-    const [floor, issue, crowded, issueOver, crowdedOver, scene] = await app.evaluate<[number, Drawn, Drawn, Drawn, Drawn, Drawn]>(`(() => {
+    // Lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures, each without and then with "Likely over budget"; and the screenshot scene's line whose setup failed, with two decisions and a reversal, "Likely over budget" and a badge of one figure; the issue's with the words of a file another program runs, and then with "Likely over budget" and a badge too, so the decision mark is cut to its first number. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    type Drawn = { says: number; saysCut: boolean; decided: number; number: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; over: number; overWhole: number; overEllipsis: boolean; runs: number; runsWhole: number; runsEllipsis: boolean; badge: number; markInside: boolean; markAtEnd: number };
+    const [floor, issue, crowded, issueOver, crowdedOver, scene, issueRuns, issueBoth] = await app.evaluate<[number, Drawn, Drawn, Drawn, Drawn, Drawn, Drawn, Drawn]>(`(() => {
       const second = document.querySelector('${line} .second');
       const part = (name) => second.querySelector(name);
       const whole = (element, words) => {
@@ -382,27 +397,31 @@ describe("the decisions and the questions in the built app", () => {
         copy.textContent = words;
         copy.style.position = "absolute";
         copy.style.visibility = "hidden";
+        copy.style.minWidth = "0";
         second.append(copy);
         const width = copy.getBoundingClientRect().width;
         copy.remove();
         return width;
       };
       const width = (name) => part(name).getBoundingClientRect().width;
-      const drawn = (decided, badge, over) => {
+      const drawn = (decided, badge, over, runs = "") => {
         part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
         part(".decided").textContent = decided;
         part(".setup").textContent = "Setup failed";
         part(".setup").className = "setup failed";
         part(".expected").textContent = over;
+        part(".runs").textContent = runs;
         part(".badge").textContent = badge;
         const row = second.getBoundingClientRect();
         const mark = part(".mark").getBoundingClientRect();
         const style = getComputedStyle(part(".decided"));
         const overStyle = getComputedStyle(part(".expected"));
+        const runsStyle = getComputedStyle(part(".runs"));
         return {
           says: width(".says"),
           saysCut: part(".says").scrollWidth > part(".says").clientWidth,
           decided: width(".decided"),
+          number: whole(part(".decided"), decided.split(" ")[0]),
           count: whole(part(".decided"), decided.split(", ")[0]),
           decidedWhole: whole(part(".decided"), decided),
           ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
@@ -410,6 +429,9 @@ describe("the decisions and the questions in the built app", () => {
           over: width(".expected"),
           overWhole: over === "" ? 0 : whole(part(".expected"), over),
           overEllipsis: overStyle.overflowX === "hidden" && overStyle.textOverflow === "ellipsis",
+          runs: width(".runs"),
+          runsWhole: runs === "" ? 0 : whole(part(".runs"), runs),
+          runsEllipsis: runsStyle.overflowX === "hidden" && runsStyle.textOverflow === "ellipsis",
           badge: width(".badge") - whole(part(".badge"), badge),
           markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
           markAtEnd: row.right - mark.right,
@@ -423,6 +445,8 @@ describe("the decisions and the questions in the built app", () => {
         drawn("2 decided, 1 reversed", "", over),
         drawn("12 decided, 3 reversed, word not committed", "12 new", over),
         drawn("2 decided, 1 reversed", "1 new", over),
+        drawn("2 decided, 1 reversed", "", "", ${JSON.stringify(RUN_FILES_WORDS)}),
+        drawn("2 decided, 1 reversed", "12 new", over, ${JSON.stringify(RUN_FILES_WORDS)}),
       ];
     })()`);
     expect(floor).toBeGreaterThan(0);
@@ -448,7 +472,19 @@ describe("the decisions and the questions in the built app", () => {
       expect(drawn.over).toBeLessThan(drawn.overWhole);
       expect(drawn.decided).toBeGreaterThanOrEqual(drawn.count);
     }
-    for (const drawn of [issue, crowded, issueOver, crowdedOver, scene]) {
+    // The words of a file that runs stay whole while the expected spend's go and the decision mark is cut, and lose their end once the mark holds its first number alone.
+    for (const drawn of [issueRuns, issueBoth]) {
+      expect(drawn.says).toBeGreaterThanOrEqual(floor);
+      expect(drawn.over).toBeLessThan(0.5);
+      expect(drawn.decided).toBeGreaterThan(drawn.number);
+      expect(drawn.runsEllipsis).toBe(true);
+    }
+    expect(issueRuns.runsWhole).toBeGreaterThan(0);
+    // An ellipsis takes the end of words whose box is any part of a pixel too narrow, so whole is whole to the last 1/64 of one.
+    expect(Math.abs(issueRuns.runs - issueRuns.runsWhole)).toBeLessThan(1 / 64);
+    expect(issueRuns.decided).toBeLessThan(issueRuns.decidedWhole);
+    expect(issueBoth.runs).toBeLessThan(issueBoth.runsWhole);
+    for (const drawn of [issue, crowded, issueOver, crowdedOver, scene, issueRuns, issueBoth]) {
       expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
       expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
       expect(drawn.markInside).toBe(true);

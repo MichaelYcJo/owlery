@@ -12,6 +12,7 @@
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
 // the gate (`daemon-gate.ts`) call it.
+import { join, relative } from "node:path";
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
@@ -31,7 +32,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
 import type { MayResume } from "./session-resume";
-import { workItemDirectory } from "./decision-record";
+import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
 import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
@@ -43,12 +44,18 @@ import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { acceptedRefusal } from "./accepted-inspectors";
 import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
-import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
+import { CommitKept, type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
-import { type CommitKeeper, commitKeeper } from "./stage-commit-kept";
-import { type BaseReads, worktreeHead } from "./commit-reads";
+import { type CommitKeeper, commitKeeper, dropKeptCommit } from "./stage-commit-kept";
+import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
-import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
+import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
+import { dropRunFiles, keepRunFiles, keptRunFiles } from "./run-files-kept";
+import { type LocalDecision, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
+import { type NewStageQuestion, addedBlockIn, addedBlocks } from "./decision-record-text";
+import { writeRecordFile } from "./record-writer";
+import { repositoryFileText } from "./repository-file";
+import { whyNoCommit } from "./worktree-stands";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
@@ -181,13 +188,16 @@ export class ChainStageSubject {
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
    * role, each question a build, a round or a fix pass asked
-   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, a decision of the kind `local`,
-   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
+   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to two decisions of the kind `local`,
+   * each by `owlery`: one with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
    * changed or removed between the session's start and its end, or a commit
    * the session made adds or changes one, that the base's `Committed env
    * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`);
-   * and what keeps the stage's commit in the run folder until it stands
+   * and one with the `heavy:` line `run-files.ts#RUN_HEAVY`, where a file that
+   * another program runs differs between the read before the session and the
+   * one after it, or where one of the two reads failed, which it then says
+   * (`run-files.ts#runFilesDecision`); and what keeps the stage's commit in the run folder until it stands
    * (`stage-commit-kept.ts#commitKeeper`), which a stage whose commit the
    * chain's next run can finish hands to it (`stage-commit.ts#Place.keep`). It
    * takes and commits what the stage left, and what it gives is what this
@@ -196,14 +206,21 @@ export class ChainStageSubject {
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
-   * no record. A failed stage's edit of a `.env` file that no
-   * commit of `after` took in is recorded as the same decision in a commit
-   * of the record of decisions alone, before the throw, since the next
-   * stage's hash before it already holds the edit; a commit that fails is
-   * logged. Each of these is decided from what the stage read
+   * no record. The questions of a failed stage's answer and the decisions of
+   * the kind `local` it owes that no commit of `after` took in are recorded in
+   * a commit of the record of decisions alone, before the stage is listed as
+   * failed (`recordFailed`), since the stage that runs again may not ask them
+   * and the next stage's reads before it already hold the edits. An answer
+   * with a block the reader refuses, and a session that ended other than
+   * finished, leave no question. Each of these is decided from what the stage read
    * (`stage-outcome.ts`), and the stage is listed under the bound on a
    * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
-   * end cut leaves its edit unmarked: its hashes end with the daemon. A
+   * end cut leaves its edits of a `.env` file unmarked, since that read ends
+   * with the daemon. The read of the files another program runs is kept in the
+   * run folder from the session's begin until the decision is written
+   * (`run-files-kept.ts`), so the work item's next stage whose grant writes is
+   * read against it, and holds from its start, as `ChainStage.runFilesChanged`, each
+   * path that differs from it. A
    * daemon that closed meanwhile throws too, and stores nothing. Before
    * anything else it reads the work item's pull request again where an
    * earlier stage of the chain's turn ran, and throws a `ChainStop`, listing
@@ -258,6 +275,13 @@ export class ChainStageSubject {
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
+    // It may edit a file that another program runs too, and the read after its session is held against this one: the one a stage the daemon's end cut left, where it is kept, whose edits no decision names yet, and otherwise a new one.
+    const runOf = { id: workItemId, createdAt: held.item.createdAt, worktree: held.item.worktree };
+    const runKept = grantOf(role).writes === "nowhere" ? null : keptRunFiles(this.options.runDir, runOf);
+    const runBefore = grantOf(role).writes === "nowhere" ? null : (runKept ?? (await runFilesBefore(worktree)));
+    // What differs from that read is named on this one from its start, by no writer.
+    const cutRead = runKept === null ? null : await runFilesAfter(worktree, runKept);
+    const cutFiles = cutRead !== null && "edits" in cutRead ? cutRead.edits.map(({ path }) => path) : [];
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A run that "Start now" lets past it is read past it (`pastHold`).
     const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -268,15 +292,22 @@ export class ChainStageSubject {
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
     // Once the session's process has started, the stage holds its id, and once the session has named itself, its session, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session">): void => {
+    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session"> | Pick<ChainStage, "runFiles">): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       if (!chain?.stages.includes(was)) return;
       working = { ...was, ...live };
+      if (working.runFiles?.length === 0) delete working.runFiles;
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
     const holdsPid = (run: { pid?: number } | undefined): void => {
       if (run?.pid !== undefined) holds({ pid: run.pid });
+    };
+    // The files each allowed call names, by the request's id, until the agent says that the call failed.
+    const called = new Map<string, readonly string[]>();
+    const names = (): void => {
+      const named = withRunFiles([], [...called.values()].flat());
+      if (named.join("\0") !== (working.runFiles ?? []).join("\0")) holds({ runFiles: named });
     };
     let session: HeadlessSession;
     try {
@@ -292,8 +323,23 @@ export class ChainStageSubject {
       if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
       throw error;
     }
-    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
+    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null, ...(cutFiles.length === 0 ? {} : { runFilesChanged: cutFiles }) };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
+    // The adapter starts after this turn, so the read is kept before anything of the session writes.
+    if (runKept === null && runBefore !== null && !("unread" in runBefore)) keepRunFiles(this.options.runDir, runOf, runBefore);
+    // A daemon that closed keeps the read: what it leaves of the stage may be written nowhere, and the next daemon's stage names it.
+    const runNamed = (): void => {
+      if (!this.closed) dropRunFiles(this.options.runDir, workItemId);
+    };
+    // A file that another program runs is named on the working stage before the daemon answers the call that writes it, so a window shows it before the file stands. The adapter starts after this turn, so no call comes before this stands.
+    session.allowsWrite = (id, path) => {
+      called.set(id, runFilesOfCall(path, worktree));
+      names();
+    };
+    // A call that failed wrote nothing the agent knows of, so its name goes where no other call gave it. What stands at the stage's end is read from the worktree all the same.
+    session.callFailed = (id) => {
+      if (called.delete(id)) names();
+    };
     void session.started.then(holdsPid);
     void session.naming.then((id) => holds({ session: { id, account: session.account } }));
     await Promise.race([session.ended, this.closes]);
@@ -302,12 +348,18 @@ export class ChainStageSubject {
     if (this.closed) throw new ChainStop("the daemon closed");
     let left: { gave: T } | undefined;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
+    const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
     if (this.closed) throw new ChainStop("the daemon closed");
-    // The edits of `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
-    const local = envDecision(envEdited, kind, round, OWLERY_DECIDES);
-    // Whether the stage's own commit took the decision in: `after` may throw after that commit.
+    // The edits are read whether or not the stage finished: the next stage's reads before it already hold them.
+    const runDecision = runFilesDecision(runRead, kind, round, OWLERY_DECIDES);
+    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runDecision].filter((each) => each !== null);
+    // A stage whose grant writes nothing was read against no read, and leaves a kept one to the next that writes.
+    if (runBefore !== null && runDecision === null) runNamed();
+    // Whether the stage's own commit took the decisions in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
+    // The questions of the stage's answer that a commit of its own owes the record where the stage fails.
+    let asks: NewStageQuestion[] = [];
     const endedAt = (this.options.now ?? Date.now)();
     // A session that ended other than finished, and that no person, no time limit and no budget stopped, where the account it ran under now keeps a value that names the limit reached and arrived at or after the stage's start, ended at that account's usage limit, which is no failure of its work.
     // A stop by a person, by the session's time limit or by its budget stays a failure: the stop is the person's word, the daemon's own bound or the spend the person allowed, and the account's values, kept per account, may be another session's.
@@ -317,7 +369,9 @@ export class ChainStageSubject {
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
     if (failure === null) {
       try {
-        const change = stageChange(leftStepsOf(session.info.answer), questionsOfStage(kind, round, session.info.answer), role.role, local, () => {
+        const steps = leftStepsOf(session.info.answer);
+        asks = questionsOfStage(kind, round, session.info.answer);
+        const change = stageChange(steps, asks, role.role, locals, () => {
           marked = true;
         });
         const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
@@ -325,20 +379,24 @@ export class ChainStageSubject {
       } catch (error) {
         if (this.closed) throw error;
         failure = afterFailure(error);
+        // The kept commit holds the questions, and the chain's next start makes it.
+        if (error instanceof CommitKept) asks = [];
       }
+      // The stage's commit holds the decision, or what is kept of a refused one does.
+      if (marked) runNamed();
+    }
+    if (left === undefined) {
+      // A stage that failed may have committed nothing of its own, so what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit kept.
+      const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
+      if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep: limited === null ? keep : null })) runNamed();
+      // A daemon that closed during that commit stores nothing of the stage, since the next one refuses a start over what a pass listed as failed left, and reads from the kept commit what the stage came to.
+      if (this.closed) throw new ChainStop("the daemon closed");
     }
     const listed = working;
     const ended = stageEnded(withoutLive(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
-      // A stage that failed commits nothing of its own, so its edit of a `.env` file is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
-      const own = failedStageCommit(local, marked, directory);
-      if (own !== null) {
-        await this.chainCommit(held.item, own.directory, own.files, own.subject, { left: own.left }).catch((error: unknown) => {
-          console.error(`the edit of a .env file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
-        });
-      }
       // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.
       if (limited !== null) {
         const says = limitEndSays(kind, round, limited.name, limited.value, endedAt);
@@ -348,6 +406,61 @@ export class ChainStageSubject {
       throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
     return left.gave;
+  }
+
+  /**
+   * Records in the work item's record of decisions what a failed stage asked
+   * and changed on the machine that no commit holds
+   * (`stage-outcome.ts#failedStageCommit`), and gives whether it owed a
+   * decision of the kind `local`, which then stands in the record or in what
+   * is kept of its commit. The commit is kept in the run folder until it
+   * stands, as a stage's own is (`stage-commit-kept.ts`), so the chain's next
+   * start makes one the daemon's end cut and then stops with the stage's
+   * failure, `stops`. That of a stage that ended at the usage limit is not
+   * (`keep` is null): the chain rests on the limit, and the next start would
+   * stop it. A commit git or a hook refuses is logged and kept no longer:
+   * what it holds stands written in the record, for the next commit of it. It
+   * stays kept, for the chain's next start to make and go on from, where the
+   * worktree can take no commit, as with a merge under way, whose take-back
+   * takes what is written with it, and where the record does not hold all of
+   * it. Where a build owes questions alone and the worktree's record
+   * holds a change no commit holds, which a session made, the questions are
+   * written beside that change and nothing is committed: the next build is
+   * refused over the file until the person commits it. It throws nothing.
+   */
+  private async recordFailed(item: Held["item"], stage: { kind: ChainStageKind; asks: readonly NewStageQuestion[]; locals: readonly LocalDecision[]; marked: boolean; directory: string | null; stops: string; keep: CommitKeeper | null }): Promise<boolean> {
+    const { directory } = stage;
+    if (directory === null) return false;
+    const { worktree } = item;
+    const record = relative(worktree, join(directory, RECORD_FILE)).split("\\").join("/");
+    // A head git does not read is taken to hold none: a question the record holds already is not written again.
+    const committed = stage.asks.length === 0 ? null : await worktreeHead(worktree).then((head) => fileAt(worktree, head, record)).catch(() => null);
+    const asks = questionsOwed(committed ?? "", stage.asks);
+    const own = failedStageCommit(asks, stage.locals, stage.marked, directory);
+    if (own === null) return false;
+    try {
+      const place = this.placeOf(item, directory);
+      await this.turnOf(item)(async () => {
+        if (stage.kind === "build" && !own.marks && (await uncommittedPaths(worktree).catch((): string[] => [])).includes(record)) {
+          writeRecordFile(worktree, join(directory, RECORD_FILE), changedRecord(directory, own.left).after);
+          return;
+        }
+        const { before, after } = changedRecord(directory, own.left);
+        try {
+          await commitRecords({ ...place, left: own.left, ...(stage.keep === null ? {} : { keep: stage.keep }) }, own.files, own.subject, { stops: stage.stops });
+        } catch (error) {
+          const written = (): boolean => {
+            const text = repositoryFileText(join(directory, RECORD_FILE)) ?? "";
+            return addedBlocks(before ?? "", after).every((block) => addedBlockIn(text, block) !== null);
+          };
+          if (error instanceof CommitKept && (await whyNoCommit(worktree, place.branch)) === null && !this.closed && written()) dropKeptCommit(this.options.runDir, item.id);
+          throw error;
+        }
+      });
+    } catch (error) {
+      console.error(`what a failed stage of work item ${String(item.id)} asked or changed on the machine was not committed to its record: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return own.marks;
   }
 
   /**

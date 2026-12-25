@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
+import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, UNAPPROVED_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
@@ -133,6 +133,8 @@ describe("the list of the daemon's chain at the view's foot", () => {
   it("is the line of the chain's newest gate, wherever it stands among the stages", () => {
     const again = gate({ startedAt: 9000, gate: { ...RUN, command: "pnpm test" } });
     expect(gateLine(chained("running", ROUND, FAILED, again), null)).toMatchObject({ startedAt: 9000, command: "pnpm test", state: "working", stop: true });
+    // A character a person cannot see stands as its code, as in a setup's command.
+    expect(gateLine(chained("running", ROUND, gate({ gate: { ...RUN, command: "pnpm\u200b test\u202e" } })), null)?.command).toBe("pnpm⟨U+200B⟩ test⟨U+202E⟩");
     // An inspection and a ruling follow the gate that passed, and the line stays the gate's.
     expect(gateLine(chained("running", FAILED, PASSED, { ...ROUND, kind: "inspection", state: "working", endedAt: null }), null)).toMatchObject({ startedAt: 5000, state: "finished", output: true });
     expect(gateLine(chained("stopped", gate({ startedAt: 4000, state: "finished", endedAt: 4500 }), FAILED, ROUND), null)).toMatchObject({ state: "failed", text: "The command exited with code 3." });
@@ -474,9 +476,9 @@ describe("setupSection", () => {
   it("names the command the record holds, which a run again carries, and none where the record names none", () => {
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ command: "pnpm install", runAgain: true });
     // A command the file held in place of the one shown did not run, and is the one the section names now.
-    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: ".worktreesetup changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: ".worktreesetup changed after the setup was shown, so no command ran.", command: "make" });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: "The setup's command changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup's command changed after the setup was shown, so no command ran.", command: "make" });
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ command: "" });
-    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.");
+    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane, where it is your own or you have approved it in the repository's settings. Where a new worktree runs another command now, none runs, and the section names the new one.");
   });
 
   it("says how the command ended, and offers to run the setup again", () => {
@@ -484,7 +486,13 @@ describe("setupSection", () => {
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ says: "The command ended with code 3.", runAgain: true });
     // Where the daemon says why, that sentence stands in place of the code.
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 0, failure: "The setup pane ended before its command did.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup pane ended before its command did.", runAgain: true });
-    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: .worktreesetup names none.", runAgain: true });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: the setup names none.", runAgain: true });
+  });
+
+  it("says of a command the person had not approved that it did not run and how it runs later, names it, and offers to run the setup again", () => {
+    const setup = { ...RUNNING_SETUP, paneId: null, state: "succeeded" as const, endedAt: 2000, unapproved: true as const };
+    expect(setupSection({ ...LOGIN, setup }, 9000)).toMatchObject({ says: UNAPPROVED_SAYS, command: "pnpm install", runAgain: true });
+    expect(UNAPPROVED_SAYS).toBe('The command did not run, since you had not approved it. Approve it in the repository\'s settings, then press "Run setup again".');
   });
 
   it("says first that a setup the work item took ready ran ahead in a worktree the repository kept, then how the command ended", () => {

@@ -163,7 +163,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
 /** The subject of the commit of the decision that says why a stage runs again whose first answer was not committed (`cut-commit.ts#finishCut`). */
 export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
 
-/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
+/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), those of a stage that failed (`stage-outcome.ts#failedStageCommit`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
 export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage asked";
 
 /**
@@ -176,8 +176,8 @@ export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage aske
  * of line comments (`commentsSubject`) and
  * `comment-stages.ts#recordComments`, `stage-records.ts#recordFailed`, `gate-failure-stages.ts#recordFailure` and `merge-pass-stages.ts#recordMerge`, and the daemon's
  * subjects of the person's words (`word-commit.ts#wordSubject`), of a renamed branch's
- * routing (`word-commit.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of a failed
- * stage's edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
+ * routing (`word-commit.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of what a failed
+ * stage changed on the machine (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A

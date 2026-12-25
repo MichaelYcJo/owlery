@@ -22,6 +22,7 @@ import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-
 import { mergeRecordText } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
 import { AT_ONCE } from "../src/daemon/stage-commit";
+import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -494,7 +495,7 @@ describe("a stage whose record the branch holds in another text", () => {
   const QUESTION: NewStageQuestion = { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
   const asked = (on: On): string[] => on.recorded().stageQuestions.map(({ asks }) => asks);
 
-  it("of a build's questions alone is made once, is finished where a commit of the branch holds each of its blocks under another subject, and otherwise is taken back with the questions, since the build that runs again asks (#1969, H3)", async () => {
+  it("of a build's questions alone is made once, is finished where a commit of the branch holds each of its blocks under another subject, and otherwise is taken back and leaves the questions in the commit that says why, written there once where the daemon's end left them unwritten, so they get their ruling before the build runs again (#1969, H3, #2009, S5)", async () => {
     const text = withStageQuestion(STOOD, QUESTION);
     const alone = (refused: string | null = null): On => {
       const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: STAGE_QUESTIONS_SUBJECT, refused });
@@ -508,9 +509,46 @@ describe("a stage whose record the branch holds in another text", () => {
     const held = alone();
     git(held.repo, "commit", "--quiet", "--amend", "-m", "docs: by hand", "--", DECISIONS);
     expect([await held.finish(), commits(held).map(([subject]) => subject), asked(held)]).toEqual([true, ["docs: by hand"], [QUESTION.asks]]);
-    const gone = alone();
+    for (const unwritten of [false, true]) {
+      const gone = alone();
+      if (unwritten) write(gone.repo, DECISIONS, STOOD);
+      rewritten(gone);
+      expect([await gone.finish(), commits(gone).slice(1), asked(gone), gone.recorded().decisions.at(-1)?.decided]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], [QUESTION.asks], "The build of phase 1 runs again whole, since its first answer was not committed."]);
+    }
+  });
+
+  it("of what a failed stage asked and changed on the machine is made once with the stage's failure, is recorded where a commit under another subject holds its blocks, and otherwise leaves both in the commit that says why (#2009, S1, S4, S5)", async () => {
+    const text = withDecision(withStageQuestion(STOOD, { ...QUESTION, at: { stage: "fix-pass", number: 1 } }), ENV);
+    const failed = (): On => {
+      const on = cut({ texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: FAILED_STAGE_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
+      write(on.repo, DECISIONS, text);
+      write(on.repo, ROUND, OPEN);
+      return on;
+    };
+    const marks = (on: On): number => on.recorded().decisions.filter(({ kind, heavy }) => kind === "local" && heavy !== null).length;
+    const made = failed();
+    await expect(made.finish()).rejects.toThrow("The fix pass of round 1 failed: the worktree holds a loose file.");
+    expect([commits(made).slice(1), asked(made), marks(made), readKept(made.runDir, 1)]).toEqual([[[FAILED_STAGE_SUBJECT, [DECISIONS]]], [QUESTION.asks], 1, { is: "none" }]);
+    // The chain stopped with that failure already, whatever clause of a copy its stage took since, so a start since then goes on and keeps the stage as it is listed.
+    for (const clause of ["", "; Owlery took back its merge of main, and kept a copy"]) {
+      const said = failed();
+      said.state.chain = { stages: [{ ...STAGE, failure: `the worktree holds a loose file${clause}` }] } as Chain;
+      expect([await said.finish(), commits(said).slice(1), said.state.chain.stages.at(-1)?.endedAt, readKept(said.runDir, 1)]).toEqual([false, [[FAILED_STAGE_SUBJECT, [DECISIONS]]], 6, { is: "none" }]);
+    }
+    const held = failed();
+    git(held.repo, "commit", "--quiet", "--amend", "-m", "docs: by hand", "--", DECISIONS);
+    await expect(held.finish()).rejects.toThrow("the worktree holds a loose file");
+    expect([commits(held).map(([subject]) => subject), asked(held), marks(held)]).toEqual([["docs: by hand"], [QUESTION.asks], 1]);
+    const gone = failed();
     rewritten(gone);
-    expect([await gone.finish(), commits(gone).slice(1), asked(gone), gone.recorded().decisions.at(-1)?.decided]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], [], "The build of phase 1 runs again whole, since its first answer was not committed."]);
+    expect([await gone.finish(), commits(gone).slice(1), asked(gone), marks(gone)]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], [QUESTION.asks], 1]);
+  });
+
+  it("of a stage an earlier build took back with none of its questions has them committed alone once (#2009, S5)", async () => {
+    const on = cut({ applied: [], blocks: addedBlocks("", withStageQuestion("", { ...QUESTION, at: { stage: "fix-pass", number: 1 } })) });
+    write(on.repo, ROUND, OPEN);
+    byHand(on, DECISIONS, withDecision(STOOD, { kind: "local", decided: "The fix pass of round 1 runs again whole.", grounds: `Its commit was to be made on ${short(on)}. The daemon ended.`, by: "owlery" }));
+    expect([await on.finish(), commits(on).slice(1), asked(on)]).toEqual([false, [["docs: by hand", [DECISIONS]], [STAGE_QUESTIONS_SUBJECT, [DECISIONS]]], [QUESTION.asks]]);
   });
 
   it("of a merge that stands, which an earlier build took back with a commit that holds none of its questions, has them committed alone once, and stays kept where git refuses that commit (#1969, Q13)", async () => {

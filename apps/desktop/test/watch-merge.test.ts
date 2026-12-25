@@ -208,10 +208,11 @@ describe("the watch's merge of a delegated pull request", () => {
     const viewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("pr view")).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toBeUndefined();
-    // The press's first write dropped the hold, and the watch reads the pull request while the merge is asked: its read views the pull request, then waits for the press's turn.
+    expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toEqual(["dana"]);
+    // The press's first write leaves the hold (#1641's M16). Another login's request is what the watch reads while the merge is asked, so a case can tell its store: its read views the pull request, then waits for the press's turn.
     const repoViewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("repo view")).length;
     const [viewed, repoViewed] = [viewsOf(), repoViewsOf()];
+    w.gh.set("reviews", reviewsOf(["erin", "CHANGES_REQUESTED", 1]));
     w.c.send({ type: "readLists", requestId: 8 });
     // The watch's `repo view` follows the answer of its `pr view`, so the flags below are set once that view has answered.
     await w.c.until(() => (viewsOf() > viewed && repoViewsOf() > repoViewed ? true : undefined));
@@ -219,7 +220,7 @@ describe("the watch's merge of a delegated pull request", () => {
     w.gh.set("view-held-1");
     w.gh.set("view-fails-1");
     w.gh.set("merge-released");
-    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "erin" ? true : undefined));
     const before = w.c.workItem(w.first.id)?.pullRequest;
     w.gh.set("view-released-1");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
@@ -346,13 +347,12 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
 
   it("stores the pull request merged with no hold where the press's read after the merge fails, though the watch stored the release's hold while the merge was asked (H3)", async () => {
     const w = await watching((gh) => gh.set("merge-held"), {}, holding);
-    const held = () => w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
-    await held();
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBeUndefined();
     w.c.send({ type: "readLists", requestId: 7 });
-    await held();
+    await w.c.message("done", (m) => m.requestId === 7);
+    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBe("0.8.0");
     w.gh.set("view-fails-1");
     w.gh.set("merge-released");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });

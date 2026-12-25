@@ -83,9 +83,14 @@ among them, the round reads that the `answerer:` of the promise's row of
 `gaps.md` `## Not verified` opens with the kind of that party, `the person`
 for a person and `a later act, phase <N>` for an act after the merge, `<N>`
 being the number of the phase whose cell gives it the run. The open row is
-no finding, since that party takes the run after the rounds. A promise the
-code does not keep, that no test holds, that only a test which cannot fail
-holds, or whose run the build owed does not show is a finding.
+no finding, since that party takes the run after the rounds. An act that
+leaves the machine, which the cell names as the person's, is no run. Its one
+record is its step of `decisions.md`, as `skills/implement/framing.md` *A
+phase is verified by its suites, and each promise by a run on the real path*
+states, and a row of `gaps.md` missing for it is no finding. In a pane, where
+no step is written, a row whose `answerer:` opens with `the person` holds it.
+A promise the code does not keep, that no test holds, that only a test which
+cannot fail holds, or whose run the build owed does not show is a finding.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an
@@ -132,7 +137,11 @@ frame's folds, and phrasing. The records a later step acts on are those
 `agents/proofer.md` *A round reads the records a later step acts on, for
 what their reader will do with them* names. A field a check reads is the
 check's: the check that reads it refuses it where it is malformed, at the
-pull request at the latest, so a round does not read a record for it.
+pull request at the latest, so a round does not read a record for it. One
+record is the exception: a `## Rule changes` that holds no operation is not
+refused for holding none (`docs/forms/the-rule-changes.md` *Rule changes*), so
+a round reads it. A rule change it states in words of its own is a finding,
+unless it is a row of the AgenticSeal plugin's table.
 Where a record no later step acts on words a fact otherwise than the code
 does, that difference alone grounds no finding.
 
