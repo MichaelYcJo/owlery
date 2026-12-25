@@ -265,6 +265,16 @@ Each name below that this work does not add, such as `setupCommandFrom`, `setupA
   file: docs/design.ko.md
   section: 부분과 그 상태
   to: | 설정의 글 | 창이 설정의 명령과 저장소가 적은 패턴을 보여 주는 모든 자리의 형태입니다. 글 전체가 양 끝의 빈칸과 탭과 줄바꿈 없이 서고, 글 안의 줄바꿈과 탭은 그대로 섭니다. 그 밖에 사람이 볼 수 없거나 글의 순서를 뒤집는 문자는 `⟨U+202E⟩`처럼 꺾쇠 안의 코드로 섭니다. 창이 보내는 것과 승인이 담는 것은 글 그 자체입니다. | — | — | — | — | — |
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: which the run takes back as it leaves the view `machine`.
+  to: which the run takes back as it leaves the view `machine`. After the view `settings`, the run takes the view `settings-setup`: the same settings scrolled to their end, with a command and a pattern of the person's own typed and not saved, the approval's box clear, and the code of the command's last character, which has no width, under the field.
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 실행이 뷰 `machine`을 떠날 때 승인을 거둡니다.
+  to: 실행이 뷰 `machine`을 떠날 때 승인을 거둡니다. 뷰 `settings` 다음에 실행은 뷰 `settings-setup`을 찍습니다. 같은 설정을 끝까지 내리고, 사람이 정하는 명령과 패턴을 저장하지 않고 친 모습입니다. 승인 박스는 비어 있고, 명령 끝에 있는 너비 없는 문자의 코드가 칸 아래에 섭니다.
 
 ## Statements of a rewritten fact
 

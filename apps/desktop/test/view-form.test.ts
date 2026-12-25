@@ -131,7 +131,7 @@ describe("planLine", () => {
     expect(planLine({ ...PLAN, held: null }, "/r/project", "").branch).toEqual([{ text: "owlery/amber-heron", fact: true }]);
   });
 
-  it("names the setup the repository's two files name: the copy where .worktreeinclude stands, and the command .worktreesetup holds", () => {
+  it("names the setup the plan names: the copy of ignored files, and the command that runs with whose it is", () => {
     expect(planLine({ ...PLAN, setupCommand: "pnpm install\n", includes: true }, "/r/project", "").setup).toBe("Copies the ignored files the setup names from the main checkout. Then runs the repository's setup command: pnpm install");
     expect(planLine({ ...PLAN, setupCommand: "pnpm install\n" }, "/r/project", "").setup).toBe("Then runs the repository's setup command: pnpm install");
     // A command the person has not approved is asked about in its own place, so this line promises no run of it.

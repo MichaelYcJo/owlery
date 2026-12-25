@@ -35,7 +35,7 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, readySettings } from "./screenshots-ready";
+import { keepNoneReady, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { HeldView } from "./screenshots-held";
 import type { UpdateView } from "./screenshots-update";
@@ -598,6 +598,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
   settings: () => readySettings(show.inbox, openSettings),
+  "settings-setup": () => ownSettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -864,6 +865,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   settings: async () => {
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
+  },
+  // The setup typed is saved nowhere, so every other view draws the scene's own.
+  "settings-setup": async () => {
+    await leave.settings?.();
   },
   accounts: async () => {
     await app.click("#accounts-close");

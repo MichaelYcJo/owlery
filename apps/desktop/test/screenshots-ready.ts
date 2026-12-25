@@ -8,7 +8,8 @@
 // place `ready`, and the leave of `machine` turns keeping off again, and takes
 // the approval of the command back, so every other view, the form that asks
 // about the command among them, and the next appearance's `settings`, draws
-// the scene as before.
+// the scene as before. The view `settings-setup` types a setup of the person's
+// own (#1094) into the same settings and saves none of it.
 import type { HeavyQueued } from "../src/shared/protocol-machine";
 import { pressRefresh } from "./refresh-press";
 import { app, listed } from "./screenshots-app";
@@ -44,6 +45,28 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await open();
   // A base in the menu besides the default branch comes with the plan alone. The rest is what the lists already say at the first frame.
   await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(`The repository's setup command: ${SETUP_FILES[".worktreesetup"].trim()}`)} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
+}
+
+/**
+ * The view `settings-setup`: the inbox in front, the repository's settings
+ * opened, a command and a pattern of the person's own typed, and the dialog
+ * scrolled to its end. The command ends with a character of no width, whose
+ * code stands under the field.
+ */
+export async function ownSettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
+  await inbox();
+  await open();
+  await app.until(`!document.getElementById("settings-patterns-part").hidden && !document.getElementById("settings-command-field").hidden`, "the repository's command and patterns in the settings");
+  await app.evaluate(`(() => {
+    for (const [id, text] of [["settings-own-command", "pnpm install --prefer-offline\\npnpm build\\u200b"], ["settings-own-patterns", ".npmrc"]]) {
+      const field = document.getElementById(id);
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    document.getElementById("settings-own-patterns-says").scrollIntoView({ block: "end" });
+    document.getElementById("settings-dialog").scrollTop = document.getElementById("settings-dialog").scrollHeight;
+  })()`);
+  await app.until(`document.getElementById("settings-command").disabled && document.getElementById("settings-own-command-says").textContent.includes("U+200B")`, "the approval's box off and the code of the command's last character");
 }
 
 /** The leave of the view `machine`, after its own: keeping turned off for the scene's repository and the approval of its command taken back, once the daemon lists no heavy command at the place `ready`. */
