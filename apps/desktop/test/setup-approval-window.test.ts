@@ -42,11 +42,11 @@ describe("the approval of a repository's setup command in the built app", () => 
   const closed = (dialog: string): Promise<void> => app.until(`!document.getElementById("${dialog}").open`, `${dialog} closed`);
   const SETUP_SAYS = `document.querySelector("#view-detail section.setup .setup-says")?.textContent`;
 
-  /** Opens the form on the repository, and gives the folder its plan names. */
+  /** Opens the form on the repository, and gives the folder its plan names. A form that holds the folder from its last opening asks its one plan by itself, and typing it again would ask another later, which would show a changed command before the press that a case reads. */
   const openForm = async (): Promise<string> => {
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, "the form");
-    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(made.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("work-item-kind").value = "shell"; document.getElementById("work-item-kind").dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await value(`(() => { const field = document.getElementById("work-item-repo"); if (field.value !== ${JSON.stringify(made.repo)}) { field.value = ${JSON.stringify(made.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); } document.getElementById("work-item-kind").value = "shell"; document.getElementById("work-item-kind").dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await app.until(`document.getElementById("work-item-worktree").textContent !== ""`, "the plan of the folder");
     return value<string>(`document.getElementById("work-item-worktree").textContent`);
   };
