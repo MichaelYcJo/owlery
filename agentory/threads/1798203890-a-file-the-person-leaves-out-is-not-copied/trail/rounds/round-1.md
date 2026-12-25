@@ -31,6 +31,12 @@ A pattern with `!` that matches many files inside a large folder, such as `!*.ma
 
 A smaller wait needs code, which this finding does not ask of the pass: one `cp` for all the parts that share a folder took 3.6 s where one `cp` for each took 9.8 s, over the same 2,170 paths and without the staging. Staging, a refusal over what already stands, and the error each path is listed with would all have to stay.
 
+```aicd
+verdict: fixed 23fcaaae8a7e1dd3744d05a180cd4f57cf320454
+answer: C2 of the plan states the measured wait in place of "seconds longer", and that a new work item is listed only after the copy. The changelog has a paragraph of its own on it, in the pass's words: what a person sees and which pattern avoids it. Text alone, and no code changed. Commit ddc5c2c832aebbb61f5768d30fe362d02035b82a takes the two nits: row S10, and the permissions of the folders made above a copied path in *Operational impact* and the changelog. `trail/phases/phase-1.md` still tells row S10 as it read at its own commit, and stands.
+location: `agentory/threads/1798203890-a-file-the-person-leaves-out-is-not-copied/frame/plan.md`, `agentory/threads/1798203890-a-file-the-person-leaves-out-is-not-copied/frame/design.md`, `agentory/threads/1798203890-a-file-the-person-leaves-out-is-not-copied/changelog.md`
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. A left-out file reached no worktree through any line the round tried on the real copy: a space inside a name and an escaped one at its end, an escaped star, a name that ends with a backslash, a line that ends with a backslash before another line, a byte-order mark, CRLF, a last line with a bare carriage return or no line end, another case of ASCII letters, both spellings of a Korean file and folder name in both directions and with `core.precomposeunicode` off, names that open with `!`, `#`, `:`, `:(top)` and `-`, a newline in a name, a clone inside a named folder, a nested `.gitignore` that takes the file back, a folder whose name ends with `.asar` read under Electron, and the fallback copy where `cp` fails. Over 370 random repositories the files given equalled what a separate reading by `git ls-files` gives, with the person's lines and without. A named folder that git ignores in part gave its ignored files and no other.
