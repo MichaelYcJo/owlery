@@ -318,12 +318,12 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held`, `changesHold` and `releaseHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold` and `personHold`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, releaseHold: _release, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
+function afterRead({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
   return rest;
 }

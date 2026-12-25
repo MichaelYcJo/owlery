@@ -89,7 +89,9 @@ function environment(): Record<string, string> {
  * commits of `main` the head lacks on the remote with the tip of `main`
  * there, and the reviews of a pull
  * request from `reviews`, or none; and `pr merge`, which
- * fails with the words `refuse-<number>` holds where it stands, and otherwise
+ * fails with the words `refuse-<number>` holds where it stands, has each
+ * `pr view` of the number fail from then on where `lost-<number>` stands,
+ * until `view-fails-<number>` is taken away, and otherwise
  * makes the merge commit on the remote's `main` as GitHub's merge does and
  * notes `merged <number>`. A branch's name stands in a file's name with `_` for each
  * `/`. The next call fails with the words `fail` holds, once, and the next
@@ -122,12 +124,13 @@ function closeGh(base: string, remote: string) {
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ] && [ -e "$d/base-again-fails-$n" ]; then cat "$d/base-again-fails-$n" >&2; exit 1; fi',
       '    if [ "$5" = baseRefName ] && [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; exit 0; fi',
+      '    if [ -e "$d/view-fails-$n" ]; then echo "HTTP 504" >&2; exit 1; fi',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
       '    s=OPEN; mc=null; if [ -e "$d/closed-$n" ]; then s=CLOSED; elif [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$r" ;;',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
-      '  "pr merge") n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
+      '  "pr merge") n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
       '    t=$(git -C "$R" merge-tree --write-tree "$main" "$tip") && m=$(git -C "$R" commit-tree "$t" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
@@ -388,6 +391,20 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again.");
     w.gh.drop("refuse-80");
     await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("says that Owlery does not know what became of the release's merge while no read of its pull request answers, though later reads of the close fail, asks no second merge, and closes the release once a read says GitHub merged it (#1641, M4, M8)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("lost-80") });
+    const unread = "Owlery does not know whether GitHub merged the pull request, since its read after the merge failed, and reads it again: gh pr view exited with code 1: HTTP 504.";
+    await w.release("0.8.0", (release) => release.close?.says === unread);
+    const from = w.gh.calls().length;
+    await w.c.until(() => (w.gh.calls().slice(from).filter((call) => call.startsWith(`pr view ${urlOf(80)}`)).length >= 3 ? true : undefined));
+    const said = w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []) : [])).at(-1);
+    expect([said?.state, said?.close?.says]).toEqual(["closing", unread]);
+    w.gh.drop("view-fails-80");
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    expect(closed.close).toMatchObject({ mergeCommit: w.remoteAt("refs/heads/main"), tagged: true, says: null });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toHaveLength(1);
   });
 
   it("reads the release's work and the pull requests open into its branch again before its merge, and merges nothing while a pull request opened into the branch after the release's own is open (round 1's finding 4)", async () => {

@@ -35,11 +35,11 @@ import type { FailedCheck, PullRequest } from "../shared/protocol-github";
 import { eventKey, failuresAfter, failuresCarried, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
-import { type CheckOutputRead, type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
+import { type CheckOutputRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import { type ChainBase, recordedBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
-import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
+import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { TurnRead } from "./base-bring-up";
@@ -60,14 +60,13 @@ import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type View
 import type { MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
-import { readBaseTip } from "./base-tip";
-import { readHeadRuns, readRunUnended } from "./head-runs";
-import { readMergeMethod } from "./merge-method";
-import { readMergeReviews } from "./merge-reviews";
+import { WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "./merge-end";
+import { readRunUnended } from "./head-runs";
+import { readForMerge } from "./merge-reads";
 import { type MergeTurn, MergeTurns, mergeOrder } from "./merge-turns";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
-import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "./pull-request-watch";
+import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
@@ -148,7 +147,7 @@ export class PullRequestSubject {
   // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate: null where the shell printed none.
   private gatePath: Promise<string | null> | undefined;
   watchTimer: NodeJS.Timeout | undefined;
-  // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
+  // Each merge the watch asked of GitHub that no read has found merged, by the work item's id: the head and the checks it was asked at, the hold it left, and how its call ended while no read of the pull request has answered since. A merge is asked again only once a read has answered and the head or the checks changed (`mergeRead`).
   private readonly mergeAsks = new Map<number, MergeAsk>();
   /** The turns of the daemon's merges into each base, the watch's and a person's press of "Merge" (`daemon-merge-pull-request.ts`), so one merge into a base is asked at a time. */
   readonly mergeTurns = new MergeTurns();
@@ -480,11 +479,12 @@ export class PullRequestSubject {
    * (`settleFailures`), and notes the outputs owed for the turn's end, and
    * the comments read where the `updatedAt` its call gave owes one
    * (`daemon-pull-request-comments.ts#commentsDue`). The
-   * next read is due after `prPollMs` while the checks are pending or
-   * GitHub's head is not the pushed commit, and after `prRestPollMs`
-   * otherwise. Where the call fails or its answer does not read, the stored
+   * next read is due after `prPollMs` while the checks are pending,
+   * GitHub's head is not the pushed commit or no read has said what became of
+   * a merge Owlery asked, and after `prRestPollMs`
+   * otherwise (`waitAfter`). Where the call fails or its answer does not read, the stored
    * pull request keeps what the last read gave, its `failure` holds the
-   * sentence that says why, and the next read is due after `prRestPollMs`.
+   * sentence that says why, and the next read is due as `waitAfter` gives it.
    * The bring-up counts such a call too (`BringUpSubject.onUnanswered`), and `held` may gain or lose its sentence on the base's turn there (`heldAfter`).
    * That wait counts from this read whether or not the read stores what it
    * gave, since it asked GitHub. A read that ends while the work item's chain runs stores nothing and sets no wait: where the run set none either, the turn at its end reads again a pull request the watch still follows. Where `ClientsSubject.readOutside` made every pull request
@@ -521,17 +521,17 @@ export class PullRequestSubject {
         throw error;
       });
       updatedAt = updated;
-      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, changesHold: ____, releaseHold: ________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
+      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, whether that hold is the person's, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, changesHold: ____, releaseHold: ________, personHold: _________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
       read = await this.followHead(held, read, cli);
       if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, runner, cli, turn);
       ({ read, owed } = this.judgeFailures(item.id, before.failedChecks, read));
-      wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+      wait = this.waitAfter(item.id, read.checks === "pending" || read.head !== read.pushed);
     } catch (error) {
-      read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
-      wait = this.options.prRestPollMs ?? PR_REST_POLL_MS;
+      read = { ...before, failure: failedLine(error) };
+      wait = this.waitAfter(item.id, false);
     }
     if (this.closed) return false;
     read = this.bringUp.heldAfter(item.id, read);
@@ -546,6 +546,11 @@ export class PullRequestSubject {
     this.settleFailures(item.id, read.failedChecks ?? [], owed);
     if (updatedAt !== undefined) this.comments.readStored(item.id, read, ghFolder(held), updatedAt);
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+  }
+
+  /** How long the watch waits before it reads the work item's pull request again: the shorter wait where the read gave a reason to (`soon`), and while no read has said what became of a merge Owlery asked, and the rest wait otherwise. */
+  private waitAfter(workItemId: number, soon: boolean): number {
+    return soon || this.mergeAsks.get(workItemId)?.unread !== undefined ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
   }
 
   /**
@@ -644,7 +649,7 @@ export class PullRequestSubject {
    * of the pull request's base (`merge-turns.ts`): `turn` where the work item
    * took one of that base as the watch's turn started, and one it takes
    * otherwise, which it ends once the merge has ended. In its turn it reads of
-   * GitHub what the merge takes (`mergeReads`), and gives it to `mergeOwed`
+   * GitHub what the merge takes (`merge-reads.ts#readForMerge`), and gives it to `mergeOwed`
    * with that release's hold asked again, so a work item a release holds is not
    * brought up to its base.
    * Where that holds the merge on the base's tip, the hold stored is the one
@@ -657,14 +662,20 @@ export class PullRequestSubject {
    * ends the reads of the clone. Where the merge is owed, it asks it with the
    * last look in the worktree's turn (`merge-ask.ts#askMerge`), where the
    * chain that runs and any change of the route that waits for its commit
-   * stand in the way, and reads the pull request again where
-   * the merge went through. Where the base moved or its read failed, the pull
+   * stand in the way. Once that call of the merge has ended, whatever it
+   * answered, it reads the pull request again in the same turn of the base,
+   * and that read says what became of the merge (`merge-end.ts#mergeBecame`):
+   * it gives the pull request merged or closed as that read gave it, or, where
+   * it is still open, the hold that says so, with `personHold` where the call
+   * did not end with 0. Where that read fails, the hold says that Owlery does
+   * not know, and the next read of the pull request that answers judges how
+   * the call ended, before any merge is asked again (`askBefore`). Where the base moved or its read failed, the pull
    * request given holds that read's sentence in `held`, and where the act
    * asked no merge none is
    * noted as asked, so the next read of the watch judges it again. A merge asked once at a head with the checks GitHub
-   * listed is not asked again until the head or the checks change, whether
-   * it went through or not (`mergeAsks`). The pull request given holds in
-   * `held` why the merge was not owed, or why the call did not go through,
+   * listed that left the pull request open is not asked again until the head or
+   * the checks change (`mergeAsks`). The pull request given holds in
+   * `held` why the merge was not owed, or what became of the call that left it open,
    * or that the worktree's folder is gone, before any read of git,
    * and holds none where nothing was asked of Owlery, something is under way
    * in the worktree, the head moved or the merge waits; and
@@ -705,10 +716,10 @@ export class PullRequestSubject {
     }
     const found: TurnRead = given.destination === OPEN_PULL_REQUEST && given.chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const at = { head: viewed.head, unended: () => readRunUnended((group, call, args) => ghCall(cli, group, call, args), viewed.head) };
-    const asked = mergeTurn(owed, head, viewed, this.mergeAsks.get(item.id));
+    const asked = mergeTurn(owed, head, viewed, this.askBefore(item.id, viewed));
     if ("holds" in asked) {
       await this.bringUp.onRead(item.id, found, at);
-      return asked.holds === null ? read : { ...read, held: asked.holds, ...(asked.release === undefined ? {} : { releaseHold: asked.release }) };
+      return asked.holds === null ? read : { ...read, held: asked.holds, ...(asked.release === undefined ? {} : { releaseHold: asked.release }), ...(asked.personHold === undefined ? {} : { personHold: asked.personHold }) };
     }
     // A turn of another base, as where the pull request's base changed on GitHub since the store, holds no merge of this one.
     const mine = turn?.base === viewed.base ? turn : this.mergeTurns.take(repository.folder, viewed.base);
@@ -716,7 +727,7 @@ export class PullRequestSubject {
     try {
       await mine.ready;
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
-      const reads = await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods);
+      const reads = await readForMerge((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), viewed, head, (given.facts as RepositoryFacts).methods);
       const owing = mergeOwed({ ...given, releaseHold: releaseHold(), reads });
       // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       await this.bringUp.onRead(item.id, found, owing.owed === false && owing.tip === true ? null : at);
@@ -726,32 +737,32 @@ export class PullRequestSubject {
       const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => (this.chains.has(item.id) || (this.store.workItem(item.id)?.item.routeChange ?? null) !== null ? "waits" : null), releaseHold });
       if (end.is === "base") return { ...read, held: end.why };
       if (end.is === "release") return { ...read, held: end.hold.says, releaseHold: end.hold.release };
-      if (end.is === "refused") {
-        const why = mergeRefusedSays(end.error);
-        this.mergeAsks.set(item.id, { asked: asked.reads, held: why });
-        return { ...read, held: why };
-      }
       // The worktree is busy, the chain runs, a change of the route waits for its commit or the head moved: no merge was asked, so the next read judges again.
-      if (end.is !== "merged") return read;
+      if (end.is !== "merged" && end.is !== "refused") return read;
+      // The daemon's close ended the call or comes before the read after it: nothing is stored of the merge, and the next daemon reads the pull request before any call.
+      if (this.closed) return read;
+      const call = { head, base: viewed.base, required: reads.method.why === null ? (reads.method.required ?? []) : [], failed: end.is === "refused" ? failedLine(end.error) : null };
+      const became = await mergeBecame(() => viewPullRequest(cli, viewed.url), call, WATCH_ASKS_AGAIN);
+      if (became.is === "merged" || became.is === "closed") {
+        this.mergeAsks.delete(item.id);
+        const { inspected: _, ...after } = became.after;
+        return { ...read, ...after };
+      }
+      const { held, personHold } = became;
+      this.mergeAsks.set(item.id, { asked: asked.reads, held, ...(personHold === undefined ? {} : { personHold }), ...(became.is === "unread" ? { unread: call } : {}) });
+      return { ...read, held, ...(personHold === undefined ? {} : { personHold }) };
     } finally {
       mine.end();
     }
-    this.mergeAsks.set(item.id, { asked: asked.reads, held: null });
-    try {
-      const { inspected: _, ...merged } = await viewPullRequest(cli, viewed.url);
-      return { ...read, ...merged };
-    } catch {
-      // The next read of the watch reads the merged pull request.
-      return read;
-    }
   }
 
-  /** What the watch reads of GitHub for a merge of the pull request `viewed` into its base at `head` (`chain/pull-request.ts#MergeReads`), through the person's `gh` in the worktree, four reads at once: the pull request's reviews, a call for each page (`merge-reviews.ts#readMergeReviews`), the rules on the base, given the repository's methods (`merge-method.ts#readMergeMethod`), the runs of GitHub's Actions on the head (`head-runs.ts#readHeadRuns`) and how the head compares with the base (`base-tip.ts#readBaseTip`). None throws: a call that fails gives a hold with its sentence. */
-  private async mergeReads(cli: GitHubCli, viewed: Pick<Viewed, "url" | "number" | "base">, head: string, methods: RepositoryMethods): Promise<MergeReads> {
-    const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
-    const { base } = viewed;
-    const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, viewed.number), readMergeMethod(ask, base, methods), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
-    return { reviews, method, runs, tip };
+  /** The merge the watch asked of the work item before, judged now by the read `viewed`, which found the pull request open, where no read had answered since its call (`merge-end.ts#openAfter`), or undefined where it asked none. */
+  private askBefore(workItemId: number, viewed: Viewed): MergeAsk | undefined {
+    const ask = this.mergeAsks.get(workItemId);
+    if (ask?.unread === undefined) return ask;
+    const judged: MergeAsk = { asked: ask.asked, ...openAfter(ask.unread, viewed, WATCH_ASKS_AGAIN) };
+    this.mergeAsks.set(workItemId, judged);
+    return judged;
   }
 
   /**
@@ -798,7 +809,7 @@ export class PullRequestSubject {
     }
     const current = this.store.workItem(item.id)?.item;
     if (this.closed || current === undefined || !lookedFor(current, this.watchReads.chainRuns)) return false;
-    const wait = found.checks === "pending" || found.head !== found.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+    const wait = this.waitAfter(item.id, found.checks === "pending" || found.head !== found.pushed);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its events stand with their `since`, their output and their `taken`, as the stage and the press carry them (`storeRead`).

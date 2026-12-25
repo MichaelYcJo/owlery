@@ -23,7 +23,7 @@ import { routeRows } from "../src/daemon/routing-declaration";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
-import { mergeRefusedSays } from "../src/daemon/pull-request-watch";
+import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -699,12 +699,12 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const create = stood.gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
-    // The stand-in's own view says the pull request goes into main, whose hold is `mergeOwed`'s, until the case answers with a view into release/x, the base the person chose. The words of the hold of a refused merge, and that a merge is asked again only once the head or the checks change, are `pull-request-watch.ts#mergeRefusedSays`'s and `#mergeTurn`'s, whose cases read them.
+    // The stand-in's own view says the pull request goes into main, whose hold is `mergeOwed`'s, until the case answers with a view into release/x, the base the person chose. The words of the hold of a refused merge are `merge-end.ts#openAfter`'s, and that a merge is asked again only once the head or the checks change is `pull-request-watch.ts#mergeTurn`'s, whose cases read them.
     const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
     const at = head(a.worktree);
     stood.gh.answer("merge", { err: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)\n", exit: 1 });
     stood.gh.answer("view", viewAt(at));
-    const refused = mergeRefusedSays(new Error("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"));
+    const refused = `Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest). ${WATCH_ASKS_AGAIN}`;
     expect(await c.until(() => (held() === refused ? held() : undefined))).toBe(refused);
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const seen = views();

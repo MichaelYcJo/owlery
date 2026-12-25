@@ -17,21 +17,23 @@
 // reads the pull request's base again (`base-again.ts#readBaseAgain`), as its
 // last read of GitHub, against the base the caller judged; and it calls `gh pr
 // merge` with the method and `--match-head-commit` at the head the caller
-// read, with no call of `gh` between that read and the merge. It ends the turn
-// whatever came of those steps, once each read it began in the turn has
-// settled, and reads the pull request again where the merge went through.
-// Where a step holds, no later step runs. It stores nothing and keeps no
-// sentence: the caller keeps what it gives.
+// read, with no call of `gh` between that read and the merge. Once that call
+// has ended, whatever it answered, it reads the pull request again in the
+// turn, and that read says what became of the merge (`merge-end.ts`, #1641).
+// It ends the turn whatever came of those steps, once each read it began in
+// the turn has settled. Where a step holds, no later step runs. It stores
+// nothing, and keeps in the memory the caller gives it the call that left the
+// pull request open: the caller keeps the sentence it gives.
 import type { GhRead } from "./check-output";
 import { readBaseAgain } from "./base-again";
 import { type BaseTip, readBaseTip } from "./base-tip";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
 import { readHeadRuns } from "./head-runs";
+import { type MergeCalls, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
 import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import type { MergeTurns } from "./merge-turns";
-import { mergeRefusedSays } from "./pull-request-watch";
 
 /** The caller's judgment of the reads the merge makes in its turn: the merge owed with its method, or not owed with the sentence of the hold. `read` stands for an answer that asks for the reads again, which a judgment given the reads does not give, and holds the merge with no sentence. */
 export type MergeJudged = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
@@ -44,19 +46,21 @@ export interface DelegatedMerge {
   cli: GitHubCli;
   /** The turns of the merges into each base, which the watch's merges and a person's press of "Merge" take too. */
   turns: Pick<MergeTurns, "take">;
-  /** The pull request as the caller's view read and judged it: its address, its number, the base it judged and the head the merge names. */
-  pullRequest: Pick<Viewed, "url" | "number" | "base" | "head">;
+  /** The calls of these merges the daemon made before (`merge-end.ts#MergeCalls`), which every read of a release's close is given. */
+  calls: MergeCalls;
+  /** The pull request as the caller's view read and judged it: its address, its number, the base it judged, the head the merge names, and its checks. */
+  pullRequest: Pick<Viewed, "url" | "number" | "base" | "head" | "list" | "listCount">;
   /** Judges the reads of the turn. */
   judge: (reads: MergeReads) => MergeJudged;
   /** What of the commits of the base that the head lacks holds the merge, as one sentence, or null where they change nothing and the merge goes on over them (`base-adds-nothing.ts#baseChangeSays`). It is asked in the turn, only where GitHub's comparison read and says the head lacks some, with the commit it names as the base's tip, or none where it names none, and never throws. A merge given none is held on any commit the head lacks. */
   lacked?: (tip: string | undefined) => Promise<string | null>;
 }
 
-/** How a delegated merge ended: the merge went through, with the pull request as GitHub read it again after; or no merge went through, with the sentence of what held it or of GitHub's refusal, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
+/** How a delegated merge ended: Owlery asked it and GitHub reads the pull request merged after the call, as that read gave it; or no read found it merged, with the sentence of what held it or of what became of the call, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
 export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null };
 
-/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again. A call of `gh` that throws in the reads of the turn, `gh repo view` or a read of the pull request again after the merge, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
-export async function delegatedMerge({ folder, cli, turns, pullRequest, judge, lacked }: DelegatedMerge): Promise<DelegatedMergeEnd> {
+/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again, and judges what became of the call from the read after it. One that GitHub took a merge of at the same head and checks, and that the caller's view reads open still, is asked no second one; one whose call did not end well is asked again at the caller's next read, which has read it open first. A read after the call that fails gives the sentence that Owlery does not know, which `calls` keeps. A call of `gh` that throws in the reads of the turn, `gh repo view`, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
+export async function delegatedMerge({ folder, cli, turns, calls, pullRequest, judge, lacked }: DelegatedMerge): Promise<DelegatedMergeEnd> {
   const { url, number, base, head } = pullRequest;
   const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
   const readTip = async (): Promise<BaseTip> => {
@@ -65,10 +69,15 @@ export async function delegatedMerge({ folder, cli, turns, pullRequest, judge, l
     const why = await lacked(tip.tip);
     return why === null ? { holds: true, why: null } : { ...tip, why };
   };
+  // The caller has just read the pull request open.
+  const asks = asksAt(head, pullRequest);
+  calls.answered(url);
+  if (calls.took(url, asks)) return { asked: false, says: openAfter({ head, base, required: [], failed: null }, pullRequest, null).held };
+  const closed = (): boolean => cli.ended?.aborted === true;
   const turn = turns.take(folder, base);
   try {
     await turn.ready;
-    if (cli.ended?.aborted === true) return { asked: false, says: null };
+    if (closed()) return { asked: false, says: null };
     const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readTip()] as const;
     // `Promise.all` throws at the first read that fails, while the others' processes still run.
     const [reviews, method, runs, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
@@ -77,13 +86,20 @@ export async function delegatedMerge({ folder, cli, turns, pullRequest, judge, l
     // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge.
     const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), url, base);
     if (!again.stands) return { asked: false, says: again.why };
+    let failed: string | null = null;
     try {
       await mergePullRequest(cli, url, owing.method, head);
     } catch (error) {
-      return { asked: false, says: mergeRefusedSays(error) };
+      failed = failedLine(error);
     }
+    // The daemon's close ended the call or comes before the read after it: the next daemon reads the pull request before any call.
+    if (closed()) return { asked: false, says: null };
+    const became = await mergeBecame(() => viewPullRequest(cli, url), { head, base, required: method.why === null ? (method.required ?? []) : [], failed }, null);
+    if (became.is === "merged") return { asked: true, after: became.after };
+    if (became.is === "closed") return { asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it." };
+    calls.keep(url, { asks, took: failed === null, unread: became.is === "unread" ? became.held : null });
+    return { asked: false, says: became.held };
   } finally {
     turn.end();
   }
-  return { asked: true, after: await viewPullRequest(cli, url) };
 }

@@ -102,7 +102,11 @@ const delegatedWork = world(delegatedCleared);
  * `base-again-<number>` holds where it stands, taking the file away either
  * way. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
- * `merged <number>`. `repo view` gives every method allowed and merge as the
+ * `merged <number>`; but it fails with the words `refuse-<number>` holds and
+ * merges nothing where that stands, ends well with nothing merged where
+ * `took-<number>` stands, and fails though it merged where `cut-<number>`
+ * stands, and where `lost-<number>` stands each `pr view` of the number fails
+ * from then on, until `view-fails-<number>` is taken away. `repo view` gives every method allowed and merge as the
  * person's default; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
@@ -147,7 +151,9 @@ function mergeGh(base: string) {
       `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(git rev-parse HEAD)" "$b" "$r" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
+      '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
+      '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
+      '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "pr list") echo "[]" ;;',
       `  "api graphql") case "$*" in *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',

@@ -1,6 +1,7 @@
 // layer: logic
 // The method of a merge into a base (`src/daemon/merge-method.ts`, #918's H1):
 // which method the repository and the rules on the base's branch both allow,
+// the status checks those rules require (#1641's M3),
 // the person's default among them, what `gh repo view` gives of the
 // repository's methods, and the call of the person's `gh` that reads the
 // rules, given here as a function that answers each call and notes it, so no
@@ -81,6 +82,13 @@ describe("the read of the rules on the base through the person's gh (H1)", () =>
   it("reads the list of methods of a pull request rule alone, and no list another type of rule holds", async () => {
     const other = { type: "merge_queue", parameters: { allowed_merge_methods: ["rebase"] } };
     expect(await readMergeMethod(gh({ [RULES("dev")]: [other] }), "dev", repository("merge"))).toEqual({ method: "merge", why: null });
+  });
+
+  it("gives each status check the rules require, with the one app a rule counts it from, beside the method, and leaves out an entry that names no check and a rule of another type (#1641, M3)", async () => {
+    const required = (type: string, checks: unknown) => ({ type, parameters: { required_status_checks: checks } });
+    const answer = [rule(["squash"]), required("required_status_checks", [{ context: "check", integration_id: 15368 }, { context: "records" }, { integration_id: 1 }, "x"]), required("required_status_checks", [{ context: "lint", integration_id: null }]), required("other", [{ context: "no" }]), required("required_status_checks", "x")];
+    expect(await readMergeMethod(gh({ [RULES("dev")]: answer }), "dev", repository("squash"))).toEqual({ method: "squash", why: null, required: [{ context: "check", app: 15368 }, { context: "records", app: null }, { context: "lint", app: null }] });
+    expect(await readMergeMethod(gh({ [RULES("dev")]: [rule(["rebase"]), answer[1]] }), "dev", repository("squash", ["squash"]))).toMatchObject({ method: null });
   });
 
   it("limits the methods to those the repository allows, and takes the first of them where the person has no default", async () => {

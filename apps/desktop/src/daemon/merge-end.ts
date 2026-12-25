@@ -1,0 +1,111 @@
+// What became of a merge a person gave Owlery, once its call of `gh pr merge`
+// has ended (#1641's `frame/design.md` M1 to M4 and M7): a read of the pull
+// request after the call says it, whatever `gh` answered, since a call that
+// passed its time limit may have merged the pull request and one that ended
+// well may have left it open, as where a merge queue takes it. The watch's
+// merge (`daemon-pull-request.ts#PullRequestSubject`) and the merges of a
+// release's close (`release-merge.ts#delegatedMerge`) both take the judgment
+// here and its sentences. The judgment calls nothing but the read it is given,
+// stores nothing and reads no clock.
+import type { PullRequest } from "../shared/protocol-github";
+import type { Viewed } from "./github";
+import type { RequiredCheck } from "./merge-method";
+
+/** How one call of `gh pr merge` ended, with what the judgment of it reads: the head it named, the base it merges into, the status checks the base's rules require as the merge's turn read them, and why it did not end well, or null where it ended with 0. */
+export interface MergeCall {
+  head: string;
+  base: string;
+  required: readonly RequiredCheck[];
+  failed: string | null;
+}
+
+/** The hold of a call no read has found merged, and whether it waits for the person (`PullRequest.personHold`). */
+export interface OpenAfter {
+  held: string;
+  personHold?: "call";
+}
+
+/** What a read after a call found: the pull request merged or closed, as that read gave it; still open, with its hold; or nothing, with the hold that says so, where the read failed. */
+export type MergeBecame = { is: "merged"; after: Viewed } | { is: "closed"; after: Viewed } | ({ is: "open" } & OpenAfter) | ({ is: "unread" } & OpenAfter);
+
+/** What the hold of a work item's merge that GitHub did not make ends with: when Owlery asks again, and the person's own way before that. */
+export const WATCH_ASKS_AGAIN = `Owlery asks again once the head or the checks change, and "Merge" in the work item's view asks at once.`;
+
+/** The first line of a thrown value, with no full stop at its end. */
+export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
+
+/** The head and the checks a merge is asked at, as a key: a merge that left the pull request open is asked again only once they change. */
+export const asksAt = (head: string, viewed: Pick<PullRequest, "list" | "listCount">): string => JSON.stringify([head, viewed.list, viewed.listCount]);
+
+/** Names in backticks, one after the other. */
+const named = (checks: readonly RequiredCheck[]): string => [...new Set(checks.map(({ context }) => `\`${context}\``))].join(", ");
+
+/**
+ * What the reads show of the checks the base's rules require, as one sentence,
+ * or null where they show nothing: each required check that the pull request's
+ * checks at the call's head hold no passed, skipped or neutral run of; and
+ * where none is missing so, each that a rule counts from one app alone, since
+ * the read of the checks does not say which app a run came from. A read at
+ * another head shows nothing of the call's, and a list that GitHub's count
+ * passes may leave a passed run out, so a check it does not hold is not
+ * called missing.
+ */
+function requiredSays({ head, base, required }: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">): string | null {
+  if (after.head !== head || required.length === 0) return null;
+  const lets = new Set(after.list.filter(({ state }) => state === "passed" || state === "skipped" || state === "neutral").map(({ name }) => name));
+  const missing = required.filter(({ context }) => !lets.has(context));
+  if (missing.length > 0) return after.listCount > after.list.length ? null : `The rules on ${base} require ${named(missing)}, of which GitHub lists no passed run at the head.`;
+  const ofApp = required.filter(({ app }) => app !== null);
+  return ofApp.length === 0 ? null : `The rules on ${base} count ${named(ofApp)} from one GitHub App alone, and Owlery's read does not say which app a run came from.`;
+}
+
+/** The hold of a pull request that a read after the call reads open (M2, M3 and M7): where the call ended with 0, that GitHub took it, which is no wait for the person; and otherwise `gh`'s line, what the reads show of the required checks, and `again`, when it is asked again, where the caller gives one. */
+export function openAfter(call: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">, again: string | null): OpenAfter {
+  if (call.failed === null) return { held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." };
+  return { held: [`Owlery's merge did not go through: ${call.failed}.`, requiredSays(call, after), again].filter((each) => each !== null).join(" "), personHold: "call" };
+}
+
+/** What became of the call, from the read of the pull request after it, which `read` makes. A read that throws gives the sentence that Owlery does not know. */
+export async function mergeBecame(read: () => Promise<Viewed>, call: MergeCall, again: string | null): Promise<MergeBecame> {
+  let after: Viewed;
+  try {
+    after = await read();
+  } catch (error) {
+    return { is: "unread", held: `Owlery does not know whether GitHub merged the pull request, since its read after the merge failed, and reads it again: ${failedLine(error)}.` };
+  }
+  return after.state === "open" ? { is: "open", ...openAfter(call, after, again) } : after.state === "merged" ? { is: "merged", after } : { is: "closed", after };
+}
+
+/** One call kept of a pull request that declares no work item: the head and the checks it was asked at, whether it ended with 0, and the sentence of its unread end, or null once a read of the pull request has answered. */
+interface KeptCall {
+  asks: string;
+  took: boolean;
+  unread: string | null;
+}
+
+/** The last call of each merge of a release's close, by the pull request's address, in memory alone, so a pull request GitHub took a merge of is asked no second one at the same head and checks, and an end no read has given is said until one does. The watch keeps its own by the work item (`pull-request-watch.ts#MergeAsk`). */
+export class MergeCalls {
+  private readonly calls = new Map<string, KeptCall>();
+
+  /** Keeps a call whose read after found the pull request open, or did not answer (`unread`). */
+  keep(url: string, call: KeptCall): void {
+    this.calls.set(url, call);
+  }
+
+  /** Notes that a read of the pull request answered. */
+  answered(url: string): void {
+    const call = this.calls.get(url);
+    if (call !== undefined) call.unread = null;
+  }
+
+  /** The sentence of a call whose end no read has given, or null. */
+  unread(url: string | undefined): string | null {
+    return url === undefined ? null : (this.calls.get(url)?.unread ?? null);
+  }
+
+  /** Whether GitHub took a merge of the pull request at the head and the checks `asks` names (`asksAt`). */
+  took(url: string, asks: string): boolean {
+    const call = this.calls.get(url);
+    return call?.took === true && call.asks === asks;
+  }
+}

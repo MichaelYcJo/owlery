@@ -657,7 +657,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     // GitHub takes the merge and does not read the pull request merged after it, as where it queues the merge.
     w.set("accept-91", "");
     w.drop("refuse-91");
-    await says("GitHub does not read the settle's pull request #91 as merged after Owlery's merge, so the close reads it again.");
+    await says("GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks.");
     // A person pushes one more commit onto the settle's branch, so its head is no settle Owlery made.
     const settled = w.remoteAt(w.settle);
     const more = git(w.remote, "commit-tree", `${settled}^{tree}`, "-p", settled, "-m", "one more commit").trim();

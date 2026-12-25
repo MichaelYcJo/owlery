@@ -27,6 +27,7 @@
 import { type Release, releaseMergeOf } from "../shared/protocol-release";
 import { type SettleJudgment, type SettleJudgments, madeOf } from "./daemon-release-settle-judgment";
 import { viewPullRequest } from "./github";
+import type { MergeCalls } from "./merge-end";
 import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
 import { type HoldMove, settleHold } from "./release-hold";
@@ -50,9 +51,10 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
 export interface SettleMergeReach extends SettleReach {
   turns: Pick<MergeTurns, "take">;
+  calls: MergeCalls;
   hold: (move: HoldMove) => void;
 }
 
@@ -267,20 +269,21 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * deleted the merged branch, and asks no merge, and one that reads it closed
  * is told to the close, which lifts the release's hold on the merges into its
  * branch where it waits for something that settle would bring (#1837's H2). It
- * gives the sentence of what holds the merge, GitHub's words where GitHub refused it, as it refuses a
+ * gives the sentence of what holds the merge, the one of what became of the
+ * call where no read has found the pull request merged after it
+ * (`merge-end.ts`), with GitHub's words where GitHub refused it, as it refuses a
  * pull request merged or closed after the view (A8), the sentence that
  * Owlery merged it (A9), or null where the daemon's close ended the wait for
  * the turn. A call that throws, the view, the fetch or a read of the turn
  * among them, throws out of it.
  */
-async function mergeSettle(release: SettledRelease, { folder, cli, turns, hold }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<string | null> {
+async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<string | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
   if (viewed.state === "closed") hold("lifts");
   const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, moves: given.moves, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
   if (first.owed === false) return first.says;
-  const end = await delegatedMerge({ folder, cli, turns, pullRequest: viewed, judge: (reads) => settleMergeOwed({ ...judged, reads }) });
-  if (!end.asked) return end.says;
-  return end.after.state === "merged" ? settleSays.merged(viewed.number, release.branch) : settleSays.unmerged(viewed.number);
+  const end = await delegatedMerge({ folder, cli, turns, calls, pullRequest: viewed, judge: (reads) => settleMergeOwed({ ...judged, reads }) });
+  return end.asked ? settleSays.merged(viewed.number, release.branch) : end.says;
 }

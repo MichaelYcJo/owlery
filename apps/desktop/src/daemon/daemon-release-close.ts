@@ -64,6 +64,7 @@ import { baseChangeSays } from "./base-adds-nothing";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
+import { MergeCalls } from "./merge-end";
 import type { MergeTurns } from "./merge-turns";
 import { startSettle } from "./daemon-release-settle";
 import { settleBranch } from "./release-settle";
@@ -160,6 +161,8 @@ export class ReleaseCloseSubject {
   private timer: NodeJS.Timeout | undefined;
   // The work items of each release whose stored pull request read merged at the last look, by the release's id, as a key.
   private readonly merges = new Map<number, string>();
+  // The calls of the merges of the releases' and their settles' pull requests that no read has found merged.
+  private readonly calls = new MergeCalls();
   private started = false;
   // The settlers' judgments of the releases' settles, which read each release's close again once one has ended.
   private readonly judgments: SettleJudgments;
@@ -267,7 +270,9 @@ export class ReleaseCloseSubject {
    * `open` is read for its close (`openClose`), and one that reads `closing`
    * for its pull request (`followClose`), in the same read where the first
    * moved it to `closing`. A call that fails keeps its sentence with the
-   * call's words (A13), and the next read tries again. A read the daemon's
+   * call's words (A13), and the next read tries again, but where no read has
+   * said what became of the merge of the release's pull request, whose
+   * sentence stands until one does (#1641's M4). A read the daemon's
    * close ended keeps nothing. Where the repository's setting does not have
    * the daemon settle its releases, the release's ended settle judgment is
    * forgotten (`daemon-release-settle-judgment.ts#SettleJudgments.forget`).
@@ -287,7 +292,8 @@ export class ReleaseCloseSubject {
       const opened = release.state === "open" ? await this.openClose(release, reach) : release;
       if (opened !== null) await this.followClose(opened, reach);
     } catch (error) {
-      this.keep(id, { says: closeSays.failed(release.version, error instanceof Error ? error.message : String(error)) });
+      const unread = this.calls.unread(this.uses.releases.release(id)?.close?.pullRequest?.url);
+      this.keep(id, { says: unread ?? closeSays.failed(release.version, error instanceof Error ? error.message : String(error)) });
     }
   }
 
@@ -412,7 +418,7 @@ export class ReleaseCloseSubject {
       if (move === "begins") this.hold(release.id);
       else settleClosed = true;
     };
-    const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
+    const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, calls: this.calls, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
     const waitsFor = await withOwnWork(folder, tip, release.branch, unsettled);
     const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled: waitsFor, settles, version });
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
@@ -468,6 +474,7 @@ export class ReleaseCloseSubject {
     // An answer that gave Owlery the merge under words that do not grant it, as an earlier build's did, leaves the merge and the tag to the person until the person answers again (`protocol-release.ts#releaseMergeOf`).
     const owlery = releaseMergeOf(release) === "owlery";
     let viewed = await viewPullRequest(cli, stored.url);
+    this.calls.answered(stored.url);
     if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number), holdsSince: null, liftedBy: "release" });
     if (viewed.state === "open") {
       // A hold that something else than the release's own closed pull request lifted stays lifted here, but where the person kept the release's merge and Owlery settles no release of the repository: no later read then asks whether the close is owed, and the release's pull request stands open.
@@ -521,10 +528,11 @@ export class ReleaseCloseSubject {
    * base again as its last read of GitHub, and where that base is still the
    * default branch it calls `gh pr merge` with that method and
    * `--match-head-commit` at the head it read (`github.ts#mergePullRequest`),
-   * and reads the pull request again. It gives the pull request merged, or
-   * null where the merge waits, the base moved or was not read again, or
-   * GitHub refused the merge, whose sentence it keeps, with GitHub's words
-   * where GitHub refused.
+   * and reads the pull request again, which says what became of the call
+   * (`merge-end.ts`, #1641). It gives the pull request merged, or
+   * null where the merge waits, the base moved or was not read again, or no
+   * read has found it merged after the call, whose sentence it keeps, with
+   * GitHub's words where the call did not end well.
    */
   private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
     const { folder, cli } = reach;
@@ -537,16 +545,10 @@ export class ReleaseCloseSubject {
       return null;
     }
     const lacked = (tip: string | undefined) => baseChangeSays({ folder, cli }, { remote: release.remote, base: release.defaultBranch, branch: release.branch, head: viewed.head, tip });
-    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
-    if (!end.asked) {
-      this.keep(release.id, { says: end.says });
-      return null;
-    }
-    if (end.after.state !== "merged") {
-      this.keep(release.id, { says: closeSays.noMergeCommit(viewed.number) });
-      return null;
-    }
-    return end.after;
+    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, calls: this.calls, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
+    if (end.asked) return end.after;
+    this.keep(release.id, { says: end.says });
+    return null;
   }
 
   /**
