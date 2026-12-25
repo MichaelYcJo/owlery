@@ -233,7 +233,7 @@ export class CutStageFilesSubject {
     const read = readKept(this.options.runDir, item.id);
     const newest = item.chain?.stages.at(-1);
     if (read.is !== "unread" || newest === undefined || newest.state === "finished" || !KEPT_KINDS.includes(newest.kind)) return null;
-    return { decision: lostDecision(stageName(newest.kind, newest.round)), stood: read.stood ?? this.met.get(item.id) };
+    return { decision: lostDecision(stageName(newest.kind, newest.round)), stood: read.stood };
   }
 
   /** Whether a kept commit does not read and the worktree's record does not say so yet. */

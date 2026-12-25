@@ -220,9 +220,10 @@ describe("telling what a cut stage left (#2031)", () => {
     expect(String(said.mock.calls[0]?.[0])).toContain("does not read and could not be marked as told");
     rmSync(file, { recursive: true });
     // One of a stage that finished records nothing the branch lacks.
-    write(on.runDir, "stage-commits/1.json", "{");
-    Object.assign(on.item, { chain: { ...on.item.chain, stages: [{ ...CUT, state: "finished", runFiles: undefined }] } });
-    expect([await on.merge(), on.decided().length]).toEqual([null, 4]);
+    const done = await cut(() => undefined);
+    write(done.runDir, "stage-commits/1.json", "{");
+    Object.assign(done.item, { chain: { ...done.item.chain, stages: [{ ...CUT, state: "finished", runFiles: undefined }] } });
+    expect([await done.merge(), done.decided()]).toEqual([null, []]);
   });
 
   it("tells again what a stage left that ran again and was cut again with the same files, over a reversal of the first decision too, and of a read an earlier build kept once too often rather than never (T11)", async () => {
