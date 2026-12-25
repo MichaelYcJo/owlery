@@ -62,7 +62,7 @@ describe("a `## Rule changes` that holds no operation", () => {
     for (const [index, found] of parsed(none).entries()) {
       expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
       const [first] = none[index] ?? [];
-      expect(found.unread[0]?.[1].endsWith(first === undefined ? ". The section is empty" : `. The section's first line, line ${String(FIRST)}, reads: ${first}`), String(none[index])).toBe(true);
+      expect(found.unread[0]?.[1].endsWith(first === undefined ? ". The section is empty" : `. The section's first line reads: ${first}`), String(none[index])).toBe(true);
     }
   });
 

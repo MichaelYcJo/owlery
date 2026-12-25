@@ -274,11 +274,11 @@ def parse(text, policy_root):
         and not commented
         and not any(own.match(line) for line in lines)
     ):
-        first = next((n for n, line in enumerate(lines) if line.strip()), None)
+        first = next((line for line in lines if line.strip()), None)
         said = (
             "The section is empty"
             if first is None
-            else f"The section's first line, line {at[first]}, reads: {lines[first].strip()[:80]}"
+            else f"The section's first line reads: {first.strip()[:80]}"
         )
         unread.append((start + 1, NO_OPERATION.format(first=said)))
         return done([], [])
