@@ -112,6 +112,15 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, setup: null });
   });
 
+  it("reads back a setup that ran no command for want of an approval, its mark kept (#1094)", () => {
+    const dir = runDir();
+    const setup: WorktreeSetup = { ...SETUP, failedCopies: [], paneId: null, state: "succeeded", exitCode: null, unapproved: true };
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    store.setWorkItem(item.id, { setup });
+    expect(new RepositoryStore(dir).workItems()[0]?.item.setup).toEqual(setup);
+  });
+
   it("keeps the size of a work item's worktree in kilobytes with the time it was measured, writes it, and reads a work item written before sizes were kept with none (scenario 13)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
