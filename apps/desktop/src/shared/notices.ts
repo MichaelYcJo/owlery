@@ -6,12 +6,14 @@
 // waits or finished, a work item parked with its questions, a chain that
 // stopped, an inspection that lapsed, a pull request, which tells of a check
 // that failed at its head, of a person's writing, of a way back that ended
-// and of a line it made finish, a request whose batch became ready, and a
-// draft release of the repository a signed Owlery updates from that was
-// published. Like every module of this folder, it draws nothing.
+// and of a line it made finish, a merge left to the person (`merge-left.ts`),
+// a request whose batch became ready, and a draft release of the repository a
+// signed Owlery updates from that was published. Like every module of this
+// folder, it draws nothing.
 import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
 import { lineStateOf, pullRequestRow } from "./line-state";
+import { mergeLeftNotifications } from "./merge-left";
 import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "./protocol-github";
 import type { Repository } from "./protocol-repository";
 import type { AgentState, PaneKindInfo, SessionInfo } from "./protocol-sessions";
@@ -101,6 +103,8 @@ export interface Compared {
   inFront: InFront | null;
   /** The cleared commit of the last way back's end found for each work item, by its id, which the caller keeps across the lists. The comparison adds each end it finds (`pullRequestNotifications`). */
   endsTold: Map<number, string>;
+  /** The last merge left to the person found for each work item, by its id, which the caller keeps across the lists. The comparison notes each it finds (`merge-left.ts#mergeLeftNotifications`). */
+  mergesLeftTold: Map<number, string>;
 }
 
 /** What an entry of `KINDS` reads: what the comparison is given, with the work items and the archived ones of the lists before as `held`, and the work item in front, or undefined where none is, as `looking`. */
@@ -131,6 +135,7 @@ const KINDS: readonly ((reads: KindReads) => Notice[])[] = [
   ({ held, now, looking }) => chainNotifications(held, now.workItems, looking).map(ofWorkItem),
   ({ held, now, looking }) => lapseNotifications(held, now.workItems, looking).map(ofWorkItem),
   ({ held, now, looking, paneKinds, endsTold }) => pullRequestNotifications(held, now.workItems, now.sessions, paneKinds, looking, endsTold).map(ofWorkItem),
+  ({ held, now, looking, mergesLeftTold }) => mergeLeftNotifications(held, now.workItems, looking, mergesLeftTold).map(ofWorkItem),
   ({ held, now }) => batchNotifications(held, now.workItems).map(({ request, title, body }) => ({ title, body, opens: opensText({ at: "request", request }) })),
   ({ before, now }) => publishNotifications(before.repositories, now.repositories).map((told) => ({ ...told, opens: opensText({ at: "window" }) })),
 ];

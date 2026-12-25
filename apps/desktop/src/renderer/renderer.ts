@@ -32,7 +32,7 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
-import { type Notice, noticesBetween, opensText } from "../shared/notices";
+import { type Notice, noticesBetween } from "../shared/notices";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
@@ -59,7 +59,6 @@ import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { noticeOpens } from "./view/notice-opens";
-import { mergeLeftNotifications } from "../shared/merge-left";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
@@ -419,8 +418,7 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   takeRepositories(next);
   // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
   const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
-  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold }));
-  raise(mergeLeftNotifications([...before.workItems, ...before.archived], held.workItems, inFront?.workItem, held.mergesLeftTold).map(({ workItemId, title, body }) => ({ title, body, opens: opensText({ at: "work-item", workItemId, pane: null }) })));
+  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold, mergesLeftTold: held.mergesLeftTold }));
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -491,6 +489,7 @@ const HANDLERS: Handlers = {
     // The dialog that asks before the daemon ends can be open before the lists are here, in a window the menu's click made.
     if (daemonDialog.open) showDaemonEnding();
     for (const { workItemId, commit } of message.wayBacksTold ?? []) held.wayBacksTold.set(workItemId, commit);
+    for (const { workItemId, refusal } of message.mergesLeftTold ?? []) held.mergesLeftTold.set(workItemId, refusal);
     raise(message.notices ?? []);
     // A click that opened the app, or came while the page loaded, waits for these lists.
     void openClicked();

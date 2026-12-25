@@ -95,6 +95,10 @@ describe("the window's first lists from a daemon that names what happened and wh
   const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
   /** A work item whose way back from the failed check `records` reads as over, once `why` is "cleared", and as waiting for the new head's checks before. */
   const back = (id: number, why: "checks" | "cleared"): WorkItem => ({ ...LOGIN, id, title: `Way back ${String(id)}`, state: { is: why === "checks" ? "working" : "cleared", why, since: 5 }, inspection: { state: "cleared", commit: HEAD, why: null }, cameBack: { events: [{ kind: "check", name: "records", batch: 1, close: "fixed" }], cleared: HEAD }, pullRequest: { number: id, url: `https://github.com/o/r/pull/${String(id)}`, state: "open", head: HEAD, pushed: HEAD, checks: why === "checks" ? "pending" : "passed", list: [], listCount: 0, readAt: 10, failure: null } });
+  const REFUSED = "Owlery's merge did not go through: no.";
+  const pullOf = (id: number) => `https://github.com/o/r/pull/${String(id)}`;
+  /** A work item whose merge, given to Owlery, GitHub did not make once `why` is "cleared", and whose check runs before. */
+  const left = (id: number, why: "checks" | "cleared"): WorkItem => ({ ...LOGIN, id, title: `Merge ${String(id)}`, state: why === "checks" ? { is: "working", why, since: 5 } : { is: "waiting", why: "merge", since: null }, pullRequest: { number: id, url: pullOf(id), state: "open", head: HEAD, pushed: HEAD, checks: why === "checks" ? "pending" : "passed", list: [], listCount: 0, readAt: 10, failure: null, ...(why === "checks" ? {} : { personHold: "call" as const, held: REFUSED }) } });
   let folder = "";
   let daemon: ChildProcess | undefined;
   let app: BuiltApp | undefined;
@@ -109,12 +113,12 @@ describe("the window's first lists from a daemon that names what happened and wh
     if (folder !== "") rmSync(folder, { recursive: true, force: true });
   }, 60_000);
 
-  it("raises each notice the daemon hands it, and the end of a way back only where the daemon does not name it as told", async () => {
+  it("raises each notice the daemon hands it, and the end of a way back and a merge left to the person only where the daemon does not name it as told", async () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-notices-window-")));
     // The live pane of no work item has the load keep a daemon of another build.
-    const lists = (why: "checks" | "cleared") => ({ sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why)], archived: [] });
+    const lists = (why: "checks" | "cleared") => ({ sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why), left(3, why), left(4, why)], archived: [] });
     const notices = [{ title: "Way back 1", body: "Needs you", opens: "work-item/1" }, { title: "Owlery", body: "4 things happened", opens: "window" }];
-    const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }] };
+    const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }], mergesLeftTold: [{ workItemId: 3, refusal: JSON.stringify([pullOf(3), HEAD, "call", REFUSED]) }] };
     const script = join(folder, "daemon.cjs");
     writeFileSync(
       script,
@@ -144,7 +148,7 @@ describe("the window's first lists from a daemon that names what happened and wh
     await app.until(`window.__notifications.length > 0`, "the notifications of what the daemon handed over");
     expect(await raised()).toEqual(handed);
     writeFileSync(join(folder, "cleared"), "");
-    await app.until(`window.__notifications.length > ${String(handed.length)}`, "the notification of the way back's end that was not told");
-    expect(await raised()).toEqual([...handed, { title: "Way back 2", body: "Inspection cleared again after check records came back" }]);
+    await app.until(`window.__notifications.length > ${String(handed.length)}`, "the notifications of what was not told");
+    expect(await raised()).toEqual([...handed, { title: "Way back 2", body: "Inspection cleared again after check records came back" }, { title: "Merge 4", body: "GitHub did not merge the pull request" }]);
   }, 120_000);
 });

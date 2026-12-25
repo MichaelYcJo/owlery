@@ -5,7 +5,7 @@
 // lists until the next ones, and the text of a target. When each kind is told and when it is not is held by the cases of
 // its own function, in `view-notifications.test.ts`, `view-line.test.ts`,
 // `view-line-state.test.ts`, `view-questions.test.ts`,
-// `view-inspection.test.ts` and `inspection-apart.test.ts`.
+// `view-inspection.test.ts`, `inspection-apart.test.ts` and `merge-left.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -17,7 +17,7 @@ import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
 const of = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
 const lists = (fields: Partial<NoticeLists>): NoticeLists => ({ sessions: [], workItems: [], archived: [], repositories: [], ...fields });
-const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), ...fields });
+const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), ...fields });
 
 const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "inspector", options: [], default: null, answer: null, since: 5 };
 const CHAIN: Chain = { state: "running", says: "", since: 5, stages: [] };
@@ -35,6 +35,7 @@ const WORK_ITEM_KINDS: [string, Partial<WorkItem>, Partial<WorkItem>, string][] 
   ["a person's writing on a pull request", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, comments: [WROTE] } }, "dana wrote on the pull request"],
   ["a pull request that made the line finish", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, checks: "passed" } }, "Finished"],
   ["a way back that ended", { inspection: CLEARED, cameBack: CAME_BACK, pullRequest: PULL_REQUEST }, { inspection: CLEARED, cameBack: CAME_BACK, pullRequest: { ...PULL_REQUEST, checks: "passed" } }, "Inspection cleared again after check records came back"],
+  ["a merge left to the person", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, personHold: "call", held: "GitHub said no." } }, "GitHub did not merge the pull request"],
 ];
 
 describe("the comparison of two lists (#1266, N2)", () => {
@@ -70,14 +71,14 @@ describe("the comparison of two lists (#1266, N2)", () => {
     expect(told(ready, ready)).toEqual([]);
   });
 
-  it("gives the notices of one change in the window's order: sessions, parks, stopped chains, lapses, pull requests, requests, publishes", () => {
+  it("gives the notices of one change in the window's order: sessions, parks, stopped chains, lapses, pull requests, merges left to the person, requests, publishes", () => {
     const changing: [Partial<WorkItem>, Partial<WorkItem>][] = [
       [{ request: 7 }, { request: 7, questions: [{ ...PARKS, asked: "batch" }] }],
-      ...[3, 2, 1, 0].map((at): [Partial<WorkItem>, Partial<WorkItem>] => [WORK_ITEM_KINDS[at]![1], WORK_ITEM_KINDS[at]![2]]),
+      ...[7, 3, 2, 1, 0].map((at): [Partial<WorkItem>, Partial<WorkItem>] => [WORK_ITEM_KINDS[at]![1], WORK_ITEM_KINDS[at]![2]]),
     ];
     const before = lists({ workItems: changing.map(([then], at) => of(at + 1, then)), sessions: [session(9, { state: "working" })], repositories: [PROJECT] });
     const now = lists({ workItems: changing.map(([, since], at) => of(at + 1, since)), sessions: [session(9, { state: "waiting" })], repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "", offer: "offered" }] }] });
-    expect(told(before, now).map(({ opens }) => opens)).toEqual(["work-item/1/pane/9", "work-item/5", "work-item/4", "work-item/3", "work-item/2", "request/7", "window"]);
+    expect(told(before, now).map(({ opens }) => opens)).toEqual(["work-item/1/pane/9", "work-item/6", "work-item/5", "work-item/4", "work-item/3", "work-item/2", "request/7", "window"]);
   });
 
   it("tells of nothing that is in front of a focused window: not of the work item whose view is in front, nor of a pane on the stage", () => {
@@ -93,6 +94,18 @@ describe("the comparison of two lists (#1266, N2)", () => {
     expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toHaveLength(1);
     expect(endsTold).toEqual(new Map([[1, HEAD]]));
     expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toEqual([]);
+  });
+
+  it("keeps the merge left to the person it found in the merges told, tells of none that they already name, and finds the same one in what is kept of the lists before", () => {
+    const [, before, now] = WORK_ITEM_KINDS[7]!;
+    const [then, since] = [lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] })];
+    const mergesLeftTold = new Map<number, string>();
+    expect(told(then, since, { mergesLeftTold })).toHaveLength(1);
+    expect(told(then, since, { mergesLeftTold })).toEqual([]);
+    // The first lists a daemon kept held the refusal, a read took it away, and it stands again.
+    const ofKept = new Map<number, string>();
+    expect(told(keptLists(since), then, { mergesLeftTold: ofKept })).toEqual([]);
+    expect(ofKept).toEqual(mergesLeftTold);
   });
 });
 

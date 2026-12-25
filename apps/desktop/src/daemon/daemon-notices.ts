@@ -7,7 +7,7 @@
 // (`notifier.ts`), or in the `ready` of a window that connects first. While a
 // window is connected it compares too and tells nobody, so the lists it holds
 // are the ones the window was sent last when that window leaves, and it knows
-// which ends of a way back were told.
+// which ends of a way back and which merges left to the person were told.
 import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
@@ -102,6 +102,8 @@ export class NoticesSubject {
   private closed = false;
   /** The cleared commit of the last way back's end found for each work item, by its id, whether a window told it or the daemon. */
   private readonly endsTold = new Map<number, string>();
+  /** The last merge left to the person found for each work item, by its id, whether a window told it or the daemon. */
+  private readonly mergesLeftTold = new Map<number, string>();
   private gathered: Gathered[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the next notices may go at the soonest, on the process's own clock, which a change of the system's does not move. */
@@ -118,19 +120,23 @@ export class NoticesSubject {
   /** Takes the lists the daemon has just built for a `ready` or an `inbox`, before a client is sent them: what changed since the last ones is gathered where no window is connected, and told by the window itself otherwise. */
   take(lists: NoticeLists): void {
     const { last } = this;
-    const found = last === null ? [] : noticesBetween({ before: last, now: lists, paneKinds: this.options.paneKinds, inFront: null, endsTold: this.endsTold });
+    const found = last === null ? [] : noticesBetween({ before: last, now: lists, paneKinds: this.options.paneKinds, inFront: null, endsTold: this.endsTold, mergesLeftTold: this.mergesLeftTold });
     this.last = keptLists(lists);
     const ids = new Set([...lists.workItems, ...lists.archived].map(({ id }) => id));
-    for (const id of this.endsTold.keys()) if (!ids.has(id)) this.endsTold.delete(id);
+    for (const told of [this.endsTold, this.mergesLeftTold]) for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
     if (found.length === 0 || !this.begun || this.closed || this.uses.windowStands()) return;
     this.gathered.push(...found.map((notice) => ({ ...notice, of: workItemsOf(notice, lists) })));
     this.timer ??= setTimeout(() => this.handOn(), Math.max(this.options.noticeGatherMs ?? GATHER_MS, this.nextAt - performance.now()));
   }
 
-  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back already told. A field with nothing to say is absent. */
-  forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold"> {
+  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back and the merges left to the person already told. A field with nothing to say is absent. */
+  forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold" | "mergesLeftTold"> {
     const notices = this.taken();
-    return { ...(notices.length === 0 ? {} : { notices }), ...(this.endsTold.size === 0 ? {} : { wayBacksTold: [...this.endsTold].map(([workItemId, commit]) => ({ workItemId, commit })) }) };
+    return {
+      ...(notices.length === 0 ? {} : { notices }),
+      ...(this.endsTold.size === 0 ? {} : { wayBacksTold: [...this.endsTold].map(([workItemId, commit]) => ({ workItemId, commit })) }),
+      ...(this.mergesLeftTold.size === 0 ? {} : { mergesLeftTold: [...this.mergesLeftTold].map(([workItemId, refusal]) => ({ workItemId, refusal })) }),
+    };
   }
 
   /** Hands on the gathered notices without a wait, as the daemon does before it ends with nothing left to do, and gives what settles once every run of the program is over, or undefined where none runs. */

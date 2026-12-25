@@ -263,6 +263,69 @@ describe("what happens while no window is connected (#1266)", () => {
     });
   });
 
+  describe("a merge the person gave Owlery that is left to them, whose hold a read takes away while a check runs and a later one sets again (#1641)", () => {
+    const REFUSED = "Owlery's merge did not go through: no.";
+    const URL = "https://github.com/o/r/pull/12";
+    const left = (hold: "call" | "base" | null, fields: Partial<WorkItem> = {}): NoticeLists =>
+      lists([idle(1, { pullRequest: { number: 12, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: hold === null ? "pending" : "passed", list: [], listCount: 0, readAt: 10, failure: null, ...(hold === null ? {} : { personHold: hold, held: REFUSED }) }, ...fields })]);
+    const CALL = { title: "Work item 1", body: "GitHub did not merge the pull request" };
+    const BASE = { title: "Work item 1", body: "The merge of the base is yours" };
+    const NAMED = { mergesLeftTold: [{ workItemId: 1, refusal: JSON.stringify([URL, HEAD, "call", REFUSED]) }] };
+
+    it("is told by the daemon once and named to the window that connects, and a second one of another kind is told too", () => {
+      const s = subject();
+      s.notices.take(left(null));
+      s.notices.take(left("call"));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[CALL]]);
+      expect(s.handed[0]![0]!.id).toMatch(/:work-item\/1$/u);
+      s.notices.take(left(null));
+      expect(s.notices.forWindow()).toEqual(NAMED);
+      s.notices.take(left("call"));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toHaveLength(1);
+      s.notices.take(left("base"));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[CALL], [BASE]]);
+      // A work item that is gone is named no more.
+      s.notices.take(lists([idle(2)]));
+      expect(s.notices.forWindow()).toEqual({});
+    });
+
+    it("is told by the daemon not at all where a window told it and then left, and a second one of another kind is", () => {
+      const s = subject();
+      s.notices.take(left(null));
+      s.state.window = true;
+      s.notices.take(left("call"));
+      s.notices.take(left(null));
+      s.state.window = false;
+      s.notices.take(left("call"));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toEqual([]);
+      s.notices.take(left("base"));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[BASE]]);
+    });
+
+    it("goes in the `ready` of a window that connects while it gathers, which names it as told", () => {
+      const s = subject();
+      s.notices.take(left(null));
+      s.notices.take(left("call"));
+      expect(s.notices.forWindow()).toEqual({ notices: [{ ...CALL, opens: "work-item/1" }], ...NAMED });
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toEqual([]);
+    });
+
+    it("is told of none for a muted work item", () => {
+      const s = subject();
+      s.notices.take(left(null, { muted: true }));
+      s.notices.take(left("call", { muted: true }));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toEqual([]);
+      expect(s.notices.forWindow()).toEqual(NAMED);
+    });
+  });
+
   it("is handed on at once where the daemon ends by itself, which waits for the program, and is dropped at its close, which ends the program", async () => {
     const s = subject();
     expect(s.notices.handOnNow()).toBeUndefined();
