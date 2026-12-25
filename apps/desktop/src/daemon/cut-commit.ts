@@ -457,8 +457,8 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
  *   same words (`stage-outcome.ts#stageChange`). The block of a batch that
  *   held no question goes all the same: it names nothing for the person, and
  *   the frame that runs again could write no question beside it.
- * - The decision on an edit of a `.env` file, since the edit stands whatever
- *   became of the commit.
+ * - The decision on an edit of a `.env` file and the one on a file another
+ *   program runs, since the edit stands whatever became of the commit.
  * - Each block of a pass whose merge stands (`merges`), since no later
  *   session leaves it again.
  *

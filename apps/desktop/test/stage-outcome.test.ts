@@ -4,7 +4,7 @@
 // with, the decision of the kind `local` an edit of a `.env` file owes, with
 // the sentence of each way the file stands, the change of the record of decisions its commit carries, the stage
 // as it ends, and the commit of its own that records a failed stage's
-// decision. Each case calls the decision with the values it is given; which
+// decisions. Each case calls the decision with the values it is given; which
 // `.env` files a stage edited that Owlery marks is `env-files.test.ts`'s. The
 // subject that reads those values and runs the stage's session, listings and
 // commits in their order stands in `chain-handover.test.ts` and
@@ -16,6 +16,8 @@ import type { ChainStage } from "../src/shared/protocol-chain";
 
 const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 const LOCAL = { kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
+/** A second decision of the kind, as an edit of a file another program runs owes it (`run-files.test.ts`). */
+const RUNS = { ...LOCAL, decided: "The build of phase 1 ended with `.mcp.json` made since Owlery read the worktree before it." } as const;
 const STEP = { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." };
 const ASKED: NewStageQuestion = { asks: "Which store?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
 
@@ -63,9 +65,9 @@ describe("what a chain's stage decides", () => {
     const note = (): void => {
       taken += 1;
     };
-    expect(stageChange([], [], "crafter", null, note)).toBeNull();
+    expect(stageChange([], [], "crafter", [], note)).toBeNull();
 
-    const both = stageChange([STEP, { ...STEP, does: "Tell the team." }], [ASKED, { ...ASKED, asks: "Which\nfile?" }], "crafter", LOCAL, note);
+    const both = stageChange([STEP, { ...STEP, does: "Tell the team." }], [ASKED, { ...ASKED, asks: "Which\nfile?" }], "crafter", [LOCAL, RUNS], note);
     expect(taken).toBe(0);
     const record = readDecisionRecord(both?.("") ?? "");
     expect(taken).toBe(1);
@@ -74,20 +76,20 @@ describe("what a chain's stage decides", () => {
       { id: 2, ...STEP, does: "Tell the team.", by: "crafter", state: "left" },
     ]);
     expect(record.stageQuestions.map(({ id, asks, by, at }) => [id, asks, by, at])).toEqual([[3, "Which store?", "crafter", ASKED.at], [4, "Which file?", "crafter", ASKED.at]]);
-    expect(record.decisions).toEqual([expect.objectContaining({ id: 5, ...LOCAL, state: { is: "decided" } })]);
+    expect(record.decisions).toEqual([expect.objectContaining({ id: 5, ...LOCAL, state: { is: "decided" } }), expect.objectContaining({ id: 6, ...RUNS, state: { is: "decided" } })]);
 
     // A stage that left only steps takes no decision in.
-    expect(readDecisionRecord(stageChange([STEP], [], "proofer", null, note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
+    expect(readDecisionRecord(stageChange([STEP], [], "proofer", [], note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
     expect(taken).toBe(1);
-    const alone = readDecisionRecord(stageChange([], [], "crafter", LOCAL, note)?.("") ?? "");
+    const alone = readDecisionRecord(stageChange([], [], "crafter", [LOCAL], note)?.("") ?? "");
     expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);
   });
 
   it("leaves no step that already stands `left` in the same words, whoever left it, and leaves anew one the person marked taken, one that says otherwise what it does and one that says otherwise how", () => {
-    const left = (text: string, does: string, how = STEP.how): string => stageChange([{ ...STEP, does, how, grounds: "Another reason." }], [], "proofer", null, () => undefined)?.(text) ?? "";
+    const left = (text: string, does: string, how = STEP.how): string => stageChange([{ ...STEP, does, how, grounds: "Another reason." }], [], "proofer", [], () => undefined)?.(text) ?? "";
     const stood = left("", `${STEP.does}`);
     const states = (text: string): string[][] => readDecisionRecord(text).steps.map(({ does, how, state }) => [does, how, state]);
-    expect(stageChange([STEP], [], "crafter", null, () => undefined)?.(stood)).toBe(stood);
+    expect(stageChange([STEP], [], "crafter", [], () => undefined)?.(stood)).toBe(stood);
     // The words are compared as the record holds them, on one line.
     expect(left(stood, ` ${STEP.does.replace(" the", "\nthe")} `)).toBe(stood);
     const first = [STEP.does, STEP.how];
@@ -114,11 +116,11 @@ describe("what a chain's stage decides", () => {
     expect(stageEnded(listed, null, 9, 0, "usage")).toEqual({ ...listed, state: "finished", failure: null, endedAt: 9, refusals: 0 });
   });
 
-  it("records a failed stage's `local` decision in a commit of the record of decisions alone, and owes none where it owes no decision, where its own commit took the decision in, or where the work item has no directory", () => {
+  it("records a failed stage's `local` decisions in one commit of the record of decisions alone, and owes none where it owes no decision, where its own commit took them in, or where the work item has no directory", () => {
     const DIRECTORY = "agentory/threads/1795388700-cleared-work";
-    const own = failedStageCommit(LOCAL, false, DIRECTORY);
+    const own = failedStageCommit([LOCAL, RUNS], false, DIRECTORY);
     expect([own?.directory, own?.files, own?.subject]).toEqual([DIRECTORY, [`${DIRECTORY}/decisions.md`], "chore: record what a failed stage changed on the machine"]);
-    expect(readDecisionRecord(own?.left("") ?? "").decisions).toEqual([expect.objectContaining({ id: 1, ...LOCAL, state: { is: "decided" } })]);
-    expect([failedStageCommit(null, false, DIRECTORY), failedStageCommit(LOCAL, true, DIRECTORY), failedStageCommit(LOCAL, false, null)]).toEqual([null, null, null]);
+    expect(readDecisionRecord(own?.left("") ?? "").decisions).toEqual([expect.objectContaining({ id: 1, ...LOCAL, state: { is: "decided" } }), expect.objectContaining({ id: 2, ...RUNS, state: { is: "decided" } })]);
+    expect([failedStageCommit([], false, DIRECTORY), failedStageCommit([LOCAL], true, DIRECTORY), failedStageCommit([LOCAL], false, null)]).toEqual([null, null, null]);
   });
 });

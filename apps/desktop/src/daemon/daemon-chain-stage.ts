@@ -48,6 +48,7 @@ import type { Lists } from "./build-stages";
 import { type CommitKeeper, commitKeeper } from "./stage-commit-kept";
 import { type BaseReads, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
+import { runFilesAfter, runFilesBefore, runFilesDecision } from "./run-files";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
@@ -181,13 +182,16 @@ export class ChainStageSubject {
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
    * role, each question a build, a round or a fix pass asked
-   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, a decision of the kind `local`,
-   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
+   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to two decisions of the kind `local`,
+   * each by `owlery`: one with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
    * changed or removed between the session's start and its end, or a commit
    * the session made adds or changes one, that the base's `Committed env
    * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`);
-   * and what keeps the stage's commit in the run folder until it stands
+   * and one with the `heavy:` line `run-files.ts#RUN_HEAVY`, where a file that
+   * another program runs differs between the read before the session and the
+   * one after it, or where one of the two reads failed, which it then says
+   * (`run-files.ts#runFilesDecision`); and what keeps the stage's commit in the run folder until it stands
    * (`stage-commit-kept.ts#commitKeeper`), which a stage whose commit the
    * chain's next run can finish hands to it (`stage-commit.ts#Place.keep`). It
    * takes and commits what the stage left, and what it gives is what this
@@ -196,14 +200,14 @@ export class ChainStageSubject {
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
-   * no record. A failed stage's edit of a `.env` file that no
-   * commit of `after` took in is recorded as the same decision in a commit
+   * no record. The decisions of the kind `local` a failed stage owes that no
+   * commit of `after` took in are recorded in a commit
    * of the record of decisions alone, before the throw, since the next
-   * stage's hash before it already holds the edit; a commit that fails is
-   * logged. Each of these is decided from what the stage read
+   * stage's reads before it already hold the edits; a commit that fails is
+   * logged, and the record then stands written for the next commit of it. Each of these is decided from what the stage read
    * (`stage-outcome.ts`), and the stage is listed under the bound on a
    * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
-   * end cut leaves its edit unmarked: its hashes end with the daemon. A
+   * end cut leaves its edits unmarked: its reads end with the daemon. A
    * daemon that closed meanwhile throws too, and stores nothing. Before
    * anything else it reads the work item's pull request again where an
    * earlier stage of the chain's turn ran, and throws a `ChainStop`, listing
@@ -258,6 +262,8 @@ export class ChainStageSubject {
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
+    // It may edit a file that another program runs too, and the read after its session is held against this one.
+    const runBefore = grantOf(role).writes === "nowhere" ? null : await runFilesBefore(worktree);
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A run that "Start now" lets past it is read past it (`pastHold`).
     const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -302,10 +308,11 @@ export class ChainStageSubject {
     if (this.closed) throw new ChainStop("the daemon closed");
     let left: { gave: T } | undefined;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
+    const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
     if (this.closed) throw new ChainStop("the daemon closed");
-    // The edits of `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
-    const local = envDecision(envEdited, kind, round, OWLERY_DECIDES);
-    // Whether the stage's own commit took the decision in: `after` may throw after that commit.
+    // The edits are read whether or not the stage finished: the next stage's reads before it already hold them.
+    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runFilesDecision(runRead, kind, round, OWLERY_DECIDES)].filter((each) => each !== null);
+    // Whether the stage's own commit took the decisions in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
     const endedAt = (this.options.now ?? Date.now)();
@@ -317,7 +324,7 @@ export class ChainStageSubject {
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
     if (failure === null) {
       try {
-        const change = stageChange(leftStepsOf(session.info.answer), questionsOfStage(kind, round, session.info.answer), role.role, local, () => {
+        const change = stageChange(leftStepsOf(session.info.answer), questionsOfStage(kind, round, session.info.answer), role.role, locals, () => {
           marked = true;
         });
         const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
@@ -332,11 +339,11 @@ export class ChainStageSubject {
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
-      // A stage that failed commits nothing of its own, so its edit of a `.env` file is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
-      const own = failedStageCommit(local, marked, directory);
+      // A stage that failed commits nothing of its own, so what it changed on the machine is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
+      const own = failedStageCommit(locals, marked, directory);
       if (own !== null) {
         await this.chainCommit(held.item, own.directory, own.files, own.subject, { left: own.left }).catch((error: unknown) => {
-          console.error(`the edit of a .env file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+          console.error(`what a failed stage of work item ${String(workItemId)} changed on the machine was not committed to its record: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
       // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.

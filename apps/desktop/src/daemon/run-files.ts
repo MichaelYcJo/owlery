@@ -239,7 +239,7 @@ export async function runFileEdits(worktree: string, before: RunFiles, after: Ru
 export const RUN_HEAVY = "Another program, such as Claude Code, an editor or a shell, may run what such a file names without being asked to run the repository's code.";
 
 /** The grounds of the decision that names such edits. */
-export const RUN_GROUNDS = `Owlery read each file of the worktree whose path holds a part named ${listedWords(RUN_NAMES.map((name) => `\`${name}\``))} before the stage and after it, and what the commits made between the two reads change. The reads do not say who wrote a file: the stage, the person or another program.`;
+export const RUN_GROUNDS = "Before the stage and after it, Owlery read the files of the worktree that another program runs, and what the commits made between the two reads change. The reads do not say who wrote a file: the stage, the person or another program.";
 
 /** What each standing says of the files that stand so, named by `them`, and of them again by `it`. */
 const CARRIED_SAYS: Record<Exclude<RunCarried, "unsaid">, (them: string, it: string) => string> = {
@@ -260,6 +260,23 @@ function editsSaid(stage: string, edits: readonly RunEdit[]): string {
 
 /** What the two reads around a stage came to: what differs, or which of them failed, with why. */
 export type RunFilesRead = { edits: readonly RunEdit[] } | { unread: "before" | "after"; why: string };
+
+const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The read before a stage's session, or why it failed, so the session runs all the same. */
+export async function runFilesBefore(worktree: string): Promise<RunFiles | { unread: "before"; why: string }> {
+  return readRunFiles(worktree).catch((error: unknown) => ({ unread: "before", why: why(error) }));
+}
+
+/** What the two reads around a stage came to, once its session ended, from the one before it. Where that one failed, nothing is read. */
+export async function runFilesAfter(worktree: string, before: Awaited<ReturnType<typeof runFilesBefore>>): Promise<RunFilesRead> {
+  if ("unread" in before) return before;
+  try {
+    return { edits: await runFileEdits(worktree, before, await readRunFiles(worktree, before.files.keys())) };
+  } catch (error) {
+    return { unread: "after", why: why(error) };
+  }
+}
 
 /**
  * The decision of the kind `local` a stage owes for the files of the class, by

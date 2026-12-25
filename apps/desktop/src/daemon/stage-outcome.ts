@@ -1,9 +1,10 @@
 // What a chain's stage decides, from the values its subject read
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`): the rank its session
 // waits for the machine with, the decision of the kind `local` an edit of a
-// `.env` file owes, the change of the record of decisions the stage's
+// `.env` file owes (the one an edit of a file another program runs owes is
+// `run-files.ts#runFilesDecision`'s), the change of the record of decisions the stage's
 // commit carries, the stage as it ends, and, for a stage that failed, the
-// commit of its own that records that decision. The subject keeps every read,
+// commit of its own that records those decisions. The subject keeps every read,
 // session, listing, commit and throw, and their order, and calls each of
 // these where it decided inline before.
 import { join } from "node:path";
@@ -23,10 +24,10 @@ export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the work
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
 export const SESSION_FAILED = "the session failed";
 
-/** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
+/** The subject of the commit that records what a failed stage changed on the machine, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
+/** A decision of the kind `local`, as a stage's edit of a `.env` file or of a file another program runs (`run-files.ts#runFilesDecision`) owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
@@ -51,26 +52,26 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
  * The change of the record of decisions a stage's commit carries
  * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
  * leaves (`chain/answers.ts#leftStepsOf`), by the role, then each question
- * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then the
- * stage's decision of the kind `local` where it owes one; none where it owes
- * none of these. A question the record holds already is not written again
+ * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then each
+ * decision of the kind `local` the stage owes, in the order given; none where
+ * it owes none of these. A question the record holds already is not written again
  * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands `left` in the same words, by what it
  * does and how, is not left again, whoever left it: a stage that runs again
  * finds there the one its first answer left (`cut-commit.ts#withoutKept`).
  * One the person marked `taken` is left anew, since the action may be owed
- * again. Applying the change calls `taken` where it writes the decision, so
- * the subject knows the stage's own commit took the decision in, even where
+ * again. Applying the change calls `taken` where it writes such decisions, so
+ * the subject knows the stage's own commit took them in, even where
  * the stage fails after that commit.
  */
-export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
-  if (steps.length === 0 && asks.length === 0 && local === null) return null;
+export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, locals: readonly LocalDecision[], taken: () => void): RecordChange | null {
+  if (steps.length === 0 && asks.length === 0 && locals.length === 0) return null;
   return (text) => {
     const stands = (written: string, step: LeavesStep): boolean => readDecisionRecord(written).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
     const stepped = steps.reduce((written, step) => (stands(written, step) ? written : withStep(written, { ...step, by: role })), text);
     const asked = withStageQuestions(stepped, asks);
-    if (local === null) return asked;
+    if (locals.length === 0) return asked;
     taken();
-    return withDecision(asked, local);
+    return locals.reduce(withDecision, asked);
   };
 }
 
@@ -91,14 +92,14 @@ export function stageEnded(listed: ChainStage, failure: string | null, endedAt: 
 }
 
 /**
- * The commit of its own that records a failed stage's decision of the kind
+ * The commit of its own that records a failed stage's decisions of the kind
  * `local` in the record of decisions of the work item's `directory`, since the
- * next stage's hash before it already holds the edit: none where the stage
- * owes no such decision, where its own commit took the decision in before
+ * next stage's reads before it already hold the edits: none where the stage
+ * owes no such decision, where its own commit took them in before
  * the stage failed (`taken`, which `stageChange` notes), and where the work
  * item has no directory.
  */
-export function failedStageCommit(local: LocalDecision | null, taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; left: RecordChange } | null {
-  if (local === null || taken || directory === null) return null;
-  return { directory, files: [join(directory, RECORD_FILE)], subject: FAILED_STAGE_SUBJECT, left: (text) => withDecision(text, local) };
+export function failedStageCommit(locals: readonly LocalDecision[], taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; left: RecordChange } | null {
+  if (locals.length === 0 || taken || directory === null) return null;
+  return { directory, files: [join(directory, RECORD_FILE)], subject: FAILED_STAGE_SUBJECT, left: (text) => locals.reduce(withDecision, text) };
 }
