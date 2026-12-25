@@ -64,15 +64,15 @@ const CUT_WAIT_MS = 10_000;
 /** How often the daemon asks whether a cut stage's process group has ended. */
 const CUT_POLL_MS = 50;
 
-/** A stage without its process id and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it was allowed to write, which no decision names yet (`run-files-kept.ts`). */
+/** A stage without its process id and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it names, which no decision names yet (`run-files-kept.ts`). */
 function withoutProcess(stage: ChainStage): ChainStage {
   const { pid: _pid, session: _session, ...rest } = stage;
   return rest;
 }
 
-/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it was allowed to write: one that ended. */
+/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it names: one that ended. */
 export function withoutLive(stage: ChainStage): ChainStage {
-  const { runFiles: _runFiles, ...rest } = withoutProcess(stage);
+  const { runFiles: _runFiles, runFilesChanged: _runFilesChanged, ...rest } = withoutProcess(stage);
   return rest;
 }
 

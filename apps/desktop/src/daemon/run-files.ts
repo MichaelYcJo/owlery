@@ -22,7 +22,7 @@ import { pathSaid } from "./taken-back-copies";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** The names of the class, each as a part of a path: what Claude Code takes settings, hooks and servers from in the folder it starts in, what an editor runs a folder's tasks from, the setup Owlery runs when it makes a worktree, and what a shell runs where the folder is its home. */
-export const RUN_NAMES = [".claude", ".mcp.json", ".vscode", ".idea", ".worktreesetup", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin"] as const;
+export const RUN_NAMES = [".claude", ".mcp.json", ".vscode", ".cursor", ".zed", ".idea", ".worktreesetup", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin"] as const;
 
 const NAMES: ReadonlySet<string> = new Set(RUN_NAMES);
 
@@ -57,20 +57,18 @@ export function withRunFiles(named: readonly string[], more: readonly string[]):
 /** The most entries, and the most bytes, one read of the class takes in. A worktree past either is not read, and the decision then says so. */
 export const READ_BOUND = { entries: 50_000, bytes: 512 * 1024 * 1024 };
 
-/** The value of a folder that is a repository of its own, a submodule or another checkout, whose files are not read. */
-const REPOSITORY = "repository";
-
 /** A file of the class as a read found it: what stands there, as a value that differs where it does, and the paths git knows it by, its own and, through a link, the one its bytes stand at. */
 export interface RunFile {
   is: string;
   at: readonly string[];
 }
 
-/** What a read of a worktree found: the commit its head names, the commit a merge under way there takes in, or null, and each file of the class by its path from the worktree's top. */
+/** What a read of a worktree found: the commit its head names, the commit a merge under way there takes in, or null, each file of the class by its path from the worktree's top, and by its path the object of each one the index holds otherwise than the head does, whatever the worktree holds of it. */
 export interface RunFiles {
   head: string;
   merging: string | null;
   files: ReadonlyMap<string, RunFile>;
+  staged: ReadonlyMap<string, string>;
 }
 
 const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
@@ -82,19 +80,21 @@ const nul = (printed: string): string[] => printed.split("\0").filter((path) => 
 
 /**
  * Reads the files of the class in a worktree, tracked, untracked or ignored:
- * those git lists, and each file below a folder of the class that git ignores
- * whole. A folder git ignores whole under another name, such as
- * `node_modules`, is not walked, and nothing below a repository of its own
- * is read, a submodule among them: where such a repository's own path is of
- * the class, the read holds that path. `stood` are the paths an earlier read
+ * those git lists, and each file below a folder of the class, one git ignores
+ * whole, a submodule and a checkout of its own among them, but for an entry
+ * `.git` and what stands in it. A folder of another name that git ignores
+ * whole, such as `node_modules`, or that is a repository of its own is not
+ * walked. `stood` are the paths an earlier read
  * held, which are read even where git lists them no more, as where a stage
- * made the folder above them a repository.
+ * made the folder above them a repository. What the index holds of the class
+ * is read beside the files, since a person's commit takes the index as it is.
  *
  * A file is read by its bytes. A link is read by its text and, where it leads
- * to a file or a folder inside the worktree, by the bytes it leads to, those
- * below a folder by their paths below the link; one that leads outside the
- * worktree, into git's own folder, to nothing or to a folder it stands in is
- * read by its text alone. An empty folder holds no file and is none. A file
+ * to a file or a folder inside the worktree or inside the repository's git
+ * folder, where a crafter's commands write, by the bytes it leads to, those
+ * below a folder by their paths below the link. One that leads to any other
+ * place outside the worktree, which may be a folder of the person's own, to
+ * nothing or to a folder it stands in is read by its text alone. An empty folder holds no file and is none. A file
  * whose bytes cannot be read is held by its size and its time, and an entry
  * that is neither a file, a folder nor a link by that alone. It throws git's
  * words where git cannot list the files, and its own past `READ_BOUND`.
@@ -104,6 +104,7 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
   const head = await worktreeHead(worktree);
   const merging = await commitNamed(worktree, "MERGE_HEAD");
   const listed = await Promise.all([["--cached", "--others", "--exclude-standard"], ["--others", "--ignored", "--exclude-standard", "--directory"]].map((which) => git(worktree, ["ls-files", "-z", ...which], BRANCH_OUTPUT_BYTES)));
+  const gitFolders = await Promise.all((await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"])).split("\n").filter((line) => line !== "").map((folder) => realpath(folder)));
   const files = new Map<string, RunFile>();
   let entries = 0;
   let bytes = 0;
@@ -132,11 +133,7 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
   };
   const walks = async (path: string, at: string, through: readonly string[]): Promise<void> => {
     counts(0);
-    const below = await readdir(join(top, path));
-    if (below.includes(".git")) {
-      files.set(path, { is: REPOSITORY, at: [at] });
-      return;
-    }
+    const below = (await readdir(join(top, path))).filter((name) => foldedPart(name) !== ".git");
     for (const name of below.sort()) await visits(`${path}/${name}`, `${at}/${name}`, through);
   };
   const follows = async (path: string, at: string, through: readonly string[]): Promise<void> => {
@@ -147,25 +144,38 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
     if (real === null) return;
     const folders = [...through, await realpath(join(top, path, ".."))];
     const to = relative(top, real).split(sep).join("/");
+    const inGit = gitFolders.some((folder) => `${real}${sep}`.startsWith(`${folder}${sep}`));
+    const outside = to === "" || to === ".." || to.startsWith("../") || isAbsolute(to) || to.split("/").some((part) => foldedPart(part) === ".git");
     // A folder that holds this link, or one followed to it, would be walked into itself.
-    if (to === "" || to === ".." || to.startsWith("../") || isAbsolute(to) || to.split("/").some((part) => foldedPart(part) === ".git") || folders.some((each) => `${each}${sep}`.startsWith(`${real}${sep}`))) return;
+    if ((outside && !inGit) || folders.some((each) => `${each}${sep}`.startsWith(`${real}${sep}`))) return;
     const target = await stat(real);
-    if (target.isDirectory()) return walks(path, to, folders);
+    // Git knows no file of its own folder by a path.
+    if (target.isDirectory()) return walks(path, inGit ? path : to, folders);
     if (!target.isFile()) return;
     counts(target.size);
-    files.set(path, { is: hashOf(text, await readFile(real)), at: [at, to] });
+    files.set(path, { is: hashOf(text, await readFile(real)), at: inGit ? [at] : [at, to] });
   };
   for (const path of [...listed.flatMap(nul), ...stood]) {
     const from = path.replace(/\/$/u, "");
     if (isRunFile(from)) await visits(from, from, []);
   }
-  return { head, merging, files };
+  return { head, merging, files, staged: await stagedOf(worktree) };
+}
+
+/** The paths of the class whose entry the index holds otherwise than the head's tree does, each with the object it holds, and none it only takes out or that a merge left unmerged. */
+async function stagedOf(worktree: string): Promise<Map<string, string>> {
+  const printed = nul(await git(worktree, ["diff-index", "--cached", "--no-renames", "-z", "HEAD"], BRANCH_OUTPUT_BYTES));
+  return new Map(printed.flatMap((entry, index): [string, string][] => {
+    const [, , , object = "", status] = entry.split(" ");
+    const path = printed[index + 1] ?? "";
+    return index % 2 !== 0 || status === "D" || status === "U" || !isRunFile(path) ? [] : [[path, object]];
+  }));
 }
 
 const hashOf = (...parts: (string | Buffer)[]): string => parts.reduce((hash, part) => hash.update(part), createHash("sha256")).digest("hex");
 
-/** What became of a file of the class between two reads: it was made, changed or removed in the worktree, or a commit made between them changes it while the worktree's file kept its bytes. */
-export type RunEditIs = "made" | "changed" | "removed" | "committed";
+/** What became of a file of the class between two reads: it was made, changed or removed in the worktree, or, while the worktree's file kept its bytes or none stands, a commit made between them changes it or it was put in the index. */
+export type RunEditIs = "made" | "changed" | "removed" | "committed" | "staged";
 
 /** Where such an edit stands: the commits made between the reads change the file (`commit`), git ignores it and tracks it not (`ignored`), neither (`none`), or git could not say (`unsaid`). */
 export type RunCarried = "commit" | "ignored" | "none" | "unsaid";
@@ -197,8 +207,7 @@ async function ignores(worktree: string, asked: readonly string[]): Promise<Map<
  * What differs in a worktree's files of the class between the read `before`
  * and the read `after`, which was given the paths of `before`, in the order of
  * the paths. A file whose bytes a stage changed and put back differs in
- * nothing and is none. A folder that became a repository of its own, or is
- * one no more, is one edit of the folder.
+ * nothing and is none.
  *
  * A file whose worktree copy did not move is `committed` where the head's
  * tree holds it otherwise than the tree of `before` does. The trees are
@@ -206,20 +215,16 @@ async function ignores(worktree: string, asked: readonly string[]): Promise<Map<
  * commit that a later one took back carries nothing. Where a merge stood
  * under way before, a file the head holds as that merge's other side does
  * came from there, and is none. A file only taken out of the tree is none
- * either: no checkout then holds it.
+ * either: no checkout then holds it. Where neither the worktree nor a commit
+ * names a file and the index holds it as it did not before, it is `staged`.
  */
 export async function runFileEdits(worktree: string, before: RunFiles, after: RunFiles): Promise<RunEdit[]> {
   const edits = new Map<string, RunEditIs>();
-  const below = (files: RunFiles["files"], folder: string): boolean => [...files.keys()].some((path) => path.startsWith(`${folder}/`));
   for (const path of new Set([...before.files.keys(), ...after.files.keys()])) {
     const [was, is] = [before.files.get(path)?.is, after.files.get(path)?.is];
     if (was === is) continue;
-    const changed = (was !== undefined && is !== undefined) || (is === REPOSITORY && below(before.files, path)) || (was === REPOSITORY && below(after.files, path));
-    edits.set(path, changed ? "changed" : was === undefined ? "made" : "removed");
+    edits.set(path, was === undefined ? "made" : is === undefined ? "removed" : "changed");
   }
-  // What a folder that was a repository held was not read, so none of it is known to be made.
-  const opened = [...before.files].filter(([path, { is }]) => is === REPOSITORY && edits.get(path) === "changed").map(([path]) => `${path}/`);
-  for (const path of [...edits.keys()]) if (opened.some((folder) => path.startsWith(folder))) edits.delete(path);
 
   const moved = await differs(worktree, before.head, after.head);
   const taken = before.merging === null ? null : await differs(worktree, before.merging, after.head);
@@ -227,6 +232,7 @@ export async function runFileEdits(worktree: string, before: RunFiles, after: Ru
   const committed = new Set([...moved].flatMap(([path, holds]) => (holds && taken?.has(path) !== false ? [path] : [])));
   for (const path of committed) if (isRunFile(path) && !edits.has(path)) edits.set(path, "committed");
   for (const [path, { at }] of after.files) if (!edits.has(path) && at.some((each) => committed.has(each))) edits.set(path, "committed");
+  for (const [path, object] of after.staged) if (!edits.has(path) && before.staged.get(path) !== object) edits.set(path, "staged");
 
   const ignored = await ignores(worktree, [...new Set([...edits.keys()].flatMap(atOf))]);
   const carried = (path: string): RunCarried => {
@@ -243,7 +249,7 @@ export async function runFileEdits(worktree: string, before: RunFiles, after: Ru
 export const RUN_HEAVY = "Another program, such as Claude Code, an editor or a shell, may run what such a file names without being asked to run the repository's code.";
 
 /** The grounds of the decision that names such edits. */
-export const RUN_GROUNDS = "Before the stage and after it, Owlery read the files of the worktree that another program runs, and what the commits made between the two reads change. The reads do not say who wrote a file: the stage, the person or another program.";
+export const RUN_GROUNDS = "Before the stage and after it, Owlery read the files of the worktree and of its index that another program runs, and what the commits made between the two reads change. The reads do not say who wrote a file: the stage, the person or another program.";
 
 /** What each standing says of the files that stand so, named by `them`, and of them again by `it`. */
 const CARRIED_SAYS: Record<Exclude<RunCarried, "unsaid">, (them: string, it: string) => string> = {

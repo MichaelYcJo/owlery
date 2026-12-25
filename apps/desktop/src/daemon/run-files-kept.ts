@@ -28,12 +28,12 @@ export interface ReadOf {
 const fileOf = (runDir: string, workItemId: number): string => join(runDir, RUN_FILES_FOLDER, `${String(workItemId)}.json`);
 
 /** Keeps the read before a stage's session, in place of any before it, readable by the user alone. Where the run folder refuses it, or the daemon was given none, nothing is kept and the log says why. */
-export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { head, merging, files }: RunFiles): void {
+export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { head, merging, files, staged }: RunFiles): void {
   if (runDir === undefined) return;
   try {
     const file = fileOf(runDir, id);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, head, merging, files: [...files] }));
+    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, head, merging, files: [...files], staged: [...staged] }));
   } catch (error) {
     console.error(`the files of ${worktree} that another program runs were read and not kept, so an end of the daemon during the stage leaves its edits of them unnamed: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -41,6 +41,8 @@ export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktr
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isFile = (value: unknown): value is [string, { is: string; at: string[] }] => Array.isArray(value) && value.length === 2 && isText(value[0]) && isRecord(value[1]) && isText(value[1].is) && Array.isArray(value[1].at) && value[1].at.every(isText);
+
+const isStaged = (value: unknown): value is [string, string] => Array.isArray(value) && value.length === 2 && value.every(isText);
 
 /** The read kept of a work item, or null where none is, or it does not read, or is another work item's: the stage is then read against a new one. */
 export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf): RunFiles | null {
@@ -52,9 +54,9 @@ export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktr
     return null;
   }
   if (!isRecord(value) || value.form !== FORM || value.createdAt !== createdAt || value.worktree !== worktree) return null;
-  const { head, merging, files } = value;
-  if (!isText(head) || !(merging === null || isText(merging)) || !Array.isArray(files) || !files.every(isFile)) return null;
-  return { head, merging, files: new Map(files) };
+  const { head, merging, files, staged } = value;
+  if (!isText(head) || !(merging === null || isText(merging)) || !Array.isArray(files) || !files.every(isFile) || !Array.isArray(staged) || !staged.every(isStaged)) return null;
+  return { head, merging, files: new Map(files), staged: new Map(staged) };
 }
 
 /** Removes the kept read of a work item, where one stands. A removal that fails is logged. */

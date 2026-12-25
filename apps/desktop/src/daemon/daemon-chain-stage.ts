@@ -212,7 +212,7 @@ export class ChainStageSubject {
    * with the daemon. The read of the files another program runs is kept in the
    * run folder from the session's begin until the decision is written
    * (`run-files-kept.ts`), so the work item's next stage whose grant writes is
-   * read against it, and holds from its start, as `ChainStage.runFiles`, each
+   * read against it, and holds from its start, as `ChainStage.runFilesChanged`, each
    * path that differs from it. A
    * daemon that closed meanwhile throws too, and stores nothing. Before
    * anything else it reads the work item's pull request again where an
@@ -272,7 +272,7 @@ export class ChainStageSubject {
     const runOf = { id: workItemId, createdAt: held.item.createdAt, worktree: held.item.worktree };
     const runKept = grantOf(role).writes === "nowhere" ? null : keptRunFiles(this.options.runDir, runOf);
     const runBefore = grantOf(role).writes === "nowhere" ? null : (runKept ?? (await runFilesBefore(worktree)));
-    // What that cut stage did to them is named on this one from its start.
+    // What differs from that read is named on this one from its start, by no writer.
     const cutRead = runKept === null ? null : await runFilesAfter(worktree, runKept);
     const cutFiles = cutRead !== null && "edits" in cutRead ? cutRead.edits.map(({ path }) => path) : [];
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
@@ -290,14 +290,17 @@ export class ChainStageSubject {
       const was = working;
       if (!chain?.stages.includes(was)) return;
       working = { ...was, ...live };
+      if (working.runFiles?.length === 0) delete working.runFiles;
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
     const holdsPid = (run: { pid?: number } | undefined): void => {
       if (run?.pid !== undefined) holds({ pid: run.pid });
     };
-    const names = (paths: readonly string[]): void => {
-      const named = withRunFiles(working.runFiles ?? [], paths);
-      if (named.length > (working.runFiles ?? []).length) holds({ runFiles: named });
+    // The files each allowed call names, by the request's id, until the agent says that the call failed.
+    const called = new Map<string, readonly string[]>();
+    const names = (): void => {
+      const named = withRunFiles([], [...called.values()].flat());
+      if (named.join("\0") !== (working.runFiles ?? []).join("\0")) holds({ runFiles: named });
     };
     let session: HeadlessSession;
     try {
@@ -313,7 +316,7 @@ export class ChainStageSubject {
       if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
       throw error;
     }
-    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null, ...(cutFiles.length === 0 ? {} : { runFiles: cutFiles }) };
+    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null, ...(cutFiles.length === 0 ? {} : { runFilesChanged: cutFiles }) };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     // The adapter starts after this turn, so the read is kept before anything of the session writes.
     if (runKept === null && runBefore !== null && !("unread" in runBefore)) keepRunFiles(this.options.runDir, runOf, runBefore);
@@ -322,7 +325,14 @@ export class ChainStageSubject {
       if (!this.closed) dropRunFiles(this.options.runDir, workItemId);
     };
     // A file that another program runs is named on the working stage before the daemon answers the call that writes it, so a window shows it before the file stands. The adapter starts after this turn, so no call comes before this stands.
-    session.allowsWrite = (path) => names(runFilesOfCall(path, worktree));
+    session.allowsWrite = (id, path) => {
+      called.set(id, runFilesOfCall(path, worktree));
+      names();
+    };
+    // A call that failed wrote nothing the agent knows of, so its name goes where no other call gave it. What stands at the stage's end is read from the worktree all the same.
+    session.callFailed = (id) => {
+      if (called.delete(id)) names();
+    };
     void session.started.then(holdsPid);
     void session.naming.then((id) => holds({ session: { id, account: session.account } }));
     await Promise.race([session.ended, this.closes]);

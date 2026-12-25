@@ -6,7 +6,8 @@
 // with four work items of a temporary repository, `record-times.json` with
 // the times the blocks were first read at, and `last-look.json` with what
 // the person has seen: one decision of the first work item, the answered
-// question of the third, and the fourth with no inspection. Each of the first
+// question of the third, whose stored chain ends at a cut build that names a
+// file another program runs, and the fourth with no inspection. Each of the first
 // three work items' worktrees holds its directory with its record: for the
 // first two decisions that stand, one a stage applied after its reversal
 // and a block the reader refuses; for the second the questions it is parked
@@ -39,6 +40,7 @@ import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withD
 import { EXPECTED_WORDS } from "../src/renderer/view/expected-spend";
 import { RUN_FILES_WORDS } from "../src/renderer/view/line";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pressRefresh } from "./refresh-press";
@@ -71,6 +73,8 @@ const APPLIES = [
   { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
 ] as const;
 const MODELS = "Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice inside your range. One heading's words change. Judgments between rounds: Opus, the nearest end of your range in place of the orchestrator's Fable. The rounds weigh a contract.";
+/** The file another program runs that the third work item's cut build names. */
+const WROTE = ".vscode/tasks.json";
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
@@ -136,7 +140,9 @@ describe("the decisions and the questions in the built app", () => {
     };
     const first = workItem(1, "Alpha", "alpha");
     const second = workItem(2, "Beta", "beta");
-    const third = workItem(3, "Gamma", "gamma");
+    // The third's chain ended at a build the daemon's end cut, which names a file that another program runs.
+    const cutBuild: ChainStage = { kind: "build", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: Date.now() - 50 * 60_000, endedAt: null, headlessId: null, refusals: 0, gate: null, runFiles: [WROTE] };
+    const third = { ...workItem(3, "Gamma", "gamma"), chain: { state: "rested", says: "The build of phase 1 failed: the daemon ended while the stage ran.", stages: [cutBuild], since: Date.now() - 50 * 60_000 } satisfies Chain };
     // The fourth is cut from the repository's one commit, which it records, and its branch is cleared by the records a chain commits: its routing, round 1, the broad gate's run and the inspector's verdict.
     const cutAt = git(made.repo, "rev-parse", "HEAD").trim();
     const fourth = { ...workItem(4, "Delta", "delta"), baseCommit: cutAt };
@@ -367,6 +373,14 @@ describe("the decisions and the questions in the built app", () => {
     expect(await text("#summary-sentence")).toBe("1 inspection lapsed. 1 decision made without asking.");
     expect(await text("#nav-summary-count")).toBe("2 new");
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
+  });
+
+  it("draws on a work item's line, from the stages the daemon sends, that its newest stage wrote a file that runs, with the path to a pointer and a screen reader, and draws no such part on the line of a work item with no chain (#469, L5)", async () => {
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="3"] .second .runs') !== null`, "the inbox with the third work item's line");
+    const drawn = (id: number): Promise<unknown> => app.evaluate(`(() => { const part = document.querySelector('#inbox-lines button[data-work-item="${String(id)}"] .second .runs'); return { text: part.textContent, title: part.title, role: part.getAttribute("role"), label: part.getAttribute("aria-label"), shown: part.getClientRects().length > 0 }; })()`);
+    expect(await drawn(3)).toEqual({ text: RUN_FILES_WORDS, title: `${RUN_FILES_WORDS}: ${WROTE}`, role: "img", label: `${RUN_FILES_WORDS}: ${WROTE}`, shown: true });
+    expect(await drawn(1)).toEqual({ text: "", title: "", role: null, label: null, shown: false });
   });
 
   it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with the decision mark, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {

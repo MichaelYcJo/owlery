@@ -60,7 +60,7 @@ describe("which paths are of the class (#469, H1)", () => {
 
 describe("the read kept for a stage the daemon's end may cut (#469, M8)", () => {
   const of = { id: 7, createdAt: 5, worktree: "/w" };
-  const read = { head: "a".repeat(40), merging: null, files: new Map([[".mcp.json", { is: "x", at: [".mcp.json", "tools/servers.json"] }]]) };
+  const read = { head: "a".repeat(40), merging: null, files: new Map([[".mcp.json", { is: "x", at: [".mcp.json", "tools/servers.json"] }]]), staged: new Map([[".zshrc", "b".repeat(40)]]) };
 
   it("gives back the read as it was kept until it is let go, to that work item alone, and none where it holds another form", () => {
     const { base } = repository();
@@ -69,7 +69,7 @@ describe("the read kept for a stage the daemon's end may cut (#469, M8)", () => 
     expect([{ ...of, id: 8 }, { ...of, createdAt: 6 }, { ...of, worktree: "/x" }].map((other) => keptRunFiles(base, other))).toEqual([null, null, null]);
     const file = join(base, "run-files", "7.json");
     const kept = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    for (const wrong of [{ form: 2 }, { head: null }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }]) {
+    for (const wrong of [{ form: 2 }, { head: null }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { staged: undefined }, { staged: [[".zshrc", 1]] }]) {
       writeFileSync(file, JSON.stringify({ ...kept, ...wrong }));
       expect(keptRunFiles(base, of), JSON.stringify(wrong)).toBeNull();
     }
@@ -224,18 +224,53 @@ describe("what a stage did to the files of the class (#469)", () => {
     expect(short(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys())))).toEqual([".zshrc changed commit"]);
   });
 
-  it("names a folder of the class that the stage makes a repository of its own as changed and its files as none, and still reads a file of an earlier read whose folder the stage made one", async () => {
-    const made = await staged({ "src/a.ts": "a\n" }, (repo) => writes(repo, { ".claude/settings.json": "{}\n", "web/.vscode/tasks.json": "{}\n" }), (repo) => {
+  it("names a file below a folder of the class that holds an entry `.git`, whether that is a repository, a folder the stage makes one or an empty file, by the file and not by the entry, and still reads a file of an earlier read whose folder of another name the stage made a repository (N8)", async () => {
+    const marked = await staged({ ".gitignore": ".vscode/\n" }, (repo) => writes(repo, { ".vscode/.git": "", ".vscode/tasks.json": "{}\n", ".vscode/kept.json": "{}\n" }), (repo) => writes(repo, { ".vscode/tasks.json": "changed\n", ".vscode/launch.json": "{}\n" }));
+    expect(short(marked)).toEqual([".vscode/launch.json made ignored", ".vscode/tasks.json changed ignored"]);
+    const made = await staged({ "src/a.ts": "a\n" }, (repo) => writes(repo, { ".claude/settings.json": "{}\n", ".claude/kept.json": "{}\n", "web/.vscode/tasks.json": "{}\n" }), (repo) => {
       git(join(repo, ".claude"), "init", "--quiet");
       git(join(repo, "web"), "init", "--quiet");
-      writes(repo, { "web/.vscode/tasks.json": "changed\n" });
+      writes(repo, { ".claude/settings.json": "changed\n", "web/.vscode/tasks.json": "changed\n" });
     });
-    expect(made.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude changed", "web/.vscode/tasks.json changed"]);
-    const opened = await staged({ "src/a.ts": "a\n" }, (repo) => {
-      writes(repo, { ".claude/settings.json": "{}\n" });
+    expect(made.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude/settings.json changed", "web/.vscode/tasks.json changed"]);
+    const own = await staged({ "src/a.ts": "a\n" }, (repo) => {
+      writes(repo, { ".claude/settings.json": "{}\n", ".claude/kept.json": "{}\n" });
       git(join(repo, ".claude"), "init", "--quiet");
-    }, (repo) => rmSync(join(repo, ".claude", ".git"), { recursive: true }));
-    expect(opened.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude changed"]);
+    }, (repo) => {
+      writes(repo, { ".claude/settings.json": "changed\n" });
+      commits(join(repo, ".claude"));
+    });
+    expect(own.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude/settings.json changed"]);
+  });
+
+  it("names a file or a folder's file that a link of the class leads to in the repository's git folder, which stands outside a linked worktree, where the stage changes its bytes alone (N6)", async () => {
+    const { base, repo } = repository();
+    const worktree = join(base, "linked");
+    git(repo, "worktree", "add", "--quiet", "-b", "work", worktree);
+    for (const [place, name] of [[repo, "main"], [worktree, "linked"]] as const) {
+      const held = join(repo, ".git", `held-${name}`);
+      writes(held, { "tasks.json": "{}\n", "kept.json": "{}\n", "servers.json": "{}\n" });
+      symlinkSync(held, join(place, ".vscode"));
+      symlinkSync(join(held, "servers.json"), join(place, ".mcp.json"));
+      const before = await readRunFiles(place);
+      writes(held, { "tasks.json": "changed\n", "servers.json": "changed\n" });
+      const edits = await runFileEdits(place, before, await readRunFiles(place, before.files.keys()));
+      expect(edits.map(({ path, is }) => `${path} ${is}`), name).toEqual([".mcp.json changed", ".vscode/servers.json changed", ".vscode/tasks.json changed"]);
+    }
+  });
+
+  it("names a file the stage leaves in the index with other bytes than the head's or with none in the worktree, once, and none that stood there before the stage, that the index only takes out, or that the worktree's edit names (N10)", async () => {
+    const edits = await staged({ ".zshrc": "a\n", ".profile": "p\n", ".idea/run.xml": "run\n" }, (repo) => {
+      writes(repo, { ".mcp.json": "{}\n" });
+      git(repo, "add", ".mcp.json");
+    }, (repo) => {
+      writes(repo, { ".vscode/tasks.json": "{}\n", ".zshrc": "b\n", ".cursor/hooks.json": "{}\n", "src/a.ts": "a\n" });
+      git(repo, "add", "--all");
+      git(repo, "rm", "--quiet", "--cached", ".profile");
+      rmSync(join(repo, ".vscode"), { recursive: true });
+      writes(repo, { ".zshrc": "a\n" });
+    });
+    expect(short(edits)).toEqual([".cursor/hooks.json made none", ".vscode/tasks.json staged none", ".zshrc staged none"]);
   });
 
   it("holds a file whose bytes cannot be read as itself, so one the stage closes is changed and one closed before is none, and throws git's words where git lists nothing and its own past the bound", async () => {

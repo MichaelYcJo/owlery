@@ -2,7 +2,8 @@
 // The files another program runs that a working stage's session is allowed
 // to write with a file tool (#469), over the chain of a daemon: each is named
 // on the stage before the daemon answers the call, a refused call names
-// nothing, the name is gone once the stage ended, however it ended, and the
+// nothing, a call the agent says failed gives its name back, the name is
+// gone once the stage ended, however it ended, and the
 // names outlive a daemon that ends while the session runs. What
 // a stage's reads of the worktree record at its end is
 // `chain-run-files.test.ts`'s, which readings of a path name a file is
@@ -88,6 +89,43 @@ describe("a file that another program runs, on the working stage that writes it 
     expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.vscode/tasks.json` made since Owlery read the worktree before it; git ignores it, so no commit carries it."]);
   });
 
+  it("takes a name back where the agent says that each call that named the file failed, and keeps it where one of them did not (L8)", async () => {
+    let go = (): void => {};
+    const goes = new Promise<void>((resolve) => (go = resolve));
+    const fails = (path: string): FakeAsk => ({ ...writing(path), fails: true });
+    const asked = asking([fails(".vscode/tasks.json"), writing(".mcp.json"), fails(".mcp.json"), fails(".zshrc")], async (cwd, prompt) => {
+      await goes;
+      return fixes(cwd, prompt);
+    });
+    const { c, runDir, starts } = await upTo(CUTS["fix-pass"], { before: ignores, options: { roleAdapter: asked.adapter } });
+    asked.at(runDir);
+    await starts();
+    await c.until(() => (named(c)?.length === 3 ? true : undefined));
+    asked.release();
+    await c.until(() => (named(c)?.length === 1 ? true : undefined));
+    expect(named(c)).toEqual([".mcp.json"]);
+    go();
+    expect((await ended(c)).state).toBe("rested");
+  });
+
+  it("holds no name where the one call that gave it failed (L8)", async () => {
+    let go = (): void => {};
+    const goes = new Promise<void>((resolve) => (go = resolve));
+    const asked = asking([{ ...writing(".vscode/tasks.json"), fails: true }], async (cwd, prompt) => {
+      await goes;
+      return fixes(cwd, prompt);
+    });
+    const { c, runDir, starts } = await upTo(CUTS["fix-pass"], { before: ignores, options: { roleAdapter: asked.adapter } });
+    asked.at(runDir);
+    await starts();
+    await c.until(() => (named(c)?.length === 1 ? true : undefined));
+    asked.release();
+    await c.until(() => (named(c) === undefined ? true : undefined));
+    expect(c.workItem(1)?.chain?.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "working" });
+    go();
+    expect((await ended(c)).state).toBe("rested");
+  });
+
   it.each([
     ["the daemon refuses its answer", {}, "stopped"],
     ["the usage limit ends its session", { limitEnd: (_prompt: string, role?: { role: string }) => (role?.role === "crafter" ? { status: "reached" as const, used: 1, resetsAt: Date.now() + 3_600_000, window: "five_hour" } : null) }, "rested"],
@@ -141,6 +179,7 @@ describe("a file that another program runs, on the working stage that writes it 
     const stopped = await n.chain(1, "stopped");
     expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
     expect(stopped.stages.at(-1)).not.toHaveProperty("session");
+    expect(stopped.stages.at(-1)).not.toHaveProperty("runFilesChanged");
     git(worktree, "checkout", "--quiet", branch);
     expect(await n.startChain(1)).toBe("done");
     const both = [".claude/settings.json", ".vscode/tasks.json"];
@@ -148,10 +187,11 @@ describe("a file that another program runs, on the working stage that writes it 
       const newest = n.workItem(1)?.chain?.stages.at(-1);
       return newest?.state === "working" && newest.kind === "fix-pass" ? newest : undefined;
     });
-    expect(working.runFiles).toEqual(both);
+    // Whoever changed them, the stage was allowed no write of its own yet.
+    expect([working.runFilesChanged, working.runFiles]).toEqual([both, undefined]);
     go();
     const chain = await ended(n);
-    expect([chain.state, chain.stages.filter((stage) => "runFiles" in stage)]).toEqual(["rested", []]);
+    expect([chain.state, chain.stages.filter((stage) => "runFiles" in stage || "runFilesChanged" in stage)]).toEqual(["rested", []]);
     expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.claude/settings.json` made and `.vscode/tasks.json` made since Owlery read the worktree before it; git ignores them, so no commit carries them."]);
     expect(existsSync(join(runDir, "run-files", "1.json"))).toBe(false);
   });
@@ -159,7 +199,7 @@ describe("a file that another program runs, on the working stage that writes it 
   it("leaves the kept read of a cut stage to the next stage whose grant writes, over a round and an inspection, which write nothing (M8)", async () => {
     const { c, worktree, runDir, item, starts } = await upTo(CUTS.round);
     const of = { id: 1, createdAt: item.createdAt, worktree };
-    const read = { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map() };
+    const read = { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() };
     keepRunFiles(runDir, of, read);
     await starts();
     const chain = await ended(c);
@@ -175,7 +215,7 @@ describe("a file that another program runs, on the working stage that writes it 
     const { worktree, runDir, item, next } = await cutAt({ ...CUTS["fix-pass"], given: { crafter } }, { before: ignores });
     // The read as it stood before that stage's session, which a daemon that ends during the commit leaves.
     const of = { id: 1, createdAt: item.createdAt, worktree };
-    keepRunFiles(runDir, of, { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map() });
+    keepRunFiles(runDir, of, { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
