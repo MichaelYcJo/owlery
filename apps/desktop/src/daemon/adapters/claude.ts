@@ -19,6 +19,7 @@ import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
 import { homeOf } from "../credential-places";
+import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { usageLess } from "../usage-sums";
 import { loadWorkflow, type Stage, stageFor } from "../workflow";
@@ -186,7 +187,8 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps
  * its default folder. A daemon the app started from the Finder has no LANG,
- * and the session then cannot read or print Korean.
+ * and the session then cannot read or print Korean. A role's launch adds the
+ * names that turn git's signing off (`../role-signing.ts#signingOff`).
  */
 export function claudeEnv(env: NodeJS.ProcessEnv, path: string, configDir?: string | null): Record<string, string> {
   const session: Record<string, string> = {};
@@ -665,7 +667,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: claudeEnv(env, path, folder), stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, path, folder), ...(launch === "refresh" ? {} : signingOff()) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
