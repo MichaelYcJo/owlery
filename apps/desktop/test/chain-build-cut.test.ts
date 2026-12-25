@@ -52,7 +52,7 @@ describe("a build's phase whose commit was cut or refused", () => {
   it("is committed once by the next start with its record, its Status cell, its step and its session, listed finished, and the next phase builds on it (S1, S13)", async () => {
     const { worktree, runDir, next, from } = await cutAt(BUILD, { refusing: true });
     const kept = readsKept(runDir);
-    expect(kept).toMatchObject({ form: 1, stage: { kind: "build", round: 1 }, head: from, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closedBy(), after: closedBy(from) }, { path: REFUSALS }], subject: BUILD.subject, refused: null, then: { asks: null, stops: null } });
+    expect(kept).toMatchObject({ form: 2, stage: { kind: "build", round: 1 }, head: from, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closedBy(), after: closedBy(from) }, { path: REFUSALS }], subject: BUILD.subject, refused: null, then: { asks: null, stops: null } });
     // What Owlery wrote stands uncommitted, which the next build stage would be refused over.
     expect(status(worktree).map((line) => line.slice(3))).toEqual(expect.arrayContaining([DECISIONS, PLAN, REFUSALS, phaseRecord(1)]));
     const { c, started } = await next();
@@ -99,7 +99,7 @@ describe("a build's phase whose commit was cut or refused", () => {
     const question = askBlock({ asks: "Does the greeting end?", grounds: "The plan does not say." });
     const asks: Cut = { ...BUILD, given: { proofer: clean, crafter: (cwd, prompt) => (builds(cwd, prompt), phaseOf(prompt) === 1 ? question : undefined) } };
     const { worktree, runDir, next } = await cutAt(asks);
-    expect(readsKept(runDir).then).toMatchObject({ asks: { asked: "build", round: 1, questions: [{ asks: "Does the greeting end?" }] }, stops: null });
+    expect(readsKept(runDir)).toMatchObject({ blocks: [{ is: "ask", text: expect.stringContaining("asks: Does the greeting end?") as string }], then: { asks: null, stops: null } });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");

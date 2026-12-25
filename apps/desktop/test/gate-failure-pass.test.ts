@@ -81,7 +81,7 @@ describe("the pass on a failure of a check", () => {
     expect(shown).toContain(
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass on failure 2 handed back no close block. Read why before you hand back your answer.\n- The worktree did not hold the failure record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for the failure.\n\n`,
     );
-    expect(shown).toContain(`\nAn earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.\n- \`src/greet.ts\`\n\n${addedSentencesLine(null)}\n\nHeavy runs since`);
+    expect(shown).toContain(`\nThese paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.\n- \`src/greet.ts\`\n\n${addedSentencesLine(null)}\n\nHeavy runs since`);
     expect(failurePrompt(given).shown).not.toMatch(/last pass stopped|wrote it back/u);
   });
 

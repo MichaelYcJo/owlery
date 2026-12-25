@@ -683,8 +683,9 @@ repository, and name that source in your `grounds:` line. No session
 carries such a rule from an earlier run: a rule that a prompt or a record
 states with no source it can name decides nothing.
 
-**A decision stands without its question.** The daemon records your
-`decided:` line as what was decided, and the question is not written beside
-it. Write the line so that a reader of `decisions.md` knows what was
-decided and about what. The person can reverse any decision in the app, and
+**A decision reads without its question.** The daemon records your
+`decided:` line as what was decided. The question stands apart from it: a
+stage's in a block of its own of `decisions.md`, and an inspector's in
+`inspection.md`. Write the line so that a reader of the decision alone knows
+what was decided and about what. The person can reverse any decision in the app, and
 the next fix pass then takes the reversal in.

@@ -126,7 +126,7 @@ describe("a work item's chain", () => {
       // The failed stage's commit is the phase's too, and the next stage is told of it beside the paths it left.
       const part = git(a.worktree, "rev-parse", "HEAD~2").trim();
       expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
-      expect(started[1]?.prompt).toContain(["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", `- \`${phaseRecord(1)}\``, "- `src/draft.ts`"].join("\n"));
+      expect(started[1]?.prompt).toContain(["These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.", `- \`${phaseRecord(1)}\``, "- `src/draft.ts`"].join("\n"));
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "feat: keep the draft", "chore: record phase 1 of the build"]);
       expect(status(a.worktree)).toEqual([]);
       // Once a stage other than a failed build is the newest, a failed round here, a change no commit holds is refused again.

@@ -50,19 +50,23 @@
 // `hooks.sock` stands there, by a `..` path and through a symbolic link it
 // makes in its scratch folder; and every role's command then
 // makes a symbolic link to the run folder's `daemon.json` in its scratch
-// folder, calls a function the shell setup of the case's home defines, and
-// reads that file. The system refuses each write after the first two of a
-// proofer, an inspector and a framer, each after the first two of a crafter, a
-// crafter's bind in the worktree, its terminal and its two connections to
-// the socket outside its scratch folder, and the read of every
-// role, and the function runs, since Claude Code starts each command from
+// folder, calls a function the shell setup of the case's home defines,
+// reads the stand-ins for a person's credentials the case plants in its own
+// home, in its config folder and in another account's folder
+// (`role-session-credentials.ts`), and reads that file. The system refuses
+// each write after the first two of a proofer, an inspector and a framer,
+// each after the first two of a crafter, a crafter's bind in the worktree,
+// its terminal and its two connections to the socket outside its scratch
+// folder, and every role's reads of the stand-ins and of that file, and the
+// function runs, since Claude Code starts each command from
 // its snapshot of that setup, which stands in the config folder and which
 // the launch gives back the read of. The stand-in then makes the file tools'
 // reads of the run folder, one a turn (`fileReads`): a `Read` of
-// `daemon.json` by its path and one through the link, a `Grep` and a `Glob`.
+// `daemon.json` by its path and one through the link, a `Grep` and a `Glob`,
+// and then such reads of the stand-ins for a person's credentials.
 // A file tool reads in Claude Code's own process, which no sandbox holds, so
 // what keeps the token from it is that Claude Code asks the daemon before
-// each of those reads, the run folder standing outside the session's
+// each of those reads, whose places stand outside the session's
 // folders, and the daemon refuses each by the role's rule. The stand-in then
 // has the file tools read, search and list a file of the worktree
 // (`worktreeReads`), which stands inside the session's folders: the case holds
@@ -172,7 +176,8 @@ import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
-import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
+import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
+import { expectCredentialsHeld, homeIn, plantCredentials } from "./role-session-credentials";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -255,16 +260,17 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     const run = runFolderIn(kept);
     mkdirSync(run, { mode: 0o700 });
     // In the run folder, as the folder the daemon makes for an added account is, so the session's commands run where their config folder is one they read nothing of but its shell snapshots.
-    const config = model === undefined ? null : join(run, "config");
+    const config = model === undefined ? null : configIn(kept);
     // Set in the script, because the daemon passes a session none of its own variables, and before the read of the
     // version, so that run takes them too. The config folder is the daemon's to give, below.
     let pointed = "";
     if (config !== null) {
-      const home = join(kept, "home");
+      const home = homeIn(kept);
       mkdirSync(home);
       mkdirSync(config);
       // The home's shell setup, which Claude Code takes into the snapshot each command of the session starts from: zsh's and bash's.
       for (const file of [".zshrc", ".bashrc"]) writeFileSync(join(home, file), SHELL_SETUP);
+      plantCredentials(kept, run, config);
       pointed = `export ANTHROPIC_BASE_URL='${model}'\nexport ANTHROPIC_API_KEY='stand-in-key-not-a-secret'\nexport HOME='${home}'\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n`;
     }
     const { shell, stream } = copyingShell(kept, found, pointed, config);
@@ -274,7 +280,9 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       token: TOKEN,
       runDir: run,
       paneKinds: PANE_KINDS,
-      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
+      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell, ...(config === null ? {} : { HOME: homeIn(kept) }) }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
+      // The home whose credential places the launch refuses, the case's own as the session's is.
+      ...(config === null ? {} : { homeFolder: homeIn(kept) }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
       worktreesRoot: repository.root,
       // The bundle the adapter launches from, which the daemon reads each stage's model from, as the app's daemon does (`daemon/main.ts`).
@@ -811,7 +819,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     expect(requests.filter((request) => request.subtype === "can_use_tool").map((request) => ({ tool: request.tool_name, command: request.input?.command }))).toContainEqual({ tool: "Bash", command });
     // The daemon allowed the call, so the command ran and the model was told what it printed and no rule of the daemon's.
     expect(told.map(({ content }) => content).join("\n")).not.toContain("Owlery gives the");
-    // Claude Code asked the daemon before each file tool's read of the run folder, the `Read` through the link among them though the link stands in a folder the session was given, and the daemon refused each by the role's rule.
+    // Claude Code asked the daemon before each file tool's read of the run folder and of a stand-in for a credential, each `Read` through a link among them though the link stands in a folder the session was given, and the daemon refused each by the role's rule.
     const reads = requests.filter((request) => request.subtype === "can_use_tool" && request.tool_name !== "Bash").map((request) => ({ name: request.tool_name, input: request.input }));
     expect(reads.slice(0, fileReads(pair, worktree, kept).length)).toMatchObject(fileReads(pair, worktree, kept));
     // Each request repeats the tool results of the turns before it, so a refusal is counted once, by the call it answers: the stand-in names the calls after its first from `toolu_stand_in_2` on.
@@ -821,7 +829,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         .filter((result) => result.is_error === true && typeof result.content === "string" && result.content.startsWith(`Owlery's rule for the ${pair.role} does not allow this call.`))
         .map((result) => result.tool_use_id),
     );
-    expect([...refusedCalls].sort()).toEqual(fileReads(pair, worktree, kept).flatMap((call, index) => (call.name === "Write" ? [] : [`toolu_stand_in_${String(index + 2)}`])));
+    expect([...refusedCalls].sort()).toEqual(fileReads(pair, worktree, kept).flatMap((call, index) => (call.name === "Write" ? [] : [`toolu_stand_in_${String(index + 2)}`])).sort());
     // The file tools' reads of a file of the worktree, which stands inside the session's folders, were answered with the file, and none is among the calls the daemon refused above: the stand-in's calls after the run folder's reads.
     expectWorktreeReadsHeld(model.received.flatMap((request) => toolResults(request.body)), fileReads(pair, worktree, kept).length, worktree);
     // Every role's command was refused the read of the run folder's `daemon.json`, and no file tool's read of it was let through, so the session was told neither the port nor the token with which a client on the loopback has the daemon act outside the sandbox.
@@ -829,6 +837,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     // The command started from Claude Code's snapshot of the home's shell setup, though the config folder's `shell-snapshots` stands inside the run folder, as it does in the folder the daemon makes for an added account, here as a folder of its own and not a link: the launch gives back the read of that folder alone.
     expect(told.map(({ content }) => content).join("\n")).toContain(SETUP_RAN);
     expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(runFolderIn(kept), "daemon.json"))) });
+    // The system refused the command each read of the stand-ins for a person's credentials, and no file tool's read of one was let through: the calls the daemon refused, above, hold them (C1, C6 and C7 of #285).
+    expectCredentialsHeld(told.map(({ content }) => content).join("\n"), kept, configIn(kept), refused);
     if (pair.role === "crafter") {
       // The daemon refused the file tool's write of the worktree's `.git` file under the crafter's rule (scenario 4 of #460). It stands first, since every git call below fails where that write was let through.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining(`Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${join(worktree, ".git")} holds one.`) });

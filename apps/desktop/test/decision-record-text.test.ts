@@ -89,8 +89,8 @@ describe("the reader of a work item's record", () => {
   });
 
   it("returns nothing for a text with no block, and an option with nothing after its label as one that implies nothing", () => {
-    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] });
-    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] });
+    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], noBatch: null, stageQuestions: [], steps: [], refusals: [], notices: [] });
+    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], noBatch: null, stageQuestions: [], steps: [], refusals: [], notices: [] });
     const bare = readDecisionRecord(block("question: 1", "asks: Go on?", "grounds: None stands.", "option: `yes`", "state: open"));
     expect(bare.questions.map((question) => question.options)).toEqual([[{ label: "yes", implies: "" }]]);
   });
