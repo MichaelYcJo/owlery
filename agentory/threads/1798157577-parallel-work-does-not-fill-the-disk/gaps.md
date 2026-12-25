@@ -1,0 +1,21 @@
+# Closing memo: 1798157577-parallel-work-does-not-fill-the-disk
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The whole suite, the repository-wide lint and the typecheck over phase 1
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 2
+item: C1 where the launch also refuses the places of the person's credentials (#285): a role session's shared clone reads the repository's objects there
+answerer: before the preflight: the orchestrator, once #285's squash has come in by a merge of the base, with role:refusal, role:refusal:inspector and role:refusal:framer, at skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
+## Not done
+
+The app's window was not opened for L1. The daemon does the whole of it with no window, and the case that starts the built daemon as the app does shows it.
