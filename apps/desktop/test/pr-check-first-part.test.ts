@@ -4,7 +4,8 @@
 // `pr-check/lib/first_part.py`). The work item of these cases is one whose
 // verdict block holds no `rules:` line, as that plugin writes it.
 import { afterEach, describe, expect, it } from "vitest";
-import { check, cleanups, clearedBuild, commitAll, gated, inspected, reviewedBuild, runsTheCheck, section, write } from "./pr-check-cases";
+import { check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, gated, inspected, reviewedBuild, runsTheCheck, section, write } from "./pr-check-cases";
+import { git } from "./repositories";
 import { world } from "./worlds";
 
 runsTheCheck(__filename);
@@ -36,12 +37,23 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Commits the files of the work item given and runs the check on the ready pull request. `said` is each line it printed at `file`. */
-function checked(made: { base: string; repo: string }, files: Record<string, string>): { exit: number | null; output: string; said: (file: string) => string[] } {
-  for (const [file, text] of Object.entries(files)) write(made.repo, `${THREAD}/${file}`, text);
-  commitAll(made.repo, "chore: write the pull request's first part", "1-x");
+/** The files of the work item that follow the verdict, so that the inspection stands. */
+const CLOSING = ["pr.md", "inspection.md"];
+
+/**
+ * Commits the files of the work item given, clears it again by a verdict block with `block`'s lines where one of them is no closing record, and runs the check on the ready pull request. `said` is each line it printed at `file`.
+ */
+function checked(made: { base: string; repo: string }, files: Record<string, string>, ...block: string[]): { exit: number | null; output: string; said: (file: string) => string[] } {
+  const commit = (paths: string[], subject: string): void => {
+    for (const path of paths) write(made.repo, `${THREAD}/${path}`, files[path] ?? "");
+    if (git(made.repo, "status", "--porcelain") !== "") commitAll(made.repo, subject, "1-x");
+  };
+  const records = Object.keys(files).filter((path) => !CLOSING.includes(path));
+  commit(records, "docs: the records");
+  if (records.length > 0) inspected(made, section(1, git(made.repo, "rev-parse", "HEAD").trim(), ...block));
+  commit(Object.keys(files).filter((path) => CLOSING.includes(path)), "chore: write the pull request's first part");
   const ran = check(made, "ready");
-  return { ...ran, said: (file) => ran.output.split("\n").filter((line) => line.startsWith(`${THREAD}/${file}:`) || line.startsWith(`${THREAD}/${file}  `)) };
+  return { ...ran, said: (file) => ran.output.split("\n").filter((line) => line.startsWith(`${THREAD}/${file}:`)) };
 }
 
 /** The lines of `pr.md` the check refused, by number, each refusal naming the form and the releases. */
@@ -62,7 +74,7 @@ describe("the lines of a `pr.md` the AgenticSeal plugin wrote", () => {
       "Closes #1. It names what it could not read.",
       "## What changed",
       "| a | b |",
-      "|---|---|",
+      "| --- | --- |",
       "Closes #1, #2",
       "Closes #0",
       "Closes#1",
@@ -139,7 +151,7 @@ describe("the open rows of the closing memo beside a `Closes`", () => {
       ["# Closing memo: 1-x\n\n| Item | Who must answer |\n|---|---|\n| the suite | the run |\n", ["not read: `gaps.md`, so an open row of it beside this `Closes` may be missing here: it holds no block that opens with `unverified:`"]],
       [memo(["unverified: 1", "item: the suite", "state: open"], openRow(2, "a run", "the person")), ["row 2 of `gaps.md` is open", "not read: `gaps.md` line 5, so an open row of it beside this `Closes` may be missing here: row 1 holds no `answerer:` line"]],
       [memo([...openRow(1, "the suite", "the run"), "weather: fair"]), ["not read: `gaps.md` line 10, so an open row of it beside this `Closes` may be missing here: `weather: fair` is no field of a closing memo block"]],
-      [`${memo(["unverified: none", "grounds: every run was taken"])}\n\`\`\`aicd x\nunverified: 3\n\`\`\`\n`, ["not read: `gaps.md` line 11, so an open row of it beside this `Closes` may be missing here: not read: `` ```aicd x ``"]],
+      [`${memo(["unverified: none", "grounds: every run was taken"])}\n\`\`\`aicd x\nunverified: 3\n\`\`\`\n`, ["not read: `gaps.md` line 10, so an open row of it beside this `Closes` may be missing here: not read: ````aicd x` opens a fence like"]],
       [memo(["unverified: none", "grounds: every run was taken"]), []],
     ];
     for (const [text, wanted] of texts) {
@@ -152,9 +164,9 @@ describe("the open rows of the closing memo beside a `Closes`", () => {
 
 describe("a `pr.md` the check does not read", () => {
   it("reads neither the file, nor the plan's row, nor the memo's where the newest verdict block holds the `rules:` line Owlery's daemon writes, or where no verdict block reads (P5, P6)", async () => {
-    const files = { "pr.md": "Closes #1. A person's own words.\n", "frame/plan.md": plan(), "gaps.md": memo(openRow(1, "the suite", "the run")) };
+    const files = { "pr.md": "Closes #1.\nA person's own words.\n", "frame/plan.md": plan(), "gaps.md": memo(openRow(1, "the suite", "the run")) };
     const person = await underTheDaemon.copy(cleanups);
-    const ran = checked(person, files);
+    const ran = checked(person, files, ...DAEMONS_LINES);
     expect([...ran.said("pr.md"), ...ran.said("frame/plan.md")]).toEqual([]);
     expect(ran.exit, ran.output).toBe(0);
 
