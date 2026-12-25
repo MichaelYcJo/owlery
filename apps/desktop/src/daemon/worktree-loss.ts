@@ -135,8 +135,8 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   let status = "";
   let others = "";
   if (own !== undefined && existsSync(own.folder)) {
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
-    status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`).
+    status = await git(own.folder, ["--no-optional-locks", "status", "--ignore-submodules=none", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
     others = await git(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES);
   }
   const entries = status.split("\0").filter((entry) => entry.length > 3);

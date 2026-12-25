@@ -169,8 +169,8 @@ const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) :
 /** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps. */
 async function contentOf(worktree: string, own: { folder: string; head: string | null; branch: string | null }) {
   const [status, others, staged] = await Promise.all([
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
-    git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`).
+    git(worktree, ["--no-optional-locks", "status", "--ignore-submodules=none", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
   ]);

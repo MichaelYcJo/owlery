@@ -316,7 +316,7 @@ describe("a person's press that opens a work item's pull request", () => {
     const { stood, gits } = await notedGit(clearedWork, { roleAdapter: roles({ proofer: clean }) });
     const { worktree } = stood.workItems[0]!;
     // The start's read of the paths no commit holds, one of its checks.
-    const checks = heldGit(cleanups, stood.made.base, 'case "$*" in *"status --porcelain=v1 -z --untracked-files=all") true;; *) false;; esac');
+    const checks = heldGit(cleanups, stood.made.base, 'case "$*" in *"status --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") true;; *) false;; esac');
     const starting = stood.c.startChain(1);
     await stood.c.until(() => (checks.waiting() ? true : undefined));
     await queuedIn(stood, worktree, () => stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 }));

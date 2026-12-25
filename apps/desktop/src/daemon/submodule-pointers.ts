@@ -1,30 +1,48 @@
-// What the daemon's git is told of submodules, so that a submodule pointer a
-// commit or the index moved is named whatever the settings say (#783). Git
-// leaves such a pointer out of what it prints under `diff.ignoreSubmodules` of
-// its configuration and under `ignore` of `.gitmodules`. A branch can write
+// What the daemon's git is told of submodules, for two reasons.
+//
+// A submodule whose commit moved is named whatever the settings say (#783).
+// Git leaves such a move out of what it prints under `diff.ignoreSubmodules`
+// of its configuration and under `ignore` of `.gitmodules`. A branch can write
 // the second itself, and only a setting that names the submodule undoes it, so
 // a command that prints such a move is given the option `--ignore-submodules`,
 // which stands over both.
 //
-// The rule stands here alone in the daemon, and two starts of git apply it
-// (`bounded-git.ts#start` and `release-close-github.ts#releaseGit`), so no
-// caller has to pass the option. A git whose output says what changed starts
-// through one of the two. By the command git runs:
+// And a read enters no submodule (#470). To say whether a submodule's files
+// changed, git runs a `git status` inside it, which runs what that
+// submodule's configuration names, `core.fsmonitor` among it, and a role
+// session's command can have made that submodule. The daemon reads a worktree
+// while a session works in it. So a command that compares with the worktree
+// is told `dirty`, under which git compares the commit a submodule stands at
+// and starts nothing in it. A submodule whose files alone changed is then not
+// named. `diff.submodule=diff` of the person's configuration has a command
+// that prints a patch run a `git diff` inside each submodule that moved, so a
+// `diff`, a `log` told to print patches and a `show` of a commit are told
+// `--submodule=short`, git's own default.
 //
-// - `diff-tree`, `diff-index`, `log` and `show`: `none`.
+// The rule stands here alone in the daemon. The starts of git that apply it
+// are `bounded-git.ts#start`, `release-close-github.ts#releaseGit` and
+// `chain-command-drops.ts#unstagedOf`, so no caller has to pass the option. A
+// git whose output says what changed starts through one of them. By the
+// command git runs:
+//
+// - `diff-tree`, `log`, `show`, and `diff-index` with `--cached`: `none`.
 // - `diff` with `--cached` or `--staged`, two revisions, or a range with
-//   `..`: `none`. It compares what commits and the index hold.
-// - `diff` with one revision: `untracked`, git's own default. It compares a
-//   commit with the worktree, and `none` would name a submodule that only
-//   holds an untracked file.
-// - `diff` with no revision, `diff --no-index`, and every other command:
-//   nothing. What the worktree alone holds stays under the person's setting.
+//   `..`: `none`. It compares what commits and the index hold, and enters no
+//   submodule.
+// - `status`, `diff-files`, and every other `diff` and `diff-index`: `dirty`.
+// - `diff --no-index`, and every other command: nothing. Among them are
+//   commands that enter a submodule and take no such option: `add` of a
+//   submodule's path or of all, `rm` of one, and `merge`, which starts a
+//   `git stash create`.
 //
-// The option stands directly after the command's name. Git's own options
-// before the name are passed over, each with its value. A command that
-// carries the option already is left as it is. Every argument of a `diff`
-// that is no option, no option's value and stands before `--` is read as a
-// revision, so a caller puts `--` before its paths.
+// `--ignore-submodules` stands directly after the command's name, and
+// `--submodule` after the command's other options and revisions, before `--`.
+// Git's own options before the name are passed over, each with its value. A command that
+// carries one of the two options already is not given that one, so a read
+// that has to look inside a submodule says so itself
+// (`worktree-loss.ts#readLoss`, `worktree-archive.ts#contentOf`). Every
+// argument of a `diff` that is no option, no option's value and stands before
+// `--` is read as a revision, so a caller puts `--` before its paths.
 // `test/submodule-pointer-cases.ts` holds examples of each form.
 
 /** Git's own options, before the command's name, that take the next argument as their value. */
@@ -37,8 +55,15 @@ const DIFF_VALUED = new Set([
   "--skip-to", "--src-prefix", "--stat-count", "--stat-graph-width", "--stat-name-width", "--stat-width", "--word-diff-regex", "--ws-error-highlight",
 ]);
 
-/** The commands that print what commits, or the index against one, changed, whatever their arguments. */
-const COMMITTED = new Set(["diff-tree", "diff-index", "log", "show"]);
+/** The commands that print what commits changed, whatever their arguments. */
+const COMMITTED = new Set(["diff-tree", "log", "show"]);
+
+/** Whether a command with the arguments `own` before `--` can print a patch, in the form `diff.submodule` names: a `diff`, a `log` told to, and a `show` that names no file of a commit as `<commit>:<path>`. */
+function printsPatch(command: string, own: readonly string[]): boolean {
+  if (command === "log") return own.some((arg) => arg === "-p" || arg === "-u" || arg === "--patch");
+  if (command === "show") return !own.some((arg) => !arg.startsWith("-") && arg.includes(":"));
+  return command === "diff" && !own.includes("--no-index");
+}
 
 /** Where the command's name stands in a git's arguments, past git's own options and their values. */
 export function commandAt(args: readonly string[]): number {
@@ -48,7 +73,7 @@ export function commandAt(args: readonly string[]): number {
 }
 
 /** The value of `--ignore-submodules` for a `diff` with the arguments `own` before `--`, or null for none. */
-function ofDiff(own: readonly string[]): "none" | "untracked" | null {
+function ofDiff(own: readonly string[]): "none" | "dirty" | null {
   const revisions: string[] = [];
   let cached = false;
   for (let at = 0; at < own.length; at++) {
@@ -58,17 +83,25 @@ function ofDiff(own: readonly string[]): "none" | "untracked" | null {
     else if (DIFF_VALUED.has(arg)) at++;
     else if (!arg.startsWith("-")) revisions.push(arg);
   }
-  if (cached || revisions.length > 1 || revisions.some((revision) => revision.includes(".."))) return "none";
-  return revisions.length === 1 ? "untracked" : null;
+  return cached || revisions.length > 1 || revisions.some((revision) => revision.includes("..")) ? "none" : "dirty";
 }
 
-/** A git's arguments with the option on submodules its command takes by the rule above, as a list of its own. */
+/** The value of `--ignore-submodules` for a command with the arguments `own` before `--`, or null for none. */
+function toldOf(command: string, own: readonly string[]): "none" | "dirty" | null {
+  if (command === "diff") return ofDiff(own);
+  if (COMMITTED.has(command) || (command === "diff-index" && own.includes("--cached"))) return "none";
+  return ["status", "diff-files", "diff-index"].includes(command) ? "dirty" : null;
+}
+
+/** A git's arguments with the options on submodules its command takes by the rule above, as a list of its own. */
 export function namingPointers(args: readonly string[]): string[] {
   const after = commandAt(args) + 1;
   const command = args[after - 1] ?? "";
   const end = args.indexOf("--", after);
   const own = args.slice(after, end === -1 ? undefined : end);
-  const carried = own.some((arg) => arg === "--ignore-submodules" || arg.startsWith("--ignore-submodules="));
-  const value = carried ? null : COMMITTED.has(command) ? "none" : command === "diff" ? ofDiff(own) : null;
-  return value === null ? [...args] : [...args.slice(0, after), `--ignore-submodules=${value}`, ...args.slice(after)];
+  const carries = (option: string): boolean => own.some((arg) => arg === option || arg.startsWith(`${option}=`));
+  const value = toldOf(command, own);
+  const told = value === null || carries("--ignore-submodules") ? [] : [`--ignore-submodules=${value}`];
+  const short = printsPatch(command, own) && !carries("--submodule") ? ["--submodule=short"] : [];
+  return [...args.slice(0, after), ...told, ...own, ...short, ...args.slice(after + own.length)];
 }
