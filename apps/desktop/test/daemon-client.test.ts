@@ -44,10 +44,10 @@ afterEach(() => {
 });
 
 /** Calls `ensureDaemon`, and gives what it rejected with, whether that was a `DaemonEnded`, and how long it took. */
-async function refusal(runDir: string, daemonScript: string, timeoutMs?: number): Promise<{ message: string; ended: boolean; ms: number }> {
+async function refusal(runDir: string, daemonScript: string, timeoutMs?: number, notifier?: string): Promise<{ message: string; ended: boolean; ms: number }> {
   const started = Date.now();
   try {
-    await ensureDaemon(runDir, daemonScript, timeoutMs);
+    await ensureDaemon(runDir, daemonScript, timeoutMs, notifier);
   } catch (error) {
     return { message: (error as Error).message, ended: error instanceof DaemonEnded, ms: Date.now() - started };
   }
@@ -74,6 +74,21 @@ describe("ensureDaemon", () => {
     expect(found.token).toBe("t");
     expect(found.build).toBe("0a1b");
     expect(JSON.parse(readFileSync(join(dir, "daemon.json"), "utf8"))).toEqual(found);
+  });
+
+  it("hands the daemon it starts the program that shows notifications in OWLERY_NOTIFIER, and none where it was given none, whatever its own environment holds (#1266, H4)", async () => {
+    const before = process.env.OWLERY_NOTIFIER;
+    process.env.OWLERY_NOTIFIER = "the app's own";
+    try {
+      for (const given of [undefined, '{"command":["/a"],"needs":"/a"}']) {
+        const dir = scratch();
+        await refusal(dir, script(dir, `require("node:fs").writeFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "saw"), process.env.OWLERY_NOTIFIER ?? "unset"); process.exit(3);`), 5000, given);
+        expect(readFileSync(join(dir, "saw"), "utf8")).toBe(given ?? "unset");
+      }
+    } finally {
+      if (before === undefined) delete process.env.OWLERY_NOTIFIER;
+      else process.env.OWLERY_NOTIFIER = before;
+    }
   });
 
   it("rejects at once with the daemon's last line, its exit code and the log's path where the daemon exits before it answers, as a DaemonEnded", async () => {
