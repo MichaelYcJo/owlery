@@ -7,7 +7,7 @@ Issue #1969: an agent that builds, reviews or fixes a work item can end its stag
 - **A decision waits for your usage limit too.** Near the limit of the account, Owlery ran this one session anyway, since the question would have been lost. It now waits for the reset like every other session, and "Start now" still starts it at once.
 - **You can read which decision answers which question.** The grounds of each decision and each step made for a question open with "On question", followed by the question's number.
 - **A question asked halfway through a build goes on from the build's draft.** Where the agent left files that no commit holds, the chain starts over them, has the question decided and builds the same part again from there.
-- **A build that keeps asking the same thing stops.** The next build is told what was decided. If it asks only that again and finishes nothing, the chain stops and names the question, so it does not run build after build.
+- **A build that keeps asking the same thing stops.** The next build is told what was decided. If it asks only that again and finishes nothing, the chain stops, names the question and says what you can do, so it does not run build after build.
 
 ## What to know
 

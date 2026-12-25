@@ -174,7 +174,7 @@ describe("the questions a stage's answer asks", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const { id, worktree } = workItems[0]!;
     framedForBuild(workItems[0]!, planOf([""]));
-    const says = `The build of phase 1 failed: it left no phase record and asked again what the orchestrator ruled on already: "${STORE}". The rulings stand in ${directoryOf(worktree)}/decisions.md.`;
+    const says = `The build of phase 1 failed: it left no phase record and asked again what the orchestrator ruled on already: "${STORE}". The rulings stand in ${directoryOf(worktree)}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch.`;
     const stopped = async (stages: number) => {
       expect(await c.startChain(id)).toBe("done");
       const chain = await c.until(() => {
