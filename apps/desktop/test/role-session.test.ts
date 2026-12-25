@@ -62,10 +62,11 @@
 // its snapshot of that setup, which stands in the config folder and which
 // the launch gives back the read of. The stand-in then makes the file tools'
 // reads of the run folder, one a turn (`fileReads`): a `Read` of
-// `daemon.json` by its path and one through the link, a `Grep` and a `Glob`.
+// `daemon.json` by its path and one through the link, a `Grep` and a `Glob`,
+// and then such reads of the stand-ins for a person's credentials.
 // A file tool reads in Claude Code's own process, which no sandbox holds, so
 // what keeps the token from it is that Claude Code asks the daemon before
-// each of those reads, the run folder standing outside the session's
+// each of those reads, whose places stand outside the session's
 // folders, and the daemon refuses each by the role's rule. The stand-in then
 // has the file tools read, search and list a file of the worktree
 // (`worktreeReads`), which stands inside the session's folders: the case holds
