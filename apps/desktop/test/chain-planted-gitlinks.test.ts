@@ -47,7 +47,7 @@ const commits = (made: ReturnType<typeof ready>, path: string) => (cwd: string):
 /** The state of a chain and how many fix passes it ran. */
 const passesOf = ({ state, stages }: Awaited<ReturnType<typeof ended>>): [string, number] => [state, stages.filter(({ kind }) => kind === "fix-pass").length];
 /** What opens the stop on `vendor/x`. */
-const NAMED = "The fix pass of round 1 ended with `vendor/x` in the worktree, a repository that did not stand there so when the stage began; its git directory is ";
+const NAMED = "The fix pass of round 1 ended with `vendor/x` in the worktree, a repository that did not stand there when the stage began; its git directory is ";
 
 describe("a stage that leaves a repository Owlery has no record of (#470)", () => {
   it("stops the chain with the entry and its git directory named, runs nothing it names, and makes the stage's own commit, with no second session, once the person committed its removal and continued (A5, A7)", async () => {
@@ -57,7 +57,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     const chain = await ended(c);
     expect([chain.state, chain.says]).toEqual([
       "stopped",
-      `${NAMED}\`${join(realpathSync(worktree), "vendor", "x", ".git")}\`. Git run in the worktree runs what its settings name, so run no git there, in a terminal or an editor, until it is gone. Delete it, and then commit that where git tracks it; or, where you made it, commit it or have git ignore it. Then continue the chain, and Owlery asks about it no second time.`,
+      `${NAMED}\`${join(realpathSync(worktree), "vendor", "x", ".git")}\`. Git run in the worktree runs what the settings of a repository there name, so run no git there, in a terminal or an editor, until \`vendor/x\` is gone. Delete \`vendor/x\`, and then commit that where git tracks it; or, where you made it, commit it or have git ignore it. Then continue the chain, and Owlery asks no second time about what you left as it is.`,
     ]);
     // The commit waits, and counts as refused by nobody, so a hook that refuses it later has its first refusal.
     expect([under(worktree, SUBJECT), readsKept(runDir).refused, made.ran(), standsIn(runDir)]).toEqual([[], null, false, true]);
@@ -75,7 +75,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     await starts();
     expect((await ended(c)).says).toContain(NAMED);
     writeFileSync(join(worktree, "new.txt"), "new\n");
-    expect(await changed(c, 1, "stage", "new.txt", null)).toContain("Owlery ran no git here, since `vendor/x` did not stand so in the worktree when the chain's stage began");
+    expect(await changed(c, 1, "stage", "new.txt", null)).toContain("Owlery ran no git here, since `vendor/x` did not stand in the worktree when the chain's stage began");
     rmSync(join(worktree, "new.txt"));
     expect(await c.asked({ type: "pushWorkItem", requestId: 71, workItemId: 1 })).toMatchObject({ type: "error", message: expect.stringContaining("Owlery ran no git here, since `vendor/x`") });
     expect(await c.startChain(1)).toBe("done");
@@ -101,7 +101,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     await starts();
     const { says } = await ended(c);
     expect(says).toContain(NAMED);
-    expect(says).toMatch(/no second time\. The fix pass of round 1 failed: .* at vendor\/x\/\.$/u);
+    expect(says).toMatch(/left as it is\. The fix pass of round 1 failed: .* at vendor\/x\/\.$/u);
     expect(made.ran()).toBe(false);
     rmSync(join(worktree, "vendor"), { recursive: true });
     expect(await c.startChain(1)).toBe("done");

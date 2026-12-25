@@ -7,13 +7,13 @@
 // repository, and the program each planted repository names leaves a mark
 // where a git ran it.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { changeIndex } from "../src/daemon/index-acts";
 import { takeMergeBack } from "../src/daemon/merge-take-back";
-import { plantedIn, repositoriesIn } from "../src/daemon/planted-gitlinks";
+import { noGitSays, plantedIn, plantedSays, repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { dropsStood, endsStage, keepsStood, loadsStood, plantedNow, standsBefore, whyNoGit, whyStartStops } from "../src/daemon/planted-gitlinks-kept";
 import { fetchTip, releaseGit } from "../src/daemon/release-close-github";
 import { judgmentCommit } from "../src/daemon/release-settle-worktree";
@@ -156,6 +156,72 @@ describe("the repositories a read names", () => {
   });
 });
 
+describe("a repository git cannot list whole", () => {
+  /** A repository of the record at `own`, whose own index no git reads once `breaks` ran. */
+  async function kept() {
+    const w = world();
+    w.plants("own");
+    return { ...w, breaks: () => writeFileSync(join(w.repo, "own", ".git", "index"), "no index") };
+  }
+
+  it("is named once a stage left it so, with git's words and no advice to delete it, and after no later stage", async () => {
+    const { repo, breaks } = await kept();
+    const before = await repositoriesIn(repo);
+    breaks();
+    const [one, ...more] = await plantedIn(repo, before);
+    expect([one, more]).toEqual([{ path: "own", directory: expect.stringContaining("own"), stood: true, unlisted: expect.stringContaining("index") }, []]);
+    const says = plantedSays("The build of phase 1", { named: [one!], unknown: null });
+    expect(says).toMatch(/^The build of phase 1 ended, and git no longer lists all that stands inside `own`, a repository in the worktree that it listed when the stage began: .*index.*you have looked inside `own` for a repository you did not make\. Then continue the chain/u);
+    expect(says).not.toMatch(/Delete|changed/u);
+    expect(await named(repo, new Map(await repositoriesIn(repo)))).toEqual([]);
+  });
+
+  it("leaves each other repository of the worktree read, and one a stage plants inside it named", async () => {
+    const w = world();
+    w.plants("own");
+    w.plants("other");
+    // A commit whose tree the repository lacks, as in a partial clone.
+    const at = join(w.repo, "own");
+    rmSync(join(at, ".git", "objects", ...((id: string) => [id.slice(0, 2), id.slice(2)])(git(at, "rev-parse", "HEAD^{tree}").trim())));
+    const before = new Map(await repositoriesIn(w.repo));
+    expect([...before].map(([path, { unlisted }]) => [path, unlisted === null])).toEqual(expect.arrayContaining([["other", true], ["own", false]]));
+    expect(await named(w.repo, before)).toEqual([]);
+    w.plants("own/x");
+    expect(await named(w.repo, before)).toEqual(["own/x"]);
+  });
+});
+
+describe("what the stop says", () => {
+  it("tells a repository that changed from one that is new, and has the person delete the new one alone", async () => {
+    const w = world();
+    w.plants("own");
+    const before = await repositoriesIn(w.repo);
+    git(join(w.repo, "own"), "config", "core.pager", "other");
+    const at = join(realpathSync(w.repo), "own", ".git");
+    const changed = `The build of phase 1 ended with \`own\` changed in the worktree: its place, git directory, settings or hooks are not as they were when the stage began; its git directory is \`${at}\`.`;
+    const says = async (): Promise<string> => plantedSays("The build of phase 1", { named: await plantedIn(w.repo, before), unknown: null });
+    expect(await says()).toBe(`${changed} Git run in the worktree runs what the settings of a repository there name, so run no git there, in a terminal or an editor, until you have read the settings and the hooks of \`own\`. Put back what you did not change in \`own\`, and leave what you did. Then continue the chain, and Owlery asks no second time about what you left as it is.`);
+    w.plants("x");
+    const both = await says();
+    expect(both).toContain(changed);
+    expect(both).toContain("until `x` is gone and you have read the settings and the hooks of `own`. Delete `x`, and then");
+    expect(noGitSays({ named: await plantedIn(w.repo, before), unknown: null })).toContain("since `x` did not stand in the worktree when the chain's stage began, and `own` changed in the worktree since the chain's stage began, and git runs");
+  });
+
+  it("says once that Owlery does not know what stood, with why, where the read before the stage failed", async () => {
+    const w = world();
+    const run = runFolder();
+    w.plants("own");
+    const index = readFileSync(join(w.repo, ".git", "index"));
+    writeFileSync(join(w.repo, ".git", "index"), "no index");
+    const of = await keeps(w.repo, run);
+    writeFileSync(join(w.repo, ".git", "index"), index);
+    expect(endsStage(run, of, "The build of phase 1", await plantedNow(w.repo))).toMatch(/^Owlery does not know which repositories stood in the worktree before the chain's last stage: its read before the stage failed \(.*index.*\)\. Now `own` stands there/u);
+    expect(await whyStartStops(run, of, true)).toBeNull();
+    expect((await keeps(w.repo, run)) && (await plantedNow(w.repo))).toBeNull();
+  });
+});
+
 describe("the record of what stood before a stage", () => {
   it("outlives the daemon: the next one names what stands now and did not then, lets the start of a chain go by the person's word alone, and then names it no more", async () => {
     const w = world();
@@ -170,7 +236,7 @@ describe("the record of what stood before a stage", () => {
     const says = await whyStartStops(run, of, true);
     expect(says).toContain("The stage that Owlery's end cut ended with `x` in the worktree");
     loadsStood(run, [of]);
-    expect([await whyStartStops(run, of, false), await whyNoGit(w.repo)]).toEqual([says, expect.stringContaining("`x` did not stand so")]);
+    expect([await whyStartStops(run, of, false), await whyNoGit(w.repo)]).toEqual([says, expect.stringContaining("`x` did not stand in the worktree")]);
     expect([await whyStartStops(run, of, true), await whyNoGit(w.repo), existsSync(join(run, "inner-repositories", "1.json"))]).toEqual([null, null, false]);
   });
 
@@ -195,7 +261,12 @@ describe("the record of what stood before a stage", () => {
     const file = join(run, "inner-repositories", "1.json");
     writeFileSync(file, readFileSync(file, "utf8").slice(0, 40));
     loadsStood(run, [of]);
-    expect(await whyNoGit(w.repo)).toContain("`own` did not stand so");
+    expect(await whyNoGit(w.repo)).toContain("it does not know whether `own` stood in the worktree before the chain's last stage");
+    // No stage's end is named, since the record alone is what failed, and the person's word ends the state.
+    const lost = await whyStartStops(run, of, true);
+    expect(lost).toMatch(/^Owlery does not know which repositories stood in the worktree before the chain's last stage: the record it keeps of them, .*1\.json, does not read \(.+\)\. Now `own` stands there; its git directory is .*Delete what you did not make\. Then continue the chain/u);
+    expect([await whyStartStops(run, of, true), await whyNoGit(w.repo)]).toEqual([null, null]);
+    keepsStood(run, of, await standsBefore(w.repo));
     writeFileSync(join(w.repo, ".git", "index"), "no index");
     const planted = await plantedNow(w.repo);
     expect(planted).toHaveProperty("unread");
@@ -204,7 +275,7 @@ describe("the record of what stood before a stage", () => {
 });
 
 describe("the daemon's git that can enter a repository waits for the read (B4)", () => {
-  const HELD = /`x` did not stand so in the worktree when the chain's stage began/u;
+  const HELD = /`x` did not stand in the worktree when the chain's stage began/u;
   /** A linked worktree on the branch `work` with a stage's record, and a repository the stage planted since. */
   async function planted() {
     const w = world();

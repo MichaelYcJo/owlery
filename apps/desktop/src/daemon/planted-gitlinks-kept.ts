@@ -12,8 +12,9 @@
 // outlives a daemon that ends while the stage's session runs, and the next
 // daemon's start of the chain reads against it. The records of this process
 // stand here in memory, by the worktree, since a git that asks knows no more
-// than the folder it runs in. A file that does not read holds no repository,
-// so each one in the worktree is then named.
+// than the folder it runs in. Where the read before the stage failed or the
+// file does not read, the record holds no repository and why, so each one in
+// the worktree is then named, once, as one Owlery does not know of.
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isRecord } from "./json-values";
@@ -27,11 +28,12 @@ export const REPOSITORIES_FOLDER = "inner-repositories";
 /** The number of the file's form. */
 const FORM = 1;
 
-/** A record that stands: whose it is, where its file is, null for a daemon with no run folder, what stood, and the sentence the chain stopped with once the read after the stage named something, null before that. */
+/** A record that stands: whose it is, where its file is, null for a daemon with no run folder, what stood, why that is not known, null where it is, and the sentence the chain stopped with once the read after the stage named something, null before that. */
 interface Open {
   of: ReadOf;
   file: string | null;
   stood: InnerRepositories;
+  unknown: string | null;
   stopped: string | null;
 }
 
@@ -51,24 +53,26 @@ const fileOf = (runDir: string, workItemId: number): string => join(runDir, REPO
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const isText = (value: unknown): value is string => typeof value === "string";
-const isStood = (value: unknown): value is [string, InnerRepository] => Array.isArray(value) && value.length === 2 && isText(value[0]) && isRecord(value[1]) && isText(value[1].directory) && isText(value[1].is);
+const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
+const isStood = (value: unknown): value is [string, InnerRepository] => Array.isArray(value) && value.length === 2 && isText(value[0]) && isRecord(value[1]) && isText(value[1].directory) && isText(value[1].is) && isTextOrNull(value[1].unlisted);
 
-/** The record a work item's file holds, null where no file stands or it is another work item's under the same id, and one that holds no repository where the file does not read. */
+/** The record a work item's file holds, null where no file stands or it is another work item's under the same id, and one that holds no repository, and why, where the file does not read. */
 function readIn(file: string, of: ReadOf): Open | null {
+  const unread = (why: string): Open => ({ of, file, stood: new Map(), unknown: `the record it keeps of them, ${file}, does not read (${why})`, stopped: null });
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : { of, file, stood: new Map(), stopped: null };
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : unread(wordsOf(error));
   }
-  if (!isRecord(value) || value.form !== FORM || !Array.isArray(value.stood) || !value.stood.every(isStood) || !(value.stopped === null || isText(value.stopped))) return { of, file, stood: new Map(), stopped: null };
-  return value.createdAt === of.createdAt && value.worktree === of.worktree ? { of, file, stood: new Map(value.stood), stopped: value.stopped } : null;
+  if (!isRecord(value) || value.form !== FORM || !Array.isArray(value.stood) || !value.stood.every(isStood) || !isTextOrNull(value.unknown) || !isTextOrNull(value.stopped)) return unread("it is of another form");
+  return value.createdAt === of.createdAt && value.worktree === of.worktree ? { of, file, stood: new Map(value.stood), unknown: value.unknown, stopped: value.stopped } : null;
 }
 
-function writes({ of: { createdAt, worktree }, file, stood, stopped }: Open): void {
+function writes({ of: { createdAt, worktree }, file, stood, unknown, stopped }: Open): void {
   if (file === null) return;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, stood: [...stood], stopped }));
+  writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, stood: [...stood], unknown, stopped }));
 }
 
 /** Takes the records a daemon before this one left in its run folder, for the work items given, in place of any this process holds of them. */
@@ -81,17 +85,18 @@ export function loadsStood(runDir: string | undefined, items: Iterable<ReadOf>):
   }
 }
 
-/** What stands inside a worktree before a stage's session. Where the read fails the log says why, and the record then holds no repository, so the read after the stage names each. */
-export async function standsBefore(worktree: string): Promise<InnerRepositories> {
+/** What stands inside a worktree before a stage's session, or git's words where the read failed, which the log says too. */
+export async function standsBefore(worktree: string): Promise<InnerRepositories | string> {
   return repositoriesIn(worktree).catch((error: unknown) => {
     console.error(`the repositories inside ${worktree} were not read before the stage, so each one is named after it: ${wordsOf(error)}`);
-    return new Map();
+    return wordsOf(error);
   });
 }
 
-/** Keeps the record of a stage about to start. It throws what refused the file, with nothing kept, since a daemon that ended during the stage would leave no record to read against. */
-export function keepsStood(runDir: string | undefined, of: ReadOf, stood: InnerRepositories): void {
-  const kept: Open = { of, file: runDir === undefined ? null : fileOf(runDir, of.id), stood, stopped: null };
+/** Keeps the record of a stage about to start, from what `standsBefore` gave. It throws what refused the file, with nothing kept, since a daemon that ended during the stage would leave no record to read against. */
+export function keepsStood(runDir: string | undefined, of: ReadOf, before: InnerRepositories | string): void {
+  const [stood, unknown] = typeof before === "string" ? [new Map<string, InnerRepository>(), `its read before the stage failed (${before})`] : [before, null];
+  const kept: Open = { of, file: runDir === undefined ? null : fileOf(runDir, of.id), stood, unknown, stopped: null };
   writes(kept);
   open.set(keyOf(of.worktree), kept);
 }
@@ -114,7 +119,7 @@ export async function plantedNow(worktree: string): Promise<Planted | null> {
   if (kept === undefined) return null;
   try {
     const named = await plantedIn(worktree, kept.stood);
-    return named.length === 0 ? null : { named };
+    return named.length === 0 ? null : { named, unknown: kept.unknown };
   } catch (error) {
     return { unread: wordsOf(error) };
   }

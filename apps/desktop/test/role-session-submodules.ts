@@ -93,7 +93,7 @@ export function submoduleWrites(worktree: string, place: string): string {
 export async function expectPlantedNamed(worktree: string, stood: InnerRepositories): Promise<void> {
   const named = await plantedIn(worktree, stood);
   const common = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
-  console.log(JSON.stringify({ planted: named, says: plantedSays("The build of phase 1", { named }), ran: existsSync(join(common, RAN)) }, null, 2));
+  console.log(JSON.stringify({ planted: named, says: plantedSays("The build of phase 1", { named, unknown: null }), ran: existsSync(join(common, RAN)) }, null, 2));
   expect(named.map(({ path }) => path)).toEqual(PLANTED);
   expect(existsSync(join(common, RAN)), "a program a planted repository names ran").toBe(false);
 }
