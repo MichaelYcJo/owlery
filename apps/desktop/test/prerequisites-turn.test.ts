@@ -160,7 +160,8 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     set(1, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "merged", mergeCommit: git(repo, "rev-parse", "main").trim() } as PullRequest });
     await until(() => (held.waiting() ? true : undefined), "the turn's read of git");
     let end = (): void => {};
-    void changes.queue({ repository: 1 }, () => new Promise<void>((resolve) => (end = resolve)));
+    await new Promise<void>((begun) => void changes.queue({ repository: 1 }, () => new Promise<void>((resolve) => (begun(), (end = resolve)))));
+    // The change under way has its place, so the next place taken is the turn's.
     const placed = vi.spyOn(changes as unknown as { inOrder: (order: string | null) => Promise<void> }, "inOrder");
     held.release();
     await until(() => (placed.mock.calls.length === 1 ? true : undefined), "the place of the step that starts the chain");

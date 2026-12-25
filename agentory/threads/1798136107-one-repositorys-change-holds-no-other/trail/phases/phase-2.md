@@ -46,7 +46,7 @@ The mutants, each run with `--tests "node scripts/test-in-electron.mjs --bail=1 
 | `change-queue.ts` | one order for the steps of no repository; the end not waiting for a folder's read. Both survived at first, and a case of each was added | the same file | 2 red |
 | `daemon.ts` | the close not waiting for the changes, at either place | `daemon-two-repositories.test.ts`, `daemon-worktree-making.test.ts` | 2 red |
 | `ready-worktree.ts` | the start one repository after another | `ready-worktree-removal.test.ts` | red |
-| `daemon-archive.ts` | the read of the stores not first, which survived until its case was added; a removal in another repository's order | `daemon-two-repositories.test.ts` | 2 red |
+| `daemon-archive.ts` | the read of the stores not first, which survived until its case was added; the end of a removal the daemon before left cut, in another repository's order, and no archive's own removal | `daemon-two-repositories.test.ts` | 2 red |
 | `daemon-creation.ts` | a creation in one order for all, or in none; the guard on an unread folder | the same file | 3 red |
 | `daemon-work-items.ts` | a rename and a delete in the held repository's order; a delete in no order | the same file | 3 red |
 
