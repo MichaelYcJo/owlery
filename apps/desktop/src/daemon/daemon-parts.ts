@@ -36,6 +36,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
+import type { HeldTold } from "./held-told";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
@@ -130,6 +131,8 @@ export interface DaemonParts {
   word: WordSubject;
   /** The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it. */
   workItems: WorkItemsSubject;
+  /** What the clients were told of why a person's hand act is held in each work item. */
+  heldTold: HeldTold;
   /** The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start. */
   archive: ArchiveSubject;
   /** The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read. */
