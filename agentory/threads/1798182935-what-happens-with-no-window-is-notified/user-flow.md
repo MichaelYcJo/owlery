@@ -9,7 +9,9 @@ flowchart TD
     works --> leave{"How do you leave Owlery?"}
     leave -->|"You close its window"| hidden["The window is hidden, and tells you itself"]
     leave -->|"Quit Owlery Completely…"| ended["The background work ends too, and nothing is told"]
-    leave -->|"You quit it"| goes["Its background work goes on"]
+    leave -->|"You quit it"| kept{"Does an agent, an open pane or a chain still go on?"}
+    kept -->|"No, or once the last of them ended"| over["The background work ends about a minute later, and nothing is told from then on. Checks and merges are read again, and a merge you gave Owlery goes on, once you open Owlery"]
+    kept -->|"Yes"| goes["Its background work goes on"]
     goes --> happens["Something happens that needs you or that you wait for: an agent waits or finished, a check failed, GitHub did not make a merge you gave Owlery"]
     happens --> muted{"Is the work item muted?"}
     muted -->|"Yes"| silent["Nothing is told. The work item's line shows it once you open Owlery"]
