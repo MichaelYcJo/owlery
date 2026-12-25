@@ -36,7 +36,8 @@
 //   `git stash create`. Their callers ask `planted-gitlinks-kept.ts#whyNoGit`
 //   before them, by `CommitBounds.holds` or by themselves. The snapshot of a
 //   turn asks nothing, since its `add` leaves each gitlink out
-//   (`worktree-snapshot.ts`).
+//   (`worktree-snapshot.ts`), and the restore of an archive asks nothing, since
+//   no stage worked in the folder it makes (`worktree-archive.ts`).
 //
 // `--ignore-submodules` stands directly after the command's name, and
 // `--submodule` after the command's other options and revisions, before `--`.
