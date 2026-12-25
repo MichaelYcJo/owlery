@@ -389,7 +389,6 @@ export class ChainStageSubject {
       // A stage that failed may have committed nothing of its own, so what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit of its questions kept.
       const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
       if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep })) runNamed();
-      if (this.closed) throw new ChainStop("the daemon closed");
     }
     const listed = working;
     const ended = stageEnded(withoutLive(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");

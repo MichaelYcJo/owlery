@@ -19,9 +19,10 @@ import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-
 import { asksInRoundOne, askBlock, builds, clean, fixes, framedForBuild, noted, planOf, roles, type CrafterWork } from "./chain-roles";
 import { client, standing } from "./chain-run";
 import { type Cleanups, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
-import { killedAt } from "./cut-daemon-run";
+import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
+import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -179,6 +180,26 @@ describe("the questions of a stage that failed (#2009)", () => {
     expect(await c.startChain(1)).toBe("done");
     await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && c.workItem(1)?.chain?.says !== stopped.says ? true : undefined));
     expect([c.workItem(1)?.chain?.stages.length, c.workItem(1)?.chain?.says]).toEqual([stopped.stages.length, expect.stringContaining(refused)]);
+  });
+
+  it("are committed once by the next daemon, which starts the chain itself, where the first one closed while git held their commit, and that chain ends at the stage's own failure", async () => {
+    const { c, d, runDir, worktree, starts, next: again } = await upTo({ ...CUTS.round, given: { proofer: () => ASKS } }, { options: { commitCloseWaitMs: 0 } });
+    const hook = holdsCommitOf(worktree, STAGE_QUESTIONS_SUBJECT);
+    cleanups.push(async () => {
+      hook.release();
+      await hook.over();
+    });
+    await starts();
+    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the commit");
+    // The stage is not said to have failed while its questions are uncommitted.
+    expect(c.workItem(1)?.chain?.stages.map(({ state }) => state)).toEqual(["working"]);
+    await d.close();
+    await hook.over();
+    expect([alone(worktree), readsKept(runDir).then.stops]).toEqual([[], expect.any(String)]);
+    hook.release();
+    const second = await again();
+    await second.c.until(() => (second.c.workItem(1)?.chain?.says.startsWith("Review round 1 failed: ") ? true : undefined));
+    expect([alone(worktree), asked(worktree), second.started(), status(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], [], [], false]);
   });
 
   it.each<[string, true | undefined]>([["before their commit stood", undefined], ["once their commit stood", true]])("are committed once by the next daemon, with no session and the stage's own failure, where the first one's process was ended with SIGKILL %s, and are ruled on at the start after it", async (_when, stands) => {
