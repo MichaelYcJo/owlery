@@ -1,10 +1,11 @@
 // The person's approval of a repository's setup command (#1094), apart from
 // the page that draws it: what the "New work item" form asks and sends, what
-// a repository's settings show, tick and send, and the sentence of each other
-// place that shows a command the person has not approved. The daemon says of
-// each command it sends whether it is the approved one, and a command it says
-// nothing of, as a daemon of an earlier build, is asked about nowhere. Like
-// every module of this folder, it draws nothing.
+// a repository's settings show, tick and send, and whether a plan's command
+// is one the person has not approved, which the release dialog and the restore
+// dialog ask for their sentences. The daemon says of each command it sends
+// whether it is the approved one, and the form asks nothing about a command
+// it says nothing of, as a daemon of an earlier build. Like every module of
+// this folder, it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
 import { type FormPlan, planOf } from "./form";
 import { type PlanAnswered } from "./plan";
