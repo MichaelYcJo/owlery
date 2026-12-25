@@ -198,6 +198,28 @@ describe("the questions a stage's answer asks", () => {
     expect(questionsAt(worktree).map(([, words]) => words)).toEqual([STORE, FLAG, STORE, TITLE]);
   });
 
+  it("stop the chain with the same sentence at the next start, which makes the commit and starts no session, where git refused the commit of a build that only asked again what was ruled on (Q21)", async () => {
+    let built = 0;
+    const crafter = (cwd: string): string => {
+      if ((built += 1) === 2) refuseOnce(cwd, "chore: record the questions a stage asked");
+      return askBlock({ asks: STORE, grounds: `Read ${String(built)} times.` });
+    };
+    const { adapter, started } = noted(roles({ proofer: clean, orchestrator: judges, crafter }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id, worktree } = workItems[0]!;
+    framedForBuild(workItems[0]!, planOf([""]));
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
+    expect([started.length, questionsAt(worktree).length]).toEqual([3, 1]);
+    expect(await c.startChain(id)).toBe("done");
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now && now.state !== "running" && questionsAt(worktree).length > 1 ? now : undefined;
+    });
+    expect(chain.says).toContain(`it left no phase record and asked again what the orchestrator ruled on already: "${STORE}".`);
+    expect([chain.state, started.length, stagesOf(chain).at(-1), questionsAt(worktree).length, status(worktree)]).toEqual(["stopped", 3, ["build", 1, "failed"], 2, []]);
+  });
+
   it("get their ruling at the chain's next run where the stage failed after its commit stood, as a second pass that left a finding open, and no second pass of it runs before (Q10)", async () => {
     let passes = 0;
     const crafter = (): string => ((passes += 1) === 1 ? askBlock({ asks: STORE, grounds: "None." }) : askBlock({ asks: FLAG, grounds: "None." }));

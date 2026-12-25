@@ -92,7 +92,7 @@ describe("the build stage (#54)", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("gives the next build of a phase each question an earlier build of it asked that has its ruling, with what the person said where they reversed it and that they took the step where they did, and none that has no ruling or that another phase asked, and stops at a build that repeats its phase's alone (Q21 of #1969)", async () => {
+  it("gives the next build of a phase each question an earlier build of it asked that has its ruling, with what the person said where they reversed it and that they took the step where they did, and none that has no ruling or that another phase asked, commits a build's questions in the worktree's turn, and stops at a build that repeats its phase's alone (Q21 of #1969)", async () => {
     const { a, place, given, step, base } = await codedBeforeItsRecord();
     const ask = (asks: string, number: number): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number }, options: [], default: null });
     const rules = (text: string, id: number, decided: string): string => withDecision(text, { kind: "chosen", decided, grounds: stageRulingGrounds(id, "It is the easiest to undo."), by: "orchestrator" });
@@ -105,6 +105,14 @@ describe("the build stage (#54)", () => {
     // The words another phase asked are no repeat, and the phase's own are.
     const asks = (words: string) => recordBuild({ ...place, left: (text) => text }, next, step, { answer: askBlock({ asks: words, grounds: "None." }), builtBy: "s-2" });
     expect((await asks("Which file?")).asks).toHaveLength(1);
+    // The commit is made in the worktree's turn: before the turn comes, nothing of it stands.
+    const before = head(a.worktree);
+    const turns: string[] = [];
+    await recordBuild({ ...place, left: (text) => withStageQuestion(text, ask("Which mark?", 1)) }, next, step, { answer: askBlock({ asks: "Which mark?", grounds: "None." }), builtBy: "s-2" }, (act) => {
+      turns.push(head(a.worktree));
+      return act();
+    });
+    expect([turns, head(a.worktree) === before]).toEqual([[before], false]);
     await expect(asks("Which end?")).rejects.toThrow(new ChainStop(`it left no phase record and asked again what the orchestrator ruled on already: "Which end?". The rulings stand in ${DIRECTORY}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch`));
   });
 
