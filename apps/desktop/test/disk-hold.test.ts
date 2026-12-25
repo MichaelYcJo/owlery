@@ -145,31 +145,38 @@ describe("headless sessions on a disk nearly full", () => {
     expect(said.filter((line) => line.includes("disk"))).toContain("the worktrees' disk was not read, so it holds no session back: the case's disk does not answer");
   });
 
-  it("waits for the disk and then for the cap where both hold it, says the disk while the disk holds, and starts once neither does (D6)", async () => {
+  it("waits for the disk and then for the cap where both hold it, tells every window that the disk holds it at one window's read and at a raised number, reads the disk from then on, and starts once neither does (D6)", async () => {
     let end = (): void => {};
     const first = new Promise<void>((resolve) => (end = resolve));
     cleanups.push(() => end());
     const fake = fakeAdapter();
     const starts: number[] = [];
     // The first session's start waits until the case ends it, so it holds the one place.
-    const { daemon: d, at, c } = await onDisk(25, { roleAdapter: { ...fake, start: async (options, listener) => (starts.push(starts.length + 1) === 1 ? await first : undefined, fake.start(options, listener)) } });
+    const { daemon: d, at, c, both } = await onDisk(25, { roleAdapter: { ...fake, start: async (options, listener) => (starts.push(starts.length + 1) === 1 ? await first : undefined, fake.start(options, listener)) } });
     c.send({ type: "setCaps", requestId: 1, agents: 1 });
     await c.message("done", (m) => m.requestId === 1);
     await d.startRoleSession(1, "Runs", PROOFER);
     const waits = await d.startRoleSession(1, "Waits", PROOFER);
     await tells(c, false, [waits.id]);
-    // The disk falls while the session waits for the cap: a window's read finds it.
+    // The lists are at rest from here on: each change of them asks the queue by itself, and would hide what the reads below are on.
+    const inboxes = (): number => c.messages.filter(({ type }) => type === "inbox").length;
+    for (let before = -1; before !== inboxes(); ) {
+      before = inboxes();
+      // A wait that measures time on purpose: a change of the lists would have come within it.
+      await pause(700, "no change of the lists");
+    }
+    // The disk falls while the session waits for the cap: one window's read finds it, and every window is told.
     at.free = 1;
     c.send({ type: "readMachine" });
-    await tells(c, true, [waits.id]);
+    for (const each of both) await tells(each, true, [waits.id]);
     at.free = 25;
-    await tells(c, false, [waits.id]);
+    for (const each of both) await tells(each, false, [waits.id]);
     expect(newest(c, waits.id)?.state).toBe("queued");
     // A number raised above what is free holds it too, and the disk is read from then on until enough is free.
     c.send({ type: "setCaps", requestId: 2, diskKeptFree: 30 });
-    await tells(c, true, [waits.id]);
+    for (const each of both) await tells(each, true, [waits.id]);
     at.free = 35;
-    await tells(c, false, [waits.id]);
+    for (const each of both) await tells(each, false, [waits.id]);
     expect(newest(c, waits.id)?.state).toBe("queued");
     end();
     await c.message("headless", (m) => m.headless.id === waits.id && m.headless.state === "finished");
