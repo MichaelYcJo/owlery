@@ -7,7 +7,7 @@
 // no process, and runs git in a copy of the file's world
 // (`ready-keeper.ts`). A save sent to a running daemon stands in
 // `daemon-person-setup.test.ts`.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMMAND_CHANGED_READY, NO_SETUP_NOW, noSetupSays } from "../src/daemon/ready-worktree";
@@ -59,6 +59,14 @@ describe("the keeper of ready worktrees and the setup the person set", () => {
     expect([third.ended, last.args.at(-1), existsSync(join(last.cwd, ".env"))]).toEqual([true, expect.stringContaining("pnpm install"), true]);
   });
 
+  it("gives a creation none where the person's patterns were saved while the take read the main checkout (S6)", async () => {
+    const k = await readyOne();
+    const commit = git(k.repo, "rev-parse", "main").trim();
+    const taking = k.keeper.take(k.repo, commit, join(k.root, "project", "taken"), COMMAND);
+    k.own.now = { patterns: "!.env\n" };
+    expect(await taking).toBeNull();
+  });
+
   it("holds the ready worktree where the person's command came to stand without a save it followed, as after a stop between the store's write and the keeper's (C4)", async () => {
     const k = await readyOne();
     k.own.now = { command: OWN };
@@ -74,6 +82,9 @@ describe("the keeper of ready worktrees and the setup the person set", () => {
     await k.keeper.setKeeping(k.repo, { setupCommand: null });
     await reaches(k.keeper, k.repo, "ready");
     expect([existsSync(join(linked(k.repo)[0]!.folder, ".env")), k.started]).toEqual([true, []]);
+    // A change of a file that the person's patterns alone name leaves the ready worktree to no creation.
+    writeFileSync(join(k.repo, ".env"), "KEY=another\n");
+    expect(await k.keeper.take(k.repo, git(k.repo, "rev-parse", "main").trim(), join(k.root, "project", "taken"), null)).toBeNull();
     k.own.now = undefined;
     await k.keeper.refresh(k.repo);
     expect([k.keeper.shown(k.repo)?.why, linked(k.repo)]).toEqual([NO_SETUP_NOW, []]);
