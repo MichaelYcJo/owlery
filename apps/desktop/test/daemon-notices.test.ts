@@ -86,6 +86,29 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.handed).toHaveLength(3);
   });
 
+  it("is timed from its own first notice alone, whatever else was gathered before it", () => {
+    const s = subject();
+    s.notices.take(withParked(1));
+    vi.advanceTimersByTime(4_000);
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(1_000);
+    s.notices.take(withParked(1, 2, 3));
+    vi.advanceTimersByTime(59_999);
+    expect(s.handed).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(s.handed).toHaveLength(2);
+    // What a window took leaves no hand of its own for what comes once that window left.
+    const left = subject();
+    left.notices.take(withParked(1));
+    vi.advanceTimersByTime(3_000);
+    left.notices.forWindow();
+    left.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(4_999);
+    expect(left.handed).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(left.handed).toHaveLength(1);
+  });
+
   it("goes as three notifications where three things happened, and as one that counts them and opens the window where more did", () => {
     const three = subject();
     three.notices.take(withParked(1, 2, 3));
@@ -220,6 +243,9 @@ describe("what happens while no window is connected (#1266)", () => {
     s.notices.take(withParked(1, 2, 3, 4));
     await vi.advanceTimersByTimeAsync(600_000);
     expect(s.handed).toHaveLength(2);
+    // The run the close ended is no failure to say.
+    await s.answer("1 of 1: its program ended with no answer (SIGKILL)");
+    expect(s.logged).toEqual([]);
   });
 
   it("is said on one line of the log where the program did not show it, and not tried again", async () => {
