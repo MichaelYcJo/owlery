@@ -90,10 +90,16 @@ describe("the approval of a repository's setup command in the built app", () => 
   });
 
   it("refuses the approval of a command the file no longer holds, makes nothing, and shows the new command with its box clear, whose approval runs it in the new worktree, and then asks no more (S2, S3)", async () => {
-    const worktree = await openForm();
+    await openForm();
     await says(ASKED, [true, FIRST, false], "the question asked again, its box clear");
     await app.click("#work-item-approve");
     await says(ASKED, [true, FIRST, true], "the box ticked");
+    // An opening keeps no tick of the one before it.
+    await app.click("#work-item-cancel");
+    await closed("work-item-dialog");
+    const worktree = await openForm();
+    await says(ASKED, [true, FIRST, false], "the question in the form opened again, its box clear");
+    await app.click("#work-item-approve");
     names(SECOND);
     await app.click("#work-item-create");
     await app.until(`document.getElementById("work-item-error").textContent === ${JSON.stringify(APPROVAL_MOVED)}`, "the refusal in the form");
