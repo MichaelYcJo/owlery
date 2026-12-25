@@ -211,7 +211,18 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       const { real, daemon, framed } = world();
       // The run spends the person's usage on purpose, so no limit value rests either chain.
       const adapter: RoleAdapter = { ...real, start: (given, heard) => real.start(given, (event) => void (event.type !== "limit" && heard(event))) };
-      const first = await daemon(adapter);
+      // What the first daemon's session says once the file stands, its end among it, is kept from that daemon until it closes, so the stage cannot end before the close cuts it.
+      const heldBack: (() => void)[] = [];
+      let closing = false;
+      const cut: RoleAdapter = {
+        ...adapter,
+        start: (given, heard) =>
+          adapter.start(given, (event) => {
+            if (!closing && existsSync(join(given.cwd, TASKS))) heldBack.push(() => heard(event));
+            else heard(event);
+          }),
+      };
+      const first = await daemon(cut);
       const { workItem, directory, plan } = await framed(first.c, (text) => {
         const routed = text.replace("| Review | straight to the PR |", "| Review | through the review chain |").replace("with no review round and no inspection after the build", "with a review round and no inspection after the build");
         expect(routed).toContain("| Review | through the review chain |");
@@ -228,7 +239,10 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       await expect.poll(() => existsSync(join(worktree, TASKS)) || ended() !== null, { timeout: CUT_MS, interval: 20 }).toBe(true);
       expect(existsSync(join(worktree, TASKS)), ended() ?? "").toBe(true);
       const working = first.c.workItem(id)?.chain?.stages.at(-1);
-      await first.d.close();
+      const ends = first.d.close();
+      closing = true;
+      for (const says of heldBack.splice(0)) says();
+      await ends;
       const cutAfter = Date.now() - started;
 
       git(worktree, "add", "--all");
