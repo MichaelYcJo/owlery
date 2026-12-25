@@ -3,13 +3,15 @@
 ```mermaid
 flowchart TD
     ends["A stage that writes in the worktree ends"]
-    planted{"Does a repository stand in the worktree that did not stand there so when the stage began?"}
+    planted{"Does the worktree hold a repository that is new or changed since the stage began?"}
     goes["The chain goes on"]
-    stops["The chain stops and names the repository, its git directory and the two ways on"]
+    stops["The chain stops and names the repository, its git directory, whether it is new or changed, and the ways on"]
     acts["Owlery refuses to stage, commit, save, push or archive, and names the repository"]
-    yours{"Did you make it?"}
+    yours{"Is it yours, or is its change?"}
+    new{"Is it new?"}
     delete["Delete it, and commit that where git tracks it"]
-    keep["Keep it: commit it, or have git ignore it"]
+    back["Put back what changed in it"]
+    keep["Keep it: commit a new one, or have git ignore it, and leave a changed one"]
     continue["Continue the chain"]
     commit["Owlery commits the record of a finished stage and asks no second time about what you kept"]
 
@@ -18,9 +20,12 @@ flowchart TD
     planted -- "yes" --> stops
     stops -. "until you continue" .-> acts
     stops --> yours
-    yours -- "no" --> delete
+    yours -- "no" --> new
+    new -- "yes" --> delete
+    new -- "no" --> back
     yours -- "yes" --> keep
     delete --> continue
+    back --> continue
     keep --> continue
     continue --> commit
     commit --> goes
