@@ -36,6 +36,11 @@ frame/design.md: the two sentences of docs/product.md and docs/product.ko.md, an
 and docs/design.ko.md, join `## Rule changes`, and the five places join the table of R1.
 ```
 
+```aicd
+verdict: fixed ed37c6ac9
+answer: The five places now say that an inspection lapses if a later commit changes more than the closing records, in the round's words. A second list of the sentences, made by their subject and not by the old wording, found four more in `docs/product.md`, each with its Korean edition, that said it of any commit; those are corrected too. The four sentences of the round's finding and the eight found here joined `## Rule changes`, and all the places joined R1. A new case of `apps/desktop/test/themes.test.ts` holds the window's note to both editions of `docs/design.md`. The list is a sample of the sentences, not all of them.
+```
+
 ### 2. Where the base names a check in `Test runner`, no case holds that a step beside a verdict leaves the commit the next inspection is owed on
 
 ```aicd
@@ -65,6 +70,11 @@ const runs = world(gatedBuild([...BLOCKS, answered], { "Test runner": "suite" })
     const read = await standing(made);
     expect([read.testRunner, read.inspected]).toEqual(["suite", made.gate]);
   });
+```
+
+```aicd
+verdict: fixed ed37c6ac9
+answer: The round's case stands beside the S3 case in `apps/desktop/test/left-steps.test.ts`, on a base that names a check in `Test runner`. With the call of `standing.ts:375` broken, both of its rows fail on the commit the next inspection is owed on, and both pass at ed37c6ac9.
 ```
 
 ## Confirmations
