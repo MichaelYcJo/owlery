@@ -189,6 +189,19 @@ describe("the role bundle", () => {
     expect(read("agents/framer.md").replace(/\s+/gu, " ")).toContain("and neither is a run on the real path that only the person can take,");
   });
 
+  it("writes an act that leaves the machine once, as the crafter's leaves block and the step it becomes: the cell names the act in place of a run, no row of gaps.md holds it but in a pane, where no step is written, and a run besides the act keeps its row (S6 of #1995)", () => {
+    const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "An act that leaves the machine, such as a deployment, a publication or a value set in an outside account, is no run. Where a promise asks for such an act and the person takes it for this work item, the cell names the act in place of that promise's run, and says that the act is the person's.",
+      "It is no later act of the sentences below, even where the person takes it after the merge.",
+      "The crafter gives the act as one `leaves:` block, and the step Owlery writes from it in `decisions.md` is the act's one record: no row of `gaps.md` holds the act, since the person marks the step taken and a row would stay open.",
+      "In a pane, whose chain command writes no step from an answer, a row whose `answerer:` opens with `the person` holds the act.",
+      "What the promise asks to be built is the build's, with its cases, as for any other promise. Where a promise asks for a run besides the act, such as a look at the deployed page on a phone, the sentences on a run give that run its party and its row.",
+    ])
+      expect(method, said).toContain(said);
+    expect(read("skills/implement/SKILL.md").replace(/\s+/gu, " ")).toContain("In a pane, where no step is written, a row of this kind also holds an act that leaves the machine,");
+  });
+
   it("excuses the build from the run of a promise that a later act first applies, an act that runs only after the pull request merges: the method has the cell name the reading before the merge, the act and its party, holds the run in no row of the questions and in no leaves block, and no longer says two causes alone excuse a run; the plan's template names the same three things (scenario S2 of #863)", () => {
     const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
     for (const said of [
