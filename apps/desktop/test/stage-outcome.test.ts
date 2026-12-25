@@ -4,14 +4,14 @@
 // with, the decision of the kind `local` an edit of a `.env` file owes, with
 // the sentence of each way the file stands, the change of the record of decisions its commit carries, the stage
 // as it ends, and the commit of its own that records a failed stage's
-// decisions. Each case calls the decision with the values it is given; which
+// questions and decisions. Each case calls the decision with the values it is given; which
 // `.env` files a stage edited that Owlery marks is `env-files.test.ts`'s. The
 // subject that reads those values and runs the stage's session, listings and
 // commits in their order stands in `chain-handover.test.ts` and
 // `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type NewStageQuestion, readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
-import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
+import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
 import type { ChainStage } from "../src/shared/protocol-chain";
 
 const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
@@ -116,11 +116,26 @@ describe("what a chain's stage decides", () => {
     expect(stageEnded(listed, null, 9, 0, "usage")).toEqual({ ...listed, state: "finished", failure: null, endedAt: 9, refusals: 0 });
   });
 
-  it("records a failed stage's `local` decisions in one commit of the record of decisions alone, and owes none where it owes no decision, where its own commit took them in, or where the work item has no directory", () => {
+  it("records a failed stage's questions and `local` decisions in one commit of the record of decisions alone, whose subject names the questions where it holds no decision, and owes none where it owes neither, where its own commit took the decisions in and it owes no question, or where the work item has no directory (S1, S4)", () => {
     const DIRECTORY = "agentory/threads/1795388700-cleared-work";
-    const own = failedStageCommit([LOCAL, RUNS], false, DIRECTORY);
+    const own = failedStageCommit([], [LOCAL, RUNS], false, DIRECTORY);
     expect([own?.directory, own?.files, own?.subject]).toEqual([DIRECTORY, [`${DIRECTORY}/decisions.md`], "chore: record what a failed stage changed on the machine"]);
     expect(readDecisionRecord(own?.left("") ?? "").decisions).toEqual([expect.objectContaining({ id: 1, ...LOCAL, state: { is: "decided" } }), expect.objectContaining({ id: 2, ...RUNS, state: { is: "decided" } })]);
-    expect([failedStageCommit([], false, DIRECTORY), failedStageCommit([LOCAL], true, DIRECTORY), failedStageCommit([LOCAL], false, null)]).toEqual([null, null, null]);
+    expect([failedStageCommit([], [], false, DIRECTORY), failedStageCommit([], [LOCAL], true, DIRECTORY), failedStageCommit([ASKED], [LOCAL], false, null)]).toEqual([null, null, null]);
+    const both = failedStageCommit([ASKED], [LOCAL, RUNS], false, DIRECTORY);
+    const held = readDecisionRecord(both?.left("") ?? "");
+    expect([both?.subject, both?.marks, held.stageQuestions.map(({ id, asks }) => [id, asks]), held.decisions.map(({ id, decided }) => [id, decided])]).toEqual([own?.subject, true, [[1, ASKED.asks]], [[2, LOCAL.decided], [3, RUNS.decided]]]);
+    for (const alone of [failedStageCommit([ASKED], [], false, DIRECTORY), failedStageCommit([ASKED], [LOCAL], true, DIRECTORY)]) {
+      const text = alone?.left("") ?? "";
+      expect([alone?.files, alone?.subject, alone?.marks, readDecisionRecord(text).stageQuestions.length, readDecisionRecord(text).decisions]).toEqual([[`${DIRECTORY}/decisions.md`], "chore: record the questions a stage asked", false, 1, []]);
+      // A record that holds the question already, as one a refused commit left written, takes no second block.
+      expect(alone?.left(text)).toBe(text);
+    }
+  });
+
+  it("owes of a failed stage's questions each one the record the head holds lacks, on its own grounds (S3)", () => {
+    const committed = stageChange([], [ASKED], "crafter", [], () => undefined)?.("") ?? "";
+    const other = { ...ASKED, grounds: "Its page is gone." };
+    expect([questionsOwed("", [ASKED]), questionsOwed(committed, [ASKED, other]), questionsOwed(committed, [])]).toEqual([[ASKED], [other], []]);
   });
 });
