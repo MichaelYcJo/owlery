@@ -15,13 +15,14 @@ import { SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accou
 import { type HeadlessInfo, NO_WORK_ITEM } from "../shared/protocol-sessions";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { RoleStage } from "../shared/protocol-roles";
-import type { LoggedUsage, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
+import type { LoggedUsage, RoleAdapter, RoleEvent, RoleFeature, RoleRun, RoleStart } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
 import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
 import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
+import { credentialPlaces, homeOf, realPlace } from "./credential-places";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { END_WAIT_MS } from "./daemon-panes";
@@ -82,6 +83,7 @@ export interface RoleSessionsOptions extends ScratchOptions {
   endWaitMs?: number;
   keptHeadless?: number;
   bundleDir?: string;
+  homeFolder?: string;
 }
 
 /** The state of the daemon the role sessions read and write that other subjects share, and the acts of other subjects they call, each by name. */
@@ -405,17 +407,21 @@ export class RoleSessionsSubject {
    * would move the branch under judgment. Each refused folder is
    * named, so the bound holds whatever the sandbox lets a command write by
    * default. Every role's commands read no file of the run folder, where
-   * the daemon has one, but of the session's scratch folder inside it and of
+   * the daemon has one, and none of the places where the person's
+   * credentials stand (`credential-places.ts`), the folder of each account
+   * the daemon keeps among them, but of the session's scratch folder, of its
+   * worktree and git folder (`own`) where such a place holds them, and of
    * what the adapter gives back for its agent's own start of each command
-   * (`RoleAdapter.start`): the folder's `daemon.json` names the port and the
-   * token with which a client on the loopback, which the sandbox lets a
-   * command reach, has the daemon act outside the sandbox as a window
-   * would. It rejects, with a sentence a person reads, where git names no
-   * repository's folder for the worktree.
+   * (`RoleAdapter.start`). The run folder's `daemon.json` names
+   * the port and the token with which a client on the loopback, which the
+   * sandbox lets a command reach, has the daemon act outside the sandbox as
+   * a window would, and what a command prints of a credential reaches the
+   * records the daemon commits. It rejects, with a sentence a person reads,
+   * where git names no repository's folder for the worktree.
    */
-  private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: { write: string[]; refuse: string[]; unread: string[] }; scratch: string | null }> {
+  private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: NonNullable<RoleStart["commands"]>; scratch: string | null }> {
     const worktree = realpathSync.native(cwd);
-    const unread = this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)];
+    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env), process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
     let gitFolder: string;
     try {
       gitFolder = await gitFolderOf(cwd);
@@ -423,7 +429,8 @@ export class RoleSessionsSubject {
       throw new Error(noGitFolderSays(session.role, error));
     }
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
-    return commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
+    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
+    return { commands: { ...commands, own: [worktree, gitFolder] }, scratch };
   }
 
   /** Removes the session's scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
