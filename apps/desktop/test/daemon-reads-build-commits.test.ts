@@ -96,7 +96,7 @@ describe("the build's commits", () => {
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
     const head = commitAll(worktree, "feat: read the person's time zone");
     const moved = await readOnce();
-    expect(moved.filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([`log -z --no-show-signature --no-renames --name-only --diff-merges=first-parent --format=%x00%H ${baseCommit}..${head} --`]);
+    expect(moved.filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([`log --ignore-submodules=none -z --no-show-signature --no-renames --name-only --diff-merges=first-parent --format=%x00%H ${baseCommit}..${head} --`]);
     expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
     expect((await readOnce()).filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([]);
   });
@@ -107,7 +107,7 @@ describe("the build's commits", () => {
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
     commitAll(worktree, "feat: read the person's time zone");
     // The log of the paths alone is the reading of the new head that gives `buildCommits`, and it waits here while the pin tells every client.
-    const held = heldGit(base, '[ "$1" = log ] && [ "$2" = -z ]');
+    const held = heldGit(base, '[ "$1" = log ] && [ "$3" = -z ]');
     c.send({ type: "readLists", requestId: 1 });
     await c.until(() => held.waiting() || undefined);
     c.send({ type: "setWorkItem", requestId: 2, id: 1, pinned: true });
@@ -156,7 +156,7 @@ describe("the build's commits", () => {
     const { listed } = await started({}, ({ base }) => {
       // A git first on the path that refuses the log of the paths alone, as git refuses one past the daemon's bound, and runs every other command.
       mkdirSync(join(base, "refusing-bin"));
-      standIn(join(base, "refusing-bin", "git"), `if [ "$1" = log ] && [ "$2" = -z ]; then echo "fatal: the case's git refuses the log" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+      standIn(join(base, "refusing-bin", "git"), `if [ "$1" = log ] && [ "$3" = -z ]; then echo "fatal: the case's git refuses the log" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
       process.env.PATH = `${join(base, "refusing-bin")}:${path}`;
       cleanups.push(() => {
         process.env.PATH = path;

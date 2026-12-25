@@ -4,17 +4,13 @@
 // with whether it differs from the file a side holds there, what the read
 // says of editing it and which workflow file or inspector module file it is
 // (`readWorktreeFile`, `hand-save.ts#editOf`, `workflow-draft.ts#draftNamed`). Each read runs when asked, in the worktree, kept
-// nowhere and writing nothing: no file, no ref, and no write or lock of the
-// worktree's index. `git diff` refreshes the index it reads and writes it
-// back, whatever `--no-optional-locks` says, so the diff runs on a copy of the
-// index that goes after it, and an agent's `git add` meets no lock of this
-// read. A link is never followed: a link among the folders above a path
+// nowhere and writing no file, no ref and no index of the worktree: the diff
+// runs on a copy of the index (`index-copy.ts`). A link is never followed: a link among the folders above a path
 // refuses the read, and a link at the path is read as the path it names, so no
 // read reaches a file outside the worktree. The bounds are the Changes tab's
 // (`diff-reads.ts#DIFF_FILE_BYTES`, `DIFF_FILES_LISTED`), which this module
 // imports and states nowhere else.
-import { copyFile, lstat, mkdtemp, open, readdir, readlink, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { lstat, open, readdir, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { FolderEntry, FolderRead, WorktreeFileRead } from "../shared/protocol-files";
@@ -23,28 +19,26 @@ import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
 import { editOf } from "./hand-save";
+import { onIndexCopy } from "./index-copy";
 import { draftNamed } from "./workflow-draft";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `index` names the index file git reads, or none for the worktree's own. */
-function run(worktree: string, args: string[], index?: string): Promise<string> {
+/** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+function run(worktree: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
-    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index } }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
   });
 }
 
-/** Runs `read` with the name of a copy of the worktree's index, which goes after it, so a git that refreshes the index it reads writes the copy. A worktree whose index file is missing is read with none, which git reads as an empty index and writes where it likes. */
-async function onIndexCopy<T>(worktree: string, read: (index: string) => Promise<T>): Promise<T> {
-  const folder = await mkdtemp(join(tmpdir(), "owlery-index-"));
+/** What reads begun together give, or why the first of them that failed did, once every one of them has ended: a read that is answered leaves no git at work, nor the copy of the index that git reads. */
+async function together<T extends readonly unknown[] | []>(reads: T): Promise<{ -readonly [At in keyof T]: Awaited<T[At]> }> {
   try {
-    const own = (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).trim();
-    await copyFile(own, join(folder, "index")).catch(() => undefined);
-    return await read(join(folder, "index"));
+    return await Promise.all(reads);
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await Promise.allSettled(reads);
   }
 }
 
@@ -83,8 +77,8 @@ function joined(one: Change | null, other: Change): Change {
 
 /** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. */
 async function changedPaths(worktree: string, from: string, scope: string[]): Promise<{ path: string; change: Change }[]> {
-  const [diff, untracked] = await Promise.all([
-    onIndexCopy(worktree, (index) => run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope], index)),
+  const [diff, untracked] = await together([
+    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope], env)),
     run(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...scope]),
   ]);
   const parts = diff.split("\0");
@@ -147,7 +141,7 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
   const prefix = folder === "" ? "" : `${folder}/`;
   const scope = folder === "" ? [] : [prefix];
   const from = await markedFrom(place);
-  const [dirents, changed, ignored] = await Promise.all([
+  const [dirents, changed, ignored] = await together([
     readdir(join(worktree, folder), { withFileTypes: true }).catch(() => null),
     from === null ? [] : changedPaths(worktree, from, scope),
     ignoredPaths(worktree, scope, prefix),

@@ -11,7 +11,7 @@
 // under way. What git gives each read is `diff-reads.test.ts`'s, and which
 // source and path a request may name, with the sentence of each refusal, is
 // `diff-request.test.ts`'s.
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -99,6 +99,18 @@ describe("the reads of the Changes tab", () => {
     const own = git(worktree, "rev-parse", "HEAD^1").trim();
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: own.slice(0, 7), path: "tracked.txt" })).toEqual({ type: "fileAt", requestId: expect.any(Number), workItemId: 1, commit: own.slice(0, 7), path: "tracked.txt", text: "one\n", binary: false, tooLarge: false });
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: own, path: "base.txt" })).toMatchObject({ text: null, binary: false, tooLarge: false });
+  });
+
+  it("leaves the index as it was where a file of it has another time and the same bytes, for the list of the unstaged source and one file of it (#1204)", async () => {
+    const { c, worktree } = await standing();
+    // The daemon's read of the branch as the client connects has ended once its lists came.
+    await listsRead(c);
+    utimesSync(join(worktree, "base.txt"), 1_000_000_000, 1_000_000_000);
+    const index = join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index");
+    const before = readFileSync(index);
+    expect(await pathsOf(c, { kind: "unstaged" })).toEqual(["added new.txt", "modified own.txt"]);
+    expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "unstaged" }, path: "base.txt" })).toMatchObject({ body: { kind: "gone" } });
+    expect(readFileSync(index).equals(before)).toBe(true);
   });
 
   it("reads the view's list again where the base moved while the head stayed, so it names the files the branch's source names: none once the base took the branch (scenario 3)", async () => {
@@ -214,11 +226,20 @@ describe("the reads of the Changes tab", () => {
     await closing;
   });
 
-  it("waits at its close for a read of the Changes tab whose git is still at work, so the close leaves no git of it running", async () => {
+  it("waits at its close for a read of the Changes tab whose git is still at work, so the close leaves no git of it running and no copy of the index it reads", async () => {
     const { d, c, base } = await standing();
     // The diff of the read is held, and nothing else: the reads of the branches run `git diff` with no option before it.
     const held = heldGit(base, '[ "$1" = --literal-pathspecs ] && [ "$2" = diff ]');
-    c.send({ type: "readDiffFiles", requestId: nextRequest++, workItemId: 1, source: { kind: "staged" } });
+    const temporary = join(base, "tmp");
+    mkdirSync(temporary);
+    const before = process.env.TMPDIR;
+    process.env.TMPDIR = temporary;
+    cleanups.push(() => {
+      if (before === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = before;
+    });
+    const copies = (): number => readdirSync(temporary).filter((name) => name.startsWith("owlery-index-")).length;
+    c.send({ type: "readDiffFiles", requestId: nextRequest++, workItemId: 1, source: { kind: "unstaged" } });
     await until(() => (held.waiting() ? true : undefined), "the held diff of the read");
     let closed = false;
     const closing = d.close().then(() => {
@@ -226,8 +247,9 @@ describe("the reads of the Changes tab", () => {
     });
     // A wait that measures time on purpose: a close that waited for no read would end within it.
     await pause(400, "a close that waited for no read");
-    expect(closed).toBe(false);
+    expect([closed, copies()]).toEqual([false, 1]);
     held.release();
     await closing;
+    expect(copies()).toBe(0);
   });
 });

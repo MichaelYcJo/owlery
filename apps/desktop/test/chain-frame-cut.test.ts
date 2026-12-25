@@ -43,6 +43,7 @@ const FRAME: Cut = {
   subject: "chore: record the frame of the work item",
   record: DESIGN,
   then: [],
+  request: 1,
   from: (item) => {
     git(item.worktree, "reset", "--quiet", "--hard", item.baseCommit ?? "main");
     write(item.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(item as { branch: string }), TODAY).replace("| Planning | the session |", "| Planning | framer |"));
@@ -65,6 +66,7 @@ const REFRAME: Cut = {
   subject: "chore: record the reframe after round 1",
   record: DESIGN,
   then: ["crafter", "proofer"],
+  request: 1,
   from: (item) => {
     git(item.worktree, "reset", "--quiet", "--hard", item.baseCommit ?? "main");
     write(item.worktree, "feature.txt", "A greeting\n");

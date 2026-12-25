@@ -1,9 +1,10 @@
 // How a chain that rests, or that the daemon's end cut, starts again, decided
 // from what the chain's start (`daemon-chain-start.ts#ChainStartSubject`)
 // reads: whether a chain that rests in the state asked is started again, the
-// chain stored where a start again is refused, which rests `parked` where the
-// daemon's end cut it and its open questions refuse the start, and what a stage the daemon's
-// end cut is owed at the next start: whether its process is ended, which
+// chain stored where a start again is refused, which rests `parked` where its
+// own open questions refuse the start of a chain the daemon's end cut or one
+// that was parked, and what a stage the daemon's end cut is owed at the next
+// start: whether its process is ended, which
 // ledger entry is written for it, and that it keeps neither its process id
 // nor its session. Each function takes what the subject read, and each later
 // read or act as a function it calls at the point and in the order the
@@ -49,16 +50,19 @@ export type RestartedFrom = "parked" | "rested" | "cut" | "usage";
  * (`chain/says.ts#notResumedSays`, `#notRestartedSays`, `#cutNotResumedSays`,
  * `#usageNotResumedSays`)
  * and the daemon's time, and the rest of the chain as it stands. A chain the
- * daemon's end cut whose start its own open questions refuse, of its batch
- * or not (`chain-start-refusal.ts#BATCH_WAITS`, `#QUESTIONS_WAIT`), is stored
- * `parked` in place of `stopped`, with `chain/says.ts#PARKED_SAYS`, as it
- * would rest had nothing cut it, so the person's answers start it. Null where
+ * daemon's end cut, or one that was parked, whose start its own open
+ * questions refuse, of its batch or not
+ * (`chain-start-refusal.ts#BATCH_WAITS`, `#QUESTIONS_WAIT`), is stored
+ * `parked` in place of `stopped`, with `chain/says.ts#PARKED_SAYS`, so the
+ * answers to those questions start it: the cut one as it would rest had
+ * nothing cut it, and the parked one where the person answered one kind of
+ * its questions and the other stands open. Null where
  * the work item holds no chain, and the time is read only where one is
  * stored.
  */
 export function restartStopped(chain: Chain | null | undefined, from: RestartedFrom, why: string, now: () => number): Chain | null {
   if (!chain) return null;
-  if (from === "cut" && (why === BATCH_WAITS || why === QUESTIONS_WAIT)) return { ...chain, state: "parked", says: PARKED_SAYS, since: now() };
+  if ((from === "cut" || from === "parked") && (why === BATCH_WAITS || why === QUESTIONS_WAIT)) return { ...chain, state: "parked", says: PARKED_SAYS, since: now() };
   const says = from === "parked" ? notResumedSays(why) : from === "rested" ? notRestartedSays(why) : from === "usage" ? usageNotResumedSays(why) : cutNotResumedSays(why);
   return { ...chain, state: "stopped", says, since: now() };
 }

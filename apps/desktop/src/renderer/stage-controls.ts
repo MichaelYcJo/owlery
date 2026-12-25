@@ -21,6 +21,7 @@
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
 import type { IndexAct } from "../shared/protocol-hand-git";
 import { takeKeyboard } from "./commit-bar";
+import { tabDraws } from "./draws";
 import { request, send, withCode } from "./shared";
 import { indexActOf, indexControlSays } from "./view/hand-git";
 
@@ -71,26 +72,29 @@ function pressed(workItemId: number, control: HTMLElement, act: IndexAct, path: 
   send({ type: "changeIndex", requestId, workItemId, act, path, hunk });
 }
 
+/** Takes the answer to a control's act once no press is held and no menu of the tab stands open (./draws), `said` being the daemon's refusal or null, and answers at once whether the request was a control's. */
+function takeAnswer(requestId: number, said: string | null): boolean {
+  if (!pending.has(requestId)) return false;
+  tabDraws.draw(() => {
+    const sent = pending.get(requestId);
+    if (sent === undefined) return;
+    pending.delete(requestId);
+    sent.control.dataset.answered = String(request());
+    if (said !== null) refused = { workItemId: sent.workItemId, said };
+    else if (refused?.workItemId === sent.workItemId) refused = null;
+    sent.readAgain();
+  });
+  return true;
+}
+
 /** Takes the daemon's `indexChanged`, and answers whether it answered a control of the tab: the tab's source is read again. */
 export function takeIndexChanged(message: { requestId: number }): boolean {
-  const sent = pending.get(message.requestId);
-  if (sent === undefined) return false;
-  pending.delete(message.requestId);
-  sent.control.dataset.answered = String(request());
-  if (refused?.workItemId === sent.workItemId) refused = null;
-  sent.readAgain();
-  return true;
+  return takeAnswer(message.requestId, null);
 }
 
 /** Takes the daemon's refusal of a control's act, which the tab's bar then says, and answers whether the request was a control's: the tab's source is read again, so a file that changed since the read shows as it stands. */
 export function takeIndexRefusal(requestId: number, said: string): boolean {
-  const sent = pending.get(requestId);
-  if (sent === undefined) return false;
-  pending.delete(requestId);
-  sent.control.dataset.answered = String(request());
-  refused = { workItemId: sent.workItemId, said };
-  sent.readAgain();
-  return true;
+  return takeAnswer(requestId, said);
 }
 
 /** Lets the marks of a file's controls go whose act was answered, a refusal among the answers, once the answer came to a read of the file asked after that. `read` is that read's request. A control's `data-answered` is an id of the same count, taken at the act's answer, so a read asked before it has a lower one. */

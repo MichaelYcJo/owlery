@@ -11,6 +11,7 @@
 // the tab, which it draws as it opens a source, keeps what was typed, where
 // the caret stood and what the daemon last said. The words are ./view/hand-git.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { tabDraws } from "./draws";
 import { newInspectionIn } from "./new-inspection";
 import { held, request, send, withCode } from "./shared";
 import { COMMIT_BAR, committedSays, pushedSays, wayBackSays } from "./view/hand-git";
@@ -131,41 +132,41 @@ function pressed(workItemId: number, act: HandAct): void {
   else send({ type: "pushWorkItem", requestId, workItemId });
 }
 
-/** The act a request of the bar sent, taken off the acts on their way, with its button let go, or undefined where the request was not the bar's. */
-function answered(requestId: number): { bar: Kept; act: HandAct; readAgain: () => void } | undefined {
-  const sent = pending.get(requestId);
-  if (sent === undefined) return undefined;
-  pending.delete(requestId);
-  const bar = kept.get(sent.workItemId);
-  if (bar === undefined) return undefined;
-  bar.buttons[sent.act].removeAttribute("aria-disabled");
-  return { bar, act: sent.act, readAgain: sent.readAgain };
+/** Has `take` take the answer to an act of the bar once no press is held and no menu of the tab stands open (./draws), with the act taken off the acts on their way and its button let go, and answers at once whether the request was the bar's. */
+function answered(requestId: number, take: (sent: { bar: Kept; act: HandAct; readAgain: () => void }) => void): boolean {
+  if (!pending.has(requestId)) return false;
+  tabDraws.draw(() => {
+    const sent = pending.get(requestId);
+    const bar = sent === undefined ? undefined : kept.get(sent.workItemId);
+    if (sent === undefined || bar === undefined) return;
+    pending.delete(requestId);
+    bar.buttons[sent.act].removeAttribute("aria-disabled");
+    take({ bar, act: sent.act, readAgain: sent.readAgain });
+  });
+  return true;
 }
 
 /** Takes the daemon's `committed`, and answers whether it answered the bar: the field is emptied, the bar says the commit, and the tab's source is read again. */
 export function takeCommitted(message: { requestId: number; commit: string }): boolean {
-  const sent = answered(message.requestId);
-  if (sent === undefined) return false;
-  sent.bar.field.value = "";
-  say(sent.bar, committedSays(message.commit), false);
-  sent.readAgain();
-  return true;
+  return answered(message.requestId, ({ bar, readAgain }) => {
+    bar.field.value = "";
+    say(bar, committedSays(message.commit), false);
+    readAgain();
+  });
 }
 
 /** Takes the daemon's `pushed`, and answers whether it answered the bar, which then says what was pushed, read against the work item as the window's lists hold it. */
 export function takePushed(message: { requestId: number; workItemId: number; remote: string; branch: string; commit: string; upToDate: boolean }): boolean {
-  const sent = answered(message.requestId);
-  if (sent === undefined) return false;
-  const workItem = held.workItems.find((item) => item.id === message.workItemId);
-  say(sent.bar, pushedSays(message, { inspection: workItem?.inspection ?? null, pullRequest: workItem?.pullRequest ?? null }), false);
-  return true;
+  return answered(message.requestId, ({ bar }) => {
+    const workItem = held.workItems.find((item) => item.id === message.workItemId);
+    say(bar, pushedSays(message, { inspection: workItem?.inspection ?? null, pullRequest: workItem?.pullRequest ?? null }), false);
+  });
 }
 
 /** Takes the daemon's refusal of a commit or a push, which the bar then says, and answers whether the request was the bar's: after a refused commit the tab's source is read again, so the index shows as git holds it. */
 export function takeHandRefusal(requestId: number, said: string): boolean {
-  const sent = answered(requestId);
-  if (sent === undefined) return false;
-  say(sent.bar, said, true);
-  if (sent.act === "commit") sent.readAgain();
-  return true;
+  return answered(requestId, ({ bar, act, readAgain }) => {
+    say(bar, said, true);
+    if (act === "commit") readAgain();
+  });
 }

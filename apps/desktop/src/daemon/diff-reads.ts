@@ -1,8 +1,11 @@
 // The reads of a work item's Changes tab from git: the list of a source's
 // files with the two sides it is read between (`sourceFiles`), one file's
 // hunks (`sourceFile`), and a file as a commit holds it (`fileAtCommit`).
-// Every read runs in the work item's worktree and writes nothing: no index,
-// no ref and no file. Git prints the hunks with three lines of context, with
+// Every read runs in the work item's worktree and writes no index, no ref and
+// no file of it: the source `unstaged`, the one whose diff compares the
+// worktree, is read on a copy of the index with no optional lock
+// (`index-copy.ts`), and git refreshes no index in a diff of two commits or
+// of the index against one. Git prints the hunks with three lines of context, with
 // renames, external diff programs and text conversions off, so a hunk holds
 // the bytes of the files and is the hunk `git apply` takes; `diff-text.ts`
 // reads them. An untracked file is read here, from disk, into the entry and
@@ -16,6 +19,7 @@ import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { readDiff } from "./diff-text";
+import { onIndexCopy } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** How many bytes of git's diff of one file, or of a file's text, the daemon sends at most. A file past it is sent as too large, with its counts, and drawn by no window. */
@@ -46,8 +50,8 @@ export interface DiffBounds {
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
 export const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
-/** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
-export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
+/** What the options common to every diff the reads run say: no colour, no external program, no text conversion, no renames, and a submodule as its pointer alone, since under `diff.submodule=diff` git runs a `git diff` inside the submodule, which writes the submodule's index. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
+export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--submodule=short"];
 
 /** A source read to its sides, and the revisions `git diff` is given for it: two commits or trees, the index against a commit, or the worktree against the index, an unmerged path against our side. */
 interface Range {
@@ -56,10 +60,10 @@ interface Range {
   untracked: boolean;
 }
 
-/** Runs git in a folder with paths read as they are, never as patterns, and gives what it printed, or null where it printed more than `bound` bytes. It throws git's words where git failed. */
-function gitBounded(cwd: string, args: string[], bound: number): Promise<string | null> {
+/** Runs git in a folder with paths read as they are, never as patterns, and gives what it printed, or null where it printed more than `bound` bytes. `env` is git's environment, the daemon's own where none is given. It throws git's words where git failed. */
+function gitBounded(cwd: string, args: string[], bound: number, env?: NodeJS.ProcessEnv): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    execGit(["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: bound }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: bound, env }, (error, stdout, stderr) => {
       if ((error as { code?: unknown } | null)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") resolve(null);
       else if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -94,6 +98,11 @@ export async function commitOf(worktree: string, name: string): Promise<string> 
   // Git reads a branch's or a tag's name before a shortened hash, so a commit whose hash does not open with the name was read from a ref.
   if (!commit.startsWith(name.toLowerCase())) throw new Error(`Git reads \`${name}\` as a branch's or a tag's name in the worktree ${worktree}, and Owlery reads a commit by its hash alone.`);
   return commit;
+}
+
+/** Gives `read` the environment its diff of a source runs with: that of a git on a copy of the index where the diff compares the worktree, and none otherwise. */
+function onRange<T>(worktree: string, range: Range, read: (env?: NodeJS.ProcessEnv) => Promise<T>): Promise<T> {
+  return range.untracked ? onIndexCopy(worktree, read) : read();
 }
 
 /** The revisions and the sides of a source, read now. It throws the sentence a source that cannot be read is refused with. */
@@ -245,7 +254,7 @@ const byBytes = (one: DiffFileEntry, other: DiffFileEntry): number => Buffer.com
 export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; files: DiffFileEntry[] }> {
   const range = await rangeOf(place, source);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
-  const printed = await gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES);
+  const printed = await onRange(place.worktree, range, (env) => gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES, env));
   if (printed === null) throw new Error(`The source changed more files than the ${String(listed)} the Changes tab lists.`);
   const files = rawEntries(printed);
   const untracked = range.untracked ? await untrackedPaths(place.worktree) : [];
@@ -318,15 +327,15 @@ export async function sourceFile(place: DiffPlace, source: DiffSource, path: str
 /** What one path of a source holds, as `sourceFile` reads it, with the two sides the source was read between in the same read, as `sourceFiles` gives them. The add of a line comment reads it (`daemon-line-comments.ts`), and keeps both. */
 export async function sourceFileRead(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; body: DiffFileBody }> {
   const range = await rangeOf(place, source);
-  return { sides: range.sides, body: await bodyOf(place.worktree, range, path, bounds) };
+  return { sides: range.sides, body: await onRange(place.worktree, range, (env) => bodyOf(place.worktree, range, path, bounds, env)) };
 }
 
-/** What one path holds between a source's revisions, as `sourceFile` states it. */
-async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds): Promise<DiffFileBody> {
+/** What one path holds between a source's revisions, as `sourceFile` states it, its diffs run in `env` (`onRange`). */
+async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds, env?: NodeJS.ProcessEnv): Promise<DiffFileBody> {
   // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
-  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES);
+  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
   if (printed === null) {
-    const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES)) ?? "").find((entry) => entry.path === path);
+    const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES, env)) ?? "").find((entry) => entry.path === path);
     return counts === undefined ? { kind: "gone" } : { kind: "too-large", added: counts.added, removed: counts.removed };
   }
   const files = readDiff(printed).filter((file) => file.path === path);
