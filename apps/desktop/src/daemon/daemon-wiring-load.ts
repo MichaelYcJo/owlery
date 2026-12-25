@@ -17,6 +17,7 @@ import { LineCommentStore } from "./line-comments";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
+import { loadsStood } from "./planted-gitlinks-kept";
 import { RepositoryStore } from "./repositories";
 import { BaseFetches } from "./worktree-bases";
 
@@ -24,6 +25,8 @@ import { BaseFetches } from "./worktree-bases";
 export function wireLoad(root: Wiring): void {
   const { options, parts } = root;
   parts.store = new RepositoryStore(options.runDir, options.now);
+  // Before any git of this daemon asks whether a stage planted a repository in a worktree.
+  loadsStood(options.runDir, parts.store.workItems().map(({ item }) => item));
   parts.accounts = new AccountStore(options.runDir, options.now);
   parts.accountsSubject = new AccountsSubject<Session>(options, {
     store: parts.store,
