@@ -1,19 +1,21 @@
 // layer: app
-// The control of the way back to a cleared inspection at a work item's
-// view's foot and in the commit bar's place of the way back in the built app
-// (#66). It starts the app once, in the background, on a temporary
+// The control that starts a work item's chain, at the work item's view's foot
+// and in the commit bar's place of the way back in the built app (#66, #927).
+// It starts the app once, in the background, on a temporary
 // repository whose main branch holds the records root, with a broad gate
-// that passes after four seconds. The run folder stores three work items, each on a branch of
+// that passes after four seconds. The run folder stores four work items, each on a branch of
 // its own. The records of the first two hold a chain's cleared inspection:
 // after the first's, one commit by hand, which lapses that inspection, and
 // the second's worktree holds a file of twelve lines changed in two hunks
 // that no commit holds. The third's records hold a round and the broad
 // gate's run and no verdict, and the store holds its pull request as open;
 // no `gh` stands on the stand-in shell's `PATH`, so no read of that pull
-// request reaches GitHub. The login shell is a script that names a script CLI, so no real
+// request reaches GitHub. The fourth's records hold a round and the broad
+// gate's run on an earlier commit, and its store holds its chain as stopped
+// where that gate failed. The login shell is a script that names a script CLI, so no real
 // `claude` runs: it answers the sessions of the second work item's worktree
 // as the fake roles do (`role-stand-in.ts`), and fails every other, so a
-// chain the press starts on the first stops at its first stage that starts
+// chain the press starts on the first or the fourth stops at its first stage that starts
 // an agent.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +28,7 @@ import { commitAll, write } from "./chain-work-item";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { type RoleStandIn, roleStandIn } from "./role-stand-in";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 /** The work item's title and the folder of its records. */
 const TITLE = "Greet again";
@@ -38,6 +41,10 @@ const TWICE_RECORDS = "1796490242-greet-twice";
 /** The third work item's title and the folder of its records. */
 const FIRST = "Greet first";
 const FIRST_RECORDS = "1796490243-greet-first";
+
+/** The fourth work item's title and the folder of its records. */
+const STOPPED = "Greet on";
+const STOPPED_RECORDS = "1796490244-greet-on";
 
 /** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
 const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
@@ -59,7 +66,16 @@ describe("the control of a new inspection at the view's foot in the built app", 
   let worktree = "";
   let twice = "";
   let twiceCleared = "";
+  let goesOn = "";
+  let storeFile = "";
   let roles: RoleStandIn;
+
+  /** The fourth work item's chain as the daemon's store holds it: its state, and each stage's kind and state. */
+  const storedChain = (): { state: string; stages: [string, string][] } | undefined => {
+    const stored = JSON.parse(readFileSync(storeFile, "utf8")) as { repositories: { workItems: { id: number; chain: { state: string; stages: { kind: string; state: string }[] } | null }[] }[] };
+    const chain = stored.repositories[0]?.workItems.find(({ id }) => id === 4)?.chain;
+    return chain ? { state: chain.state, stages: chain.stages.map(({ kind, state }) => [kind, state]) } : undefined;
+  };
 
   const drawn = (): Promise<Drawn> =>
     app.evaluate(`(() => {
@@ -107,18 +123,33 @@ describe("the control of a new inspection at the view's foot in the built app", 
     write(third.worktree, "first.txt", "A first greeting\n");
     commitAll(third.worktree, "feat: greet first");
     const firstHead = commitInspection(third.worktree, { workItem: FIRST_RECORDS, branch: third.branch, base: third.baseCommit ?? "", inspection: false });
+    // The fourth work item, whose gate is owed again after a small commit, and whose chain the store holds as stopped where it failed.
+    const fourth = await branchedWorktree({ folder: made.repo, title: STOPPED, root: made.root });
+    goesOn = fourth.worktree;
+    write(goesOn, "on.txt", "A greeting\n");
+    commitAll(goesOn, "feat: greet on");
+    commitInspection(goesOn, { workItem: STOPPED_RECORDS, branch: fourth.branch, base: fourth.baseCommit ?? "", inspection: false });
+    write(goesOn, "on.txt", "A greeting.\n");
+    commitAll(goesOn, "fix: end the greeting on");
     // The daemon runs the CLI at its start, to read its version; it answers the second work item's sessions as the fake roles do, and every other call of it fails.
     roles = roleStandIn(made.base, twice);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${roles.cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true };
     const placeTwice = { id: 2, title: TWICE, createdAt: Date.now() - 30 * 60_000, worktree: twice, baseCommit: second.baseCommit, baseBranch: second.baseBranch, branch: second.branch, ownsBranch: true };
     const placeFirst = { id: 3, title: FIRST, createdAt: Date.now() - 20 * 60_000, worktree: third.worktree, baseCommit: third.baseCommit, baseBranch: third.baseBranch, branch: third.branch, ownsBranch: true };
+    const placeStopped = { id: 4, title: STOPPED, createdAt: Date.now() - 10 * 60_000, worktree: goesOn, baseCommit: fourth.baseCommit, baseBranch: fourth.baseBranch, branch: fourth.branch, ownsBranch: true };
+    const failedAt = Date.now() - 5 * 60_000;
+    const chain = { state: "stopped", says: "The broad gate failed: the command exited with code 1.", since: failedAt, stages: [{ kind: "gate", round: 1, state: "failed", failure: "the command exited with code 1", startedAt: failedAt - 4000, endedAt: failedAt, headlessId: null, refusals: 0, gate: { command: "sleep 4", check: "broad gate", exitCode: 1, output: false } }] };
     const pullRequest = { number: 3, url: "https://github.com/owner/project/pull/3", state: "open", head: firstHead, pushed: firstHead, checks: "none", list: [], listCount: 0, readAt: Date.now(), failure: null };
     const writeRun = (runDir: string): void => {
-      writeStore(runDir, made.repo, [place, placeTwice, placeFirst]);
+      writeStore(runDir, made.repo, [place, placeTwice, placeFirst, placeStopped]);
       const file = join(runDir, "repositories.json");
-      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: unknown }[] }[] };
-      for (const item of stored.repositories[0]?.workItems ?? []) if (item.id === 3) item.pullRequest = pullRequest;
+      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: unknown; chain: unknown }[] }[] };
+      for (const item of stored.repositories[0]?.workItems ?? []) {
+        if (item.id === 3) item.pullRequest = pullRequest;
+        if (item.id === 4) item.chain = chain;
+      }
+      storeFile = file;
       writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
     };
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun });
@@ -225,5 +256,32 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(
       await app.evaluate(`(() => { const place = document.querySelector(${JSON.stringify(BAR)}); const button = place.querySelector(".new-inspection button"); return { says: place.querySelector(".way-back-says").hidden, words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(place.querySelector(".new-inspection")).display !== "none" }; })()`),
     ).toEqual({ says: true, words: "First inspection", offered: "first", shown: true });
+  });
+
+  it("offers Continue chain at the foot of a work item whose chain stopped, keeps the sentence of a refused press under the button with the chain stopped as it was, and at the next press takes the button away while the chain runs, stored as running with the failed stage listed again (W1 and W9 of #927)", async () => {
+    await press(`#repositories button[data-work-item="4"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(STOPPED)} && !document.querySelector("#view-inspection .new-inspection").hidden`, `the view of ${STOPPED}, with its control at the foot`);
+    const stands = { shown: true, words: "Continue chain", off: false };
+    expect(await drawn()).toMatchObject({ ...stands, title: "Start the work item's chain at the step its records owe: what they hold as done does not run again", refusal: "" });
+    expect(await app.evaluate<string>(`document.getElementById("inspection-says").textContent`)).toBe("The broad gate failed: the command exited with code 1.");
+    const stopped = { state: "stopped", stages: [["gate", "failed"]] };
+    expect(storedChain()).toEqual(stopped);
+
+    write(goesOn, "notes.txt", "A note\n");
+    await press("#view-inspection .new-inspection button");
+    const refused = "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.";
+    await app.until(`document.querySelector("#view-inspection .new-inspection .refusal").textContent === ${JSON.stringify(refused)}`, "the refusal under Continue chain");
+    expect(await drawn()).toMatchObject({ ...stands, refusal: refused });
+    expect(storedChain()).toEqual(stopped);
+
+    rmSync(join(goesOn, "notes.txt"));
+    await press("#view-inspection .new-inspection button");
+    // The gate runs for four seconds, so the window draws the running chain, and the store holds it, before the run ends.
+    await app.until(`document.querySelector("#view-inspection .new-inspection").hidden`, "no control at the foot while the chain runs");
+    expect(await until(() => (storedChain()?.stages.length === 2 ? storedChain() : undefined), "the chain stored with a second stage")).toEqual({ state: "running", stages: [["gate", "failed"], ["gate", "working"]] });
+    // The gate passes, and the inspector's session fails, so the chain stops again and the same way on stands again.
+    await app.until(`!document.querySelector("#view-inspection .new-inspection").hidden`, "the control at the foot once the chain stopped again");
+    expect(await drawn()).toMatchObject({ ...stands, refusal: "" });
+    expect(storedChain()).toEqual({ state: "stopped", stages: [["gate", "failed"], ["gate", "finished"], ["inspection", "failed"]] });
   });
 });

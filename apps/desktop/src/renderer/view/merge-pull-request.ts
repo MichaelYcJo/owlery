@@ -29,7 +29,7 @@ export interface MergeShown {
   says: string;
   /** The daemon's refusal of the last press, or empty. */
   refused: string;
-  /** Whether the place of the way back to a cleared inspection stands beside the button: where the merge is refused or offered on a hotfix branch, so #66's control stands there where the work item offers an inspection. */
+  /** Whether the place of the way back stands beside the button: where the merge is refused or offered on a hotfix branch, so #66's control stands there where the work item offers a start of its chain. */
   wayBack: boolean;
 }
 

@@ -1,10 +1,12 @@
 // layer: daemon
-// The press of the way back to a cleared inspection through the daemon's
-// socket (#66, H1): a client's `startInspection` starts the work item's
-// chain on the person's word where the work item offers a new or a first
-// inspection (`shared/new-inspection.ts`), and is refused with a sentence,
-// with nothing started, where it offers nothing or the chain cannot start,
-// as on a work item whose pull request merged, for each act that starts one.
+// The press of the control that starts a work item's chain through the
+// daemon's socket (#66, H1, and #927, H1): a client's `startInspection`
+// starts the chain on the person's word where the work item offers a new
+// inspection, a first one or its stopped chain gone on with
+// (`shared/new-inspection.ts`), and is refused with a sentence, with nothing
+// started, where it offers nothing, as while its chain waits, or the chain
+// cannot start, as on a work item whose pull request merged, for each act
+// that starts one.
 // Every session runs on the fake adapter, on a temporary repository, and no
 // case starts an agent or reaches GitHub.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -17,9 +19,9 @@ import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-
 import { inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { clean, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
+import { clean, fixes, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NOW, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -43,7 +45,7 @@ const decidedWork = world(async () => {
 /** The work item `Cleared work` with its one commit and no records. */
 const builtWork = world(() => stageWorld("built"));
 
-describe("the press of the way back to a cleared inspection", () => {
+describe("the press of the control that starts the chain", () => {
   type Client = Awaited<ReturnType<typeof client>>;
   const stagesOf = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
   /** The work item's chain once it rests after a stage of the pull request. */
@@ -147,6 +149,60 @@ describe("the press of the way back to a cleared inspection", () => {
     expect(chain.stages.every(({ state }) => state === "finished")).toBe(true);
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
     expect(await c.until(() => (c.workItem(a.id)?.inspection?.commit === gate ? c.workItem(a.id)?.inspection : undefined))).toEqual({ state: "cleared", commit: gate, why: null });
+  });
+
+  it("goes on with a chain that stopped at a fix pass on one of two presses, whose first stage is that fix pass and no second round 1, keeps the stopped chain as it was where the start is refused, and runs to the end of the route (W1, W9, W10 of #927)", async () => {
+    let passes = 0;
+    // The first pass hands back no close and leaves nothing, so its stage fails.
+    const crafter = (cwd: string, prompt: string): string | undefined => {
+      passes += 1;
+      return passes === 1 ? undefined : fixes(cwd, prompt);
+    };
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter }), commitPollMs: 100 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "failed"]]);
+    await c.until(() => (c.workItem(a.id)?.recorded?.rounds === 1 && c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(inspectionOffer(c.workItem(a.id)!)).toEqual({ offers: "chain" });
+
+    write(a.worktree, "notes.txt", "A note\n");
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first." });
+    expect(c.workItem(a.id)?.chain).toEqual(stopped);
+    rmSync(join(a.worktree, "notes.txt"));
+
+    c.send({ type: "startInspection", requestId: 2, workItemId: a.id });
+    c.send({ type: "startInspection", requestId: 3, workItemId: a.id });
+    expect(await c.message("inspectionStarted", (m) => m.requestId === 2)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "chain" });
+    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "The work item's chain is running already." });
+    const chain = await restedOpen(c, a.id);
+    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "failed"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
+  });
+
+  it("starts the chain for a first inspection of a branch that holds a build, no verdict and no pull request, from round 1 on (W3 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect([c.workItem(a.id)?.pullRequest, c.workItem(a.id)?.buildCommits]).toEqual([null, 1]);
+    expect(await press(c, 1, a.id)).toEqual({ type: "inspectionStarted", requestId: 1, workItemId: a.id, offered: "first" });
+    expect(stagesOf(await restedOpen(c, a.id))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
+  });
+
+  it("refuses a press while the chain rests on a hold, with the sentence that what it waits for starts it, and leaves the chain and the branch as they were (W6 of #927)", async () => {
+    // The round hands over a value of its account's limit that holds the next session until its reset.
+    const near = { status: "ok" as const, used: 0.95, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
+    const { adapter, started } = noted(roles({ proofer: clean }, { limits: (_prompt, role) => (role?.role === "proofer" ? [near] : []) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const held = await c.chain(a.id, "rested");
+    expect(held.waits).toBe("usage");
+    const at = head(a.worktree);
+    await c.until(() => (c.workItem(a.id)?.branchHead === at && c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: "The work item's chain waits, and what it waits for starts it again." });
+    expect([c.workItem(a.id)?.chain, head(a.worktree), started.length]).toEqual([held, at, 1]);
   });
 
   /** A daemon on the built world whose stored work item carries an open pull request, and the route given where one is, read by a second daemon, as a person's pull request stands before its first inspection. */

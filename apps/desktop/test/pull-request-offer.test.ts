@@ -17,12 +17,12 @@ const LAPSED_BY = "d".repeat(40);
 const STORED: PullRequest = { number: 7, url: "https://github.com/owner/project/pull/7", state: "open", head: CLEARED, pushed: CLEARED, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
 const PANE = "The work item's pane takes the inspection through its chain.";
 /** A refusal of the press with its sentence, and the way back #66's H2 offers beside it, null where it offers none. */
-const refused = (says: string, wayBack: "new" | "first" | null = null) => ({ offers: "refused", says, wayBack });
+const refused = (says: string, wayBack: "new" | "first" | "chain" | null = null) => ({ offers: "refused", says, wayBack });
 /** The records at the head with a newest verdict block of `is` (`WorkItem.recorded`). */
 const recorded = (is: "withheld" | "undecided"): NonNullable<WorkItem["recorded"]> => ({ framed: false, rounds: 1, gate: CLEARED, verdict: { is, commit: CLEARED, says: null } });
 
-/** LOGIN with its head read and the fields given. */
-const item = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, inspection: null, hotfix: null, commitMarks: [], pullRequest: null, archivedAt: null, ...fields });
+/** LOGIN with its head read, a branch that holds no build and the fields given. */
+const item = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, inspection: null, hotfix: null, commitMarks: [], pullRequest: null, archivedAt: null, buildCommits: 0, ...fields });
 
 describe("what the press offers for a work item's pull request", () => {
   it("offers the cleared head where the head holds a cleared inspection, on a hotfix branch too (acceptance rows 1 and 4)", () => {
@@ -58,6 +58,12 @@ describe("what the press offers for a work item's pull request", () => {
     }
     const running: WorkItem = { ...lapsed, chain: { state: "running", says: "", stages: [], since: 1 } };
     expect(pullRequestOffer(running)).toEqual(refused(`The inspection cleared at \`ccccccc\` lapsed at \`ddddddd\`, so the pull request does not open. ${why} ${PANE}`));
+  });
+
+  it("names the first inspection beside the refusal on a branch that holds a build and no verdict, and the chain gone on with beside it where that stopped, and leaves the pane's chain out of the sentence then (W1, W3, W13 of #927)", () => {
+    const why = "The head commit holds no inspection, so the pull request does not open.";
+    expect(pullRequestOffer(item({ buildCommits: 2 }))).toEqual(refused(why, "first"));
+    expect(pullRequestOffer(item({ buildCommits: 2, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } }))).toEqual(refused(why, "chain"));
   });
 
   it("offers nothing for an archived work item, one with no branch, one whose stored pull request is open or merged, and one whose branch the daemon has not read; and offers again where it was closed (H5)", () => {

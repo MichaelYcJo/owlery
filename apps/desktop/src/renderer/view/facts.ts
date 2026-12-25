@@ -334,9 +334,9 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * The sentence of a work item's chain, which stands at its view's foot under
  * the inspection's words: where the chain of the daemon stands. It is empty where
  * no chain ran for the work item, and for a daemon of an earlier build,
- * which sends no chain. The window starts a chain only through the control
- * of the way back, which stands after the inspection's words where the work
- * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
+ * which sends no chain. After the inspection's words stands the control that
+ * starts the chain, where the work item offers a start of it
+ * (./new-inspection). While the session of the stage a running chain
  * begins waits for the machine, `ahead` is what goes before it
  * (`stageAhead`), and the foot says so, or `disk`, what the foot says where
  * the disk holds that session (./machine, `stageDiskSays`); a waiting session of the work item

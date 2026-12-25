@@ -1,5 +1,5 @@
-// Why a work item's chain cannot start, and why a person's press of the way
-// back to a cleared inspection is refused, decided from what the chain's
+// Why a work item's chain cannot start, and why a person's press of the
+// control that starts it is refused, decided from what the chain's
 // start (`daemon-chain-start.ts#ChainStartSubject`) reads. Each function takes
 // each read of the store, the files and git as a function it calls at the
 // point and in the order the subject read it before the decisions stood here,
@@ -28,7 +28,7 @@ import type { Stands } from "./worktree-stands";
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no AICD records, so no chain runs for it.";
 
-/** Why a press of the way back to a cleared inspection is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
+/** Why a press of "New inspection", "First inspection" or "Continue chain" is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
 export const DIRECT_NO_INSPECTION = "The work item's route makes no AICD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
@@ -231,7 +231,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   return null;
 }
 
-/** What the refusal of a press of the way back to a cleared inspection reads, each where `pressOffered` asks for it. */
+/** What the refusal of a press of the control that starts the chain reads, each where `pressOffered` asks for it. */
 export interface PressReads<H extends RefusedHeld> {
   /** What the work item offers, as the lists carry it at the press's turn (`shared/new-inspection.ts#inspectionOffer` of `daemon-work-items.ts#WorkItemsSubject.workItemOf`). */
   offer: (held: H) => Offered;
@@ -240,14 +240,14 @@ export interface PressReads<H extends RefusedHeld> {
 }
 
 /**
- * What a press of the way back to a cleared inspection of a work item the
+ * What a press of the control that starts the chain of a work item the
  * daemon keeps and something can run in starts, or the sentence it is
  * refused with: where the work item offers nothing as the lists carry it,
  * the offer's own sentence, so a second press after a first that started the
  * chain is refused because the chain runs; and for a work item on the direct
  * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`.
  * The directories are read only for a work item on the direct route that
- * offers an inspection. A press it takes can still be refused by the start
+ * offers a start of its chain. A press it takes can still be refused by the start
  * (`whyNoStart`).
  */
 export function pressOffered<H extends RefusedHeld>(held: H, reads: PressReads<H>): Offered {

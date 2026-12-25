@@ -604,7 +604,7 @@
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
       #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
       #changes .index-refused { flex-basis: 100%; white-space: pre-wrap; }
-      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers an inspection "New inspection" or "First inspection" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
+      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers a start of its chain "New inspection", "First inspection" or "Continue chain" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
       #changes .commit-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-4); }
       #changes .commit-bar textarea { flex: 1; min-width: 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }
       #changes .commit-bar textarea::placeholder { color: var(--ink-faint); }
@@ -830,7 +830,7 @@
       /* The sentence of the work item's chain stands under the inspection's words, and takes no room where no chain ran. */
       #view-inspection .says { margin-top: var(--space-3); font-size: var(--size-second); line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); }
       #view-inspection .says:empty { display: none; }
-      /* "New inspection" or "First inspection", where the work item offers one, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
+      /* "New inspection", "First inspection" or "Continue chain", where the work item offers a start of its chain, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
       #view-inspection .new-inspection { flex: 0 1 40%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin-left: auto; }
       #view-inspection .new-inspection[hidden] { display: none; }
       #view-inspection .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }

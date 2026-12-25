@@ -1,46 +1,73 @@
-// What a work item offers at its inspection's place, the way back to a
-// cleared inspection: a new inspection, a first one or nothing, with the
-// sentence a press is refused with where it offers nothing. It reads the
-// values of the work item as the daemon sends it alone, so the daemon judges
-// a press (`daemon/daemon-chain-start.ts#ChainStartSubject.startInspection`)
-// by the rule the window draws the control by (`renderer/new-inspection.ts`).
+// What a work item whose chain does not run offers at its inspection's
+// place: a start of the daemon's chain, as a new inspection, a first one or
+// the chain gone on with, or nothing, with the sentence a press is refused
+// with where it offers nothing. The rule is docs/architecture.md, *Code runs
+// the order, the orchestrator judges*, the paragraph opening "A work item
+// whose chain does not run has one way on". It reads the values of the work
+// item as the daemon sends it alone, so the daemon judges a press
+// (`daemon/daemon-chain-start.ts#ChainStartSubject.startInspection`) by the
+// rule the window draws the control by (`renderer/new-inspection.ts`).
 import type { WorkItem } from "./protocol-work-item";
+import { pullRequestRetry } from "./pull-request-retry";
 
-/** What a press of the inspection's place asks for: `new`, an inspection again where the newest one lapsed or cleared nothing, and `first`, the first inspection of a branch whose pull request is open. */
-export type InspectionOffer = "new" | "first";
+/** What a press of the inspection's place asks for, each a start of the work item's chain at the step its records owe: `new`, an inspection again where the newest one lapsed or cleared nothing; `chain`, the chain gone on with, where it stopped, or where the route is the review alone and its rounds do not hold a build; and `first`, the first inspection of a branch that holds a build or whose pull request is open. */
+export type InspectionOffer = "new" | "first" | "chain";
 
-/** What a work item offers: an inspection, or the sentence a press is refused with, which the window shows as it is. */
+/** What a work item offers: a start of its chain, or the sentence a press is refused with, which the window shows as it is. */
 export type Offered = { offers: InspectionOffer } | { refused: string };
 
-/** Why nothing is offered where the branch holds neither a lapsed inspection, nor a verdict that clears nothing, nor an open pull request. */
-const NOTHING_TO_OFFER = "The branch holds no lapsed inspection, no verdict that withholds or stays undecided, and no open pull request, so Owlery offers no inspection: the chain of a pane's session gives one.";
+/** Why a press is refused while the chain rests on a hold (`Chain.waits`), whatever the hold is: what ends the hold starts the chain. */
+const CHAIN_WAITS = "The work item's chain waits, and what it waits for starts it again.";
+
+/** Why nothing is offered at a cleared head whose chain stopped at its pull request stage: that stage alone runs again, by its own control (`pull-request-retry.ts`). */
+const STAGE_RETRIES = "The work item's chain stopped where its pull request stage failed, and \"Retry pull request\" runs that stage again.";
+
+/** Why nothing is offered where none of the reasons to start the chain holds. */
+const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of its branch lapsed, no verdict withholds or stays undecided, and neither a build whose route takes an inspection nor an open pull request waits for a first one, so Owlery offers no start of the chain.";
 
 /**
- * What a work item offers, read from its values alone. Nothing, with its
- * sentence, where the daemon holds no reading of the branch (`inspection`
- * absent), where the work item is archived, where its route takes no
- * inspection (`reviewed` holds a commit, or the route is the review alone,
- * which takes no inspection at any step), where its chain is `running` or
- * `parked`, and where its pull request merged, which leaves no step of its
- * route to run. Otherwise `new` where the inspection lapsed, or where the
- * head holds no inspection and the newest verdict block reads `withheld` or
- * `undecided`; `first` where the head holds no inspection, the records hold
- * no verdict and the pull request is open; and nothing otherwise, as where
- * the inspection is cleared.
+ * What a work item offers, read from its values alone, by the first of these
+ * that holds. Nothing, with its sentence, where the daemon holds no reading
+ * of the branch (`inspection` absent), where the work item is archived,
+ * where its chain is `running` or `parked`, where its pull request merged,
+ * which leaves no step of its route to run, and where its chain rests on a
+ * hold (`Chain.waits`). Under a route that takes no inspection (`reviewed`
+ * holds a commit, or the route is the review alone, which takes no
+ * inspection at any step), `chain` where the chain stopped, or where the
+ * route is the review alone, its rounds do not hold at the head and the
+ * branch holds a build, and nothing otherwise. `new` where the inspection
+ * lapsed. Where the inspection is cleared, `chain` where the chain stopped,
+ * unless the work item offers its pull request stage again
+ * (`pullRequestRetry`), and nothing otherwise. `new` where the newest verdict
+ * block reads `withheld` or `undecided`. `chain` where the chain stopped.
+ * `first` where the records hold no verdict and the pull request is open, or
+ * the branch holds a build (`buildCommits`) and the route is not direct. And
+ * nothing otherwise. A daemon of an earlier build sends no `buildCommits`,
+ * no `reviewed` and no `waits`, and each is read as none here, so its work
+ * items offer what the values it does send give.
  */
-export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "inspection" | "recorded" | "reviewed" | "route">>): Offered {
+export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "buildCommits" | "inspection" | "recorded" | "reviewed" | "route">>): Offered {
   const { inspection, recorded, reviewed, archivedAt, chain, pullRequest, route } = workItem;
   if (inspection === undefined) return { refused: "Owlery has not read the work item's branch yet, so it offers no inspection." };
   if (archivedAt !== null) return { refused: "The work item is archived, so it takes no inspection." };
-  // `reviewed` holds the head only where the rounds hold, so the review alone is read from its route as well.
-  if ((reviewed !== undefined && reviewed !== null) || route?.route === "review") return { refused: "The work item's route takes no inspection." };
   if (chain?.state === "running") return { refused: "The work item's chain is running already." };
   if (chain?.state === "parked") return { refused: "The work item's chain waits for the answers to its questions. Answer them first." };
   if (pullRequest?.state === "merged") return { refused: `The work item's pull request #${String(pullRequest.number)} merged, so no step of its route is left to run.` };
+  // A hold is a hold whatever it is named, so one that a daemon of a later build names is read as one too.
+  if (chain?.state === "rested" && chain.waits !== undefined) return { refused: CHAIN_WAITS };
+  const stopped = chain?.state === "stopped";
+  const built = (workItem.buildCommits ?? 0) > 0;
+  // `reviewed` holds the head only where the rounds hold, so the review alone is read from its route as well.
+  const roundsHold = reviewed !== undefined && reviewed !== null;
+  if (roundsHold || route?.route === "review") return stopped || (!roundsHold && built) ? { offers: "chain" } : { refused: "The work item's route takes no inspection." };
   if (inspection?.state === "lapsed") return { offers: "new" };
-  if (inspection?.state === "cleared") return { refused: "The work item's inspection is cleared at its branch's head, so there is nothing to inspect again." };
+  if (inspection?.state === "cleared") {
+    if (!stopped) return { refused: "The work item's inspection is cleared at its branch's head, so there is nothing to inspect again." };
+    return "commit" in pullRequestRetry({ ...workItem, inspection }) ? { refused: STAGE_RETRIES } : { offers: "chain" };
+  }
   const verdict = recorded?.verdict ?? null;
   if (verdict !== null && (verdict.is === "withheld" || verdict.is === "undecided")) return { offers: "new" };
-  if (verdict === null && pullRequest?.state === "open") return { offers: "first" };
+  if (stopped) return { offers: "chain" };
+  if (verdict === null && (pullRequest?.state === "open" || (built && route?.route !== "direct"))) return { offers: "first" };
   return { refused: NOTHING_TO_OFFER };
 }

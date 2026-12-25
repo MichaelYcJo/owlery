@@ -74,7 +74,7 @@ export interface ChainStage {
 /**
  * What the daemon runs for one work item once its chain is started
  * (`Daemon#startChain`, which a client's `startInspection` reaches, the
- * press of the way back to a cleared inspection, or a client's
+ * press of "New inspection", "First inspection" or "Continue chain", or a client's
  * `startPullRequestStage`, the press of "Retry pull request", which runs the
  * pull request stage alone): its review
  * rounds, its fix passes, the orchestrator's judgments, weighings, settlements and rulings, and,

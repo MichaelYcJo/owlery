@@ -651,7 +651,7 @@ const HANDLERS: Handlers = {
   // A press of "Open pull request" is over; the lists that follow carry the pull request.
   pullRequestOpened: takeOpened,
   inspectionStarted(message) {
-    // The chain a press of "New inspection" or "First inspection" asked for started, and the `inbox` that follows carries it.
+    // The chain a press of "New inspection", "First inspection" or "Continue chain" asked for started, and the `inbox` that follows carries it.
     takeInspectionStarted(message.requestId);
   },
   gateOutput(message) {
@@ -740,7 +740,7 @@ const HANDLERS: Handlers = {
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
     // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
-    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
+    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection", "First inspection" or "Continue chain" stands under its button.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
     // The refusal of a press of "Merge" stands under the button, and so does the refusal of a press of "Retry pull request" under its own.
     if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said)) return;
