@@ -21,7 +21,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `c4a690
 unverified: 3
 item: that a read after a crafter's session with the installed Claude Code names each repository the command moved in, linked or committed as a gitlink, that no program one of them names ran, and that the system refused both moves of a whole git directory
 answerer: before the preflight: the orchestrator, in `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*: build the desktop app and run `pnpm --filter @owlery/desktop run role:refusal:crafter`, within 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `9c6e45484`: passed on 2026-12-25, within the bound, with the installed Claude Code against the stand-in model. The read named the four repositories the command moved in, linked or committed, no program of theirs ran, and the system refused both moves of a whole git directory
 ```
 
 ## Not done
