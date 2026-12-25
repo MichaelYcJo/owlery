@@ -3,10 +3,10 @@
 // (docs/architecture.md, "Agent adapters"): what a command prints reaches the
 // session's answer, and from there the records the daemon commits. The list
 // holds no login of an agent that has an adapter, which only that adapter can
-// name, as `adapters/claude-login-places.ts` does for Claude Code, and no folder of an
-// account, which the roles' subject adds from the store. It is a sample of
-// where a login can stand, and a login kept anywhere else stays readable to a
-// command. The roles' subject gives the places to each launch beside the run
+// name, as `adapters/claude-login-places.ts` does for Claude Code, and no
+// folder of an account, which the roles' subject adds from the store. It is a
+// sample of where a login can stand, and a login kept anywhere else stays
+// readable to a command. The roles' subject gives the places to each launch beside the run
 // folder (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`). Nothing
 // here opens a file or lists a folder: a place is only resolved to its real
 // path.
