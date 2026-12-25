@@ -139,6 +139,7 @@ describe("the keeper of ready worktrees", () => {
     await k.keeper.refresh(k.repo);
     expect(k.keeper.shown(k.repo)).toMatchObject({ command: COMMAND, why: COMMAND_CHANGED_READY, commit: null });
     expect([linked(k.repo), k.keeper.readyPorts(), k.started.length]).toEqual([[], [], 1]);
+    k.approved.command = "npm ci\n";
     await k.keeper.setKeeping(k.repo, { setupCommand: "npm ci\n" });
     // Both setup files gone hold it too, with its own sentence.
     rmSync(join(k.repo, ".worktreesetup"));
@@ -227,6 +228,7 @@ describe("the keeper of ready worktrees", () => {
     const other = temporaryRepository("other");
     cleanups.push(other.remove);
     writeFileSync(join(other.repo, ".worktreesetup"), COMMAND);
+    k.repos.push(other.repo);
     await k.keeper.setKeeping(other.repo, { setupCommand: COMMAND });
     expect((await startOf(k.started, 1)).env).toMatchObject({ OWLERY_PORT: "41010" });
     expect(k.keeper.readyPorts()).toEqual([{ first: 41000, count: 10 }, { first: 41010, count: 10 }]);

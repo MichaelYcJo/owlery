@@ -7,6 +7,7 @@
 import type { ListedIssue } from "./protocol-github";
 import type { Proposal } from "./protocol-release-proposal";
 import type { RouteChoice } from "./protocol-route";
+import type { SetupCommandFrom } from "./protocol-work-item";
 
 /** The states a release is given: `opening` from the press until its last step held, `open` after it, `closing` from the moment its close opens or takes the pull request into the default branch, and `closed` once that pull request has merged and the remote holds the release's tag on the merge commit. Nothing moves a release back (issue #1107, `frame/design.md` H1). */
 export type ReleaseState = "opening" | "open" | "closing" | "closed";
@@ -258,6 +259,7 @@ export interface ReleasePlan {
   branchStands: boolean;
   milestoneStands: boolean;
   setupCommand: string | null;
+  setupCommandFrom?: SetupCommandFrom;
   includes: boolean;
 }
 

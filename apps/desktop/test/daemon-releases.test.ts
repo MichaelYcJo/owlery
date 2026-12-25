@@ -31,12 +31,13 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
 import { answersOf, releaseOrderSays, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
+import { COMMAND_CHANGED_SINCE_APPROVED } from "../src/daemon/setup-command";
 import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
-import { cleanups, client, daemon } from "./daemon-run";
+import { approveSetup, cleanups, client, daemon } from "./daemon-run";
 import { hangingProgram } from "./hanging-hook";
 import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
@@ -697,6 +698,46 @@ describe("issues an open release takes on (#1238)", () => {
     const second = await c.message("done", (m) => m.requestId === 3);
     const after = c.messages.slice(0, c.messages.indexOf(second)).filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
     expect(after?.workItems.find((item) => item.issue?.number === 11)?.setup).toMatchObject({ command: null, failure: null });
+  });
+
+  it("runs the setup command at an opening's hand-over and at a take-on's only where the person approved it for the repository, makes each work item all the same, and says in the plan whether they did (#1094)", async () => {
+    const asked: string[] = [];
+    const setupCommandFor = (command: string): never => {
+      asked.push(command);
+      throw new Error("no pane in this case");
+    };
+    const made = await releasing({ setupCommandFor });
+    const { repo, gh, c } = made;
+    writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
+    const setups = async (requestId: number, type: "done" | "releaseOpened", numbers: readonly number[]) => {
+      const answer = await c.until(() => c.messages.find((m) => m.type === type && m.requestId === requestId));
+      const items = c.messages.slice(0, c.messages.indexOf(answer)).flatMap((m) => (m.type === "inbox" ? [m.workItems] : [])).at(-1) ?? [];
+      return numbers.map((number) => items.find((item) => item.issue?.number === number)?.setup);
+    };
+    const from = async (requestId: number) => {
+      c.send({ type: "planRelease", requestId, repo, version: "0.8.0" });
+      return (await c.message("releasePlan", (m) => m.requestId === requestId)).setupCommandFrom;
+    };
+    expect(await from(20)).toBe("unapproved");
+    // An approval no opening carries is not read from one.
+    c.send(press(repo, 1, { setupCommand: "pnpm install\n", approvesSetup: true }));
+    expect(await setups(1, "releaseOpened", [7, 8])).toMatchObject([{ state: "succeeded", unapproved: true }, { state: "succeeded", unapproved: true }]);
+    for (const number of [9, 10, 11]) {
+      gh.write(`view-${String(number)}.json`, viewed(number, `Issue ${String(number)}`));
+      gh.write(`in-${String(number)}`, "");
+    }
+    c.send(takeOn(2, [9], { setupCommand: "pnpm install\n", approvesSetup: true }));
+    expect(await setups(2, "done", [9])).toMatchObject([{ state: "succeeded", unapproved: true }]);
+    expect(asked).toEqual([]);
+    await approveSetup(c, "pnpm install\n");
+    expect(await from(21)).toBe("approved");
+    c.send(takeOn(3, [10], { setupCommand: "pnpm install\n" }));
+    await c.message("done", (m) => m.requestId === 3);
+    expect(asked).toEqual(["pnpm install\n"]);
+    writeFileSync(join(repo, ".worktreesetup"), "pnpm install");
+    c.send(takeOn(4, [11], { setupCommand: "pnpm install" }));
+    expect(await setups(4, "done", [11])).toMatchObject([{ state: "failed", failure: COMMAND_CHANGED_SINCE_APPROVED }]);
+    expect(asked).toEqual(["pnpm install\n"]);
   });
 
   it("answers the plan of the open release's own version, which the dialog asks for the setup a hand-over runs, on release/next, though that release holds the branch (#1238's W1 with #1672's O5)", async () => {
