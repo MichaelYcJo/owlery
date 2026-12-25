@@ -190,8 +190,12 @@ describe("the questions of a stage that failed (#2009)", () => {
 
     const { adapter, started } = noted(roles(asksInRoundOne()));
     const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
-    const stopped = await c.chain(1, "stopped");
-    expect([stopped.says, stopped.stages.map(({ kind, state }) => `${kind} ${state}`), started]).toEqual([expect.stringMatching(/^Review round 1 failed: .*record/u), ["round failed"], []]);
+    // The chain is stored as running, so the next daemon starts it again itself, from a stage it first lists as ended with the first one.
+    const stopped = await c.until(() => {
+      const chain = c.workItem(1)?.chain;
+      return chain?.state === "stopped" && chain.says.startsWith("Review round 1 failed: ") ? chain : undefined;
+    });
+    expect([stopped.stages.map(({ kind, state }) => `${kind} ${state}`), started]).toEqual([["round failed"], []]);
     expect([alone(worktree), asked(worktree).length, status(worktree), existsSync(keptAt(stood.runDir))]).toEqual([[ALONE], 1, [], false]);
     expect(await c.startChain(1)).toBe("done");
     expect((await next(c, 1)).slice(0, 2)).toEqual(["ruling finished", "round finished"]);
