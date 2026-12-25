@@ -257,14 +257,44 @@ Each name below that this work does not add, such as `setupCommandFrom`, `setupA
   section: 부분과 그 상태
   from: 명령이 있으면 그 뒤에 "Then runs:"가 따릅니다.
   to: 명령이 있으면 그것이 사람의 것인지 저장소의 것인지에 따라 "Then runs your setup command:"나 "Then runs the repository's setup command:"가 그 뒤에 따릅니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: a box "Run this command in new worktrees", in the form of a dialog's choice, ticked while
+  to: a box "Run this command in new worktrees", in the form of a dialog's choice, with the command's length after its words as *A setup's text* below has it, ticked while
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 박스 "Run this command in new worktrees"가 섭니다. 그 명령이
+  to: 박스 "Run this command in new worktrees"가 섭니다. 박스의 말 뒤에는 아래의 "설정의 글"이 정한 대로 명령의 길이가 붙습니다. 그 명령이
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: a box "Run this repository's setup command", in the form of a dialog's choice, not ticked
+  to: a box "Run this repository's setup command", in the form of a dialog's choice, with the command's length after its words as *A setup's text* above has it, not ticked
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 박스 "Run this repository's setup command"가 섭니다. 양식이
+  to: 박스 "Run this repository's setup command"가 섭니다. 박스의 말 뒤에는 위의 "설정의 글"이 정한 대로 명령의 길이가 붙습니다. 양식이
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: with its command in the fixed-width face, or the stage's prompt
+  to: with its command in the fixed-width face, its characters shown as *A setup's text* below has them, or the stage's prompt
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 고정폭 글꼴의 검사 명령, 또는 데몬이
+  to: 고정폭 글꼴의 검사 명령(문자는 아래의 "설정의 글"이 정한 대로 보입니다), 또는 데몬이
 - add
   file: docs/design.md
   section: Components and their states
-  to: | A setup's text | A setup's command, and the patterns a repository names, wherever the window shows them: whole, without the spaces, tabs and line breaks at their ends, with their line breaks and tabs as they are. Each other character that a person cannot see, or that turns the order of the text, stands as its code between angle brackets, as `⟨U+202E⟩`. What the window sends, and what an approval keeps, is the text itself. | — | — | — | — | — |
+  to: | A setup's text | A setup's command, and the patterns a repository names, wherever the window shows them: whole, without the spaces, tabs and line breaks at their ends, with their line breaks and tabs as they are. Each other character that a person cannot see, or that turns the order of the text, stands as its code between angle brackets, as `⟨U+202E⟩`. A box that approves a command says after its words how long the command is, since a part of it may stand outside the window while the box is in view: how many lines it has as the window shows it, the blank ones among them, where it has more than one, and how many characters where one of its lines holds more than 100, which the window wraps, as ", of 82 lines". What the window sends, and what an approval keeps, is the text itself. | — | — | — | — | — |
 - add
   file: docs/design.ko.md
   section: 부분과 그 상태
-  to: | 설정의 글 | 창이 설정의 명령과 저장소가 적은 패턴을 보여 주는 모든 자리의 형태입니다. 글 전체가 양 끝의 빈칸과 탭과 줄바꿈 없이 서고, 글 안의 줄바꿈과 탭은 그대로 섭니다. 그 밖에 사람이 볼 수 없거나 글의 순서를 뒤집는 문자는 `⟨U+202E⟩`처럼 꺾쇠 안의 코드로 섭니다. 창이 보내는 것과 승인이 담는 것은 글 그 자체입니다. | — | — | — | — | — |
+  to: | 설정의 글 | 창이 설정의 명령과 저장소가 적은 패턴을 보여 주는 모든 자리의 형태입니다. 글 전체가 양 끝의 빈칸과 탭과 줄바꿈 없이 서고, 글 안의 줄바꿈과 탭은 그대로 섭니다. 그 밖에 사람이 볼 수 없거나 글의 순서를 뒤집는 문자는 `⟨U+202E⟩`처럼 꺾쇠 안의 코드로 섭니다. 명령을 승인하는 박스는 말 뒤에 명령의 길이를 덧붙입니다. 박스가 보이는 동안에도 명령의 일부가 창 밖에 있을 수 있기 때문입니다. 창이 보여 주는 대로 센 줄이 둘 이상이면 빈 줄까지 센 줄 수를, 100자를 넘어 창이 접는 줄이 있으면 글자 수를 `, of 82 lines`처럼 말합니다. 창이 보내는 것과 승인이 담는 것은 글 그 자체입니다. | — | — | — | — | — |
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots

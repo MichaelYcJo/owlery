@@ -249,6 +249,7 @@ function showAsk(): void {
   const asked = formAsk();
   approveField.hidden = !asked.shown;
   approveBox.checked = asked.ticked;
+  byId("work-item-approve-length").textContent = asked.length;
   const command = shownText(asked.command);
   if (approveCommand.textContent !== command) approveCommand.textContent = command;
 }

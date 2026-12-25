@@ -117,7 +117,7 @@ describe("the approval and the ready worktree beside the person's own setup", ()
 
   it("keeps the box clear and off while the person's command stands in its field, says which one runs, and sends nothing of the approval (S4)", () => {
     const row = commandRow(at(FILES.command), PLAN, TICKED, OWN);
-    expect(row).toEqual({ shown: true, command: FILES.command, ticked: false, enabled: false, says: "This repository names this command. Your setup command below runs in each new worktree in place of it, so this one does not run. An approval you gave it stays as it is." });
+    expect(row).toEqual({ shown: true, command: FILES.command, ticked: false, length: "", enabled: false, says: "This repository names this command. Your setup command below runs in each new worktree in place of it, so this one does not run. An approval you gave it stays as it is." });
     expect([approvalField(at(FILES.command), row), approvalField(at(null), row)]).toEqual([{}, {}]);
   });
 

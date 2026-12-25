@@ -192,15 +192,17 @@ describe("a repository's setup in the built app", () => {
     await closed("work-item-dialog");
   });
 
-  it("shows the code of a character a person cannot see in the form and in the settings, and approves the file's own text (S11)", async () => {
+  it("shows the code of a character a person cannot see in the form and in the settings, says on the box how many lines the command has, and approves the file's own text (S11)", async () => {
     names("echo hid\u200bden\n\techo two");
     const shown = "echo hid\u27e8U+200B\u27e9den\n\techo two";
     await openForm();
     await says(ASKED, [true, shown, false], "the command with its code in the form");
+    expect(await value<string>(`document.getElementById("work-item-approve").parentElement.textContent`)).toBe("Run this repository's setup command, of 2 lines");
     await app.click("#work-item-cancel");
     await closed("work-item-dialog");
     await openSettings();
     await says(SHOWN, [true, shown, false], "the command with its code in the settings");
+    expect(await value<string>(`document.getElementById("settings-command").parentElement.textContent`)).toBe("Run this command in new worktrees, of 2 lines");
     await tickInSettings();
     await app.click("#settings-submit");
     await closed("settings-dialog");

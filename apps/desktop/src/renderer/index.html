@@ -1516,7 +1516,7 @@
         <p id="work-item-plan" aria-live="polite"><span id="work-item-branch"></span><span id="work-item-worktree"></span><span id="work-item-setup"></span><span id="work-item-warning"></span></p>
         <!-- Shown where the plan names a setup command of the repository the person has not approved (./view/setup-approval.ts, setupAsk). -->
         <div id="work-item-approve-field" hidden>
-          <label class="check"><input type="checkbox" id="work-item-approve" aria-describedby="work-item-approve-command work-item-approve-says" />Run this repository's setup command</label>
+          <label class="check"><input type="checkbox" id="work-item-approve" aria-describedby="work-item-approve-command work-item-approve-says" /><span>Run this repository's setup command<span id="work-item-approve-length"></span></span></label>
           <p id="work-item-approve-command" class="setup-text"></p>
           <p id="work-item-approve-says" class="field-hint"></p>
         </div>
@@ -1619,7 +1619,7 @@
         <!-- Shown where the main checkout's .worktreesetup holds a command (./view/setup-approval.ts, commandRow). -->
         <div id="settings-command-field" hidden>
           <p id="settings-command-text" class="setup-text"></p>
-          <label class="check"><input type="checkbox" id="settings-command" aria-describedby="settings-command-text settings-command-says" />Run this command in new worktrees</label>
+          <label class="check"><input type="checkbox" id="settings-command" aria-describedby="settings-command-text settings-command-says" /><span>Run this command in new worktrees<span id="settings-command-length"></span></span></label>
           <p id="settings-command-says" class="field-hint" aria-live="polite"></p>
         </div>
         <!-- Hidden against a daemon of an earlier build, which keeps no setup of the person's own (./view/repository-setup.ts, ownFields). -->

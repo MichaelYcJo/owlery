@@ -117,6 +117,7 @@ function showSettingsCommand(): void {
   settingsCommandField.hidden = !row.shown;
   settingsCommand.checked = row.ticked;
   settingsCommand.disabled = !row.enabled;
+  byId("settings-command-length").textContent = row.length;
   byId("settings-command-text").textContent = shownText(row.command);
   byId("settings-command-says").textContent = row.says;
   const patterns = repositoryPatterns(settingsPlan);
