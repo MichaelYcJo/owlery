@@ -121,7 +121,8 @@ function sameIssues(picks: readonly Pick[], proposal: Proposal): boolean {
 
 /**
  * The sentence under the press, and whether it stands as a refusal: while an
- * ask runs, that Owlery asks (A2); after an ask failed, its sentence, as a
+ * ask runs, that Owlery asks (A2), or `held`, what the window says where the
+ * disk holds the ask's session back (./machine, `stageDiskSays`); after an ask failed, its sentence, as a
  * refusal (A6, A7); with a proposal shown, the proposed number with its
  * grounds and the last release's tag the judgment was given, or that no
  * release was tagged, that the fields hold the proposal and stay the person's
@@ -129,9 +130,9 @@ function sameIssues(picks: readonly Pick[], proposal: Proposal): boolean {
  * longer the ones it names (A4, A5); and otherwise what a proposal is and
  * spends (A1).
  */
-export function proposalSays(dialog: ReleaseDialog): { says: string; refusal: boolean } {
+export function proposalSays(dialog: ReleaseDialog, held: string | null = null): { says: string; refusal: boolean } {
   const { asking, shown, failed } = dialog.proposal;
-  if (asking !== null) return { says: PROPOSAL_ASKING, refusal: false };
+  if (asking !== null) return { says: held ?? PROPOSAL_ASKING, refusal: false };
   if (failed !== null) return { says: failed, refusal: true };
   if (shown === null) return { says: PROPOSAL_INTRO, refusal: false };
   const { proposal, lastTag } = shown;

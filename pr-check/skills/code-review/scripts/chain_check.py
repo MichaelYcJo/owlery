@@ -6,7 +6,7 @@ Run by CI on every pull request (`.github/workflows/owlery-inspection.yml`).
 It judges the `agentory/threads/<id>/routing.md` naming the pull request's branch and
 every one its own commits add or change. One that reached the branch inside
 another pull request's squash was judged at that pull request and is named,
-not judged (`carried_by`). The arms are ten:
+not judged (`carried_by`). The arms are eleven:
 
   trailer       on every pull request, a declaration or none: each
                 `AICD-Routing` trailer of the pull request's own commits,
@@ -35,8 +35,11 @@ not judged (`carried_by`). The arms are ten:
                 own commits add or change (`edited_work_items`); a design with
                 no such section, and a work item with no design, pass, and a
                 heading near `## Rule changes` outside the section is another
-                section; in a section that parses, each `check:` line inside
-                an `add` or `change` `to` is read by `.github/scripts/rules.py`,
+                section; operations in a code fence are read as with none, and
+                a section that holds no operation, such as the table the
+                AgenticSeal plugin writes, is named as not read and not refused
+                for holding none; in a section that parses, each `check:` line
+                inside an `add` or `change` `to` is read by `.github/scripts/rules.py`,
                 the reader `rules.py --check` uses, and a line it refuses is
                 refused at its line in the design (`check_lines_in`); a `from`
                 is read for no check line; and against each operation, the
@@ -143,6 +146,20 @@ not judged (`carried_by`). The arms are ten:
                 list that does not read fails every judged block
                 (`lib/config.py#accepted_inspectors`, `module_judged`), the
                 list read only where a newest verdict block is judged
+  first part    where git carries `pr.md` in the work item's directory and the
+                newest verdict block of `inspection.md` reads and holds no
+                `rules:` line, which Owlery's daemon writes into every one of
+                its own, so that a run under the AgenticSeal plugin wrote the
+                file: each line of `pr.md` is one its form takes
+                (`lib/first_part.py`), `frame/plan.md`, where git carries one,
+                holds a row under `## Judgments of the run` whose `Judgment`
+                cell opens with `Which prefix the pull request's title takes`,
+                and the open rows of `gaps.md`, but one the broad gate's run
+                answers, are read against its issues: beside a `Closes` line
+                each such row, and what of that memo does not read, is a notice
+                at that line, and beside a `Part of` line one notice says that
+                no such row stands, or what does not read where none is found;
+                none of them refuses anything (`first_part`)
   body          where the event payload holds `pull_request.body` with one
                 inspection section, the lines between one
                 `<!-- owlery:inspection -->` line and one
@@ -197,6 +214,14 @@ it, read as
 named as notices at their lines in the design and refuse nothing
 (`pins_and_copies_in`): whether a named pin or copy is a finding is the
 proofer's judgment at review.
+
+A refusal of a line inside a block of a round record, `inspection.md` or
+`trail/gate.md`, of an operation of `## Rule changes`, and of a line of
+`pr.md` ends with the release of Owlery this check is and the releases the
+work item's records name as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
+release writes does not read as a mistake in the record. A refusal of the
+Markdown around them, such as a fence that never closes or a comment line, and
+one of a state, such as an inspection that lapsed, ends with no such sentence.
 
 Usage:
   chain_check.py --baseline <ref> [--root DIR] [--worktree] [--inspecting] [--post]
@@ -279,14 +304,16 @@ SPEC_FILE = "frame/design.md"
 PLAN_FILE = "frame/plan.md"
 REFUSALS_FILE = "trail/refusals.md"
 PR_BODY_FILE = "pr.md"
+MEMO_FILE = "gaps.md"
 # The `pr.<lang>.md` beside it, directly in the work item's directory, matched
 # as `fnmatch.fnmatchcase` matches a name that holds no `/`.
 PR_BODY_PATTERN = "pr.*.md"
 # The closing records: the daemon's gate writes the first on a passed run,
 # and the inspector's stage the second, with the rows of the calls the
-# inspector's role was refused in the third. `pr.md` and each `pr.<lang>.md`
-# are a report of the result a run under the AgenticSeal plugin writes after
-# the verdict, which no party clears and Owlery copies into no body. They, and
+# inspector's role was refused in the third. A run under the AgenticSeal
+# plugin writes `pr.md` and each `pr.<lang>.md` after the verdict, and no party
+# clears them: this check reads the form of such a `pr.md` (`first_part`) and
+# opens no `pr.<lang>.md`, and Owlery copies neither into a body. They, and
 # the two changes of `decisions.md` `lib/left_steps.py` names, are all that may
 # follow the commit the inspection names, since the inspector audited
 # everything else on the branch.
@@ -425,6 +452,11 @@ try:
     # `lib/merged_rounds.py`, the reading of the round records an earlier part
     # of a work item left on the base.
     MERGED_ROUNDS = sibling.load("lib/merged_rounds.py")
+    # `lib/writer.py`, the releases a refusal of an unknown line names.
+    WRITER = sibling.load("lib/writer.py")
+    # `lib/first_part.py`, the reading of a `pr.md` the AgenticSeal plugin
+    # wrote and of the records beside it.
+    FIRST_PART = sibling.load("lib/first_part.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -861,6 +893,32 @@ def finding_number(heading):
 # do not; the last two hide every block below their line.
 HIDING = (FIELDS.UNCLOSED, FIELDS.UNSURE)
 NOT_A_BLOCK_LINE = (FIELDS.COMMENT_LINE, *HIDING)
+
+
+def releases(root, item):
+    """What a refusal of a line the check does not know says of the releases:
+    the check's own, and those the work item's records at HEAD name
+    (`lib/writer.py#sentence`)."""
+    return WRITER.sentence(
+        WRITER.own(),
+        read_record(root, f"{item}/{BROAD_GATE_FILE}"),
+        read_record(root, f"{item}/{INSPECTION_FILE}"),
+    )
+
+
+def with_releases(root, item, text, kinds, problems):
+    """PROBLEMS, `[(path, line, why)]` of the record TEXT holding KINDS, with
+    `releases` after each that stands where `lib/fields.py` refuses a line
+    inside a block, or a block for what it lacks."""
+    inside = {
+        line
+        for line, why in FIELDS.read(text or "", kinds).refusals
+        if why not in NOT_A_BLOCK_LINE
+    }
+    return [
+        (rel, line, f"{why}. {releases(root, item)}" if line in inside else why)
+        for rel, line, why in problems
+    ]
 
 
 def round_read(reader, text, rel):
@@ -1854,9 +1912,11 @@ def policy_root(root):
 def rule_changes_read(reader, root, item, notices=None, sources=None):
     """[(path, line, problem)] for the work item's `frame/design.md` whose
     `## Rule changes` section `rule_changes.parse`, the one reader `settle`
-    groups by, refuses, or, where it parses, for each check line inside an
-    `add` or `change` `to` that `rules.py` refuses (`check_lines_in`); []
-    where git carries no design. Each line the parser names as one it did
+    groups by, refuses, with `releases` after an error of an operation and
+    not after one of the Markdown (`rule_changes.of_the_markdown`), or, where
+    it parses, for each check line inside an `add` or `change` `to` that
+    `rules.py` refuses (`check_lines_in`); [] where git carries no design.
+    Each line the parser names as one it did
     not read, and each line of a `to` `rules.py` names so, goes to NOTICES
     (`RULE_CHANGES_UNREAD`), and so does each test pin and copy of its
     operations (`pins_and_copies_in`), read into SOURCES. The reader is
@@ -1866,14 +1926,20 @@ def rule_changes_read(reader, root, item, notices=None, sources=None):
     text = read_record(root, rel)
     if text is None:
         return []
-    parsed = rule_changes_reader().parse(text, policy_root(root))
+    changes = rule_changes_reader()
+    parsed = changes.parse(text, policy_root(root))
     if notices is not None:
         notices.extend(
             (rel, line, RULE_CHANGES_UNREAD.format(why=why))
             for line, why in parsed.unread
         )
     found = [
-        (rel, line, RULE_CHANGES_SAYS.format(reason=reason))
+        (
+            rel,
+            line,
+            RULE_CHANGES_SAYS.format(reason=reason)
+            + ("" if changes.of_the_markdown(reason) else f". {releases(root, item)}"),
+        )
         for line, reason in parsed.errors
     ] + check_lines_in(root, rel, parsed.ops or [], notices)
     if notices is not None:
@@ -2056,7 +2122,7 @@ def records(
         number = routing.round_number(path)
         read, errors = round_of(reader, text, path, number)
         rounds.append(read)
-        problems.extend(errors)
+        problems.extend(with_releases(root, item, text, FIELDS.ROUND_RECORD, errors))
         for f in read.findings:
             if not closed_on_base(path, f):
                 problems.extend(verdict_problems(root, path, f))
@@ -2393,7 +2459,7 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
         ]
     blocks, problems = blocks_of(rel, text, FIELDS.GATE, notices)
     if problems:
-        return problems
+        return with_releases(root, item, text, FIELDS.GATE, problems)
     # A block that names a check on a `check:` line is a run of another check
     # of the inspector module, which reads no module here (issue #768).
     runs = [block for block in blocks if FIELDS.CHECK not in block.fields]
@@ -2512,7 +2578,7 @@ def inspection(reader, root, item, base, notices=None, behind=None):
         ]
     verdicts, problems = blocks_of(rel, text, FIELDS.INSPECTION, notices)
     if problems:
-        return problems
+        return with_releases(root, item, text, FIELDS.INSPECTION, problems)
     if not verdicts:
         return [(rel, 0, NO_VERDICT_BLOCK)]
     newest = verdicts[-1]
@@ -2703,6 +2769,80 @@ def newest_verdict(root, item):
         return None
     block = found.blocks[-1]
     return rel, block, BLOCKS.gfm_lines(text)[block.line - 1 : block.end]
+
+
+NOT_THE_FORM = (
+    f"not a line of the file's form: {FIRST_PART.FORM}. Take the line out of "
+    f"`{PR_BODY_FILE}`, and out of the pull request's body where it stands there "
+    "too; a commit of that file alone keeps the inspection"
+)
+NO_PREFIX_ROW = (
+    f"holds no row under `{FIRST_PART.JUDGMENTS}` whose "
+    f"`{FIRST_PART.JUDGMENT_CELL}` cell opens with `{FIRST_PART.PREFIX_OPEN}`: "
+    "write the row that says why the pull request's title takes its prefix, and "
+    "have the branch inspected again, since the plan is part of what was inspected"
+)
+OPEN_ROW = (
+    f"row {{number}} of `{MEMO_FILE}` is open beside this `Closes`: {{item}} "
+    "(who answers: {answerer}). Whether it keeps the issue open is a judgment, "
+    "and the check refuses nothing for it"
+)
+NO_OPEN_ROW = (
+    f"no open row of `{MEMO_FILE}`, the broad gate's own aside, stands beside this "
+    "`Part of`. Whether something else keeps the issue open is a judgment, and "
+    "the check refuses nothing for it"
+)
+MEMO_UNREAD = (
+    f"not read: `{MEMO_FILE}`{{where}}, so an open row of it beside this "
+    "`{beside}` may be missing here: {why}"
+)
+
+
+def first_part(root, item, routing):
+    """`(problems, notices)`, each `[(path, line, why)]`, of the work item's
+    `pr.md` and of what stands beside it, ROUTING being the text of its
+    `routing.md`; both empty where git carries no `pr.md`, where no verdict
+    block reads, which the inspection arm refuses, and where the newest holds
+    a `rules:` line, since that work item ran under Owlery's daemon and its
+    `pr.md` is a person's own."""
+    rel = f"{item}/{PR_BODY_FILE}"
+    text = read_record(root, rel)
+    newest = newest_verdict(root, item) if text is not None else None
+    if newest is None or FIELDS.RULES in newest[1].fields:
+        return [], []
+    found = FIRST_PART.outside(text, routing)
+    said = f"{NOT_THE_FORM}. {releases(root, item)}" if found else ""
+    problems = [(rel, line, said) for line in found]
+    plan = read_record(root, f"{item}/{PLAN_FILE}")
+    if plan is not None and not FIRST_PART.prefix_row(plan):
+        problems.append((f"{item}/{PLAN_FILE}", 0, NO_PREFIX_ROW))
+    closes = FIRST_PART.issue_line(text, FIRST_PART.CLOSES)
+    part = FIRST_PART.issue_line(text, FIRST_PART.PART_OF)
+    memo = read_record(root, f"{item}/{MEMO_FILE}")
+    rows, unread = FIRST_PART.open_rows(memo) if memo is not None else ([], [])
+    notices = []
+    if closes is not None:
+        notices += [
+            (rel, closes, OPEN_ROW.format(number=number, item=what, answerer=who))
+            for number, what, who in rows
+        ]
+    # What does not read is named once, beside a `Closes` where one stands, and
+    # beside a `Part of` alone only where no row that reads supports it.
+    if closes is not None or (part is not None and not rows):
+        at, beside = (closes, "Closes") if closes is not None else (part, "Part of")
+        notices += [
+            (
+                rel,
+                at,
+                MEMO_UNREAD.format(
+                    where=f" line {line}" if line else "", beside=beside, why=why
+                ),
+            )
+            for line, why in unread
+        ]
+    if part is not None and not rows and not unread:
+        notices.append((rel, part, NO_OPEN_ROW))
+    return problems, notices
 
 
 def _said(block, keys):
@@ -3413,6 +3553,9 @@ def judge(args):
             if inspecting:
                 uncleared.append(declared["inspection"] == routing.NO_INSPECTION)
             behind.extend(closing)
+        found, beside = first_part(root, item, text)
+        problems.extend(found)
+        notices.extend(beside)
         newest = newest_verdict(root, item) if behind else None
         if newest and FIELDS.verdict_word(newest[1]) == FIELDS.CLEARED:
             lapsed.append(newest[1])

@@ -18,6 +18,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { diskWords, freeWords } from "../shared/machine";
 import type { PlanDisk } from "../shared/protocol-machine";
 import type { ReadyWorktree } from "../shared/protocol-repository";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
@@ -78,9 +79,6 @@ export function keepReadySetting(value: unknown): { setupCommand: string | null 
   return { setupCommand: command };
 }
 
-/** Decimal gigabytes to one place, as the Finder names a disk's bytes. */
-const gigabytes = (bytes: number): string => `${String(Math.round(bytes / 1e8) / 10)} GB`;
-
 /**
  * Which limit holds a repository's ready worktree, as a sentence, or null
  * where none does. `stands` says whether one stands, which `disk.standing`
@@ -96,7 +94,7 @@ export function heldBy(disk: PlanDisk | undefined, stands: boolean): string | nu
   const count = stands ? disk.standing : disk.standing + 1;
   if (disk.cap !== null && count > disk.cap) return stands ? `The ${String(count)} worktrees that stand, this ready one among them, pass the cap of ${String(disk.cap)}.` : `A ready worktree would be worktree ${String(count)} of a cap of ${String(disk.cap)}.`;
   const left = stands ? disk.freeBytes : disk.freeBytes - (disk.needsBytes ?? 0);
-  if (left < disk.keepFreeBytes) return `The disk would fall under the ${gigabytes(disk.keepFreeBytes)} kept free: ${gigabytes(disk.freeBytes)} free${disk.needsBytes === null ? "" : `, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB`}.`;
+  if (left < disk.keepFreeBytes) return `The disk would fall under the ${diskWords(disk.keepFreeBytes)} kept free: ${freeWords(disk.freeBytes)} free${disk.needsBytes === null ? "" : `, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB`}.`;
   return null;
 }
 

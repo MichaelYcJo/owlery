@@ -173,9 +173,10 @@ for anybody. A structural assumption of the plan (step 4 of
 product's own path show is such a question, and that run is a probe like
 any other. A command that only reads, such as `git` or `grep`, runs against
 the worktree. A probe that runs the repository's code runs from a clone made
-in your scratch folder with `git clone --no-local`. A probe commits nothing
-and runs none of the repository's checks. The answer goes into `## Grounding`,
-labelled `executed`, with the command that gave it. A row whose answer is a
+in your scratch folder with `git clone --shared`, which copies none of its
+objects. A probe commits nothing and runs none of the repository's checks. The
+answer goes into `## Grounding`, labelled `executed`, with the command that
+gave it. A row whose answer is a
 behaviour, a time or an output is written only where no probe can run in
 your session, and its reason says why. A commit, a pull request or a
 workflow's run that the frame names, in *Overlap with the release* and in a
