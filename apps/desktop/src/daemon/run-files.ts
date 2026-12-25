@@ -21,7 +21,7 @@ import type { LocalDecision } from "./stage-outcome";
 import { pathSaid } from "./taken-back-copies";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** The names of the class, each as a part of a path: what Claude Code takes settings, hooks and servers from in the folder it starts in, what an editor runs a folder's tasks from, the setup Owlery runs when it makes a worktree, and what a shell runs where the folder is its home. */
+/** The names of the class, each as a part of a path: what Claude Code takes settings, hooks and servers from in the folder it starts in, what an editor takes a folder's tasks, hooks or servers from, the setup Owlery runs when it makes a worktree, and what a shell runs where the folder is its home. */
 export const RUN_NAMES = [".claude", ".mcp.json", ".vscode", ".cursor", ".zed", ".idea", ".worktreesetup", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin"] as const;
 
 const NAMES: ReadonlySet<string> = new Set(RUN_NAMES);

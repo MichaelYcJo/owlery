@@ -20,7 +20,7 @@
 | How the name of H4 reaches the stored chain from the subject that answers a request | none | left to the build, because H4 states what a reader finds, and no reader outside the daemon sees the call. |
 | The form and the place of the kept read in the run folder | none | left to the build, because the same module of one build writes and reads it, and M8 says what an absent or unread one gives. |
 | Whether the stage's subject takes the `.env` read and the class's read in one call or two | none | left to the build, because no reader outside that subject sees the call. |
-| How far the read goes below a link whose target stands outside the worktree, and the bound on the bytes a read hashes | none | decided after round 1, in the last row of *Judgments of the run* below, for the link; left to the build for the bound, because a read the bound stops is M5's. |
+| How far the read goes below a link whose target stands outside the worktree, and the bound on the bytes a read hashes | none | decided for the link in the row of *Judgments of the run* that opens "After round 1"; left to the build for the bound, because a read the bound stops is M5's. |
 | A file of the class whose bytes cannot be read, and an entry that is neither a file, a folder nor a link | none | left to the build, because phase 2 stands on what the read gives for them and reads it in `trail/phases/phase-1.md` under `## What this phase found`. |
 | Each further place outside the policy documents that states R1's fact, which the search of `frame/design.md` *Statements of a rewritten fact* did not print | none | left to the build, because the proofer stands on the list and reads it in the phase record of the phase that rewrites the place, under `## What this phase found`. |
 
