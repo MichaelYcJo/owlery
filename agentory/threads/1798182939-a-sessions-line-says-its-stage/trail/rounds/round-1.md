@@ -46,6 +46,11 @@ The fix also owes these:
 - A case in `apps/desktop/test/gate-line-view.test.ts`: press "Show prompt" with `app.press`, send the session with a longer answer, release, and expect "Hide prompt" and the prompt under the line.
 - In `docs/architecture.md:832`, "the window takes each `inbox`, `accounts` and `machine` message at once" becomes "the window takes each `inbox`, `accounts`, `machine` and `headless` message at once", and "the lines of the daemon's chain" joins the parts it lists after "the usage panel". `docs/architecture.ko.md:832` takes the same two changes.
 
+```aicd
+verdict: fixed 10beefe87
+answer: `takeHeadless` and `dropHeadless` of `apps/desktop/src/renderer/column.ts` draw the list through `draws.draw`, so a press on "Show prompt", "Hide prompt" or "Stop" keeps its click. A new case of `apps/desktop/test/gate-line-view.test.ts` holds the button down while a session's message arrives, and again while another session is dropped. It is red with either draw taken out of the hold, at the read that finds the list drawn anew under the held press (`agentic mutate`: 2 mutants, 2 red). Both editions of `docs/architecture.md` say it in words other than the ones proposed, in one sentence of their own: joining `headless` to the listed messages would have said that the dialogs before a removal, an archive, a delete and the daemon's end wait too, and `renderer.ts#takeHeadlessSession` draws them at once. The `check:` line names the test file, `frame/design.md` holds the items, and `changelog.md` says it (0ad002cf8). The answer to "Show output" still draws the list at once, as the finding leaves it.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. A probe drew each pair of `ROLE_STAGES` and each kind of `STAGES`: every line names its stage or its role and stage, and none says the prompt. A session with a null role, and one with no `role` field, says its own words. A queued session's name does not depend on what holds it, and the disk's hold is the committed shot. A stage's session id cannot name a later daemon's session, because `apps/desktop/src/daemon/chain/store.ts:185` drops the ids at the daemon's start. The six committed shots were opened: the line reads "Proofer, round 1" on one row in both appearances of `disk-held` and `resume`, and the dialog covers its name in `conversations`.
