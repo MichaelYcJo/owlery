@@ -66,7 +66,7 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // one, exits where the lock is not given, with a dialog where a person opened
 // it and no running app answers, and brings the window forward where a person
 // opened the app again.
-// A start the daemon makes to show notices loads the script of that course here, before anything below reads the environment, and none of what waits for Electron below runs in it.
+// A start the daemon makes to show notices loads the script of that course here, before anything below reads the environment, and once Electron is ready it takes no lock, makes no window and starts no daemon.
 const showsNotices = startsNoticeProcess(process.argv);
 if (showsNotices) require(join(__dirname, "notices.js"));
 const userData = app.getPath("userData");
