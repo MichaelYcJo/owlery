@@ -2,7 +2,7 @@
 // for a work item or for a repository and no work item, its time limit, its
 // budget and its stop, when its scratch folder is made and removed
 // (`scratch-folders.ts`), the folder its file tools may write in, the queue
-// for a place under the cap on agents, and the session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
+// of those that wait for a place under the cap on agents or for the disk, and the session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
 // once, and passes it by name the state it reads that other subjects share
 // and the acts of other subjects it calls (`RoleSessionsUses`). What it alone
 // reads and writes stands here.
@@ -105,7 +105,7 @@ export interface RoleSessionsUses {
   /** The acts of the accounts the role sessions call. */
   accountsSubject: Pick<AccountsSubject, "accountFor" | "accountSetting" | "furnish" | "foldersOf" | "loggedUsage" | "broadcastAccounts">;
   /** The acts of the machine the role sessions call. */
-  machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
+  machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "diskHolds" | "settleHold" | "agentsCounted">;
   /** The check that no process runs a conversation. */
   resume: Pick<ResumeSubject, "checkNoneRuns">;
   /** Whether the daemon closed. */
@@ -189,7 +189,7 @@ export interface HeadlessSession {
   limits: LimitValue[];
 }
 
-/** A headless session that waits for a place under the cap on agents: what it waits as, the order it joined in, and what starts it. */
+/** A headless session that waits for the machine, for a place under the cap on agents or for the disk: what it waits as, the order it joined in, and what starts it. */
 interface QueuedSession {
   rank: QueueRank;
   joined: number;
@@ -203,7 +203,7 @@ export class RoleSessionsSubject {
   private nextHeadlessId = 1;
   // The ids of the headless sessions that ended, in the order they ended. The first leaves the list where more ended than the daemon keeps.
   readonly endedHeadless = new Set<number>();
-  // The headless sessions that wait for a place under the cap on agents, by their ids, how many have joined the queue in the daemon's life, which orders two that joined in one millisecond, and whether the queue is being drained, so a start the drain makes drains nothing again.
+  // The headless sessions that wait for the machine, for a place under the cap on agents or for the disk, by their ids, how many have joined the queue in the daemon's life, which orders two that joined in one millisecond, and whether the queue is being drained, so a start the drain makes drains nothing again.
   readonly queued = new Map<number, QueuedSession>();
   private queueJoins = 0;
   private draining = false;
@@ -323,7 +323,7 @@ export class RoleSessionsSubject {
    * the bundle alone, and on the model the person's default and range of that
    * stage give. It runs under the repository's account, or else the default
    * one, is held to its stage's budget and to no work item's, and where the
-   * agents that run are at the cap it waits at the queue's last rank, as a
+   * agents that run are at the cap, or the disk holds it, it waits at the queue's last rank, as a
    * session a person asks in a work item does. Its limit, its stop, its entry
    * of the ledger and the answers to its requests are every headless
    * session's (`beginHeadless`). It throws, and begins nothing, for an empty
@@ -560,9 +560,10 @@ export class RoleSessionsSubject {
    * `writable` the folder its file tools' writes may land in
    * (`writableOf`). Where the
    * daemon keeps a cap on agents and the agents that run are at it or over
-   * it, the session is listed `queued` as `rank`, with no limit and no run,
-   * and `started` is called with it once a place frees and it starts
-   * (`drainQueue`): its limit and its `startedAt` count from there. The
+   * it, or the disk holds every session back
+   * (`daemon-machine.ts#MachineSubject.diskHolds`), the session is listed
+   * `queued` as `rank`, with no limit and no run, and `started` is called
+   * with it once neither holds it and it starts (`drainQueue`): its limit and its `startedAt` count from there. The
    * session keeps the repository's folder and the branch as the store holds
    * them now, and `chain`, the kind and the round of the chain's stage it
    * begins for or null for one no chain begins, which its entry of the
@@ -658,11 +659,15 @@ export class RoleSessionsSubject {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
       this.startHeadless(session, worktree, accountDir);
     };
+    // Where space was freed since the disk was last read, the sessions that wait start before this one.
+    if (this.queued.size > 0) this.drainQueue();
     const cap = this.machine.agentsCap();
+    // The disk is read whether or not the cap leaves a place, since a session it holds is said to wait for it.
+    const held = cap !== null && this.machine.diskHolds();
     // The count is read before the session is listed: it is listed as working, and would count itself.
-    const full = cap !== null && this.machine.agentsRunning() >= cap;
+    const waits = held || (cap !== null && this.machine.agentsRunning() >= cap);
     this.headless.set(session.info.id, session);
-    if (full) {
+    if (waits) {
       session.info.state = "queued";
       session.info.queuedAt = session.info.startedAt;
       this.queued.set(session.info.id, {
@@ -790,7 +795,7 @@ export class RoleSessionsSubject {
     return queueOrder([...this.queued].map(([id, { rank, joined }]) => ({ id, rank, joined })));
   }
 
-  /** Starts the sessions that wait for the machine, the first in the queue first, while the agents that run leave a place under the cap. A start drains nothing again. */
+  /** Starts the sessions that wait for the machine, the first in the queue first, while the agents that run leave a place under the cap and the disk, read before each start, holds none back. A start drains nothing again. */
   drainQueue(): void {
     const cap = this.machine.agentsCap();
     if (this.draining || cap === null || this.closed) return;
@@ -799,7 +804,7 @@ export class RoleSessionsSubject {
       for (;;) {
         const [next] = this.queueNow();
         const waiting = next === undefined ? undefined : this.queued.get(next);
-        if (next === undefined || waiting === undefined || placesFree(this.machine.agentsRunning(), cap) === 0) break;
+        if (next === undefined || waiting === undefined || placesFree(this.machine.agentsRunning(), cap) === 0 || this.machine.diskHolds()) break;
         this.queued.delete(next);
         waiting.start();
       }

@@ -3,32 +3,40 @@
 // control that keeps the Mac awake, and what the Machine dialog shows and
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
-import { agentsSays, CAP_NAMES, capRefusal, diskKeptFreeSays, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
+import { agentsSays, CAP_NAMES, capRefusal, diskHoldSays, diskKeptFreeSays, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
 import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
 import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { type Ahead, machineWaits } from "./line";
 import { sessionName } from "./removal";
 import { ageOf } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
 
-/** How many sessions go before the first of a work item's sessions that wait for the machine, in the daemon's queue, or null where none of them waits and against a daemon that keeps no cap. */
-export function queuedAhead(workItemId: number, headless: readonly HeadlessInfo[], machine: Machine | null): number | null {
+/** What a session at the place `at` of the daemon's queue is behind, or null where it is not in the queue. A daemon of an earlier build sends no hold of the disk, and none then stands. */
+function aheadOf(at: number, machine: Machine | null): Ahead | null {
+  if (at < 0) return null;
+  return machine?.diskKeptFree?.holds === true ? "disk" : at;
+}
+
+/** What the first of a work item's sessions that wait for the machine is behind, in the daemon's queue, or null where none of them waits and against a daemon that keeps no cap. */
+export function queuedAhead(workItemId: number, headless: readonly HeadlessInfo[], machine: Machine | null): Ahead | null {
   const at = machine?.agents.queue.findIndex((id) => headless.some((info) => info.id === id && info.workItemId === workItemId)) ?? -1;
-  return at < 0 ? null : at;
+  return aheadOf(at, machine);
 }
 
 /**
- * How many go before a work item's wait for the machine, or null where none
- * of it waits: a session of it that waits for the cap on agents
+ * What goes before a work item's wait for the machine, or null where none
+ * of it waits: a session of it that waits for the cap on agents or for the disk
  * (`queuedAhead`), and a heavy command of its worktree that waits for its
- * turn (`WorkItem.machineWait`). Where both wait, the one that began to wait
- * first is the line's, and a session the daemon gave no time of its wait is
+ * turn (`WorkItem.machineWait`). Where both wait, a session the disk
+ * holds is the line's, since the person may have to end that wait. Otherwise the one that began to wait
+ * first is, and a session the daemon gave no time of its wait is
  * taken as the first.
  */
-export function machineAhead(workItem: WorkItem, headless: readonly HeadlessInfo[], machine: Machine | null): number | null {
+export function machineAhead(workItem: WorkItem, headless: readonly HeadlessInfo[], machine: Machine | null): Ahead | null {
   const session = queuedAhead(workItem.id, headless, machine);
   const heavy = workItem.machineWait ?? null;
-  if (heavy === null) return session;
+  if (heavy === null || session === "disk") return session;
   if (session === null) return heavy.ahead;
   const first = machine?.agents.queue.find((id) => headless.some((info) => info.id === id && info.workItemId === workItem.id));
   const since = headless.find((info) => info.id === first)?.queuedAt ?? Number.NEGATIVE_INFINITY;
@@ -74,12 +82,23 @@ export function leftWorktreeRows(machine: Machine | null): { title: string; deta
   return (machine?.worktrees.left ?? []).map(({ folder, why }) => ({ title: folder, detail: `${/[.!?]$/.test(why) ? why : `${why}.`} ${LEFT_BY_HAND}` }));
 }
 
-/** How many sessions go before the session of the stage a work item's running chain begins, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
-export function stageAhead(workItem: WorkItem, machine: Machine | null): number | null {
+/** What the session of the stage a work item's running chain begins is behind, in the daemon's queue, or null where that session does not wait for the machine, where the chain does not run, and against a daemon that keeps no cap. A session of the work item that no stage of its chain names counts for nothing here. */
+export function stageAhead(workItem: WorkItem, machine: Machine | null): Ahead | null {
   const chain = chainOf(workItem);
   const id = chain?.state === "running" ? chain.stages.at(-1)?.headlessId : undefined;
   const at = id === undefined || id === null ? -1 : (machine?.agents.queue.indexOf(id) ?? -1);
-  return at < 0 ? null : at;
+  return aheadOf(at, machine);
+}
+
+/** The label over the sessions that wait, in the Machine dialog's row of the cap on agents: what they wait for. */
+export function queueLabel(machine: Machine | null): string {
+  return machineWaits(machine?.diskKeptFree?.holds === true ? "disk" : 0);
+}
+
+/** What the foot of a work item's view says while the disk holds the session of its chain's stage (`stageAhead`), with what is free and what is kept free, or null where the disk does not hold it. */
+export function stageDiskSays(workItem: WorkItem, machine: Machine | null): string | null {
+  const disk = machine?.reading.disk ?? null;
+  return machine === null || disk === null || stageAhead(workItem, machine) !== "disk" ? null : diskHoldSays(disk.freeBytes, machine.worktrees.keepFreeBytes);
 }
 
 /** The sessions that wait for the machine, as the Machine dialog lists them under the agent row in the order they start: each by its work item's title and what it waits to run, by its stage's name (`sessionName`). A session the window holds no line of is listed by its number. */

@@ -7,7 +7,7 @@
 // `MACHINE` (./dialog).
 import type { Cap } from "../shared/protocol-machine";
 import { byId, held, send } from "./shared";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, leftWorktreeRows, machineDialog, machineQueue } from "./view/machine";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, leftWorktreeRows, machineDialog, machineQueue, queueLabel } from "./view/machine";
 import { type Asking } from "./dialog";
 
 const button = byId<HTMLButtonElement>("machine-button");
@@ -81,7 +81,8 @@ function capPart(cap: Cap): HTMLElement {
  * and one they returned to the default shows the proposal. "Use the default"
  * is offered where the field would not follow the default after a Save.
  * Under the agent row stand the sessions that wait for the machine, under
- * the label "Waiting for the machine", in the order they start, each by its
+ * the label "Waiting for the machine", or "Waiting for disk space" where the
+ * disk holds them, in the order they start, each by its
  * work item's title and, on the line under it, what it waits to run. Where
  * none waits, neither the label nor any session stands there. Under the
  * limit on heavy commands stand, in the same form, the heavy commands that
@@ -114,11 +115,14 @@ export function showMachine(): void {
   }
   const agents = capsPlace.querySelector<HTMLElement>('[data-cap="agents"]');
   // The label is made before the list, so it stands over it.
-  const head = agents?.querySelector<HTMLElement>(".cap-queue-head") ?? agents?.appendChild(Object.assign(document.createElement("p"), { id: "machine-queue-head", className: "cap-queue-head caption", textContent: "Waiting for the machine" }));
+  const head = agents?.querySelector<HTMLElement>(".cap-queue-head") ?? agents?.appendChild(Object.assign(document.createElement("p"), { id: "machine-queue-head", className: "cap-queue-head caption" }));
   const queue = agents?.querySelector<HTMLUListElement>(".cap-queue") ?? agents?.appendChild(Object.assign(document.createElement("ul"), { className: "cap-queue named" }));
   queue?.setAttribute("aria-labelledby", "machine-queue-head");
   const waiting = machineQueue(held.machine, held.headless, held.workItems);
-  if (head) head.hidden = waiting.length === 0;
+  if (head) {
+    head.hidden = waiting.length === 0;
+    head.textContent = queueLabel(held.machine);
+  }
   queue?.replaceChildren(
     ...waiting.map(({ title, waits }) => {
       const entry = document.createElement("li");

@@ -26,7 +26,7 @@ const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
-const DISK_KEPT_FREE_SAYS = "The default is 10 GB. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.";
+const DISK_KEPT_FREE_SAYS = "The default is 10 GB. While less of the worktrees' disk is free, a stage that has not started waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
 /** A window's height, in points, under the Machine dialog's height with its seven limits, so the dialog scrolls. */
 const SHORT_HEIGHT = 560;
@@ -554,6 +554,35 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
     await app.until(`document.getElementById("delete-says").textContent !== ${JSON.stringify(deleteSays(null))}`, "the loss in the delete dialog");
     await app.click("#delete-cancel");
     await app.until(`!document.getElementById("delete-dialog").open`, "the delete dialog closed");
+  });
+
+  it("says in the line, at the view's foot and over the dialog's list that the stage waits for disk space once the number kept free is above what is free, and that it waits for the machine again once the person lowers it (D2, D4, D6 of #1258)", async () => {
+    // The stage of the cases above still waits for the one place, on the harness's disk with 25.1 GB free.
+    const foot = `document.getElementById("inspection-says").textContent`;
+    /** Waits until the work item's line in "Work in progress" and the foot of its view say what is given. */
+    const says = async (line: string, whole: string): Promise<void> => {
+      await app.click("#nav-inbox");
+      await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="1"] .second')?.textContent === ${JSON.stringify(line)}`, `the line ${line}`);
+      await app.click('#inbox-lines button[data-work-item="1"]');
+      await app.until(`document.getElementById("inbox-screen").hidden && ${foot} === ${JSON.stringify(whole)}`, `the foot ${whole}`);
+    };
+    const keep = async (gigabytes: string, label: string): Promise<void> => {
+      await app.click("#machine-button");
+      await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
+      await app.click("#machine-diskKeptFree");
+      await app.evaluate(`document.getElementById("machine-diskKeptFree").select()`);
+      await app.type("#machine-diskKeptFree", gigabytes);
+      await app.click("#machine-submit");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+      await app.click("#machine-button");
+      await app.until(`document.getElementById("machine-queue-head")?.textContent === ${JSON.stringify(label)} && document.getElementById("machine-queue-head").offsetParent !== null`, `the label ${label}`);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    };
+    await keep("30", "Waiting for disk space");
+    await says("Waiting for disk space", 'Waiting for disk space: 25 GB of the worktrees\' disk is free, and 30 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.');
+    await keep("5", "Waiting for the machine");
+    await says("Waiting for the machine", "Waiting for the machine");
   });
 });
 

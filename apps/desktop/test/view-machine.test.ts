@@ -1,6 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead, queueLabel, stageAhead, stageDiskSays } from "../src/renderer/view/machine";
+import { chainSays } from "../src/renderer/view/facts";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Cap, Machine } from "../src/shared/protocol-machine";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -137,6 +138,26 @@ describe("the queue of the agents", () => {
     expect(machineQueue({ ...QUEUED, agents: { ...QUEUED.agents, queue: [11] } }, HEADLESS, [LOGIN])).toEqual([{ title: "", waits: "Session 11" }]);
     expect(machineQueue(MACHINE, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
     expect(machineQueue(null, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
+  });
+
+  it("says that a session waits for disk space while the daemon says the disk holds the queue, whatever its place and whatever the cap leaves, in the line, at the foot and over the dialog's list, and says the machine where the daemon says so or is of an earlier build (D2, D6 of #1258)", () => {
+    const low = { ...QUEUED, reading: { ...QUEUED.reading, disk: { freeBytes: 9_960_000_000, totalBytes: 494_384_795_648 } } };
+    const held: Machine = { ...low, diskKeptFree: { proposed: 10, set: null, holds: true } };
+    expect([queuedAhead(1, HEADLESS, held), queuedAhead(3, HEADLESS, held)]).toEqual(["disk", null]);
+    expect(secondRow(LOGIN, undefined, false, machineAhead(LOGIN, HEADLESS, held))).toEqual({ says: "machine", text: "Waiting for disk space" });
+    // The person may have to end the wait for the disk, so it is said before a heavy command that waited first.
+    expect(machineAhead({ ...LOGIN, machineWait: { name: "test", since: 1, ahead: 2 } }, HEADLESS, held)).toBe("disk");
+    expect(queueLabel(held)).toBe("Waiting for disk space");
+    // The free disk is rounded down, so the foot never says that what is kept free is free.
+    const says = 'Waiting for disk space: 9.9 GB of the worktrees\' disk is free, and 10 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.';
+    expect(chainSays(CHAINED, stageAhead(CHAINED, held), stageDiskSays(CHAINED, held))).toBe(says);
+    for (const machine of [low, { ...low, diskKeptFree: { proposed: 10, set: null, holds: false } }]) {
+      expect([queuedAhead(1, HEADLESS, machine), queueLabel(machine), stageDiskSays(CHAINED, machine)]).toEqual([1, "Waiting for the machine", null]);
+      expect(chainSays(CHAINED, stageAhead(CHAINED, machine), stageDiskSays(CHAINED, machine))).toBe("Waiting for the machine");
+    }
+    // A chain whose stage works says its stage, though another session waits for the disk.
+    const working: Machine = { ...held, agents: { ...held.agents, queue: [7] } };
+    expect(chainSays(CHAINED, stageAhead(CHAINED, working), stageDiskSays(CHAINED, working))).toBe("Review round 2 is running.");
   });
 
   it("counts how many go before a work item's first session that waits, and gives null for a work item none of whose sessions waits and against a daemon that keeps no cap", () => {

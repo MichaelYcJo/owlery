@@ -9,8 +9,9 @@ import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Cap, KeepAwake, Machine, MachineReading, PlanDisk } from "../shared/protocol-machine";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
-import { agentsProposal, capRefusal, CHARS_PER_LINE, DISK_KEPT_FREE_DEFAULT, heavyProposal, keptFreeBytes, panesProposal, SCROLLBACK_DEFAULT, USAGE_HOLD_DEFAULT, worktreesProposal } from "../shared/machine";
+import { agentsProposal, capRefusal, CHARS_PER_LINE, DISK_KEPT_FREE_DEFAULT, freeWords, heavyProposal, keptFreeBytes, panesProposal, SCROLLBACK_DEFAULT, USAGE_HOLD_DEFAULT, worktreesProposal } from "../shared/machine";
 import { agentsKey } from "./agent-queue";
+import { DiskReads, diskLow } from "./disk-hold";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
@@ -29,6 +30,7 @@ export interface MachineOptions {
   paneKinds: readonly PaneKindInfo[];
   machine?: MachineReader;
   measureMs?: number;
+  diskReadMs?: number;
   worktreesRoot?: string;
   holdAwake?: HoldAwake;
   wakeDisplay?: WakeDisplay;
@@ -72,10 +74,12 @@ export interface MachineUses {
   broadcast: (message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a pane, a session or a work item. */
   broadcastInbox: () => void;
-  /** The ids of the headless sessions that wait for a place under the cap on agents, in the order they start. */
+  /** The ids of the headless sessions that wait for the machine, for a place under the cap on agents or for the disk, in the order they start. */
   queueNow: () => number[];
-  /** Starts the headless sessions that wait for a place, while the cap on agents leaves one. */
+  /** Starts the headless sessions that wait, while the cap on agents leaves a place and the disk holds none back. */
   drainQueue: () => void;
+  /** Looks for the scratch folders an earlier daemon left, at each read of the disk while it holds a session back, since one of them may be what fills it (`scratch-folders.ts#ScratchFolders.look`). */
+  lookForLeftFolders: () => void;
   /** The panes as a client is sent them. */
   sessionList: () => SessionInfo[];
   /** The headless sessions as a client is sent them. */
@@ -90,10 +94,12 @@ export interface MachineUses {
 
 export class MachineSubject {
   private readonly keepAwake: KeepAwakeStore;
-  // The caps a person set on the machine, what the daemon last read of the machine, where it was given a reader, and the count of the agents that run as every client was last told it.
+  // The caps a person set on the machine, what the daemon last read of the machine, where it was given a reader, and the count of the agents that run, the queue and what of the disk holds it as every client was last told them.
   private readonly limits: LimitsStore;
   private reading: MachineReading | undefined;
-  private agentsTold = agentsKey(0, []);
+  private agentsTold = agentsKey(0, [], null);
+  // The reads of the disk while it holds a session back.
+  private readonly diskReads: DiskReads;
   // What the daemon measured of the agents' memory, where it was given a reader, and the timer of its readings.
   private readonly memory: AgentMemoryStore | undefined;
   private measureTimer: NodeJS.Timeout | undefined;
@@ -120,6 +126,7 @@ export class MachineSubject {
   private readonly broadcastInbox: () => void;
   private readonly queueNow: () => number[];
   private readonly drainQueue: () => void;
+  private readonly lookForLeftFolders: () => void;
   private readonly sessionList: () => SessionInfo[];
   private readonly headlessList: () => HeadlessInfo[];
   private readonly worktreeNamed: (folder: string) => string;
@@ -138,6 +145,7 @@ export class MachineSubject {
     this.broadcastInbox = uses.broadcastInbox;
     this.queueNow = uses.queueNow;
     this.drainQueue = uses.drainQueue;
+    this.lookForLeftFolders = uses.lookForLeftFolders;
     this.sessionList = uses.sessionList;
     this.headlessList = uses.headlessList;
     this.worktreeNamed = uses.worktreeNamed;
@@ -148,7 +156,8 @@ export class MachineSubject {
     this.memory = options.machine ? new AgentMemoryStore(options.runDir, options.now) : undefined;
     // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
     if (this.memory) this.measureTimer = setInterval(() => void this.measureAgents(), options.measureMs ?? MEASURE_MS).unref();
-    this.readMachineNow();
+    this.diskReads = new DiskReads(() => this.readHeldDisk(), options.diskReadMs);
+    this.reading = this.read();
     // A worktree that stood before the daemon measured worktrees, or whose measure gave none, is measured once now.
     for (const { item } of this.store.workItems()) if (item.worktreeSize === null) this.measureWorktree(item.id);
     // A change of the queue changes what a work item's `machineWait` says, and the queue of heavy commands the machine lists.
@@ -187,8 +196,9 @@ export class MachineSubject {
     return this.giver;
   }
 
-  /** Ends the machine's timers at the daemon's close: the reads of the load and the measures of the agents' memory. */
+  /** Ends the machine's timers at the daemon's close: the reads of the load and of the disk, and the measures of the agents' memory. */
   endTimers(): void {
+    this.diskReads.end();
     clearInterval(this.loadReads);
     clearInterval(this.measureTimer);
   }
@@ -250,8 +260,9 @@ export class MachineSubject {
     if (Object.keys(changes).length > 0) {
       // A changed scrollback moves the size of every pane's buffer, and a smaller one drops the older output at once.
       if (changes.scrollback !== undefined) for (const session of this.sessions.values()) session.output.setLimit(this.outputLimit());
-      // A cap that rose starts the sessions that waited for it first, so the machine every client is told holds them as running.
+      // A cap that rose, and a lower number of what is kept free, start the sessions that waited for it first, so the machine every client is told holds them as running.
       this.drainQueue();
+      this.settleDiskReads();
       // A changed limit on heavy commands gives the next turns at once where it rose, and the keeper's watcher then tells every client the machine.
       if (changes.heavyCommands !== undefined) this.turns.setLimit(this.heavyLimit());
       else this.broadcastMachine();
@@ -378,9 +389,54 @@ export class MachineSubject {
     this.broadcast({ type: "keepAwake", keepAwake: this.keepAwakeNow() });
   }
 
-  /** Reads the machine, the disk of the worktrees' folder among it, where the daemon was given a reader. */
+  /** What the reader gives of the machine, the disk of the worktrees' folder among it, or nothing where the daemon was given none. */
+  private read(): MachineReading | undefined {
+    return this.options.machine?.read(this.options.worktreesRoot ?? worktreesRoot(process.env));
+  }
+
+  /** Reads the machine. Where a session waits for it, the queue is asked again with that reading once the caller has done what it read it for, so what a client is told and what waits agree. */
   readMachineNow(): void {
-    this.reading = this.options.machine?.read(this.options.worktreesRoot ?? worktreesRoot(process.env));
+    this.reading = this.read();
+    if (this.reading !== undefined && this.queueNow().length > 0) queueMicrotask(() => this.closed || this.agentsCounted());
+  }
+
+  /** Whether the disk, read now, holds every headless session back (`disk-hold.ts#diskLow`), which the queue asks before each start. A read that throws holds none back, and the disk then stands as not read. */
+  diskHolds(): boolean {
+    try {
+      this.reading = this.read();
+    } catch (error) {
+      console.error(`the worktrees' disk was not read, so it holds no session back: ${error instanceof Error ? error.message : String(error)}`);
+      if (this.reading !== undefined) this.reading = { ...this.reading, disk: null };
+    }
+    return this.reading !== undefined && diskLow(this.reading.disk, this.keepFreeBytes());
+  }
+
+  /** The disk kept free in bytes: the number a person set, or else its default. */
+  private keepFreeBytes(): number {
+    return keptFreeBytes(this.limits.get().diskKeptFree ?? DISK_KEPT_FREE_DEFAULT);
+  }
+
+  /** Whether a headless session waits and the last read of the disk found less free than is kept free, so all that wait are held by the disk, whatever the cap on agents leaves. */
+  private heldByDisk(): boolean {
+    return diskLow(this.reading?.disk ?? null, this.keepFreeBytes()) && this.queueNow().length > 0;
+  }
+
+  /** Starts or ends the reads of the disk by whether it holds a session back now. */
+  private settleDiskReads(): void {
+    this.diskReads.settle(!this.closed && this.heldByDisk());
+  }
+
+  /** A read of the disk while it holds a session back: it looks for the scratch folders an earlier daemon left, and asks the queue again. */
+  private readHeldDisk(): void {
+    this.lookForLeftFolders();
+    this.diskHolds();
+    this.agentsCounted();
+  }
+
+  /** What every client is told of the agents and of their queue, in one text: the free disk is part of it while it holds the queue, to the place the window shows. */
+  private agentsKeyNow(): string {
+    const disk = this.reading?.disk ?? null;
+    return agentsKey(this.agentsRunning(), this.queueNow(), disk !== null && this.heldByDisk() ? freeWords(disk.freeBytes) : null);
   }
 
   /** The agents that run: the live panes of a kind that reports its state, and the headless sessions that are working. */
@@ -489,7 +545,7 @@ export class MachineSubject {
     const set = this.limits.get();
     const standing = this.store.workItems().length + this.readyWorktrees().filter(({ stands }) => stands).length;
     const perWorktreeBytes = this.largestWorktree();
-    const keepFreeBytes = keptFreeBytes(set.diskKeptFree ?? DISK_KEPT_FREE_DEFAULT);
+    const keepFreeBytes = this.keepFreeBytes();
     return {
       reading,
       agents: { ...agentsProposal(reading, this.measuredBytes()), set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
@@ -497,7 +553,7 @@ export class MachineSubject {
       panes: { proposed: panesProposal(reading), set: set.panes },
       heavy: { ...heavyProposal(reading), set: this.heavySet(reading), queue: this.turns.queue().map(({ folder, name, place, state, since }) => ({ workItemId: this.store.workItems().find(({ item }) => item.worktree === folder)?.item.id ?? null, folder, name, place, state, since })) },
       scrollback: { proposed: SCROLLBACK_DEFAULT, set: set.scrollback },
-      diskKeptFree: { proposed: DISK_KEPT_FREE_DEFAULT, set: set.diskKeptFree },
+      diskKeptFree: { proposed: DISK_KEPT_FREE_DEFAULT, set: set.diskKeptFree, holds: this.heldByDisk() },
       usageHold: { proposed: USAGE_HOLD_DEFAULT, set: set.usageHold },
     };
   }
@@ -510,19 +566,21 @@ export class MachineSubject {
   private broadcastMachine(): void {
     const machine = this.machineNow();
     if (!machine) return;
-    this.agentsTold = agentsKey(machine.agents.running, machine.agents.queue);
+    this.agentsTold = this.agentsKeyNow();
     this.broadcast({ type: "machine", machine });
   }
 
   /**
    * After the agents that run or wait may have changed: starts the sessions
-   * the cap now has a place for, and tells every client the machine where the count of the agents that
-   * run, or the queue, is not the one they were last told.
+   * the cap now has a place for and the disk does not hold back, starts or ends the reads of the disk,
+   * and tells every client the machine where the count of the agents that
+   * run, the queue, or what of the disk holds it is not what they were last told.
    */
   agentsCounted(): void {
     if (this.reading === undefined) return;
     this.drainQueue();
-    if (agentsKey(this.agentsRunning(), this.queueNow()) !== this.agentsTold) this.broadcastMachine();
+    this.settleDiskReads();
+    if (this.agentsKeyNow() !== this.agentsTold) this.broadcastMachine();
   }
 
   /**

@@ -76,9 +76,9 @@ export function usageHoldSays(): string {
   return `The default is ${String(USAGE_HOLD_DEFAULT)}%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.`;
 }
 
-/** The sentence under the row of the disk kept free: its default, and what counts with it. */
+/** The sentence under the row of the disk kept free: its default, what waits for it, and what counts with it. */
 export function diskKeptFreeSays(): string {
-  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
+  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a stage that has not started waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */
@@ -164,6 +164,16 @@ function memoryWords(bytes: number): string {
 /** A disk's bytes as the Finder names them: decimal gigabytes, to one place. */
 function diskWords(bytes: number): string {
   return `${trimmed(bytes / 1e9)} GB`;
+}
+
+/** A disk's free bytes in decimal gigabytes, to one place and rounded down, so a disk that holds a session back never reads as having free what is kept free. */
+export function freeWords(bytes: number): string {
+  return `${String(Math.floor(bytes / 1e8) / 10)} GB`;
+}
+
+/** What the foot of a work item's view says while the disk holds the session of its chain's stage back: what is free, what is kept free, and the two ways on. */
+export function diskHoldSays(freeBytes: number, keepFreeBytes: number): string {
+  return `Waiting for disk space: ${freeWords(freeBytes)} of the worktrees' disk is free, and ${diskWords(keepFreeBytes)} is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.`;
 }
 
 /** A number to one place, without a place that is 0. */

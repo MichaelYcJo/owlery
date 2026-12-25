@@ -23,7 +23,7 @@ import { inspectionApartSays } from "./view/inspection-apart";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
-import { stageAhead } from "./view/machine";
+import { stageAhead, stageDiskSays } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { viewed, screenOf, front } from "./screens";
 
@@ -319,7 +319,7 @@ export function showInspection(workItem: WorkItem): void {
   inspectionHead.textContent = shown.words;
   // The daemon's sentence and GitHub's title are plain text, never markup. A cleared inspection leaves the line empty, and the check's sentence stands there where the two answers part.
   inspectionWhy.textContent = shown.why === "" ? (inspectionApartSays(workItem) ?? "") : shown.why;
-  inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
+  inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine), stageDiskSays(workItem, held.machine));
   drawNewInspection(workItem);
   drawUsageHold(workItem.id);
 }

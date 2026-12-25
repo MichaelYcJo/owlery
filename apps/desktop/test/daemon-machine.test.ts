@@ -36,7 +36,7 @@ describe("the caps on the machine", () => {
     panes: { proposed: 8, set: null },
     heavy: { proposed: 1, byCores: 1, byMemory: 2, set: null, queue: [] },
     scrollback: { proposed: 5000, set: null },
-    diskKeptFree: { proposed: 10, set: null },
+    diskKeptFree: { proposed: 10, set: null, holds: false },
     usageHold: { proposed: 90, set: null },
   };
   const told = (c: { messages: ServerMessage[] }): Machine[] => c.messages.flatMap((m) => (m.type === "machine" ? [m.machine] : []));

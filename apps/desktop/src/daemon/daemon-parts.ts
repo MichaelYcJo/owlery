@@ -120,7 +120,7 @@ export interface DaemonParts {
   resume: ResumeSubject;
   /** The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item. */
   conversations: ConversationsSubject;
-  /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger. */
+  /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue of the sessions that wait for a place under the cap on agents or for the disk, and its entry of the ledger. */
   roleSessions: RoleSessionsSubject;
   /** The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks. */
   record: RecordSubject;

@@ -94,7 +94,7 @@ export interface AskedQuestion {
   multiple: boolean;
 }
 
-/** What a headless session is doing: `queued` while it waits for a place under the cap on agents, with no process, then `working` until its result, then `finished`, or `failed` where it gave none or an error, or was stopped. A session the daemon begins under the cap never is `queued`. */
+/** What a headless session is doing: `queued` while it waits for a place under the cap on agents or for the disk to have free what is kept free, with no process, then `working` until its result, then `finished`, or `failed` where it gave none or an error, or was stopped. A session the daemon begins with a place under the cap and enough of the disk free never is `queued`. */
 export type HeadlessState = "queued" | "working" | "finished" | "failed";
 
 /**

@@ -12,7 +12,7 @@ import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
-import { checksPassedSays, type Entry, machineWaits } from "./line";
+import { type Ahead, checksPassedSays, type Entry, machineWaits } from "./line";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
@@ -336,17 +336,18 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * which sends no chain. The window starts a chain only through the control
  * of the way back, which stands after the inspection's words where the work
  * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
- * begins waits for the machine, `ahead` counts the sessions before it
- * (`stageAhead`), and the foot says so; a waiting session of the work item
+ * begins waits for the machine, `ahead` is what goes before it
+ * (`stageAhead`), and the foot says so, or `disk`, what the foot says where
+ * the disk holds that session (./machine, `stageDiskSays`); a waiting session of the work item
  * that no stage of its chain names leaves the stage's sentence. It is empty
  * too while the chain rests on its account's usage limit, whose place above
  * the list of the daemon's chain says the sentence with "Start now"
  * (./usage-hold, `usageHoldPlace`).
  */
-export function chainSays(workItem: WorkItem, ahead: number | null = null): string {
+export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
   if (usageHoldPlace(workItem) !== null) return "";
-  return chain?.state === "running" && ahead !== null ? machineWaits(ahead) : (chain?.says ?? "");
+  return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 
 /** The headless sessions the window holds, with one the daemon just sent: in place of the one of the same id, or after the others. */

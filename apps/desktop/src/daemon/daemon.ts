@@ -112,6 +112,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   headlessLimitMs?: number;
   /** How often the daemon reads the resident memory of the agents while one lives, where it was given a reader of the machine; `MEASURE_MS` of `daemon-machine.ts` when absent. */
   measureMs?: number;
+  /** How often the daemon reads the worktrees' disk again while it holds a headless session back, where it was given a reader of the machine; `DISK_READ_MS` of `disk-hold.ts` when absent. */
+  diskReadMs?: number;
   /** How long a refresh of an account's usage may run, from its start, before the daemon stops it; `REFRESH_LIMIT_MS` of `daemon-accounts.ts` when absent. */
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */

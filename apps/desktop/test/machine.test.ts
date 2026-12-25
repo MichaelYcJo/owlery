@@ -179,7 +179,7 @@ describe("the disk kept free", () => {
   });
 
   it("says its default, what counts with it, and that 0 holds nothing back (N1)", () => {
-    expect(diskKeptFreeSays()).toBe("The default is 10 GB. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.");
+    expect(diskKeptFreeSays()).toBe("The default is 10 GB. While less of the worktrees' disk is free, a stage that has not started waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.");
   });
 });
 
