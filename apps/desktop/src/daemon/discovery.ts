@@ -47,7 +47,8 @@ export function readDiscovery(dir: string): Discovery | undefined {
  * any build may answer, and its fields are its build's. The app asks it of
  * the daemon a load finds and of the one a stop is about to signal, and a
  * daemon that starts asks it of the daemon its run folder's `daemon.json`
- * still names.
+ * still names. The hello says that it is no window, so the daemon hands
+ * it no notice that a window would raise.
  */
 export function readyOf(discovery: Discovery, timeoutMs = 1000): Promise<Readonly<Record<string, unknown>> | undefined> {
   return new Promise((resolve) => {
@@ -58,7 +59,7 @@ export function readyOf(discovery: Discovery, timeoutMs = 1000): Promise<Readonl
       resolve(ready);
     };
     const timer = setTimeout(() => done(undefined), timeoutMs);
-    socket.on("open", () => socket.send(JSON.stringify({ type: "hello", token: discovery.token })));
+    socket.on("open", () => socket.send(JSON.stringify({ type: "hello", token: discovery.token, window: false })));
     socket.on("message", (raw) => {
       let message: unknown;
       try {

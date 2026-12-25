@@ -2,7 +2,8 @@
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`): the rank its session
 // waits for the machine with, the decision of the kind `local` an edit of a
 // `.env` file owes (the one an edit of a file another program runs owes is
-// `run-files.ts#runFilesDecision`'s), the change of the record of decisions the stage's
+// `run-files.ts#runFilesDecision`'s, and the one a role's unsigned commit owes
+// `role-signing.ts#unsignedDecision`'s), the change of the record of decisions the stage's
 // commit carries, the stage as it ends, and, for a stage that failed, the
 // commit of its own that records those decisions and the questions its answer
 // asked. The subject keeps every read,
@@ -29,7 +30,7 @@ export const SESSION_FAILED = "the session failed";
 /** The subject of the commit that records what a failed stage changed on the machine, with the questions it asked where it asked any, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 export const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a `.env` file or a file another program runs (`run-files.ts#runFilesDecision`) that differs after a stage owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
+/** A decision of the kind `local`, as a `.env` file or a file another program runs (`run-files.ts#runFilesDecision`) that differs after a stage owes it, as a stage's unsigned commit owes it where git's settings sign (`role-signing.ts#unsignedDecision`), and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
@@ -103,7 +104,7 @@ export function questionsOwed(committed: string, asks: readonly NewStageQuestion
  * the work item's `directory`: the questions its answer asked that no commit
  * holds (`asks`), since the stage that runs again may not ask them, then its
  * decisions of the kind `local`, since the next stage's reads before it
- * already hold the edits, unless its own commit took them in before the stage
+ * already hold what they name, unless its own commit took them in before the stage
  * failed (`taken`, which `stageChange` notes). None where it owes neither, and
  * where the work item has no directory. `marks` says whether it holds such a
  * decision, whose subject it then bears.

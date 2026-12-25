@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { CHECK_OUTPUT_FOLDER } from "../src/daemon/check-output";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
-import { APART_LINE, APART_NOTE, APART_PLACE, checkFailedSays } from "../src/renderer/view/inspection-apart";
+import { APART_LINE, APART_NOTE, APART_PLACE, checkFailedSays } from "../src/shared/inspection-apart";
 import { testRunnerHeldSays, testRunnerRow } from "../src/shared/test-runner-says";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";

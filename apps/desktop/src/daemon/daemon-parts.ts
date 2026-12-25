@@ -73,6 +73,7 @@ import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { GateSubject } from "./daemon-gate";
 import type { ClientsSubject } from "./daemon-clients";
+import type { NoticesSubject } from "./daemon-notices";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import type { RecordTimes } from "./record-times";
@@ -203,6 +204,8 @@ export interface DaemonParts {
   handlers: Handlers;
   /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */
   clientsSubject: ClientsSubject;
+  /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
+  notices: NoticesSubject;
 }
 
 /**

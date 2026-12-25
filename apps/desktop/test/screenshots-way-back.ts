@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import { ROUTING_TRAILER, commentsPassSubject, commentsSubject } from "../src/daemon/chain/record-names";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { gateText } from "../src/daemon/inspection-records";
-import { BATCH_WAITS, wayBackLine } from "../src/renderer/view/came-back";
+import { BATCH_WAITS, wayBackLine } from "../src/shared/came-back";
 import { withCloses } from "./batch-closes";
 import { inspectionWith, roundRecord } from "./chain-roles";
 import { pressRefresh } from "./refresh-press";

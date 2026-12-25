@@ -8,7 +8,7 @@ import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { CommitMark, WorkItem } from "../../shared/protocol-work-item";
 import { approvalPlaces, placeStarted, ROUTE_PLACES } from "./approval-line";
-import { inspectionApart } from "./inspection-apart";
+import { inspectionApart } from "../../shared/inspection-apart";
 import { type InspectionShown, inspectionShown, reviewedLine } from "./inspection-words";
 import { type Role, STAGES } from "./stages";
 import { shortCommit } from "./words";

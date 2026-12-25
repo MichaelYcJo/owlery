@@ -49,6 +49,7 @@ import type { Lists } from "./build-stages";
 import { type CommitKeeper, commitKeeper, dropKeptCommit } from "./stage-commit-kept";
 import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
+import { unsignedDecision } from "./role-signing";
 import { dropsStood, endsStage, keepsStood, plantedNow, standsBefore } from "./planted-gitlinks-kept";
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles } from "./run-files-kept";
@@ -189,16 +190,18 @@ export class ChainStageSubject {
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
    * role, each question a build, a round or a fix pass asked
-   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to two decisions of the kind `local`,
+   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to three decisions of the kind `local`,
    * each by `owlery`: one with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
    * changed or removed between the session's start and its end, or a commit
    * the session made adds or changes one, that the base's `Committed env
    * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`);
-   * and one with the `heavy:` line `run-files.ts#RUN_HEAVY`, where a file that
+   * one with the `heavy:` line `run-files.ts#RUN_HEAVY`, where a file that
    * another program runs differs between the read before the session and the
    * one after it, or where one of the two reads failed, which it then says
-   * (`run-files.ts#runFilesDecision`); and what keeps the stage's commit in the run folder until it stands
+   * (`run-files.ts#runFilesDecision`); and one, once for a work item, where
+   * the stage left a commit with no signature on the branch while git's
+   * settings sign commits there (`role-signing.ts#unsignedDecision`); and what keeps the stage's commit in the run folder until it stands
    * (`stage-commit-kept.ts#commitKeeper`), which a stage whose commit the
    * chain's next run can finish hands to it (`stage-commit.ts#Place.keep`). It
    * takes and commits what the stage left, and what it gives is what this
@@ -364,9 +367,12 @@ export class ChainStageSubject {
     let waits = false;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
     const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
+    // What git signs of the session's commits is read from the same start: the one a cut stage left, where it is kept, so the commits of that stage count. Neither git of the read enters a repository inside the worktree, so it runs over one the session left too (`role-signing.ts`).
+    const start = runBefore !== null && "head" in runBefore ? runBefore.head : (envBefore?.head ?? null);
+    const unsigned = await unsignedDecision(worktree, start, directory, OWLERY_DECIDES);
     if (this.closed) throw new ChainStop("the daemon closed");
     // The edits are read whether or not the stage finished: the next stage's reads before it already hold them.
-    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runFilesDecision(runRead, kind, round, OWLERY_DECIDES)].filter((each) => each !== null);
+    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runFilesDecision(runRead, kind, round, OWLERY_DECIDES), unsigned].filter((each) => each !== null);
     if (locals.length === 0) readsNamed();
     // Whether the stage's own commit took the decisions in: `after` may throw after that commit.
     let marked = false;
