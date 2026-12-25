@@ -10,9 +10,11 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadsStood, whyNoGit } from "../src/daemon/planted-gitlinks-kept";
-import { fixes, type CrafterWork } from "./chain-roles";
-import type { Cleanups } from "./chain-work-item";
-import { CUTS, type Cut, cutStages, ended, readsKept, under } from "./cut-stages";
+import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
+import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
+import { askBlock, builds, clean, fixes, framedForBuild, planOf, type CrafterWork } from "./chain-roles";
+import { type Cleanups, commitAll } from "./chain-work-item";
+import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { changed } from "./hand-git-cases";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
@@ -59,6 +61,68 @@ const commits = (made: ReturnType<typeof ready>, path: string) => (cwd: string):
 const passesOf = ({ state, stages }: Awaited<ReturnType<typeof ended>>): [string, number] => [state, stages.filter(({ kind }) => kind === "fix-pass").length];
 /** What opens the stop on `vendor/x`. */
 const NAMED = "The fix pass of round 1 ended with `vendor/x` in the worktree, a repository that did not stand there when the stage began; its git directory is ";
+
+describe("a question asked in the run that leaves such a repository (#470, #2009)", () => {
+  const STORE = "Which store holds the drafts?";
+  const ASKS = askBlock({ asks: STORE, grounds: "The frame names none." });
+  const head = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
+  /** The questions the head's record holds, and the ids its rulings name. */
+  const asked = (worktree: string): [string[], string[]] => {
+    const { stageQuestions, decisions, steps } = recorded(worktree);
+    return [stageQuestions.map(({ asks }) => asks), [...decisions, ...steps].flatMap(({ grounds }) => /^On question (\d+): /u.exec(grounds)?.[1] ?? [])];
+  };
+
+  it.each<[string, (made: ReturnType<typeof ready>) => (cwd: string) => void, string, string[]]>([
+    ["a pass that failed over it, which runs again after the ruling", (made) => (cwd) => void made.plants(cwd, "vendor/x"), STAGE_QUESTIONS_SUBJECT, ["ruling finished", "fix-pass finished"]],
+    ["a pass whose own commit waits, which runs no second time", (made) => commits(made, "vendor/x"), SUBJECT, ["ruling finished", "round finished"]],
+  ])("is kept in the run folder with no commit and nothing written in the worktree, and is committed and ruled on once the person continued, for %s", async (_what, leaves, subject, then) => {
+    const made = ready(cleanups);
+    let left = "";
+    const work = once((cwd) => (leaves(made)(cwd), void (left = head(cwd))));
+    const { crafter } = work.given;
+    let ran = 0;
+    const { c, worktree, starts, runDir } = await upTo(passes(async (cwd, prompt) => `${(await crafter?.(cwd, prompt)) ?? ""}${(ran += 1) === 1 ? `\n${ASKS}` : ""}`));
+    await starts();
+    const stopped = await ended(c);
+    expect([stopped.state, stopped.says?.startsWith(NAMED), head(worktree), existsSync(join(worktree, DECISIONS)), made.ran()]).toEqual(["stopped", true, left, false, false]);
+    expect(readsKept(runDir)).toMatchObject({ subject, refused: null, blocks: [{ is: "ask", text: expect.stringContaining(STORE) }] });
+    rmSync(join(worktree, "vendor"), { recursive: true });
+    if (subject === SUBJECT) {
+      git(worktree, "update-index", "--force-remove", "vendor/x");
+      git(worktree, "commit", "--quiet", "-m", "chore: no library");
+    }
+    expect(await c.startChain(1)).toBe("done");
+    await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > stopped.stages.length ? true : undefined));
+    expect((await ended(c)).stages.slice(stopped.stages.length).map(({ kind, state }) => `${kind} ${state}`).slice(0, 2)).toEqual(then);
+    expect([under(worktree, subject).length, asked(worktree), existsSync(keptAt(runDir)), made.ran()]).toEqual([1, [[STORE], ["1"]], false, false]);
+  });
+
+  it("stands in the worktree's record, with no commit, where a build had changed that record itself, and is ruled on once the person committed the file and continued", async () => {
+    const made = ready(cleanups);
+    let [ran, left] = [0, ""];
+    const crafter: CrafterWork = (cwd, prompt) => {
+      if ((ran += 1) > 1) return builds(cwd, prompt);
+      const said = builds(cwd, prompt) ?? "";
+      writeFileSync(join(cwd, DECISIONS), withDecision("", { kind: "chosen", decided: "The session's own.", grounds: "It wrote it.", by: "crafter" }));
+      made.plants(cwd, "vendor/x");
+      left = head(cwd);
+      return `${said}\n${ASKS}`;
+    };
+    const { c, worktree, starts, runDir } = await upTo({ is: "build", given: { proofer: clean, crafter }, subject: "chore: record phase 1 of the build", record: "", then: [], from: (item) => void framedForBuild(item, planOf([""])) });
+    await starts();
+    const stopped = await ended(c);
+    expect(stopped.says).toContain("ended with `vendor/x` in the worktree");
+    const { stageQuestions, decisions } = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
+    expect([stageQuestions.map(({ asks }) => asks), decisions.length, head(worktree), existsSync(keptAt(runDir)), made.ran()]).toEqual([[STORE], 1, left, false, false]);
+    rmSync(join(worktree, "vendor"), { recursive: true });
+    commitAll(worktree, "docs: keep the question");
+    expect(await c.startChain(1)).toBe("done");
+    await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > stopped.stages.length ? true : undefined));
+    expect((await ended(c)).stages[stopped.stages.length]).toMatchObject({ kind: "ruling", state: "finished" });
+    // The session's own decision took the first id.
+    expect(asked(worktree)).toEqual([[STORE], ["2"]]);
+  });
+});
 
 describe("a stage that leaves a repository Owlery has no record of (#470)", () => {
   it("stops the chain with the entry and its git directory named, runs nothing it names, and makes the stage's own commit, with no second session, once the person committed its removal and continued (A5, A7)", async () => {
@@ -156,11 +220,9 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
         close();
       }),
     );
-    let closes: Promise<unknown> | undefined;
-    close = () => void (closes = on.d.close());
+    const closed = new Promise<void>((resolve) => (close = () => resolve(on.d.close())));
     await on.starts();
-    await expect.poll(() => closes !== undefined).toBe(true);
-    await closes;
+    await closed;
     expect(standsIn(on.runDir)).toBe(true);
     // The next daemon is another process, which holds none of this one's records: a run folder that holds none has this one forget them.
     loadsStood(join(on.made.base, "no-run-folder"), [on.item]);
