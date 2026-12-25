@@ -89,10 +89,12 @@ describe("what happens while no window is connected (#1266)", () => {
   it("is timed from its own first notice alone, whatever else was gathered before it", () => {
     const s = subject();
     s.notices.take(withParked(1));
-    vi.advanceTimersByTime(4_000);
+    vi.advanceTimersByTime(3_000);
     s.notices.take(withParked(1, 2));
     vi.advanceTimersByTime(1_000);
     s.notices.take(withParked(1, 2, 3));
+    vi.advanceTimersByTime(1_000);
+    s.notices.take(withParked(1, 2, 3, 4));
     vi.advanceTimersByTime(59_999);
     expect(s.handed).toHaveLength(1);
     vi.advanceTimersByTime(1);

@@ -106,6 +106,8 @@ describe("what is kept of lists until the next ones (#1266)", () => {
 
   it.each(WORK_ITEM_KINDS)("tells of %s alike", (_kind, before, now) => {
     alike(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }));
+    // One that was archived, and is restored as it was, tells of nothing.
+    expect(told(keptLists(lists({ archived: [of(1, now)] })), lists({ workItems: [of(1, now)] }))).toEqual([]);
   });
 
   it("tells of a session, a request and a published draft alike", () => {
@@ -116,8 +118,8 @@ describe("what is kept of lists until the next ones (#1266)", () => {
     );
   });
 
-  it("holds no commit, no changed file, no decision and none of an agent's or a question's texts", () => {
-    const kept = keptLists(lists({ workItems: [of(1, { questions: [{ ...PARKS, grounds: "Private grounds", options: [{ label: "Main", implies: "Private" }] }], commits: [{ hash: HEAD, subject: "Private subject", author: "dana", date: 5 } as never], decisions: [{ says: "Private decision" } as never] })], sessions: [session(3, { state: "waiting", stateText: "Private words" })] }));
+  it("holds no commit, no changed file, no decision, no draft and none of an agent's or a question's texts", () => {
+    const kept = keptLists(lists({ workItems: [of(1, { questions: [{ ...PARKS, grounds: "Private grounds", options: [{ label: "Main", implies: "Private" }] }], commits: [{ hash: HEAD, subject: "Private subject", author: "dana", date: 5 } as never], decisions: [{ says: "Private decision" } as never] })], sessions: [session(3, { state: "waiting", stateText: "Private words" })], repositories: [{ ...PROJECT, drafts: [{ title: "Private draft" } as never] }] }));
     expect(JSON.stringify(kept)).not.toMatch(/Private|Which base/u);
   });
 });
