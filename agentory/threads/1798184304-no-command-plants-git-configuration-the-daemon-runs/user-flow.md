@@ -13,7 +13,7 @@ flowchart TD
     back["Put back what changed in it"]
     keep["Keep it: commit a new one, or have git ignore it, and leave a changed one"]
     continue["Continue the chain"]
-    commit["Owlery commits the record of a finished stage and asks no second time about what you kept"]
+    commit["Owlery commits the record the stage left, with any question its agent asked, and asks no second time about what you kept"]
 
     ends --> planted
     planted -- "no" --> goes
