@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
 import { noticeStandIn } from "./notice-stand-in";
-import { pause, until } from "./waits";
+import { CASE_MS, pause, until } from "./waits";
 import { cleanups, urlOf, watching } from "./watch-merge-cases";
 
 type Window = Awaited<ReturnType<typeof client>>;
@@ -35,7 +35,7 @@ async function stood() {
     {},
     null,
     true,
-    { prPollMs: 50, prRestPollMs: 50, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier },
+    { listsWaitMs: CASE_MS, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier },
   );
   await readAgain(w.c);
   const stored = (): PullRequest | null | undefined => (JSON.parse(readFileSync(join(w.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.find(({ id }) => id === w.first.id)?.pullRequest;
@@ -51,7 +51,7 @@ async function stood() {
   return { ...w, program, isLeft, again };
 }
 
-/** Has the window read the lists again, so the daemon's first whole read has ended. */
+/** Has the window read the lists again, so the daemon's first whole read has ended: `listsWaitMs` stands past the case's own waits, so no answer comes before that end. */
 async function readAgain(c: Window): Promise<void> {
   c.send({ type: "readLists", requestId: 1 });
   await c.message("done", (m) => m.requestId === 1);
