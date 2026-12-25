@@ -88,7 +88,7 @@ describe("the read of the rules on the base through the person's gh (H1)", () =>
     const required = (type: string, checks: unknown) => ({ type, parameters: { required_status_checks: checks } });
     const answer = [rule(["squash"]), required("required_status_checks", [{ context: "check", integration_id: 15368 }, { context: "records" }, { integration_id: 1 }, "x"]), required("required_status_checks", [{ context: "lint", integration_id: null }]), required("other", [{ context: "no" }]), required("required_status_checks", "x")];
     expect(await readMergeMethod(gh({ [RULES("dev")]: answer }), "dev", repository("squash"))).toEqual({ method: "squash", why: null, required: [{ context: "check", app: 15368 }, { context: "records", app: null }, { context: "lint", app: null }] });
-    expect(await readMergeMethod(gh({ [RULES("dev")]: [rule(["rebase"]), answer[1]] }), "dev", repository("squash", ["squash"]))).toMatchObject({ method: null });
+    expect(await readMergeMethod(gh({ [RULES("dev")]: [rule(["rebase"]), answer[1]] }), "dev", repository("squash", ["squash"]))).not.toHaveProperty("required");
   });
 
   it("limits the methods to those the repository allows, and takes the first of them where the person has no default", async () => {

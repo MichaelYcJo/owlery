@@ -711,10 +711,11 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
     expect(held()).toBe(refused);
-    // One more check listed on the head changes the checks, so the merge is asked again, and goes through.
+    // One more check listed on the head changes the checks, so the merge is asked again, and the read after it says GitHub merged it.
     stood.gh.answer("merge", {});
     stood.gh.answer("view", viewAt(at, {}, ["build", "inspection"]));
     await c.until(() => (merges(stood.gh).length === 2 ? true : undefined));
+    stood.gh.answer("view", viewAt(at, { state: "MERGED" }, ["build", "inspection"]));
     await c.until(() => (held() === undefined ? true : undefined));
   });
 
