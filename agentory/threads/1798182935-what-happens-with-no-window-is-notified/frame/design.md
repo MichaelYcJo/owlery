@@ -92,7 +92,7 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
   file: docs/architecture.md
   section: Screen framework: Electron
   to: **What happens while no window is connected is notified by the daemon, once, under Owlery's own name.** The window and the daemon decide by one rule what a person is told, so a kind of event added to it is told by both, and a muted work item by neither. The daemon starts the app's own program for a moment, with no window, since macOS shows a notification under the name of the program that hands it over. That process ends once macOS has the notification, so nothing stays in memory for it. The daemon holds only what the rule compares between two lists. A window that connects raises nothing that was already told. Notices that come close together are told together, and a burst is told as one notification that counts it. A click opens Owlery at the work item. macOS asks the person for the permission at the app's start. A start with `OWLERY_BACKGROUND=1` asks for none, and neither it nor the daemon it starts shows a notification.
-    check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts
+    check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts apps/desktop/test/notice-process-app.test.ts
 - change
   file: docs/architecture.ko.md
   section: 화면 프레임워크: Electron
@@ -102,7 +102,7 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
   file: docs/architecture.ko.md
   section: 화면 프레임워크: Electron
   to: **연결된 창이 없는 동안 일어난 일은 데몬이 Owlery의 이름으로 한 번 알립니다.** 무엇을 알릴지는 창과 데몬이 규칙 하나로 정합니다. 그래서 그 규칙에 더한 종류는 둘 다 알리고, 알림을 끈 작업은 둘 다 알리지 않습니다. macOS는 알림을 넘긴 프로그램의 이름으로 알림을 보여 주므로, 데몬은 앱 자신의 프로그램을 창 없이 잠깐 띄웁니다. 그 프로세스는 macOS가 알림을 받으면 끝나고, 알림 때문에 메모리에 남아 있지 않습니다. 데몬은 규칙이 두 목록 사이에서 견주는 것만 지닙니다. 나중에 연결된 창은 이미 알린 일을 다시 알리지 않습니다. 가까이 붙어 일어난 일은 함께 알리고, 한꺼번에 몰리면 몇 건인지 세는 알림 하나로 알립니다. 알림을 누르면 Owlery가 그 작업을 엽니다. 알림 권한은 앱이 시작할 때 macOS가 사람에게 묻습니다. `OWLERY_BACKGROUND=1`로 띄운 앱은 권한을 묻지 않고, 그 앱도 그 앱이 띄운 데몬도 알림을 보여 주지 않습니다.
-    check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts
+    check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts apps/desktop/test/notice-process-app.test.ts
 
 ## Statements of a rewritten fact
 

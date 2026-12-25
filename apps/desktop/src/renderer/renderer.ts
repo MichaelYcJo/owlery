@@ -333,17 +333,26 @@ function takeRepositories(message: { repositories?: Repository[]; archived?: Wor
   held.releases = message.releases ?? [];
 }
 
-/**
- * Answers a person's click on a notification whose notice opens `opens`: the
- * window asks the main process to bring it forward, and puts in front what
- * the notice opens as the lists stand at the click (./view/notice-opens,
- * `noticeOpens`): a work item's view, where its questions are answered and
- * its chain is started again, or the question screen at a request. Where the
- * click opens neither, the screen in front stays. The "New work item" form
- * stays open over it.
- */
+/** Answers a person's click on a notification of the page's own whose notice opens `opens`: the window asks the main process to bring it forward, and opens that. */
 function onNoticeClick(opens: string): void {
   void window.owlery.comeForward();
+  openNotice(opens);
+}
+
+/** Opens what a click on a notification the daemon had shown names, where one waits. The main process has brought the window forward by then. */
+async function openClicked(): Promise<void> {
+  const opens = await window.owlery.clickedNotice();
+  if (opens !== null) openNotice(opens);
+}
+
+/**
+ * Puts in front what a clicked notice opens as the lists stand at the click
+ * (./view/notice-opens, `noticeOpens`): a work item's view, where its
+ * questions are answered and its chain is started again, or the question
+ * screen at a request. Where the click opens neither, the screen in front
+ * stays. The "New work item" form stays open over it.
+ */
+function openNotice(opens: string): void {
   const shown = noticeOpens(opens, held.workItems, held.sessions);
   if (shown === null) return;
   if ("request" in shown) openQuestions(shown.request);
@@ -481,6 +490,8 @@ const HANDLERS: Handlers = {
     if (daemonDialog.open) showDaemonEnding();
     for (const { workItemId, commit } of message.wayBacksTold ?? []) held.wayBacksTold.set(workItemId, commit);
     raise(message.notices ?? []);
+    // A click that opened the app, or came while the page loaded, waits for these lists.
+    void openClicked();
   },
   inbox(message) {
     takeLists(message);
@@ -947,5 +958,8 @@ initCarry(draws, {
 });
 initPublishDraft();
 refusalsInSight();
+window.owlery.onNoticeClicked(() => {
+  if (held.ready) void openClicked();
+});
 
 void connect();
