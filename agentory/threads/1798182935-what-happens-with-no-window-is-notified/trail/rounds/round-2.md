@@ -27,6 +27,12 @@ Why it matters: the case "tells once what happened while the app was quit" opens
     expect(await until(() => (existsSync(noted) ? readFileSync(noted, "utf8") || undefined : undefined), "what the pane's process noted of its environment")).toBe("unset");
 ```
 
+```aicd
+verdict: fixed fdb92a2ed089dfe66d5dad43dd96612dffd862b7
+answer: The case waits with `until` for what the pane's process notes, and passes over the file while it is absent or empty. The round's two lines were read against the stand-in and taken as they stood. With the stand-in made to wait 3 s before it writes, the old line failed after 8 ms with "expected 'the pane noted nothing' to be 'unset'" and the new one passed; the delay is not committed. The case is still red where the pane sees `OWLERY_NOTIFIER`: with the daemon reading the variable and not taking it out of its environment, this line fails with the program's JSON in place of `unset`. Each other read of a file that a process of a case writes, in the test files this work added or changed a case in, was read and waits already: for the text or the count of runs (`daemon-notices-run.test.ts`, `daemon-notices-merge.test.ts`, `daemon-notices-pane.test.ts`, `notice-process-app.test.ts`), for a file put in place by a rename (`notice-program.test.ts` and the port in this file), or for the end of the process that wrote it (`notice-program.test.ts`, `daemon-client.test.ts`). So no other line changed.
+location: `apps/desktop/test/notices-with-no-window.test.ts`
+```
+
 ## Confirmations
 
 ```aicd
