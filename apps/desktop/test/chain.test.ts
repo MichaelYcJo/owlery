@@ -22,6 +22,7 @@ import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/car
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
+import type { StageQuestion } from "../src/daemon/decision-record-text";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import type { LapsedPath } from "../src/daemon/commit-reads";
@@ -34,7 +35,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -70,6 +71,16 @@ describe("the step a chain owes", () => {
     for (const rounds of [[], [round(1, closedRecord(1, `${A} against main`, { 1: null }))], [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))]]) {
       expect(stepOwed({ ...NOTHING, rounds, openQuestion: true, reversals: [REVERSAL] })).toEqual({ is: "parked" });
     }
+  });
+
+  it("is the ruling where the head's record holds a stage's question with no ruling, before the park and every other step, on the questions of the stage that asked the first of them alone (#1969, Q3)", () => {
+    const asked = (id: number, stage: StageQuestion["at"]["stage"], number: number): StageQuestion => ({ id, asks: `Question ${String(id)}?`, grounds: "The frame names none.", by: stage === "round" ? "proofer" : "crafter", at: { stage, number }, options: [], default: null, line: 5 });
+    const unruledQuestions = [asked(2, "round", 1), asked(3, "fix-pass", 1), asked(5, "round", 2), asked(6, "round", 1)];
+    const step = { is: "ruling", at: { stage: "round", number: 1 }, asks: [unruledQuestions[0], unruledQuestions[3]] };
+    for (const more of [{}, { openQuestion: true }, { left: { judged: null } }, { planning: "framer" as const }, { rounds: [round(1, closedRecord(1, `${A} against main`, { 1: null }))], reversals: [REVERSAL] }]) {
+      expect(stepOwed({ ...NOTHING, ...more, unruledQuestions }), JSON.stringify(more)).toEqual(step);
+    }
+    expect(stepOwed({ ...NOTHING, unruledQuestions: unruledQuestions.slice(1) })).toMatchObject({ at: { stage: "fix-pass", number: 1 }, asks: [{ id: 3 }] });
   });
 
   it("is a fix pass on the last record where it holds a finding with no close block, with the numbers of the open ones and the reversals that stand", () => {

@@ -11,12 +11,14 @@
 // the work item's record says why, and the stage runs again. The chain's run
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`) calls it at the top of
 // each turn, before it commits or reads anything else of the work item.
-// Nothing here starts a session but through the ruling the run hands it.
+// Nothing here starts a session: a question the stage asked is a block of the
+// commit, and the order owes its ruling once that commit stands.
 import { existsSync, lstatSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
-import { COMMENTS_FOLDER, CUT_STAGE_SUBJECT, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, MERGES_FOLDER, REFUSALS_FILE, ROUTING_TRAILER, frameFoot } from "./chain/record-names";
+import { COMMENTS_FOLDER, CUT_STAGE_SUBJECT, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, MERGES_FOLDER, REFUSALS_FILE, ROUTING_TRAILER, STAGE_QUESTIONS_SUBJECT, frameFoot } from "./chain/record-names";
 import { ChainStop, StageStopped, commitAgainSays, firstRefusal, stageName, stoppedSays } from "./chain/says";
+import { withStageQuestions } from "./chain/stage-questions";
 import { inFolder } from "./chain/step";
 import { withStageReplaced } from "./chain/store";
 import { openComments, readBatchRecord } from "./comment-batch";
@@ -36,7 +38,7 @@ import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
-import { KEPT_KINDS, type KeptCommit, type KeptStage, type KeptThen, dropKeptCommit, markRefused, readKept, writeKept } from "./stage-commit-kept";
+import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, markRefused, readKept, writeKept } from "./stage-commit-kept";
 import { type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
 import { type KeptCopy, copiedFile, copySays, keepCopy, pathSaid, removeCopy, takenBackFolder } from "./taken-back-copies";
 import { gitIn } from "./worktree-git";
@@ -56,8 +58,6 @@ export interface CutActs {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Reads the record of decisions into the daemon's own copy, once the finishing or a take-back wrote it. */
   readsRecord: (held: Held) => void;
-  /** Has the orchestrator rule on the questions the stage asked, in the work item's directory given from the filesystem's root and from the worktree's top. */
-  ruling: (held: Held, directory: string, inside: string, asks: NonNullable<KeptThen["asks"]>) => Promise<void>;
 }
 
 /** Why a kept commit does not stand: it was refused, by git, by a hook, by the limit of one commit or by a write, or something moved under it, so it is not made. */
@@ -74,8 +74,7 @@ interface Unfinished {
  *
  * Where the commit stands, the chain lists the stage as finished, or as
  * failed with the sentence the stage would have failed with, which it then
- * throws as a `StageStopped`, and the questions the stage asked get their
- * ruling. An inspection whose verdict is `withheld` is listed as finished,
+ * throws as a `StageStopped`. An inspection whose verdict is `withheld` is listed as finished,
  * and the chain stops with that verdict's sentence, as after a commit
  * nothing cut. Where it is refused for the first time, as one the daemon's end
  * cut is, it stays kept with the refusal, the chain lists the stage as failed
@@ -92,7 +91,7 @@ interface Unfinished {
  * kept commit is removed, and it gives false, so the stage runs again as the
  * records owe it. The pass on a merge of the base does not run again where
  * the branch holds its merge, which the records owe a round (`tookMerge`), so
- * the questions it asked get their ruling, and it then gives true. A kept
+ * the commit of that decision holds the questions it asked. A kept
  * commit that does not read names nothing to take back: the decision is made
  * of the chain's newest stage where that is one that keeps its commit and has
  * not finished, and otherwise the file is removed and the log says so.
@@ -127,7 +126,12 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const ended = await acts.turnOf(item)(async (): Promise<{ is: "stands" } | { is: "said"; merges: boolean } | (Unfinished & { merges: boolean; copies?: KeptCopy[] })> => {
     const place = acts.placeOf(item, directory);
     const merges = await tookMerge(item.worktree, kept);
-    if (await saysAgain(place, kept)) return { is: "said", merges };
+    if (await saysAgain(place, kept)) {
+      // An earlier build's decision holds none of the questions of a pass whose merge stands, and no later pass asks them.
+      const unasked = merges ? await commitsQuestions(place, kept) : null;
+      if (unasked !== null && !acts.closed()) markRefused(acts.runDir, item.id, kept, unasked.why);
+      return unasked === null ? { is: "said", merges } : { ...unasked, merges };
+    }
     // The kept commit as the finishing leaves it, whose blocks may bear other ids than before (`finishes`).
     let left = kept;
     const keeps = (next: KeptCommit): void => {
@@ -155,23 +159,19 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     // The next session of the stage is told why the last one stopped, from the stage as the chain lists it (`chain/step.ts#failedPass`).
     if (ended.is === "moved") lists(afterFailure(`Owlery took back the commit of its record${copySays(ended.copies ?? [])}, and ${ended.merges ? "the merge it made stays on the branch with no record" : "the stage runs again"}. ${ended.why}`));
     dropKeptCommit(acts.runDir, item.id);
-    // No later pass asks the questions of a pass whose merge stands.
-    if (!ended.merges || kept.then.asks === null) return false;
-    await acts.ruling(held, directory, relative(item.worktree, directory), kept.then.asks);
-    return true;
+    return false;
   }
   if (ended.is === "refused") {
     const failure = commitAgainSays(`the commit of its record was refused: ${ended.why}`);
     lists(failure);
     throw new StageStopped(stoppedSays(kind, round, failure));
   }
-  const { asks, stops } = kept.then;
+  const { stops } = kept.then;
   // A `withheld` verdict is what its inspection came to and no failure of it, and its sentence is the chain's whole one (`stage-records.ts#recordVerdict`).
   const withheld = kind === "inspection";
   lists(stops === null || withheld ? null : afterFailure(stops));
   dropKeptCommit(acts.runDir, item.id);
   if (stops !== null) throw new StageStopped(withheld ? stops : stoppedSays(kind, round, afterFailure(stops)));
-  if (asks !== null) await acts.ruling(held, directory, relative(item.worktree, directory), asks);
   return true;
 }
 
@@ -206,7 +206,8 @@ function textAt(file: string): string | null | undefined {
 /**
  * Makes the kept commit stand in the worktree's turn, and gives null where it
  * does, or why it does not. It stands already where a commit of the branch
- * after the kept head is the kept one (`landed`). Where the branch's head
+ * after the kept head is the kept one (`landed`), and a question of the stage
+ * the branch's head then lacks is committed alone (`commitsQuestions`). Where the branch's head
  * holds the stage's record in another text, the files a commit since the kept
  * head changed are that commit's: Owlery's own text of one goes back to the
  * head's in the worktree, and the paths no commit since holds, with the
@@ -250,7 +251,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
   if (now !== null) throw new ChainStop(now);
   const head = await worktreeHead(worktree);
   const lands = await landed(worktree, kept, head);
-  if (lands === "commit") return null;
+  if (lands === "commit") return commitsQuestions(place, kept);
   // A head that git no longer holds is held by no branch.
   if (lands === null && !(await holdsCommit(worktree, head, kept.head).catch(() => false))) return { is: "moved", why: "The branch no longer holds that commit" };
   const blobs = async (path: string): Promise<(string | null)[]> => Promise.all([kept.head, head].map((commit) => blobIdAt(worktree, commit, path).catch(() => null)));
@@ -316,6 +317,23 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
     return { is: "refused", why: firstWords(error) };
   }
   return null;
+}
+
+/** Commits alone each question of the kept commit's blocks that the branch's head holds in no block (`chain/stage-questions.ts#withStageQuestions`), and gives null where the head then holds each, or why the commit was refused. A commit of this build holds its questions, so only one an earlier build kept, which had them beside its blocks (`stage-commit-kept.ts#keptCommitOf`), leaves any. */
+async function commitsQuestions(place: Place, kept: KeptCommit): Promise<Unfinished | null> {
+  const { worktree, directory } = place;
+  const asked = kept.blocks.flatMap(({ is, text }) => (is === "ask" ? readDecisionRecord(text).stageQuestions : []));
+  const record = join(directory, RECORD_FILE);
+  const committed = (await fileAt(worktree, await worktreeHead(worktree), relative(worktree, record).split("\\").join("/"))) ?? "";
+  if (withStageQuestions(committed, asked) === committed) return null;
+  try {
+    const { before, after } = changedRecord(directory, (text) => withStageQuestions(text, asked));
+    if (after !== before) writeRecordFile(worktree, record, after);
+    await commitsLoose(place, [], STAGE_QUESTIONS_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`]);
+    return null;
+  } catch (error) {
+    return { is: "refused", why: firstWords(error) };
+  }
 }
 
 /** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
@@ -469,7 +487,9 @@ function withoutKept(text: string, committed: string, { blocks, applied }: KeptC
  * round, on line comments or on a failed check, a close of each finding,
  * comment or failure the pass closed, or, where it closed none, each
  * reversal it took in standing `applied`. A pass that closed nothing and took
- * nothing in leaves no record. So a person's own commit of the record, in the
+ * nothing in leaves no record. The questions of a stage that commits no
+ * record (`build-stages.ts#recordBuild`) are recorded where the head holds each
+ * block of their commit. So a person's own commit of the record, in the
  * words they or a hook gave it, counts as the stage's.
  *
  * With no head it reads the worktree's text at `path` in place of the
@@ -491,6 +511,10 @@ async function landed(worktree: string, kept: KeptCommit, head: string | null, p
   for (const { commit } of head === null ? [] : (await lineSubjects(worktree, kept.head, head).catch(() => [])).filter(({ subject }) => subject === kept.subject)) {
     const same = await Promise.all(texts.map(async ({ path: file, after }) => (await fileAt(worktree, commit, file)) === after));
     if (same.every((each) => each)) return "commit";
+  }
+  if (kept.subject === STAGE_QUESTIONS_SUBJECT) {
+    const holds = head === null ? null : ((await fileAt(worktree, head, inside(RECORD_FILE))) ?? "");
+    return holds === null || kept.blocks.every((block) => addedBlockIn(holds, block) !== null) ? "record" : null;
   }
   const gives = texts.find((text) => (cell === null ? text.path !== inside(REFUSALS_FILE) : text.path === cell.path));
   const file = gives?.path ?? inside(`${FRAME_FOLDER}/${DESIGN_FILE}`);

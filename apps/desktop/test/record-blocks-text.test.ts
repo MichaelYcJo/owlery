@@ -6,7 +6,7 @@
 // builds and refuses. The cases that compare the reader with the pull request
 // check's reader in Python stand in `record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { ASK_BLOCK, type Block, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, type Block, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
 
 const F = "```";
 const VERDICT = [`${F}aicd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
@@ -96,6 +96,21 @@ describe("the reader of an aicd block", () => {
     expect(refusal(block(...STEP.slice(0, 5), "state: done"))).toBe("7: `state: done` does not read whole as `state: <value>`: a step's state is `left` or `taken`");
     expect(refusal(block(...STEP.slice(0, 2), "does: Look again.", ...STEP.slice(2)))).toBe("4: a second `does:` line: a step block holds one");
     expect(refusal(block(STEP[0] ?? "", ...STEP.slice(2)))).toBe("1: the step block holds no `does:` line, and it holds one");
+  });
+
+  it("reads a question a stage asked as its id, what it asks, why, the role that asked, the stage it asked at, its options and at most one default, and refuses a role and a stage that ask none, a state, a missing line and a default no option holds (#1969)", () => {
+    const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [STAGE_QUESTION_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const ASK = ["ask: 4", "asks: May the pass rename the file?", "grounds: The frame names it.", "by: crafter", "at: build 1"];
+    const at = (stage: string): string => block(...ASK.slice(0, 4), `at: ${stage}`);
+    for (const stage of ["build 1", "round 12", "fix-pass 3", "fix-pass 0"]) expect(refusal(at(stage)), stage).toBe("");
+    const said = "it names the stage that asked, `build <phase>`, `round <N>` or `fix-pass <N>`, each number whole with no leading zero, and 0 under `fix-pass` alone";
+    for (const stage of ["build 0", "round 0", "round 01", "round", "inspection 1", "build 1 2"]) expect(refusal(at(stage)), stage).toBe(`6: \`at: ${stage}\` does not read whole as \`at: <value>\`: ${said}`);
+    expect(refusal(block(...ASK.slice(0, 3), "by: inspector", "at: round 1"))).toBe("5: `by: inspector` does not read whole as `by: <value>`: it names the role that asked, `crafter` or `proofer`");
+    expect(refusal(block(...ASK, "state: open"))).toBe("7: `state: open` is no field of a stage question block, which takes `ask:`, `asks:`, `grounds:`, `by:`, `at:`, `option:` and `default:`, each written `<key>: <value>`");
+    for (const [index, key] of ["asks:", "grounds:", "by:", "at:"].entries()) expect(refusal(block(...ASK.filter((_, line) => line !== index + 1)))).toBe(`1: the stage question block holds no \`${key}\` line, and it holds one`);
+    expect(refusal(block(...ASK, "option: `yes` It moves.", "option: `no`", "default: `no`"))).toBe("");
+    expect(refusal(block(...ASK, "option: `yes`", "default: `no`"))).toBe("1: `default:` names `no`, and no `option:` line of the block holds that label");
   });
 
   describe("the kinds a stage's answer holds", () => {

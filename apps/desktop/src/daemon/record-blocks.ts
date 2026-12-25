@@ -344,6 +344,28 @@ export const QUESTION_BLOCK = kind(
   },
 );
 
+/**
+ * A question a stage's answer asked, as the record of decisions holds it
+ * until the orchestrator rules on it and after: who asked, `at:` which stage,
+ * a build by its phase, and a round or a fix pass by its round, which is 0
+ * for a pass that ran before any round. It holds no state: its ruling is the
+ * decision or the step whose grounds name it (`chain/stage-questions.ts`).
+ * No check reads it, so the pull request check spells none of it.
+ */
+export const STAGE_QUESTION_BLOCK = kind(
+  "stage question",
+  [
+    ["ask:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+    ["asks:", spec(TEXT, "one", TEXT_SAYS)],
+    ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+    ["by:", spec("crafter|proofer", "one", "it names the role that asked, `crafter` or `proofer`")],
+    ["at:", spec(`(?:build|round) ${ID}|fix-pass (?:0|${ID})`, "one", "it names the stage that asked, `build <phase>`, `round <N>` or `fix-pass <N>`, each number whole with no leading zero, and 0 under `fix-pass` alone")],
+    ["option:", OPTION_SPEC],
+    ["default:", DEFAULT_SPEC],
+  ],
+  brokenOptions,
+);
+
 /** The block of a record whose batch held no question for the person: `batch: none`, and why. No check reads it, so the pull request check spells none of it. */
 export const BATCH_BLOCK = kind("batch", [
   ["batch:", spec("none", "one", "it reads `none`: the batch held no question for the person")],

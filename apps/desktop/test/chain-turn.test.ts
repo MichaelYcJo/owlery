@@ -176,6 +176,7 @@ describe("a turn once the person's change of the route is committed", () => {
 
 /** A step of each kind, as `chain/step.ts#stepOwed` gives it. */
 const STEPS = {
+  ruling: { is: "ruling", at: { stage: "build", number: 1 }, asks: [] },
   parked: { is: "parked" },
   route: { is: "route", built: false },
   frame: { is: "frame" },
@@ -193,7 +194,7 @@ const STEPS = {
 /** The steps that write a request's batch first, rest on its hold and start its others before their act. */
 const BUILDING = ["build", "comments", "round", "fix-pass", "gate", "inspection", "cleared"] as const;
 /** The steps whose act is a stage. */
-const STAGED = ["frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
+const STAGED = ["ruling", "frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
 
 type ActWith = { accepted?: Error; owed?: boolean; held?: string | null; after?: BuiltAfter | Error };
 const GIVEN: ActGiven = { alone: null, released: false, request: null, takes: null };
@@ -291,7 +292,7 @@ describe("what the step a turn read owes", () => {
 
   it("owes the stage of each other step, the gate's with the module's unchanged guard first, and reads the batch and the hold only at a step that builds", async () => {
     for (const step of STAGED) {
-      expect(await acted(STEPS[step], { request: 4 }), step).toEqual([{ is: "runs", step: STEPS[step], starts: step === "frame" ? null : 4, unchanged: step === "gate" }, step === "frame" ? ["accepted"] : passedReads(step)]);
+      expect(await acted(STEPS[step], { request: 4 }), step).toEqual([{ is: "runs", step: STEPS[step], starts: step === "ruling" || step === "frame" ? null : 4, unchanged: step === "gate" }, step === "ruling" || step === "frame" ? ["accepted"] : passedReads(step)]);
     }
   });
 

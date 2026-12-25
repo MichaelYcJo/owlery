@@ -13,7 +13,7 @@
 // over, and what it does with the judgment, is the chain's.
 import { readFileSync, rmSync } from "node:fs";
 import { basename, join, posix, relative, resolve } from "node:path";
-import { type Ask, type StageRefusals, asksOf, blocksOf } from "./chain/answers";
+import { type StageRefusals, blocksOf } from "./chain/answers";
 import { type StagePrompt, TAKES_NO_UNMERGED_WORK, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, MERGES_FOLDER, mergeFile, mergeNumber, mergePassSubject } from "./chain/record-names";
 import { ChainStop, listedWords } from "./chain/says";
@@ -26,7 +26,6 @@ import { type MergeAccount, accountFault, accountOf, mergeRecordText } from "./m
 import { type PathSides, mergeSides, unmergedPaths } from "./merge-sides";
 import { ACCOUNT_BLOCK, NO_MERGE_BLOCK, field, isSessionId } from "./record-blocks";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
-import { keptThen } from "./stage-commit-kept";
 import type { TakenBase } from "./take-base";
 import { git, gitIn } from "./worktree-git";
 import { underWay } from "./worktree-stands";
@@ -293,13 +292,10 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
  * `stage-commit.ts#CommitKept` that says the chain's next start makes the
  * commit again. Where none is kept, since the run folder took no file, it
  * removes the file it wrote and throws a `ChainStop` that gives git's first
- * words and says that the merge commit stays with no record. What follows the
- * commit is the ruling on the answer's questions under `round`, the round the
- * pass ran under. It gives the
- * record's path from the worktree's top and the questions the answer asks
- * (`chain/answers.ts#asksOf`).
+ * words and says that the merge commit stays with no record. It gives the
+ * record's path from the worktree's top.
  */
-export async function recordMerge(place: Place, merge: HandedMerge, given: { merged: string; account: MergeAccount; answer: string; builtBy: string | null; refused?: StageRefusals; round: number }, inTurn: InTurn = AT_ONCE): Promise<{ path: string; asks: Ask[] }> {
+export async function recordMerge(place: Place, merge: HandedMerge, given: { merged: string; account: MergeAccount; answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ path: string }> {
   const { worktree } = place;
   const directory = directoryOf(place);
   const path = posix.join(directory, MERGES_FOLDER.split("\\").join("/"), mergeFile(merge.number));
@@ -311,11 +307,10 @@ export async function recordMerge(place: Place, merge: HandedMerge, given: { mer
   } catch (error) {
     throw new ChainStop(`Owlery writes no merge record at ${path}: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const asks = asksOf(given.answer);
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], mergePassSubject(merge.number), { texts: [[file, text]], then: keptThen("fix-pass", given.round, asks), refused: given.refused, trailers });
+      await commitRecords(place, [file], mergePassSubject(merge.number), { texts: [[file, text]], refused: given.refused, trailers });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the record as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
@@ -323,5 +318,5 @@ export async function recordMerge(place: Place, merge: HandedMerge, given: { mer
       throw new ChainStop(`${error.message}; Owlery took the merge record back, and the merge commit ${given.merged.slice(0, 7)} stays on the branch with no record`);
     }
   });
-  return { path, asks };
+  return { path };
 }

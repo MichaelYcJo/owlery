@@ -495,6 +495,8 @@ const opened = (...changes: ((text: string) => string)[]): string => changedReco
 const BEFORE = opened(decided, step("crafter"), step(null, "Turn the flag on."));
 const CRAFTERS = "by: crafter\nstate: left\n";
 const inspectors = step("inspector");
+/** The same text as an Owlery opened it before its chain wrote a stage's question into the record. */
+const before1969 = (text: string): string => swapped(text, "one question a stage of its chain asked, ", "");
 
 /** One change of a record's text, the text before it, or null where no commit held one, and the text after: whether the rule takes it with a step of the inspector's added, with none, or not at all. */
 type Change = [name: string, before: string | null, after: string, takes: "adds" | "marks" | null];
@@ -506,8 +508,10 @@ const CHANGES: Change[] = [
   ["a mark and the inspector's step", BEFORE, inspectors(taken(2)(BEFORE)), "adds"],
   ["the inspector's step below a last line with no end", BEFORE.trimEnd(), inspectors(BEFORE.trimEnd()), "adds"],
   ["a record opened with the inspector's step", null, opened(inspectors), "adds"],
-  ["a record an earlier build opened, its blocks named iadd (S11)", null, opened(inspectors).replaceAll("aicd", "iadd"), "adds"],
-  ["a record opened in the first words that name a step (S11)", null, swapped(opened(inspectors).replaceAll("aicd", "iadd"), "one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question.", "one question it was parked with, or one step left for the person."), "adds"],
+  ["a record an earlier build opened, before a stage's question stood in one (#1969)", null, before1969(opened(inspectors)), "adds"],
+  ["a mark in a record an earlier build opened (#1969)", before1969(BEFORE), before1969(taken(2)(BEFORE)), "marks"],
+  ["a record an earlier build opened, its blocks named iadd (S11)", null, before1969(opened(inspectors)).replaceAll("aicd", "iadd"), "adds"],
+  ["a record opened in the first words that name a step (S11)", null, swapped(before1969(opened(inspectors)).replaceAll("aicd", "iadd"), "one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question.", "one question it was parked with, or one step left for the person."), "adds"],
   ["a record opened with a step and nothing above it", null, LEFT, "adds"],
   ["a new record that holds no text", null, "", "marks"],
   ["the last block taken out", inspectors(BEFORE), BEFORE, null],

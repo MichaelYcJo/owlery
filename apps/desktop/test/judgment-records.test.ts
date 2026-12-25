@@ -237,6 +237,16 @@ describe("the record of a ruling on a stage's questions", () => {
     expect(grounds).toEqual(["On the inspector's question of run 3, inspection.md at blob 0123456789ab: It leaves the machine.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Easiest to undo.", "On the inspector's question of run 3, inspection.md at blob 0123456789ab: Neither settles it."]);
   });
 
+  it("opens the grounds of the ruling on a question the record holds with the question's id, a step's and a decision's, and of no other (#1969)", () => {
+    const rulings: Ruling[] = [
+      { question: 1, is: "step", does: "Rotate the key.", how: "In the console.", grounds: "It leaves the machine." },
+      { question: 2, is: "chosen", decided: "The draft store.", grounds: "Easiest to undo.", heavy: null },
+      { question: 3, is: "default", decided: "The old flag.", grounds: "The default.", heavy: null },
+    ];
+    const grounds = rulingRecord(DIRECTORY, "round", 2, rulings, [{ asks: "Who rotates it?", id: 7 }, { asks: "Which store?", id: 9 }, { asks: "Which flag?" }]).writes.map((write) => (write.is === "step" ? write.step.grounds : write.decision.grounds));
+    expect(grounds).toEqual(["On question 7: It leaves the machine.", "On question 9: Easiest to undo.", "The default."]);
+  });
+
   it("commits the record of decisions under the ruling's subject for an inspector's question", () => {
     const { files, subject } = rulingRecord(DIRECTORY, "inspection", 2, [], asks);
     expect({ files, subject }).toEqual({ files: [RECORD], subject: "chore: record the orchestrator's ruling on the inspector's question" });

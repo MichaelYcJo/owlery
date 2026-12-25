@@ -28,6 +28,7 @@ import { atThird, chainsOf } from "./finding-chains";
 import { holdsRuling } from "./inspector-ruling";
 import { convergedOf, foldsOf } from "./judgments";
 import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
+import { unruledQuestions } from "./stage-questions";
 import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
@@ -240,7 +241,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * of decisions is read as the worktree holds it, committed or not, where
  * `decisionsAt` is `worktree`, which is how a chain's run reads it, and as
  * the commit `head` holds it where it is `head`, which is how the inspection
- * at the head is read (`inspection-state.ts`). `Test runner` is read at the
+ * at the head is read (`inspection-state.ts`). The questions of the work
+ * item's stages that have no ruling are read as the commit `head` holds the
+ * record in either case (`Standing.unruledQuestions`). `Test runner` is read at the
  * first base git gives a commit for of the one round 1's record names and
  * then `stored`, the bases the caller holds, in their order
  * (`test-runner.ts#testRunnerAt`), and never at `head`. The inspection sheet
@@ -280,7 +283,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     if (record.target === null) throw new ChainStop(`${path} holds no round block`);
     rounds.push({ round, target: record.target, findings: record.findings });
   }
-  const text = decisionsAt === "head" ? await fileAt(worktree, head, join(from(directory), RECORD_FILE)) : repositoryFileText(join(directory, RECORD_FILE));
+  const worktreeText = decisionsAt === "worktree" ? repositoryFileText(join(directory, RECORD_FILE)) : null;
+  // What a ruling is owed on is read as the head holds the record, whichever copy the rest is read from: a ruling that stands in the worktree alone is still to commit.
+  const headText = await fileAt(worktree, head, join(from(directory), RECORD_FILE));
+  const text = decisionsAt === "worktree" ? worktreeText : headText;
   const decisions = text === null ? null : readDecisionRecord(text);
   // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
   const first = rounds.find(({ round }) => round === 1)?.target.base ?? null;
@@ -390,12 +396,12 @@ export async function standingOf(worktree: string, directory: string, head: stri
     beyond.push({ name: check.name, commit, holds: read.since.every((path) => closingRecord(path, from(directory))) && read.dropped.length === 0, inputUnread: read.input.unread });
   }
   const failures = await failureStandings(worktree, await failuresAt(worktree, head, from(directory)), { head, against, outside: baseHead, directory: from(directory), config, configText, checks, runs: gate.runs });
-  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict, unless the record of decisions the head holds has the ruling, which a commit of something else then carried there. The worktree's copy is not read for it: a ruling that stands there alone is still to commit.
+  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict, unless the record of decisions the head holds has the ruling, which a commit of something else then carried there.
   let unruled = false;
   if (verdict?.is === "undecided") {
     const shared = await sharedCommit(worktree, head, against);
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
-    unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(await fileAt(worktree, head, join(from(directory), RECORD_FILE)), { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
+    unruled = recorded?.subject === VERDICT_SUBJECT && !holdsRuling(headText, { run: inspection.verdicts.length, blob: await blobIdAt(worktree, head, inspectionFile) });
   }
   const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await lapsesSince(worktree, clearedCommit, head, against, from(directory), verdict === undefined ? null : readBaseWord(verdict.base).commit, baseHead) : null;
   if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
@@ -405,6 +411,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
+    unruledQuestions: headText === null ? [] : unruledQuestions(readDecisionRecord(headText)),
     reversals: (decisions?.decisions ?? []).flatMap(({ id, decided, state }) => (state.is === "reversed" ? [{ id, decided, message: state.message }] : [])),
     head,
     base: against,

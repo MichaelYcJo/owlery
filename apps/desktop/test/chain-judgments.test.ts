@@ -316,22 +316,24 @@ describe("a work item's chain", () => {
       expect(started[2]?.prompt).toContain("- Who asks: the crafter, in the fix pass of round 1\n\nIts questions:\n\n1. Which base does the fix start from?\n");
       expect(started[2]?.prompt).toContain("   - Its default: `main`\n2. May the pass push the branch?\n");
       expect(recorded(a.worktree)).toMatchObject({
-        decisions: [{ id: 1, kind: "default", decided: "The fix starts from main.", grounds: "The question's default.", heavy: null, by: "orchestrator", state: { is: "decided" } }],
+        decisions: [{ id: 3, kind: "default", decided: "The fix starts from main.", grounds: "On question 1: The question's default.", heavy: null, by: "orchestrator", state: { is: "decided" } }],
         questions: [],
-        steps: [{ id: 2, does: "Push the branch for the review.", how: "`git push origin HEAD`", grounds: "A push to a branch the person merges leaves the machine.", by: "orchestrator", state: "left" }],
+        steps: [{ id: 4, does: "Push the branch for the review.", how: "`git push origin HEAD`", grounds: "On question 2: A push to a branch the person merges leaves the machine.", by: "orchestrator", state: "left" }],
         refusals: [],
       });
       expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "orchestrator", "crafter", "proofer", "inspector"]);
       expect(started[3]?.prompt).toContain(`- The round record: \`${DIRECTORY}/trail/rounds/round-1.md\`\n- Its open findings: 1\n- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*,`);
       expect(started[3]?.prompt).toContain(`fixes a race or leaves a mutant that survives\n- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
       // The ruling's commit holds the decision and the step, so the second pass read both in a committed record.
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(2)).toEqual(["chore: record review round 1", "chore: record the orchestrator's judgment after round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-      expect(commitsAfterMain(a.worktree)[3]).toEqual(JUDGMENT(1));
-      expect(c.workItem(a.id)?.steps).toMatchObject([{ id: 2, state: "left" }]);
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(2)).toEqual(["chore: record review round 1", "chore: record the fix pass of round 1", "chore: record the orchestrator's judgment after round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+      // The first pass closed nothing, so its commit holds its questions alone.
+      expect(commitsAfterMain(a.worktree)[3]?.paths).toEqual([DECISIONS]);
+      expect(commitsAfterMain(a.worktree)[4]).toEqual(JUDGMENT(1));
+      expect(c.workItem(a.id)?.steps).toMatchObject([{ id: 4, state: "left" }]);
       expect(status(a.worktree)).toEqual([]);
     });
 
-    it("has a build's question ruled on where its stage left no phase record: nothing of the stage is committed and it does not fail, the ruling runs as a stage of round 0 whose prompt names the build of the phase, its decision is committed, and the same phase is built again by a fresh session (scenario 11 of #54)", async () => {
+    it("has a build's question ruled on where its stage left no phase record: its questions alone are committed and it does not fail, the ruling runs as a stage of round 0 whose prompt names the build of the phase, its decision is committed, and the same phase is built again by a fresh session (scenario 11 of #54)", async () => {
       const GREETING = { asks: "Which greeting does part 1 print?", grounds: "The frame names none.", options: [["hello", "The README's."]] as [string, string][], default: "hello" };
       let said = 0;
       const crafterSays = (): string => ((said += 1) === 1 ? `The build met one question.\n\n${askBlock(GREETING)}` : "The phase is built.");
@@ -349,9 +351,9 @@ describe("a work item's chain", () => {
       expect(started.map(({ role }) => role)).toEqual([{ role: "crafter", stage: "build" }, { role: "orchestrator", stage: "judgment" }, { role: "crafter", stage: "build" }, { role: "proofer", stage: "round" }]);
       expect(started[1]?.prompt.split("\n")[0]).toBe(`The judgment during the build of phase 1 of the work item \`${NAME}\`, in its worktree \`${a.worktree}\`. Every path below is from that worktree's top.`);
       expect(started[1]?.prompt).toContain("- Who asks: the crafter, in the build of phase 1\n\nIts question:\n\n1. Which greeting does part 1 print?\n");
-      expect(recorded(a.worktree).decisions).toMatchObject([{ id: 1, kind: "answered", decided: "The frame answers question 1.", by: "orchestrator", state: { is: "decided" } }]);
-      // The asking stage committed nothing: the ruling's commit follows the frame's, and the phase's commits follow the ruling's.
-      expect(git(a.worktree, "log", "--format=%s", `${framed}..HEAD`).trim().split("\n").reverse()).toEqual(["chore: record the orchestrator's judgment during the build of phase 1", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
+      expect(recorded(a.worktree).decisions).toMatchObject([{ id: 2, kind: "answered", decided: "The frame answers question 1.", by: "orchestrator", state: { is: "decided" } }]);
+      // The asking stage committed its question alone: the ruling's commit follows that, and the phase's commits follow the ruling's.
+      expect(git(a.worktree, "log", "--format=%s", `${framed}..HEAD`).trim().split("\n").reverse()).toEqual(["chore: record the questions a stage asked", "chore: record the orchestrator's judgment during the build of phase 1", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
       expect(status(a.worktree)).toEqual([]);
     });
 
@@ -374,10 +376,10 @@ describe("a work item's chain", () => {
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await c.chain(a.id, "rested");
       expect(stagesOf(chain)).toEqual([["build", 1, "finished"], ["ruling", 0, "finished"], ["build", 1, "finished"], ["round", 1, "finished"]]);
-      expect(started[2]?.prompt).toContain(["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/draft.ts`"].join("\n"));
-      expect(recorded(a.worktree).decisions).toMatchObject([{ id: 1, kind: "chosen", decided: "Part 1 prints hello.", heavy: null, by: "orchestrator" }]);
+      expect(started[2]?.prompt).toContain(["These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.", "- `src/draft.ts`"].join("\n"));
+      expect(recorded(a.worktree).decisions).toMatchObject([{ id: 2, kind: "chosen", decided: "Part 1 prints hello.", heavy: null, by: "orchestrator" }]);
       // The ruling's commit is Owlery's within the phase, so the build's check of the records does not read it as the crafter's.
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-5)).toEqual(["chore: record the orchestrator's judgment during the build of phase 1", "feat: keep the draft", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-6)).toEqual(["chore: record the questions a stage asked", "chore: record the orchestrator's judgment during the build of phase 1", "feat: keep the draft", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
       expect(status(a.worktree)).toEqual([]);
     });
 
@@ -417,7 +419,8 @@ describe("a work item's chain", () => {
       const chain = await unruled.c.chain(1, "stopped");
       expect(chain.says).toBe("The ruling after round 1 failed: its answer holds no ruling on question 1: no `aicd` block of it opens with `rules: 1 `.");
       expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["ruling", 1, "failed"]]);
-      expect(existsSync(join(unruled.workItems[0]!.worktree, DECISIONS))).toBe(false);
+      const { stageQuestions, questions, decisions, steps } = recorded(unruled.workItems[0]!.worktree);
+      expect([stageQuestions.map(({ asks }) => asks), questions, decisions, steps]).toEqual([["May it?"], [], [], []]);
     });
 
     it("stops a parked chain that cannot go on once its question is answered, with what refuses the start, and a later start runs it: each state the chain takes holds the daemon's time when it took it, whenever its newest stage ended", async () => {
@@ -568,7 +571,7 @@ describe("a decision whose commit failed", () => {
     expect(round(2, git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-2.md`)).findings.map(({ close }) => [close?.verdict, close?.home])).toEqual([["deferred", "decision 1"]]);
   });
 
-  it("stays in the record where it is the ruling on a proofer's question, which the order asks no more, so the next commit carries it once (#538 round 1, finding 1)", async () => {
+  it("stays in the record where it is the ruling on a proofer's question, and the next start commits it once and asks for no second (#538 round 1, finding 1)", async () => {
     const proofer = (given: { round: number; heading: string; target: string }): string => {
       const found = given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], [`round-${String(given.round - 1)}#1`]);
       return given.round === 2 ? `${askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." })}\n${found}` : found;

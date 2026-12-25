@@ -29,9 +29,12 @@ const INSPECTOR = "inspector";
 
 /** What a record of decisions opens with, in each wording a build that left steps has written (`decision-record.ts#head`): the heading of the work item's directory, a blank line, and one of these lines. `pr-check/lib/left_steps.py#OPENINGS` holds the same. */
 const HEADING = "# Decisions and questions: ";
+const LATEST =
+  "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one question a stage of its chain asked, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.";
 const LATER = (opener: string): string =>
   `Each \`${opener}\` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.`;
 const OPENINGS: readonly string[] = [
+  LATEST,
   LATER("aicd"),
   LATER("iadd"),
   "Each `iadd` block below is one decision made for this work item without asking the person, one question it was parked with, or one step left for the person. A line outside a block is prose.",
