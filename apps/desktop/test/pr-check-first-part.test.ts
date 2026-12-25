@@ -11,14 +11,14 @@ import { world } from "./worlds";
 runsTheCheck(__filename);
 
 const THREAD = "agentory/threads/1-x";
-const PREFIX = "Which prefix the pull request's title takes:";
+const PREFIX = "Which prefix the pull request's title takes";
 /** What a refusal says of the releases, as each refusal of a line the check does not know does. */
 const RELEASES = /\. This check is Owlery \S+'s, and no record of the work item names the release that wrote it\.$/u;
 
 /** A plan whose table of judgments holds the rows given. */
 const plan = (...rows: string[]): string =>
   ["# Plan: x", "", "| Approach | Verdict |", "|---|---|", `| ${PREFIX} | a row of another table |`, "", "## Judgments of the run", "", "| Date | Judgment | Grounds | Judged against |", "|---|---|---|---|", ...rows, ""].join("\n");
-const ROW = `| 2026-12-25 | ${PREFIX} \`fix:\` | it mends | the roadmap |`;
+const ROW = `| 2026-12-25 | ${PREFIX}: \`fix:\` | it mends | the roadmap |`;
 
 /** The closing memo of the rows given, each a block's lines. */
 const memo = (...blocks: string[][]): string => ["# Closing memo: 1-x", "", "## Not verified", "", ...blocks.flatMap((lines) => ["```aicd", ...lines, "```", ""])].join("\n");
@@ -126,6 +126,9 @@ describe("the reason for the title's prefix in the plan", () => {
       expect(ran.exit).toBe(1);
     }
     expect(checked(made, { "frame/plan.md": plan(other, ROW) }).exit).toBe(0);
+    // The words the plugin's releases before 0.53.0 wrote the row in.
+    const older = checked(made, { "frame/plan.md": plan(other, `| 2026-12-02 | ${PREFIX}, and which issues it closes: \`fix:\`; #1 | it mends | the roadmap |`) });
+    expect(older.exit, older.output).toBe(0);
   });
 });
 

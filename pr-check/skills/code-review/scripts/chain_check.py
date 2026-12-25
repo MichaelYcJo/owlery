@@ -153,7 +153,7 @@ not judged (`carried_by`). The arms are eleven:
                 file: each line of `pr.md` is one its form takes
                 (`lib/first_part.py`), `frame/plan.md`, where git carries one,
                 holds a row under `## Judgments of the run` whose `Judgment`
-                cell opens with `Which prefix the pull request's title takes:`,
+                cell opens with `Which prefix the pull request's title takes`,
                 and beside a `Closes` line each open row of `gaps.md`, and what
                 of that memo does not read, is a notice at that line and
                 refuses nothing (`first_part`)

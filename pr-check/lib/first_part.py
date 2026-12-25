@@ -58,7 +58,10 @@ FORM = (
 
 JUDGMENTS = "## Judgments of the run"
 JUDGMENT_CELL = "Judgment"
-PREFIX_OPEN = "Which prefix the pull request's title takes:"
+# No colon: releases of AgenticSeal before 0.53.0 wrote the row as `…title
+# takes, and which issues it closes:`, and no command of theirs held it to one
+# spelling.
+PREFIX_OPEN = "Which prefix the pull request's title takes"
 
 UNVERIFIED = "unverified:"
 ITEM = "item:"
