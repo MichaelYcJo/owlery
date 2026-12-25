@@ -29,7 +29,8 @@ follows states the rule whole.
           line end gains one.
       Where the parent holds no `decisions.md`, the file may open with the
       heading and the prose Owlery opens a new record with (`HEADING`,
-      `OPENINGS`), then hold the addition, and nothing else.
+      `OPENINGS`), then hold the addition, and nothing else. An empty
+      new file is taken too, since it holds no text.
   (c) Where K makes an addition, `inspection.md` of the same directory, a
       regular file, holds at K every verdict block it holds at the parent,
       line for line and in the same order, and exactly one more after them.

@@ -89,11 +89,11 @@ const gatedWith = (made: Made, from: (text: string) => string | Buffer): Made =>
   return { ...made, gate };
 };
 
-/** A branch gated at its head, whose `Check inputs` selects every path for the broad gate, so the gate's arm reads the records too; `holds` writes its record of decisions, or none. */
-const gatedBuild = (holds: ((text: string) => string)[]) => (): Made => {
+/** A branch gated at its head, whose `Check inputs` selects every path for the broad gate, so the gate's arm reads the records too; `holds` writes its record of decisions, or none, and `runner` the base's `Test runner`. */
+const gatedBuild = (holds: ((text: string) => string)[], runner: { "Test runner"?: string } = {}) => (): Made => {
   const made = rootedBuild();
   const { repo } = made;
-  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["."] } }, null, 2)}\n`);
+  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["."] }, ...runner }, null, 2)}\n`);
   commitAll(repo, "chore: the gate reads every path");
   git(repo, "checkout", "--quiet", "-b", "feature");
   write(repo, "x", "x\n");
@@ -111,6 +111,8 @@ const gatedBuild = (holds: ((text: string) => string)[]) => (): Made => {
 const BLOCKS = [decided, step("crafter"), (text: string) => withQuestion(text, { asks: "May the run push?", grounds: "No document says." }), step(null, "Turn the flag on.")];
 /** A record whose question the person has answered, so the daemon's order owes nothing at a cleared head. */
 const held = world(gatedBuild([...BLOCKS, answered]));
+/** The same record as `held`, on a base that names the check of GitHub's that runs the suite, so the inspection is owed on the newest commit outside the closing records. */
+const runs = world(gatedBuild([...BLOCKS, answered], { "Test runner": "suite" }));
 /** The same record with its question open, for a history that answers it. */
 const asked = world(gatedBuild(BLOCKS));
 /** No record of decisions. */
@@ -222,6 +224,13 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
     verdict(left, [step("inspector")], word);
     const owed = [await standing(bare), await standing(left)];
     expect(owed.map((read) => [stepOwed(read), read.inspected])).toEqual(owed.map(() => [expect.objectContaining({ is: "inspection", commit: left.gate, run: 2 }), left.gate]));
+  });
+
+  it.each(["withheld reason: the greeting has no end", "undecided question: does the greeting need an end?"])("where the base names a check in `Test runner`, a verdict that reads `%s` and adds a step leaves the next inspection owed on the commit it read (S3)", async (word) => {
+    const made = await runs.copy(cleanups);
+    verdict(made, [step("inspector")], word);
+    const read = await standing(made);
+    expect([read.testRunner, read.inspected]).toEqual(["suite", made.gate]);
   });
 
   it("where the head's gate record names a commit the repository does not hold, the daemon says the gate is owed after the verdict and its step, and names no change of the record of decisions", async () => {
@@ -500,6 +509,7 @@ const CHANGES: Change[] = [
   ["a record an earlier build opened, its blocks named iadd (S11)", null, opened(inspectors).replaceAll("aicd", "iadd"), "adds"],
   ["a record opened in the first words that name a step (S11)", null, swapped(opened(inspectors).replaceAll("aicd", "iadd"), "one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question.", "one question it was parked with, or one step left for the person."), "adds"],
   ["a record opened with a step and nothing above it", null, LEFT, "adds"],
+  ["a new record that holds no text", null, "", "marks"],
   ["the last block taken out", inspectors(BEFORE), BEFORE, null],
   ["blank lines at the end", BEFORE, `${BEFORE}\n\n`, null],
   ["an end for the last line", BEFORE.trimEnd(), BEFORE, null],

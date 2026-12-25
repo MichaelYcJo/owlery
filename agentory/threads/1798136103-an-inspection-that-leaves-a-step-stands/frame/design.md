@@ -64,7 +64,7 @@ The work changes no flow a user follows. The person presses "Mark taken" as befo
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **When a change of `decisions.md` leaves an inspection standing.** A commit K of the branch changes left steps alone where all of these hold. (a) K has one parent. (b) `decisions.md` of the work item's directory holds at K the text the parent holds, but for one or both of two changes. The first is a mark: in a step block the parent holds, the line `state: left` reads `state: taken` and no other byte differs, for one step or several, whoever left each. The second is an addition after the parent's last line: blank lines and one or more step blocks, each with the one line `by: inspector` and the one line `state: left`. Where the parent holds no `decisions.md`, the heading and the prose Owlery opens a new record with may stand before the first added block, and no other block may. (c) Where K makes an addition, `inspection.md` of the same directory holds at K every verdict block it holds at the parent, in the same order, and exactly one more after them. **For one commit**, `decisions.md` is left out of the paths K changed, as a closing record is. **For a range**, from a commit F to a head, `decisions.md` is left out where each commit of the branch's own after F that changed it is such a K, and no merge after F holds a text of it that differs from its first parent's, and where the line of first parents from the head reaches F and each commit of that line after F, one the base holds among them, meets the same two tests. The second half refuses a merge whose first parent does not hold F, and a decision after the verdict that the base has since taken. Where one of these does not hold, or git does not answer, the file is judged as it is today. A range at whose two ends the file is the same is read as today too, with no question asked of H1. Neither the words of the verdict, a step's id, nor the author, the subject or the trailers of K are read. `decisions.md` is a regular file with its parent's mode, `inspection.md` a regular file, and each text is UTF-8, or K is no such commit. The heading and the prose of a new record are exact: the heading with the directory's name and one of the wordings Owlery has written. A last line with no end may gain one where an addition follows. The docstring of `pr-check/lib/left_steps.py` states the rule whole, and both readers hold to it | The daemon and the pull request check, two programs that must give one answer for one history |
+| H1 | **When a change of `decisions.md` leaves an inspection standing.** A commit K of the branch changes left steps alone where all of these hold. (a) K has one parent. (b) `decisions.md` of the work item's directory holds at K the text the parent holds, but for one or both of two changes. The first is a mark: in a step block the parent holds, the line `state: left` reads `state: taken` and no other byte differs, for one step or several, whoever left each. The second is an addition after the parent's last line: blank lines and one or more step blocks, each with the one line `by: inspector` and the one line `state: left`. Where the parent holds no `decisions.md`, the heading and the prose Owlery opens a new record with may stand before the first added block, and no other block may. An empty new file is taken too, since it holds no text. (c) Where K makes an addition, `inspection.md` of the same directory holds at K every verdict block it holds at the parent, in the same order, and exactly one more after them. **For one commit**, `decisions.md` is left out of the paths K changed, as a closing record is. **For a range**, from a commit F to a head, `decisions.md` is left out where each commit of the branch's own after F that changed it is such a K, and no merge after F holds a text of it that differs from its first parent's, and where the line of first parents from the head reaches F and each commit of that line after F, one the base holds among them, meets the same two tests. The second half refuses a merge whose first parent does not hold F, and a decision after the verdict that the base has since taken. Where one of these does not hold, or git does not answer, the file is judged as it is today. A range at whose two ends the file is the same is read as today too, with no question asked of H1. Neither the words of the verdict, a step's id, nor the author, the subject or the trailers of K are read. `decisions.md` is a regular file with its parent's mode, `inspection.md` a regular file, and each text is UTF-8, or K is no such commit. The heading and the prose of a new record are exact: the heading with the directory's name and one of the wordings Owlery has written. A last line with no end may gain one where an addition follows. The docstring of `pr-check/lib/left_steps.py` states the rule whole, and both readers hold to it | The daemon and the pull request check, two programs that must give one answer for one history |
 
 ## What the daemon could do beyond the issue
 
@@ -134,6 +134,66 @@ The work changes no flow a user follows. The person presses "Mark taken" as befo
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 두 길 모두 끝은 같은 검수이고, 검수 뒤에 커밋이 들어오면 효력을 잃습니다.
   to: 두 길 모두 끝은 같은 검수이고, 검수 뒤에 마감 기록보다 많이 바꾼 커밋이 들어오면 효력을 잃습니다.
+- change
+  file: docs/product.md
+  section: What we promise
+  from: The inspection is bound to one commit, and it lapses if any commit lands after it.
+  to: The inspection is bound to one commit, and it lapses if a later commit changes more than the closing records.
+- change
+  file: docs/product.ko.md
+  section: 무엇을 약속하는가
+  from: 검수는 커밋 하나에 묶이고, 그 뒤에 커밋이 들어오면 효력을 잃습니다.
+  to: 검수는 커밋 하나에 묶이고, 그 뒤에 마감 기록보다 많이 바꾼 커밋이 들어오면 효력을 잃습니다.
+- change
+  file: docs/design.md
+  section: The voice of the window's words
+  from: An inspection binds to one commit and lapses if another lands after it.
+  to: An inspection binds to one commit and lapses if a later one changes more than the closing records.
+- change
+  file: docs/design.ko.md
+  section: 창의 문구가 가진 말투
+  from: An inspection binds to one commit and lapses if another lands after it.
+  to: An inspection binds to one commit and lapses if a later one changes more than the closing records.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: Any other commit that lands after the inspection lapses it.
+  to: A commit of the branch's own that lands after the inspection and changes more than the closing records lapses it.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 검수 뒤에 들어온 그 밖의 커밋은 모두 검수의 효력을 잃게 합니다.
+  to: 검수 뒤에 들어와 마감 기록보다 많이 바꾼 브랜치 자신의 커밋은 검수의 효력을 잃게 합니다.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: and an edit after the inspection lapses it.
+  to: and an edit after the inspection lapses it where that commit changes more than the closing records.
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 검수 뒤의 편집이면 검수가 효력을 잃습니다.
+  to: 검수 뒤의 편집은 그 커밋이 마감 기록보다 많이 바꿨으면 검수의 효력을 잃게 합니다.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: A commit made this way lapses a cleared inspection like any other.
+  to: A commit made this way lapses a cleared inspection where it changes more than the closing records, like any other.
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 이렇게 만든 커밋도 다른 커밋처럼 통과한 검수를 실효시킵니다.
+  to: 이렇게 만든 커밋도 다른 커밋처럼 마감 기록보다 많이 바꿨으면 통과한 검수를 실효시킵니다.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: That commit lapses a cleared inspection like any other, and the file's head offers the new inspection.
+  to: That commit lapses a cleared inspection where it changes more than the closing records, like any other, and the file's head then offers the new inspection.
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 그 커밋은 다른 커밋과 마찬가지로 통과된 검수를 무효로 만들고, 파일의 머리가 새 검수를 내놓습니다.
+  to: 그 커밋은 다른 커밋과 마찬가지로 마감 기록보다 많이 바꿨으면 통과된 검수를 무효로 만들고, 그때 파일의 머리가 새 검수를 내놓습니다.
 
 ## Statements of a rewritten fact
 
@@ -152,6 +212,9 @@ git grep -n -E "only files that may follow|[Tt]he closing records are|touching o
 | `docs/architecture.md` *Code runs the order, the orchestrator judges*, "The records root's `config.json` is always input" | stands: the step counts as a closing record, and closing records are never input |
 | `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, "마감 기록은 결코 입력이 아닙니다" | stands, as its English edition does |
 | `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, each "a commit that lands after the inspection lapses it", and the same sentences of its Korean edition | rewritten: found by phase 3, since the command above prints none of them |
+| `apps/desktop/src/renderer/index.html`, the note under the inspection's words, "lapses if another lands after it", and `docs/design.md` and `docs/design.ko.md` *The voice of the window's words*, which quote it | rewritten: found by review round 1 |
+| `docs/product.md` *What we promise*, "it lapses if any commit lands after it", and the same sentence of its Korean edition | rewritten: found by review round 1 |
+| `docs/product.md` *The inspection*, "Any other commit that lands after the inspection lapses it", and the sentences of *File explorer and editor* on a person's edit, on a commit from the Changes tab and on a save, with the same sentences of its Korean edition | rewritten: found by fix pass 1, since a commit of marks alone can be made in each of those ways |
 | `README.md` and `README.ko.md`, "A commit pushed after the inspection lapses it" | rewritten: found by phase 3, as the row above |
 | `docs/product.md` *File explorer and editor*, "The closing records of a work item, which no reading" | stands: it speaks of the files the window does not save, which stay the same |
 | `docs/product.ko.md` *파일 탐색기와 편집기*, the sentence on the closing records | stands, as its English edition does |
