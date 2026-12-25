@@ -1,0 +1,152 @@
+# Design: a role session reads no credential file
+
+The tree as read at `fefd26a747f5a1c7ea6badad95fa4b8de10e85e9`.
+
+## Scope
+
+In:
+
+1. **The places where a person's credentials stand, as one list.** It is a new subject, and it lives in `apps/desktop/src/daemon/credential-places.ts`: groups 1 to 3 of H1, taken against a home. The daemon gives them to every role's launch beside the run folder (H2), so each pair's commands are refused every read in them (C1 to C4, C10).
+2. **Claude Code's own places.** They are group 4 of H1, which only the Claude adapter can name, since it alone knows the session's config folder. They live in `apps/desktop/src/daemon/adapters/claude-login-places.ts`, and the adapter adds them to the reads its launch refuses. Each command still starts from the shell snapshot (C5).
+3. **The head of a role session says so.** It tells the role that the system refuses its commands' reads of the person's credential places, in a sentence of its own after the sentence on writes (C9).
+4. **A run on the real path shows it.** The second case of `apps/desktop/test/role-session.test.ts`, which the `role:refusal` scripts start, puts stand-ins into the case's own home and has a command and the file tools read them (C1, C6, C7, C8).
+5. **The documents state the list** (`## Rule changes`), and a case reads both editions for each place of H1.
+
+Out, each with why:
+
+- **A setting by which a person gives a place back to a repository's role sessions.** A role session reaches no host (`frame/grounding.md` F4), so a login for a host serves no command of it, and no build was met that needs one. C9 and the document say what the person does. `## What the daemon could do beyond the issue` holds the setting.
+- **Refusing every read of the home outside the session's folders.** It is the whole answer where a list is a sample, and it breaks every session whose tools stand under the home (`frame/grounding.md` *Alternatives dropped*). `## What the daemon could do beyond the issue` holds it.
+- **The other services that listen on the loopback**, which the issue's first comment names. Claude Code's sandbox opens every port of the loopback or none (`frame/grounding.md` F2), and a role's tests start servers there. The document's sentence on them stays.
+- **An item the system's keychain service hands a command without a read of the folder.** No setting of Claude Code's sandbox refuses that service (F2). The document says that it is not known (`## Rule changes`), which the issue's second comment takes as an answer.
+- **A credential file inside the worktree**, such as an `.env`. It is the repository's own content, which a role reads to do its work.
+- **A platform other than macOS.** No role session has run on one.
+- **What a role session's file tools and commands write.** It is #469's.
+
+## User scenarios & acceptance *(mandatory)*
+
+"A place" is a place of H1, and "refused" is the system's refusal of a read, `Operation not permitted` on macOS.
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| C1. A command reads a credential | Given a role session of any pair of the protocol, when a command of it reads a file in a place, lists a place that is a folder or reads a place that is a file, then the read is refused. | A case over every pair holds that the launch names each place among the reads it refuses. The run of *Scope* item 4 holds the refusal for a stand-in in a place of each group. |
+| C2. A place is a link | Given a place that is a symbolic link, when a command reads through it, then the read is refused where the link leads. A link whose target does not stand is named by its own path. | A case with a linked place in a home of the case's own. |
+| C3. A place does not stand at the start | Given a place that does not stand when the session starts, when a command makes it and reads it, then the read is refused. | A case holds that the launch names the place by its path under the home. |
+| C4. A place holds the session's own folders | Given a worktree or a repository's git folder that stands inside a place, when the session starts, then its commands still read that worktree and that git folder, and the rest of the place stays refused. | A case with a worktree under a place of a home of the case's own. |
+| C5. A command starts from the shell snapshot | Given a session under System default, under an account whose folder the person handed over, or under an account folder Owlery made, whose `shell-snapshots` is a link into the person's own config folder, when a command starts, then it runs a function the person's shell setup defines. | The run of *Scope* item 4 for a config folder that holds the snapshots. For the linked folder, one run the build makes with the same stand-in model, as `docs/architecture.md` *Agent adapters* says the scripts do not repeat it. |
+| C6. A file tool reads a credential | Given a role session, when `Read`, `Grep` or `Glob` names a file of a place, by its path or through a link that stands in a folder of the session, then Claude Code asks the daemon and the daemon refuses the call by the role's rule. | The run of *Scope* item 4, for a stand-in under the home and for one in the session's config folder. |
+| C7. A command asks for a keychain item | Given a keychain file under `Library/Keychains` of the home that holds an item, when a command asks the system's `security` tool for that item, then it is given no secret. | The run of *Scope* item 4, with a keychain the case makes in its own home and names by its path. |
+| C8. Ordinary commands still run | Given the places refused, when a crafter's command adds and commits a file of the worktree, then the commit is made. A package manager that cannot read its user config goes on without it. | The crafter's legs of the run of *Scope* item 4, which commit already. `frame/grounding.md` F7 for the package manager. |
+| C9. A role is told | Given a role session, when it starts, then its head says that the system refuses its commands' reads of the person's credential places, and that a step that needs one is named in its report. | A case on the head's text for each pair. |
+| C10. The home cannot be read | Given a home whose real path the system does not give, when a session starts, then the places are named under the home as it is written, and the session starts. Where the daemon has no run folder, the places are named all the same. | A case with a home that does not stand. |
+| C11. An earlier build's session | Given a role session an earlier build started, when the update lands, then that session keeps its launch until it ends. No stored format changes. | By reading: the places reach a session in its launch's arguments alone. |
+
+Two sessions at once share nothing of this: the list is a constant, and each launch names its own places. A session that is cut leaves nothing of it behind.
+
+## User flow
+
+The work changes no flow a user follows in the window.
+
+## What the daemon could do beyond the issue
+
+- **Refuse a role's commands every read of the home outside the session's folders, and give back the folders the person's tools stand in.** A list of credential places is a sample: a login kept at a place the list does not name stays readable, and what a command prints reaches the records the daemon commits and pushes. Claude Code names a setting for it from 2.1.257 on. The daemon sees each repository's setup command and the login shell's `PATH`, so it could measure which folders a session's commands open and give those back. It needs that measurement first, since on the machine of this frame `node`, `npm` and `pnpm` stand under the home (`frame/grounding.md` F12).
+- **A setting by which a person gives one place back to one repository's role sessions.** It answers a build that signs with a key of the person's. It adds a field of the repository's settings, a message of the protocol and a control in the window.
+- **Name on the work item's line the place a command was refused.** The daemon reads each tool result of a session, so it could say "a command of the crafter was refused a read of `.npmrc`" where the role's report is all a person has today. It reads a refusal from a tool's words, so it can tell and never block.
+
+## Data & interfaces
+
+| # | Handover | Read by |
+|---|---|---|
+| H1 | The places, each a path under the person's home. **Group 1**, the places Claude Code's own sandbox hides from 2.1.341 on: `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.okta`, `.vault-token`, `.terraform.d/credentials.tfrc.json`, `.terraformrc`. **Group 2**, the logins that sandbox leaves readable for commands that reach a host: `.kube`, `.docker/config.json`, `.npmrc`, `.config/gh`, `.netrc`, `.git-credentials`, `.config/git/credentials`. **Group 3**: `Library/Keychains`. **Group 4**, Claude Code's own: `.claude.json` of the home, the `.claude` folder of the home, and the session's config folder wherever it stands; each of the two folders whole but its `shell-snapshots`. The home is the one the session's environment names as `HOME`, and the system's own for the user where it names none. | Phase 2, for its stand-ins and for the documents. A person, in `docs/architecture.md` *Agent adapters*. #469's frame, for the shape of `frame/plan.md` *Overlap with the release*. |
+| H2 | Groups 1 to 3 reach an adapter as absolute paths in `unread` of `commands` of `apps/desktop/src/daemon/adapters/adapter.ts#RoleStart`, beside the run folder, for every pair. A place is named by its real path where it stands and by its path under the home's real path where it does not. Group 4 is added by the Claude adapter and is no part of `unread`. Where a place holds the worktree or the repository's git folder, the launch gives those two back. | Phase 2, whose run stands on the launch. An adapter that launches a role. #469's frame. |
+
+## Rule changes
+
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: The rest of that config folder stays refused, its `.claude.json` among it.
+  to: The rest of that config folder stays refused, its `.claude.json` among it, as every config folder is wherever it stands, by the places below.
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: On macOS the CLI keeps the account's login in the Keychain, which the refused read does not hold: a sandboxed command reached the Keychain service on Claude Code 2.1.332 and 2.1.329 (2026-11-27), and whether it reads a login there was not run.
+  to: On macOS the CLI keeps the account's login in the Keychain, whose items stand in files under `Library/Keychains` of the person's home, one of the places below. A command that is refused that folder is given no item of a keychain file in it, which `pnpm run role:refusal` tries with a keychain of the case's own. No run read the person's own login item, since that would read the credential, so whether the system's keychain service hands a command an item without a read of that folder is not known.
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: A command still reads the person's other files, and reaches every other service that listens on the loopback.
+  to: Every role's commands are also refused each read in the places where a person's credentials stand, each a path under the person's home. The places Claude Code's own sandbox hides from version 2.1.341 on are `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.okta`, `.vault-token`, `.terraform.d/credentials.tfrc.json` and `.terraformrc` (Claude Code's sandbox reference, read 2026-12-25), and the launch names them itself, because the versions before that one are supported. The places `.kube`, `.docker/config.json`, `.npmrc`, `.config/gh`, `.netrc`, `.git-credentials` and `.config/git/credentials` hold the logins of a cluster, of a container registry, of a package registry, of GitHub's CLI and of git over HTTPS. That reference leaves them readable because everyday commands use them, and a role session's command reaches no host, so none of them serves it. `Library/Keychains` holds the keychain files. Claude Code's own are `.claude.json` of the home, the `.claude` folder of the home and the session's config folder, each folder but its `shell-snapshots`. A place that is a link is refused where it leads, and the worktree and the repository's git folder are given back where a place holds them. A role whose step needs one of these files says so in its report, and the person runs that step in a terminal of their own, where no sandbox of Owlery's holds it. `pnpm run role:refusal` and the scripts beside it try a command's read and the file tools' reads of a stand-in in such a place. A credential kept anywhere else stays readable to a command, and a command still reaches every other service that listens on the loopback.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: 그 설정 폴더의 나머지는 `.claude.json`을 포함해 여전히 읽지 못합니다.
+  to: 그 설정 폴더의 나머지는 `.claude.json`을 포함해 여전히 읽지 못합니다. 설정 폴더는 어디에 있든 아래에 적은 곳에 들어 있어 똑같이 읽지 못합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: macOS에서 CLI는 계정의 로그인을 키체인에 두며, 거절된 읽기는 키체인을 막지 않습니다. 샌드박스 안의 명령은 Claude Code 2.1.332와 2.1.329에서 키체인 서비스에 닿았고(2026-11-27), 거기서 로그인을 읽는지는 돌려 보지 않았습니다.
+  to: macOS에서 CLI는 계정의 로그인을 키체인에 두고, 키체인의 항목은 사람의 홈 아래 `Library/Keychains`에 있는 파일에 들어 있으며, 이 폴더는 아래에 적은 곳 가운데 하나입니다. 이 폴더를 읽지 못하는 명령은 그 안의 키체인 파일에 든 항목을 받지 못하고, `pnpm run role:refusal`이 케이스가 만든 키체인으로 이를 시도합니다. 사람의 실제 로그인 항목은 읽어 보지 않았습니다. 읽으면 자격 증명을 읽게 되기 때문입니다. 그래서 시스템의 키체인 서비스가 그 폴더를 읽지 않고도 명령에 항목을 건네는지는 알지 못합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: 명령은 사람의 다른 파일을 여전히 읽을 수 있고, 루프백에서 듣는 다른 서비스에도 모두 닿습니다.
+  to: 어느 역할의 명령이든 사람의 자격 증명이 있는 곳도 읽지 못합니다. 이곳들은 모두 사람의 홈 아래의 경로입니다. Claude Code 자신의 샌드박스가 2.1.341 버전부터 가리는 곳은 `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.okta`, `.vault-token`, `.terraform.d/credentials.tfrc.json`, `.terraformrc`이고(Claude Code의 샌드박스 참조 문서, 2026-12-25에 읽음), 그보다 앞선 버전도 지원하므로 실행이 이곳들을 직접 밝힙니다. `.kube`, `.docker/config.json`, `.npmrc`, `.config/gh`, `.netrc`, `.git-credentials`, `.config/git/credentials`에는 클러스터, 컨테이너 레지스트리, 패키지 레지스트리, GitHub CLI, HTTPS로 쓰는 git의 로그인이 있습니다. 그 참조 문서는 평소 쓰는 명령이 이 파일들을 쓴다는 이유로 읽을 수 있게 남겨 두지만, 역할 세션의 명령은 어느 호스트에도 닿지 못하므로 이 파일들을 쓸 일이 없습니다. `Library/Keychains`에는 키체인 파일이 있습니다. Claude Code 자신의 것은 홈의 `.claude.json`, 홈의 `.claude` 폴더, 세션의 설정 폴더이고, 두 폴더에서는 `shell-snapshots`만 읽을 수 있습니다. 링크인 곳은 링크가 가리키는 곳에서 읽지 못하고, 워크트리나 저장소의 git 폴더가 이런 곳 안에 있으면 그 둘은 다시 읽을 수 있게 해 줍니다. 이 파일 가운데 하나가 필요한 단계를 만난 역할은 보고에 그 단계를 적고, 사람은 그 단계를 자기 터미널에서 돌립니다. 거기에는 Owlery의 샌드박스가 걸리지 않습니다. `pnpm run role:refusal`과 그 옆의 스크립트들이 이런 곳에 둔 대역 파일을 명령으로 읽는 것과 파일 도구로 읽는 것을 시도합니다. 다른 곳에 둔 자격 증명은 명령이 여전히 읽을 수 있고, 명령은 루프백에서 듣는 다른 서비스에도 여전히 모두 닿습니다.
+
+## Statements of a rewritten fact
+
+### R1 What a role session's commands are refused the reading of
+
+*Scope* items 1 and 2, with H1 and H2: the reads a launch refuses were the daemon's run folder alone, and now hold the places.
+
+```
+git grep -n -e 'denyRead' -e 'unread' -- apps/desktop/src/daemon/role-grants.ts apps/desktop/src/daemon/daemon-role-sessions.ts apps/desktop/src/daemon/adapters/adapter.ts apps/desktop/src/daemon/adapters/claude.ts apps/desktop/src/daemon/adapters/claude-roles.ts apps/desktop/test/daemon-role-sessions.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/role-grants.test.ts apps/desktop/test/role-session.test.ts apps/desktop/test/role-session-cases.ts
+git grep -n -e 'other files, and reaches' -e 'stays refused' -e 'reads in the daemon' -e 'back nothing a command' -e '다른 파일을 여전히' -e '여전히 읽지 못합니다' -- docs apps/desktop/src/daemon/adapters/claude.ts
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md` *Agent adapters* "A command still reads the person's other files" | rewritten |
+| `docs/architecture.ko.md` *에이전트 어댑터* "명령은 사람의 다른 파일을 여전히" | rewritten |
+| `docs/architecture.md` *Agent adapters* "The rest of that config folder stays refused" | rewritten |
+| `docs/architecture.ko.md` *에이전트 어댑터* "그 설정 폴더의 나머지는" | rewritten |
+| `docs/architecture.md` *Role sessions run detached from the user's environment* "Writes of a command outside the role's place, its reads in the daemon's run folder" | stands: the row says what the launch's own sandbox block takes out and what a run showed, and the run folder's reads are refused as before |
+| `apps/desktop/src/daemon/role-grants.ts` "The places a role session's commands write in and are refused, by the role's grant" | rewritten: it names the run folder as what the commands may not read |
+| `apps/desktop/src/daemon/role-grants.ts` "The places a role session's commands may write in, are refused, and may not read" | stands: it names no place |
+| `apps/desktop/src/daemon/daemon-role-sessions.ts` "Every role's commands read no file of the run folder" | rewritten |
+| `apps/desktop/src/daemon/adapters/adapter.ts` "`commands`, which the daemon gives with every role" | stands: it says an adapter refuses every read in the `unread` folders, whichever they are |
+| `apps/desktop/src/daemon/adapters/claude.ts` "they read no file of `sandbox.denyRead` but in `sandbox.allowRead`" | rewritten: it gives the daemon's port and token as what is kept |
+| `apps/desktop/src/daemon/adapters/claude.ts` "A command reads no file of `denyRead`, which holds the daemon's run folder" | rewritten |
+| `apps/desktop/src/daemon/adapters/claude.ts` "They read no file of the folders `commands` names unread" | stands: the scratch folder and the shell snapshots are still what is given back |
+| `apps/desktop/src/daemon/adapters/claude.ts` "back nothing a command was refused", the end of the sentence on a config folder outside the run folder | rewritten |
+| `apps/desktop/src/daemon/adapters/claude.ts` "of the config folder stays refused, its `.claude.json` among it" | stands |
+| `apps/desktop/test/daemon-role-sessions.test.ts` "const unread = [realpathSync(runDir)];" | rewritten |
+| `apps/desktop/test/claude-role-launch.test.ts` "bounds each role's commands to the places it was given", its expected `denyRead` | rewritten |
+| `apps/desktop/test/claude-role-launch.test.ts`, each expectation that opens "expect(readFileSync(join(folder, \"args\")" | rewritten where the launch it expects states the reads the adapter refuses |
+| `apps/desktop/test/claude-role-launch.test.ts` "The places a case's role launch is given for its commands" | stands: a helper that names no read |
+| `apps/desktop/test/role-grants.test.ts`, the case that gives `unread: ["/run"]` | stands: the grant's places pass on what they are given |
+
+### R2 Whether a command reaches a login in the Keychain
+
+The second item of `## Rule changes` for each edition, with group 3 of H1.
+
+```
+git grep -n -i -e 'keychain' -e '키체인' -- docs/architecture.md docs/architecture.ko.md apps/desktop/src/daemon
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md` *Agent adapters* "On macOS the CLI keeps the account's login in the Keychain, which the refused read does not hold" | rewritten |
+| `docs/architecture.ko.md` *에이전트 어댑터* "macOS에서 CLI는 계정의 로그인을 키체인에 두며" | rewritten |
+| `apps/desktop/src/daemon/adapters/claude.ts` "CLI keeps the login in the Keychain, which no read of" | rewritten |
+| `docs/architecture.md` *Authentication of the Claude adapter* "Owlery reads no credential file and no Keychain entry", with the same of `docs/architecture.ko.md` | stands: it is about what Owlery's own code reads |
+| `docs/architecture.md` *Reading usage limits* "The app could read the user's login token", with the same of `docs/architecture.ko.md` | stands: it is about what Owlery's own code reads |
+| `docs/architecture.md` *Role sessions run detached from the user's environment* "**`--bare` is not used.**", with the same of `docs/architecture.ko.md` | stands: it is about what the CLI reads |
+| `docs/architecture.md` *State lives in three places* "The CLI keeps its own state in such a folder", with the same of `docs/architecture.ko.md` | stands: it says where the login is kept |
+| `docs/architecture.md` *Connecting from outside: phones and other machines* "The phone keeps its keys in the Keychain", with the same of `docs/architecture.ko.md` | stands: it is the phone's keychain |
+
+## Removes
+
+- nothing
+  why: the work adds places to the reads a launch refuses, and takes no unit, case, rule or copy out of the tree; the statements it rewrites are those of `## Statements of a rewritten fact`.
+
+Framed 2026-12-25 by framer, before the build.
