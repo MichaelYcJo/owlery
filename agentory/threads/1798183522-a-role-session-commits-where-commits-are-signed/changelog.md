@@ -1,4 +1,4 @@
-# Changelog: a role session commits where your git signs commits
+# Changelog: the chain's agents commit where your git signs commits
 
 Issue #2008: where your git settings sign every commit, a chain stopped at the first commit its agent made. Owlery keeps your signing key, and the program that holds it, away from the chain's agents, so git could sign nothing and made no commit.
 
