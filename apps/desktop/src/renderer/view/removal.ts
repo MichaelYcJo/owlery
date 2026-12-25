@@ -84,14 +84,15 @@ const ROLE_STAGE_SAYS: Record<PairKey, string> = {
 };
 
 /**
- * The words that name a headless session of `workItem` where the window
- * lists it outside the daemon's chain's own list: the stage of the work
- * item's chain the session runs, as in "Proofer, round 2"; where the chain
- * holds no stage of it, as between the `machine` that queues a stage and
- * the `inbox` that carries it, its role and stage, as in "Proofer, round";
+ * The words that name a headless session of `workItem` wherever the window
+ * lists it: the stage of the work item's chain the session runs, as in
+ * "Proofer, round 2"; where the chain holds no stage of it, as between the
+ * `machine` that queues a stage and the `inbox` that carries it, its role
+ * and stage, as in "Proofer, round";
  * and for a session with no role, which only a daemon before release 0.0.5
- * started, its number, as in "Session 3". It is never the prompt, which is
- * the stage's whole prompt.
+ * started, its number, as in "Session 3". It is never the prompt, which can
+ * be a stage's whole prompt. The list of the daemon's chain alone names a
+ * session with no role by its prompt (./facts, `headlessLines`).
  */
 export function sessionName(info: HeadlessInfo, workItem: WorkItem | undefined): string {
   const stage = workItem ? chainOf(workItem)?.stages.find((each) => each.headlessId === info.id) : undefined;
