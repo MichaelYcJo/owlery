@@ -31,6 +31,12 @@ The case that exists runs for a folder that came back. Run for a folder that sta
   });
 ```
 
+```aicd
+verdict: fixed 8c71b6c2f8a075d482c32b7b11af8e0f6f485a5e
+answer: the case of the `ready` runs for a folder that came back and for one that stayed away, and waits until both clients are told; no source changed. `agentic mutate` over `test/daemon-reads-branches.test.ts` printed "2 mutants, 2 red, 0 SURVIVED": with `toEvery` in place of `toOne` before the `ready` the run "stayed away" alone failed, and with that call removed the run "came back" alone failed. `trail/phases/phase-1.md` quotes the case's title as it stood at f3631c146, the commit of its run, and stays as it reads.
+location: `apps/desktop/test/daemon-reads-branches.test.ts`
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. Both items of the reopening's *Done when* hold. What is kept is written at the three sends of the lists alone, `apps/desktop/src/daemon/daemon-clients.ts:274`, `:307` and `:375`, and composing a work item writes nothing (`apps/desktop/src/daemon/daemon-work-items.ts#handHeldNow`). The round put the fault back, with `looked` keeping what it composed, and both runs of the `looked` case failed.
