@@ -529,6 +529,12 @@ describe("a stage whose record the branch holds in another text", () => {
     const made = failed();
     await expect(made.finish()).rejects.toThrow("The fix pass of round 1 failed: the worktree holds a loose file.");
     expect([commits(made).slice(1), asked(made), marks(made), readKept(made.runDir, 1)]).toEqual([[[FAILED_STAGE_SUBJECT, [DECISIONS]]], [QUESTION.asks], 1, { is: "none" }]);
+    // The chain stopped with that failure already, whatever clause of a copy its stage took since, so a start since then goes on and keeps the stage as it is listed.
+    for (const clause of ["", "; Owlery took back its merge of main, and kept a copy"]) {
+      const said = failed();
+      said.state.chain = { stages: [{ ...STAGE, failure: `the worktree holds a loose file${clause}` }] } as Chain;
+      expect([await said.finish(), commits(said).slice(1), said.state.chain.stages.at(-1)?.endedAt, readKept(said.runDir, 1)]).toEqual([false, [[FAILED_STAGE_SUBJECT, [DECISIONS]]], 6, { is: "none" }]);
+    }
     const held = failed();
     git(held.repo, "commit", "--quiet", "--amend", "-m", "docs: by hand", "--", DECISIONS);
     await expect(held.finish()).rejects.toThrow("the worktree holds a loose file");

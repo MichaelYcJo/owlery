@@ -16,9 +16,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
+import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { asksInRoundOne, askBlock, builds, clean, fixes, framedForBuild, noted, planOf, roles, type CrafterWork } from "./chain-roles";
 import { client, standing } from "./chain-run";
-import { type Cleanups, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
+import { type Cleanups, NOW, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
@@ -58,6 +59,10 @@ const buildsWith = (crafter: CrafterWork): Cut => ({ is: "build", given: { proof
 const askedIn = (text: string): string[] => readDecisionRecord(text).stageQuestions.map(({ asks }) => asks);
 const asked = (worktree: string): string[] => askedIn(git(worktree, "show", `HEAD:${DECISIONS}`));
 const loose = (worktree: string): string => readFileSync(join(worktree, DECISIONS), "utf8");
+/** Writes a decision of a session's own into the worktree's record. */
+function ownDecision(worktree: string): void {
+  writeFileSync(join(worktree, DECISIONS), withDecision(existsSync(join(worktree, DECISIONS)) ? loose(worktree) : "", { kind: "chosen", decided: "The session's own.", grounds: "It wrote it.", by: "crafter" }));
+}
 /** The id each ruling at the head names. */
 const ruled = (worktree: string): string[] => {
   const { decisions, steps } = recorded(worktree);
@@ -145,7 +150,7 @@ describe("the questions of a stage that failed (#2009)", () => {
     }
   });
 
-  it("stay kept where the worktree stands on another branch as the stage ends, and are committed by the next start, whatever became of the worktree's record (S6)", async () => {
+  it("stay kept where the worktree stands on another branch as the stage ends, and are committed by the next start, which rules on them and goes on, whatever became of the worktree's record (S6)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { c, runDir, worktree, starts } = await upTo(passes(inTurn((cwd, prompt) => (git(cwd, "switch", "--quiet", "--create", "aside"), leavesLoose(() => "")(cwd, prompt)), fixes)));
     const branch = git(worktree, "branch", "--show-current").trim();
@@ -156,20 +161,55 @@ describe("the questions of a stage that failed (#2009)", () => {
     git(worktree, "clean", "--quiet", "-fd");
     git(worktree, "switch", "--quiet", branch);
     expect(await c.startChain(1)).toBe("done");
-    await c.until(() => (alone(worktree).length > 0 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined));
-    expect([c.workItem(1)?.chain?.says, asked(worktree), existsSync(keptAt(runDir))]).toEqual([stopped.says, [STORE], false]);
+    expect((await next(c, stopped.stages.length)).slice(0, 2)).toEqual(["ruling finished", "fix-pass finished"]);
+    expect([alone(worktree), asked(worktree), ruled(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], ["1"], false]);
+  });
+
+  it("stay kept where the stage left a merge under way, and are committed by the next start once the person took the merge back (S6)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const merges: CrafterWork = (cwd) => {
+      git(cwd, "branch", "aside", "HEAD~1");
+      git(cwd, "switch", "--quiet", "aside");
+      write(cwd, "aside.txt", "beside\n");
+      git(cwd, "add", "aside.txt");
+      git(cwd, "commit", "--quiet", "-m", "feat: beside");
+      git(cwd, "switch", "--quiet", "-");
+      git(cwd, "merge", "--quiet", "--no-commit", "--no-ff", "aside");
+      return ASKS;
+    };
+    const { c, runDir, worktree, starts } = await upTo(passes(inTurn(merges, fixes)));
+    await starts();
+    const stopped = await c.chain(1, "stopped");
+    expect([alone(worktree), existsSync(keptAt(runDir))]).toEqual([[], true]);
+    git(worktree, "merge", "--abort");
+    git(worktree, "checkout", "--quiet", "HEAD", "--", ".");
     expect(await c.startChain(1)).toBe("done");
     expect((await next(c, stopped.stages.length)).slice(0, 2)).toEqual(["ruling finished", "fix-pass finished"]);
-    expect([alone(worktree), ruled(worktree)]).toEqual([[ALONE], ["1"]]);
+    expect([alone(worktree), asked(worktree), ruled(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], ["1"], false]);
+  });
+
+  it("are committed by a fix pass whose session changed the record of decisions too, with that change, since no fix pass is refused over it (S2)", async () => {
+    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => (ownDecision(cwd), leavesLoose(fixes)(cwd, prompt))));
+    await starts();
+    await c.chain(1, "stopped");
+    expect([alone(worktree), asked(worktree)]).toEqual([[ALONE], [STORE]]);
+  });
+
+  it("stay kept where the hook that refuses their commit takes them out of the record, and are committed by the next start (S6)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { c, runDir, worktree, starts } = await upTo(passes(inTurn(leavesLoose(fixes), fixes)));
+    refuseOnce(worktree, STAGE_QUESTIONS_SUBJECT, `rm -f '${join(worktree, DECISIONS)}'`);
+    await starts();
+    const stopped = await c.chain(1, "stopped");
+    expect([alone(worktree), existsSync(join(worktree, DECISIONS)), existsSync(keptAt(runDir))]).toEqual([[], false, true]);
+    rmSync(join(worktree, LOOSE));
+    expect(await c.startChain(1)).toBe("done");
+    expect((await next(c, stopped.stages.length)).slice(0, 2)).toEqual(["ruling finished", "fix-pass finished"]);
+    expect([alone(worktree), asked(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], false]);
   });
 
   it("are written beside the change a build left in the record of decisions and committed by nobody but the person, so Owlery commits no edit a session made there (S7)", async () => {
-    const edits: CrafterWork = (cwd) => {
-      const text = existsSync(join(cwd, DECISIONS)) ? loose(cwd) : "";
-      writeFileSync(join(cwd, DECISIONS), withDecision(text, { kind: "chosen", decided: "The session's own.", grounds: "It wrote it.", by: "crafter" }));
-      return ASKS;
-    };
-    const { c, worktree, starts } = await upTo(buildsWith(edits));
+    const { c, worktree, starts } = await upTo(buildsWith((cwd) => (ownDecision(cwd), ASKS)));
     await starts();
     const refused = `the worktree holds a change no commit holds to a record the build does not write, at ${DECISIONS}`;
     const stopped = await c.chain(1, "stopped");
@@ -200,6 +240,54 @@ describe("the questions of a stage that failed (#2009)", () => {
     const second = await again();
     await second.c.until(() => (second.c.workItem(1)?.chain?.says.startsWith("Review round 1 failed: ") ? true : undefined));
     expect([alone(worktree), asked(worktree), second.started(), status(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], [], [], false]);
+  });
+
+  it("are committed once by the next daemon over the file a fix pass left, and, with the mark of a file another program runs or without a question at all, with no second session, where the first one closed while git held their commit; the first press once the file is gone goes on", async () => {
+    const tasks: CrafterWork = (cwd) => (write(cwd, ".vscode/tasks.json", "{}\n"), "The pass is done.");
+    const both: CrafterWork = (cwd, prompt) => `${tasks(cwd, prompt) ?? ""}\n${ASKS}`;
+    for (const [work, subject, file, questions, marks] of [[leavesLoose(fixes), STAGE_QUESTIONS_SUBJECT, LOOSE, [STORE], 0], [both, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [STORE], 1], [tasks, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [], 1]] as const) {
+      const { d, runDir, worktree, starts, next: again } = await upTo(passes(work), { options: { commitCloseWaitMs: 0 } });
+      const hook = holdsCommitOf(worktree, subject);
+      cleanups.push(async () => {
+        hook.release();
+        await hook.over();
+      });
+      await starts();
+      await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the commit");
+      await d.close();
+      await hook.over();
+      hook.release();
+      const second = await again();
+      const says = `The fix pass of round 1 failed: the worktree holds a change no commit holds outside the work item's directory, at ${file}.`;
+      await second.c.until(() => (second.c.workItem(1)?.chain?.says === says ? true : undefined));
+      expect([under(worktree, subject).length, asked(worktree), recorded(worktree).decisions.filter(({ kind }) => kind === "local").length, second.started(), existsSync(keptAt(runDir))]).toEqual([1, questions, marks, [], false]);
+      rmSync(join(worktree, file));
+      const from = second.c.workItem(1)?.chain?.stages.length ?? 0;
+      expect(await second.c.startChain(1)).toBe("done");
+      expect((await next(second.c, from))[0]).toBe(questions.length > 0 ? "ruling finished" : "fix-pass failed");
+    }
+  });
+
+  it("leaves the commit of a pass the usage limit ended unkept, so the next daemon rests the chain on that limit in place of a stop, where the first one closed while git held it", async () => {
+    const reached = { status: "reached" as const, used: 1, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
+    const limited = () => noted(roles({ crafter: (cwd) => write(cwd, ".vscode/tasks.json", "{}\n") }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? reached : null) }));
+    const { d, runDir, start, worktree, starts } = await upTo(CUTS["fix-pass"], { options: { commitCloseWaitMs: 0, roleAdapter: limited().adapter } });
+    const hook = holdsCommitOf(worktree, FAILED_STAGE_SUBJECT);
+    cleanups.push(async () => {
+      hook.release();
+      await hook.over();
+    });
+    await starts();
+    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the commit");
+    expect(existsSync(keptAt(runDir))).toBe(false);
+    await d.close();
+    await hook.over();
+    hook.release();
+    const { adapter, started } = limited();
+    const c = await client(await start({ roleAdapter: adapter }), cleanups);
+    const rested = await c.chain(1, "rested");
+    expect([rested.waits, rested.resumesAt, started]).toEqual(["usage", reached.resetsAt, []]);
+    expect(readDecisionRecord(loose(worktree)).decisions.filter(({ kind }) => kind === "local")).toHaveLength(1);
   });
 
   it.each<[string, true | undefined]>([["before their commit stood", undefined], ["once their commit stood", true]])("are committed once by the next daemon, with no session and the stage's own failure, where the first one's process was ended with SIGKILL %s, and are ruled on at the start after it", async (_when, stands) => {

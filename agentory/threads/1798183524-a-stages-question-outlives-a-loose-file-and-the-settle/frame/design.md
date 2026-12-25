@@ -10,7 +10,7 @@ In:
 
 1. **A stage that failed after its session answered has its questions committed all the same** (S1 to S4, S6, S7), in the commit a failed stage already has for what it changed on the machine. The decision stands in `apps/desktop/src/daemon/stage-outcome.ts`, where that commit's is, and `apps/desktop/src/daemon/daemon-chain-stage.ts` makes it.
 2. **The take-back leaves the stage's questions in the record** (S5), in `apps/desktop/src/daemon/cut-commit.ts`.
-3. **The settle keeps a directory whose record holds a stage's question with no ruling, and names the question** (S9 to S11), in `apps/desktop/src/daemon/settle.ts`, by the one reading `apps/desktop/src/daemon/chain/stage-questions.ts` already gives the order.
+3. **The settle keeps a directory whose record holds a stage's question with no ruling, and names the question** (S9 to S11), in `apps/desktop/src/daemon/settle.ts`, by the one reading `apps/desktop/src/daemon/chain/stage-rulings.ts` gives the order.
 4. The rules of `## Rule changes`, in both editions.
 
 Out, with why:

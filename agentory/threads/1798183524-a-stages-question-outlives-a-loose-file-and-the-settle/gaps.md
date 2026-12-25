@@ -18,4 +18,4 @@ state: open
 
 ## Not done
 
-No case runs a chain whose failed stage owes both a question and a decision on a file it changed on the machine. The commit that holds both is held by a case of its unit, and each of the two by cases over a chain.
+A question of a review round that failed over a file left outside the work item's directory, where the daemon ended during the question's commit, waits for the person: the next daemon starts no chain over that file unless the stage is a build or a fix pass, so the commit stays kept until the file is gone and the chain is started, and that start says the round's failure once before the next one goes on. A start let through for a round would run a stage over a tree that a round must read committed.

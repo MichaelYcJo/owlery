@@ -52,7 +52,7 @@ import { envAround, stageEnvEdits } from "./env-files";
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles, keptRunFiles } from "./run-files-kept";
 import { type LocalDecision, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
-import type { NewStageQuestion } from "./decision-record-text";
+import { type NewStageQuestion, addedBlockIn, addedBlocks } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { whyNoCommit } from "./worktree-stands";
@@ -386,9 +386,11 @@ export class ChainStageSubject {
       if (marked) runNamed();
     }
     if (left === undefined) {
-      // A stage that failed may have committed nothing of its own, so what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit of its questions kept.
+      // A stage that failed may have committed nothing of its own, so what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit kept.
       const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
-      if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep })) runNamed();
+      if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep: limited === null ? keep : null })) runNamed();
+      // A daemon that closed during that commit stores nothing of the stage, since the next one refuses a start over what a pass listed as failed left, and reads from the kept commit what the stage came to.
+      if (this.closed) throw new ChainStop("the daemon closed");
     }
     const listed = working;
     const ended = stageEnded(withoutLive(listed), failure, endedAt, session.refusals.length, limited === null ? undefined : "usage");
@@ -411,20 +413,22 @@ export class ChainStageSubject {
    * and changed on the machine that no commit holds
    * (`stage-outcome.ts#failedStageCommit`), and gives whether it owed a
    * decision of the kind `local`, which then stands in the record or in what
-   * is kept of its commit. A commit that holds a question is kept in the run
-   * folder until it stands, as a stage's own is (`stage-commit-kept.ts`), so
-   * the chain's next start makes one the daemon's end cut and then stops with
-   * the stage's failure, `stops`. One git or a hook refuses is logged and kept
-   * no longer: the question stands written in the record, for the next commit
-   * of it. It stays kept, for the chain's next start to make, where the
+   * is kept of its commit. The commit is kept in the run folder until it
+   * stands, as a stage's own is (`stage-commit-kept.ts`), so the chain's next
+   * start makes one the daemon's end cut and then stops with the stage's
+   * failure, `stops`. That of a stage that ended at the usage limit is not
+   * (`keep` is null): the chain rests on the limit, and the next start would
+   * stop it. A commit git or a hook refuses is logged and kept no longer:
+   * what it holds stands written in the record, for the next commit of it. It
+   * stays kept, for the chain's next start to make and go on from, where the
    * worktree can take no commit, as with a merge under way, whose take-back
-   * takes what is written with it, and where the record does not hold the
-   * question. Where a build owes questions alone and the worktree's record
+   * takes what is written with it, and where the record does not hold all of
+   * it. Where a build owes questions alone and the worktree's record
    * holds a change no commit holds, which a session made, the questions are
    * written beside that change and nothing is committed: the next build is
    * refused over the file until the person commits it. It throws nothing.
    */
-  private async recordFailed(item: Held["item"], stage: { kind: ChainStageKind; asks: readonly NewStageQuestion[]; locals: readonly LocalDecision[]; marked: boolean; directory: string | null; stops: string; keep: CommitKeeper }): Promise<boolean> {
+  private async recordFailed(item: Held["item"], stage: { kind: ChainStageKind; asks: readonly NewStageQuestion[]; locals: readonly LocalDecision[]; marked: boolean; directory: string | null; stops: string; keep: CommitKeeper | null }): Promise<boolean> {
     const { directory } = stage;
     if (directory === null) return false;
     const { worktree } = item;
@@ -441,11 +445,15 @@ export class ChainStageSubject {
           writeRecordFile(worktree, join(directory, RECORD_FILE), changedRecord(directory, own.left).after);
           return;
         }
+        const { before, after } = changedRecord(directory, own.left);
         try {
-          await commitRecords({ ...place, left: own.left, ...(asks.length === 0 ? {} : { keep: stage.keep }) }, own.files, own.subject, { stops: stage.stops });
+          await commitRecords({ ...place, left: own.left, ...(stage.keep === null ? {} : { keep: stage.keep }) }, own.files, own.subject, { stops: stage.stops });
         } catch (error) {
-          const written = (): boolean => questionsOwed(repositoryFileText(join(directory, RECORD_FILE)) ?? "", asks).length === 0;
-          if (error instanceof CommitKept && !this.closed && (await whyNoCommit(worktree, place.branch)) === null && written()) dropKeptCommit(this.options.runDir, item.id);
+          const written = (): boolean => {
+            const text = repositoryFileText(join(directory, RECORD_FILE)) ?? "";
+            return addedBlocks(before ?? "", after).every((block) => addedBlockIn(text, block) !== null);
+          };
+          if (error instanceof CommitKept && (await whyNoCommit(worktree, place.branch)) === null && !this.closed && written()) dropKeptCommit(this.options.runDir, item.id);
           throw error;
         }
       });

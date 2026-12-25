@@ -1,7 +1,7 @@
-// The commit of a stage's record, or of what a failed stage asked, that the
-// daemon's end cut or that git refused once, finished by the next run of the
-// chain from what the daemon kept of it (`stage-commit-kept.ts`), with no
-// second session of the stage.
+// The commit of a stage's record, or of what a failed stage asked or changed
+// on the machine, that the daemon's end cut or that git refused once,
+// finished by the next run of the chain from what the daemon kept of it
+// (`stage-commit-kept.ts`), with no second session of the stage.
 // The kept commit is no position of the chain: it is taken only where its
 // stage is the newest the stored chain lists. The first question is whether
 // the branch's head holds the stage's record already, in any text, as the
@@ -28,6 +28,7 @@ import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { withoutLive } from "./daemon-chain-start";
 import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
+import { failureAlone } from "./chain/taken-back";
 import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withAppliedReversals, withDecision, withReversalsBack, withoutAddedBlock, withoutBlock } from "./decision-record-text";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { readFailureRecord } from "./gate-failure-record";
@@ -76,7 +77,9 @@ interface Unfinished {
  *
  * Where the commit stands, the chain lists the stage as finished, or as
  * failed with the sentence the stage would have failed with, which it then
- * throws as a `StageStopped`. An inspection whose verdict is `withheld` is listed as finished,
+ * throws as a `StageStopped`. Where the chain stopped with that sentence
+ * already, which the stage's stored failure shows, a start since then goes
+ * on: the stage stays as it is listed, and it gives false. An inspection whose verdict is `withheld` is listed as finished,
  * and the chain stops with that verdict's sentence, as after a commit
  * nothing cut. Where it is refused for the first time, as one the daemon's end
  * cut is, it stays kept with the refusal, the chain lists the stage as failed
@@ -174,6 +177,11 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { stops } = kept.then;
   // A `withheld` verdict is what its inspection came to and no failure of it, and its sentence is the chain's whole one (`stage-records.ts#recordVerdict`).
   const withheld = kind === "inspection";
+  // The failure as the chain stored it when it stopped with it, but for the clause of a copy written after it. A stage the daemon's end cut or whose commit was refused is stored with another.
+  if (stops !== null && newest?.state === "failed" && afterFailure(failureAlone(newest.failure)) === afterFailure(stops)) {
+    dropKeptCommit(acts.runDir, item.id);
+    return false;
+  }
   lists(stops === null || withheld ? null : afterFailure(stops));
   dropKeptCommit(acts.runDir, item.id);
   if (stops !== null) throw new StageStopped(withheld ? stops : stoppedSays(kind, round, afterFailure(stops)));
