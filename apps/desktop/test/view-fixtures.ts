@@ -2,7 +2,7 @@
 // several of the test files of the modules of src/renderer/view/ build their
 // cases on, and the reading of a menu's entries without their descriptions.
 // It is no test file.
-import { inboxLine, lineText } from "../src/renderer/view/line";
+import { type Ahead, inboxLine, lineText } from "../src/renderer/view/line";
 import { type MenuEntry, type MenuRowItem } from "../src/renderer/view/menus";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { Repository } from "../src/shared/protocol-repository";
@@ -94,6 +94,6 @@ export function lineAge(workItem: WorkItem, pane?: SessionInfo, beside: readonly
 }
 
 /** A work item's second row, read with the one pane given and beside the work items given, as the window reads it where the daemon sent no state (`lineText` over `inboxLine`). */
-export function secondRow(workItem: WorkItem, pane: SessionInfo | undefined, searching: boolean, ahead: number | null = null, beside: readonly WorkItem[] = [workItem]): ReturnType<typeof lineText> {
+export function secondRow(workItem: WorkItem, pane: SessionInfo | undefined, searching: boolean, ahead: Ahead | null = null, beside: readonly WorkItem[] = [workItem]): ReturnType<typeof lineText> {
   return lineText(workItem, inboxLine(workItem, pane ? [pane] : [], KINDS, beside), pane, searching, ahead);
 }

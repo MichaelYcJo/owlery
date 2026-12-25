@@ -8,6 +8,7 @@
 // `ensureDaemon`).
 import { constants, ftruncateSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { makerGone } from "./run-makers";
 
 /** The exit code of a daemon that found its run folder held, and of no other end of a daemon. The app reads the code and not the line beside it. */
 export const HELD_EXIT = 75;
@@ -74,6 +75,18 @@ export function holdRunFolder(runDir: string): Hold {
     // The lock is held whatever the file says, and a disk with no room for the id is no reason to refuse the start here.
   }
   return { held: true, descriptor };
+}
+
+/**
+ * How a daemon that took `hold` tells whether every daemon that ran on the run
+ * folder before it has ended, or nothing where it cannot tell: a hold with no
+ * descriptor keeps no other daemon out. The lock says it of each daemon that
+ * takes one. A build before the lock took none, so the process that
+ * `daemon.json` named as this daemon started, `before`, has to have ended too.
+ */
+export function earlierEnded(hold: Extract<Hold, { held: true }>, before: number | undefined): (() => boolean) | undefined {
+  if (hold.descriptor === undefined) return undefined;
+  return () => before === undefined || before === process.pid || makerGone(before);
 }
 
 /** The line a refused daemon writes to its log. */

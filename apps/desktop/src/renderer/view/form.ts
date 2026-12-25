@@ -118,7 +118,9 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
  * or "" for none, and for `issues`, how many issues are picked; the folder the work item will get, and the setup its
  * repository names, before the person creates it: the copy where
- * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
+ * `.worktreeinclude` stands, and the command `.worktreesetup` holds, unless
+ * the person has not approved it, where the form asks about it in its place
+ * (`setup-approval.ts#setupAsk`); and the
  * warning of the room the worktrees would take, one for each issue picked
  * and one where none is, where the daemon sent its disk
  * (`shared/machine.ts#planWarning`). With two issues or more picked, each
@@ -134,7 +136,7 @@ export function planLine(plan: FormPlan | null, repo: string, picked: string, is
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
-  const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
+  const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null || shown.setupCommandFrom === "unapproved" ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
   const warning = shown.disk === null ? "" : planWarning(shown.disk, Math.max(issues, 1));
   if (issues > 1) return { branch: [], worktree: "", setup, warning, failed: false };
   const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issues > 0);

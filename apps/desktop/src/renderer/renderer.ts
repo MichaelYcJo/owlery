@@ -83,7 +83,7 @@ import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
 import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
-import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady } from "./repository-dialogs";
+import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady, settingsRefused } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
@@ -582,7 +582,7 @@ const HANDLERS: Handlers = {
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
-    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
+    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
     if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
   },
   issues: takeIssues,
@@ -718,6 +718,7 @@ const HANDLERS: Handlers = {
     // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view/connection, `refusalSays`).
     const said = refusalSays(message);
     requestRefused(message.requestId);
+    settingsRefused(message.requestId);
     // A refused press of "Open pull request" is said under its control.
     if (takeOpenRefused(message.requestId, said)) return;
     // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.

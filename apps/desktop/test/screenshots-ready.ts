@@ -5,9 +5,10 @@
 // sends it, so the settings show the box ticked with the ready worktree's
 // state. The ready worktree's setup then waits behind the two heavy commands
 // the run holds in the machine's queue, so the view `machine` lists it at the
-// place `ready`, and the leave of `machine` turns keeping off again, so every
-// other view, and the next appearance's `settings`, draws the scene as
-// before.
+// place `ready`, and the leave of `machine` turns keeping off again, and takes
+// the approval of the command back, so every other view, the form that asks
+// about the command among them, and the next appearance's `settings`, draws
+// the scene as before.
 import type { HeavyQueued } from "../src/shared/protocol-machine";
 import { pressRefresh } from "./refresh-press";
 import { app, listed } from "./screenshots-app";
@@ -36,7 +37,7 @@ async function heavyNow(): Promise<string> {
  */
 export async function readySettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
   await inbox();
-  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
+  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, setupApproved: SETUP_FILES[".worktreesetup"], keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
   await until(async () => ((await readyQueued()).some((entry) => entry.state === "waiting") ? true : undefined), "the ready worktree's setup waiting at the place ready", { poll: 100, fails: async () => `the ready worktree's setup never waited at the place ready: ${await heavyNow()}` });
   // The dialog reads whether the box is ticked from the lists the window holds as it opens, and never again, and the wait above reads the daemon's own. The refresh ends once the window holds them.
   await pressRefresh(app);
@@ -45,8 +46,8 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(SETUP_FILES[".worktreesetup"].trim())} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
 }
 
-/** The leave of the view `machine`, after its own: keeping turned off for the scene's repository, once the daemon lists no heavy command at the place `ready`. */
+/** The leave of the view `machine`, after its own: keeping turned off for the scene's repository and the approval of its command taken back, once the daemon lists no heavy command at the place `ready`. */
 export async function keepNoneReady(): Promise<void> {
-  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: null });
+  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, setupApproved: null, keepReady: null });
   await until(async () => ((await readyQueued()).length === 0 ? true : undefined), "no heavy command at the place ready", { poll: 100, fails: async () => `a heavy command still stood at the place ready: ${await heavyNow()}` });
 }

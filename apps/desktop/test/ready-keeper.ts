@@ -91,6 +91,8 @@ export function keeperCases() {
     const measured: string[] = [];
     // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
     const repos = [made.repo];
+    // The setup command the person approved, which a case changes.
+    const approved: { command: string | undefined } = { command: COMMAND };
     const holders: string[] = [];
     // Whether a list of repositories the daemon could not read stands, which a case sets.
     const list = { awaited: false };
@@ -100,7 +102,7 @@ export function keeperCases() {
     const counted = { times: 0 };
     // What the daemon's close ends the making of a worktree with.
     const ending = new AbortController();
-    const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))], listAwaited: () => list.awaited } as unknown as ReadyUses["store"];
+    const store = { repositories: () => repos.map((folder) => ({ folder, setupApproved: approved.command })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))], listAwaited: () => list.awaited } as unknown as ReadyUses["store"];
     // What each send of the lists carried of the repository's ready worktree, from the keeper made last, and what the file held as it was sent.
     const lists: (ReadyWorktree | null)[] = [];
     const files: ReturnType<typeof readKeepings>[] = [];
@@ -138,7 +140,7 @@ export function keeperCases() {
       cleanups.push(() => keeper.close());
       return keeper;
     };
-    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, ending, counted, lists, files, portClaims, queueChange: (step: () => Promise<void>) => uses.queueChange({ checkout: made.repo }, step), keeper: keeperNow(), again: keeperNow };
+    return { ...made, turns, kept, started, room, measured, repos, approved, held, holders, list, queue, ending, counted, lists, files, portClaims, queueChange: (step: () => Promise<void>) => uses.queueChange({ checkout: made.repo }, step), keeper: keeperNow(), again: keeperNow };
   }
 
   /** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */

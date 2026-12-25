@@ -15,12 +15,14 @@ export interface FakeAsk {
   path: string | null;
   text: string;
   withdraw?: true;
+  /** Whether the call fails once it was allowed, as an edit whose old text the file does not hold. */
+  fails?: true;
 }
 
 export interface FakeAdapterOptions {
   /** The answer to a prompt, in the pieces it arrives in, for the role the session was started with, if any, asked once the session's `work` is done, so an answer can name what the work did. When absent the answer is a text that quotes the prompt, names the role and the stage of a session started with one, and ends with the config folder of a session started under an account's. */
   pieces?: (prompt: string, role?: RoleStage) => string[];
-  /** The requests a session raises before its answer, for the prompt and the role it was started with, if any. Each is reported under the id `ask-<n>`, counted from 1 in each session. The session waits until each is answered, but for the ones it withdraws, and its answer then opens with one line for each answer it was given, in the requests' order: `allowed: <tool>` or `refused: <tool>: <reason>`. */
+  /** The requests a session raises before its answer, for the prompt and the role it was started with, if any. Each is reported under the id `ask-<n>`, counted from 1 in each session. The session waits until each is answered, but for the ones it withdraws, and its answer then opens with one line for each answer it was given, in the requests' order: `allowed: <tool>` or `refused: <tool>: <reason>`. An allowed one with `fails` is then reported as failed. */
   asks?: (prompt: string, role?: RoleStage) => FakeAsk[];
   /** What a session does in its folder before the first piece of its answer, after its requests were answered: it is called with the folder, the prompt and the role the session was started with, if any, and awaited. A case's crafter commits a fix through it, and hands back the fix's close in its answer (`pieces`). */
   work?: (cwd: string, prompt: string, role?: RoleStage) => void | Promise<void>;
@@ -142,10 +144,13 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
           if (withdraw) await report({ type: "permission-withdrawn", id });
         }
         const said: string[] = [];
+        const answered = asks.filter(({ withdraw }) => !withdraw);
         for (const line of lines) {
           said.push(await line);
           if (stopped) return;
           await report({ type: "text", text: said.at(-1)! });
+          const ask = answered[said.length - 1]!;
+          if (ask.fails && said.at(-1)!.startsWith("allowed: ")) await report({ type: "call-failed", id: `ask-${String(asks.indexOf(ask) + 1)}` });
         }
         if (options.fail === "exit") return report({ type: "exit", exitCode: 1, errorOutput });
         if (options.fail === "result") {
