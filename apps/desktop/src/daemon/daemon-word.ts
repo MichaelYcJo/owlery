@@ -828,4 +828,20 @@ export class WordSubject {
     };
     return queued(this.wordCommits, stagesRecord ? () => queued(this.recordCommits, act) : act);
   }
+
+  /**
+   * Runs an act in the worktree's turn as `inWorktree` does where nothing is
+   * under way or waits in that turn, and gives what the act gives; where
+   * something is, it runs nothing and gives null without waiting for it. The
+   * turn is free where the promise of its last act has settled, whoever
+   * queued it there (`daemon.ts#Daemon.wordCommits`): a settled one answers
+   * before the next pass of the event loop, and one asked for meanwhile
+   * stands in its place in the map.
+   */
+  async inFreeWorktree<T>(worktree: string, act: () => Promise<T>): Promise<T | null> {
+    const last = this.wordCommits.get(worktree);
+    const ended = last === undefined || (await Promise.race([last.then(() => true), new Promise<false>((resolve) => setImmediate(resolve, false))]));
+    if (!ended || this.wordCommits.get(worktree) !== last) return null;
+    return this.inWorktree(worktree, act);
+  }
 }

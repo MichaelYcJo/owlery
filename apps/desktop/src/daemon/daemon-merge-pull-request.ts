@@ -11,9 +11,11 @@
 // the base's rules on GitHub allow, the person's default among them where it
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
-// them (`merge-turns.ts`). In that turn it reads the pull request's base on
-// GitHub again, last, and merges nothing where that base is not the one it
-// read at the press or the read fails (`base-again.ts`). The routing's `Merge` row, the base the person
+// them (`merge-turns.ts`). In that turn it asks the merge with the last look
+// in the worktree's turn (`merge-ask.ts`), and refuses, with a sentence that
+// says why, where something is under way in the worktree, where the pull
+// request's base or the branch's head is not the one it read at the press,
+// and where the person changed the work item's route after the press. The routing's `Merge` row, the base the person
 // chose and the branches the person merges do not hold it, nor does a review's
 // request for changes, which it does not read, nor the hold of a release that
 // closes (`release-hold.ts`). Of the checks GitHub lists it
@@ -36,13 +38,13 @@ import type { Inspection } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import { mergeOffer } from "../shared/merge-offer";
 import type { CommitMark } from "../shared/protocol-work-item";
-import { readBaseAgain } from "./base-again";
 import { branchHead } from "./branch-since-base";
 import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { type GitHubCli, type Viewed, ghCall, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
@@ -75,6 +77,8 @@ export interface MergePullRequestUses {
   broadcastInbox: () => void;
   /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
+  /** Runs an act in a worktree's turn where that turn is free (`daemon-word.ts#WordSubject.inFreeWorktree`). */
+  inFreeWorktree: MergeAsked<never>["inFreeWorktree"];
 }
 
 /** A refusal of the press, whose message is the sentence the window shows under the button. */
@@ -103,9 +107,11 @@ export class MergePullRequestSubject {
   mergePullRequest(socket: WebSocket, message: Extract<ClientMessage, { type: "mergePullRequest" }>): void {
     const { requestId, workItemId } = message;
     const before = this.lastPress.get(workItemId) ?? Promise.resolve();
+    // The route as the store holds it when the press comes, before it waits for an earlier press: a change stored later is the person's newer word.
+    const route = this.uses.store.workItem(workItemId)?.item.route;
     const running = before.then(async () => {
       try {
-        const { merged, under } = await this.press(workItemId);
+        const { merged, under } = await this.press(workItemId, route);
         this.uses.send(socket, { type: "pullRequestMerged", requestId, workItemId, number: merged.number, url: merged.url, under });
         this.uses.broadcastInbox();
       } catch (error) {
@@ -148,18 +154,22 @@ export class MergePullRequestSubject {
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
-   * turn of the base (`merge-turns.ts`), reads the pull request's base again
-   * (`base-again.ts#readBaseAgain`), refuses with that read's sentence where
-   * the base is not the one it read or the read fails, and merges with that method and
-   * `--match-head-commit` at that head, ending its turn once the merge has
-   * ended. Where `gh pr merge` fails it refuses with what `gh` printed; where
+   * turn of the base (`merge-turns.ts`), and merges with that method and
+   * `--match-head-commit` at that head, with the last look in the worktree's
+   * turn (`merge-ask.ts#askMerge`), ending its turn of the base once that act has
+   * ended. It refuses where the act asked no merge: where something is under
+   * way in the worktree, where the work item is one of those above by then, where the store holds another route
+   * than `route`, the one it held when the press came, where the branch's head moved, and, with that read's sentence, where
+   * the base is not the one it read or the read fails. A change of the route
+   * stored before the press stands in no way, though its commit was refused:
+   * the press is the person's newer word. Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the fields `gh pr view` reads again, or its
    * state `merged` alone where that read fails (`store`), and gives the
    * pull request with the offer it merged under, `cleared` or `hotfix`; a
    * merge under `hotfix` is kept with the repository first. A press the
    * daemon's close ended stores nothing.
    */
-  private async press(workItemId: number): Promise<{ merged: PullRequest; under: "cleared" | "hotfix" }> {
+  private async press(workItemId: number, route: Held["item"]["route"] | undefined): Promise<{ merged: PullRequest; under: "cleared" | "hotfix" }> {
     const held = this.runnable(workItemId);
     const { repository, item } = held;
     const branch = item.branch as string;
@@ -211,16 +221,30 @@ export class MergePullRequestSubject {
     const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
       await turn.ready;
-      // The base is the last read of GitHub in the turn, since `--match-head-commit` pins the head and nothing pins the base, and another base can be given to the pull request while an earlier merge into this one takes its turn.
-      const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), read.url, base);
-      // A press the person sent before an archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
-      this.runnable(workItemId);
-      if (!again.stands) throw new Refused(again.why);
-      try {
-        await mergePullRequest(cli, read.url, method, head);
-      } catch (error) {
+      const pull = `pull request #${String(read.number)}`;
+      const end = await askMerge({
+        inFreeWorktree: this.uses.inFreeWorktree,
+        worktree: item.worktree,
+        folder: repository.folder,
+        branch,
+        cli,
+        url: read.url,
+        base,
+        head,
+        method,
+        inTheWay: () => {
+          // An archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, refuses the press with its own sentence. The store sets a new route at each change (`repositories.ts#RepositoryStore.setRoute`), so a change whose commit cleared it, or that needed none, is seen too.
+          this.runnable(workItemId);
+          return this.uses.store.workItem(workItemId)?.item.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
+        },
+      });
+      if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);
+      if (end.is === "in-the-way") throw new Refused(end.by);
+      if (end.is === "moved") throw new Refused(end.head === null ? `The branch ${branch} is gone, so Owlery does not merge ${pull}.` : `The branch's head moved from ${short(head)} to ${short(end.head)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again to have Owlery judge the new head.`);
+      if (end.is === "base") throw new Refused(end.why);
+      if (end.is === "refused") {
         if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
-        throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+        throw new Refused(`GitHub did not merge ${pull}: ${(end.error instanceof Error ? end.error.message : String(end.error)).replace(/\.+$/u, "")}.`);
       }
     } finally {
       turn.end();
