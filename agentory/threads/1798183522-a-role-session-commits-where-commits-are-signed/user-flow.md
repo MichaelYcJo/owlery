@@ -8,7 +8,7 @@ flowchart TD
     stops --> mends["You make the key reachable and start the chain again"]
     mends --> records
     records -->|"Yes"| first{"Does the work item's record tell of the unsigned commits already?"}
-    first -->|"No"| told["Owlery adds one heavy decision to the work item: the agents' commits are not signed, Owlery's own are, and reversing the decision signs none"]
+    first -->|"No"| told["Owlery adds one heavy decision to the work item: the commits of the chain's agents are not signed, Owlery's own are, and reversing the decision signs none"]
     first -->|"Yes"| goes["Nothing is added"]
     told --> goesOn["The chain goes on to the review, the inspection and the pull request"]
     goes --> goesOn
@@ -19,5 +19,5 @@ flowchart TD
     looked -->|"Yes"| rule{"Does a rule of the base require signed commits?"}
     gave -->|"No, you merge it yourself"| rule
     rule -->|"No"| merged["The pull request can merge, with both kinds of commit on its branch"]
-    rule -->|"Yes"| refused["GitHub refuses the agents' commits there. You sign them yourself, which gives each a new id, or you change the rule"]
+    rule -->|"Yes"| refused["GitHub refuses the commits of the chain's agents there. You sign them yourself, which gives each a new id, or you change the rule"]
 ```
