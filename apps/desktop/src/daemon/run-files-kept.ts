@@ -4,7 +4,9 @@
 // the stage did to those files is written down: one file for each work item in
 // the daemon's run folder. A daemon that ends while the session runs takes no
 // read after it, so the next daemon reads the worktree against these
-// (`cut-stage-files.ts`). This module holds the file's form, its write, its
+// (`cut-stage-files.ts`). It also keeps the head the session left, once its
+// process has ended, since a commit made after that is no agent's (#2008).
+// This module holds the file's form, its write, its
 // read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -37,14 +39,14 @@ export interface ReadsBefore {
   env: EnvAround | null;
 }
 
-/** Keeps the reads before a stage's session, in place of any before them, readable by the user alone. Where both failed, where the run folder refuses the file, which the log then says, or where the daemon was given none, nothing is kept. */
-export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env }: ReadsBefore): void {
+/** Keeps the reads before a stage's session, with the head the session left once it has ended (`ended`), in place of any before them, readable by the user alone. Where both failed, where the run folder refuses the file, which the log then says, or where the daemon was given none, nothing is kept. */
+export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env }: ReadsBefore, ended: string | null = null): void {
   if (runDir === undefined || (files === null && env === null)) return;
   try {
     const file = fileOf(runDir, id);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const ran = files === null ? {} : { names: files.names, head: files.head, merging: files.merging, files: [...files.files], staged: [...files.staged] };
-    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }) }));
+    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }), ...(ended === null ? {} : { ended }) }));
   } catch (error) {
     console.error(`the files of ${worktree} that another program runs and its .env files were read and not kept, so an end of the daemon during the stage leaves what differs in them unnamed: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -56,8 +58,8 @@ const isFile = (value: unknown): value is [string, { is: string; at: string[] }]
 /** Whether a value is a pair of texts: a path with an object of git's, or with a hash. */
 const isPair = (value: unknown): value is [string, string] => Array.isArray(value) && value.length === 2 && value.every(isText);
 
-/** What is kept of a work item: none, where no file stands or the one that stands is another work item's; one that does not read, as one cut short or of another form; or the reads. */
-export type KeptReads = { is: "none" } | { is: "unread" } | ({ is: "read" } & ReadsBefore);
+/** What is kept of a work item: none, where no file stands or the one that stands is another work item's; one that does not read, as one cut short or of another form; or the reads, with the head the session left, null where the daemon ended before the session did or an earlier build kept the file. */
+export type KeptReads = { is: "none" } | { is: "unread" } | ({ is: "read"; ended: string | null } & ReadsBefore);
 
 /** The reads kept of a work item (`KeptReads`). A file an earlier build wrote holds no read of the `.env` files, and no names its read looked for, which are then those of that build. A file that does not read is logged with why. */
 export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf): KeptReads {
@@ -75,7 +77,8 @@ export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktr
   if (value.form !== FORM || value.createdAt !== createdAt || value.worktree !== worktree) return { is: "unread" };
   const files = filesOf(value);
   const env = envOf(value.env);
-  return files === undefined || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env };
+  const { ended = null } = value;
+  return files === undefined || !(ended === null || isText(ended)) || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env, ended };
 }
 
 /** The read of the files another program runs a kept file holds, null where it holds none of its fields, and undefined where they do not read. */

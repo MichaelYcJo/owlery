@@ -20,6 +20,7 @@ import { WordSubject } from "../src/daemon/daemon-word";
 import { addedBlocks, readDecisionRecord, withDecision, withNoBatch, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
+import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
 import { type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
@@ -31,7 +32,11 @@ import { DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, writ
 import { removeFolder } from "./remove-folder";
 import { ready } from "./planted-repositories";
 import { git, temporaryRepository } from "./repositories";
+import { STATE_MS } from "./waits";
+import { commitsUnsigned, inheritsNoSigning, signs } from "./signed-repositories";
 import { standIn } from "./stand-ins";
+
+inheritsNoSigning();
 
 const removes: (() => void)[] = [];
 afterEach(() => {
@@ -220,6 +225,28 @@ describe("telling what a cut stage left (#2031)", () => {
     expect([await on.merge(), on.commits().at(-1), on.decided().length, on.kept(), await on.merge()]).toEqual([expect.stringMatching(/^Owlery recorded what a stage whose commit still waits/u), COMMIT, 3, "none", null]);
   });
 
+  it("tells that the stage's commits are unsigned where git's settings sign, up to the head its session left, or up to the branch's where none was kept, and commits the words an ended daemon left written (#2008)", async () => {
+    const on = await cut(() => undefined);
+    signs(on.repo);
+    commitsUnsigned(on.repo);
+    const reads = async (ended: string | null): Promise<void> => keepRunFiles(on.runDir, on.item, { files: { ...(await readRunFiles(on.repo)), head: on.from }, env: null }, ended);
+    await reads(on.from);
+    expect([await on.merge(), on.decided(), on.kept()]).toEqual([null, [], "none"]);
+    await reads(null);
+    expect([await on.merge(), on.decided(), on.commits().at(-1), on.kept()]).toEqual([RECORDED, [UNSIGNED_DECIDED], COMMIT, "none"]);
+    await reads(null);
+    expect([await on.merge(), on.decided()]).toEqual([null, [UNSIGNED_DECIDED]]);
+    git(on.repo, "reset", "--quiet", "--soft", "HEAD~1");
+    git(on.repo, "reset", "--quiet");
+    await reads(null);
+    expect([await on.stage(), on.decided(), on.commits().at(-1), status(on.repo)]).toEqual([true, [UNSIGNED_DECIDED], COMMIT, []]);
+    // A head that is no text is a file that does not read.
+    await reads(null);
+    const file = join(on.runDir, "run-files", "1.json");
+    writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), ended: 1 }));
+    expect(on.kept()).toBe("unread");
+  });
+
   it("writes nothing and commits nothing while a repository a stage planted stands in the worktree, names it to the merge with what ends the wait, and tells it once that was done (#470)", async () => {
     const on = await cut();
     const made = ready(removes);
@@ -274,7 +301,7 @@ describe("telling what a cut stage left (#2031)", () => {
     const [holding, go] = ["holding", "go"].map((name) => join(on.runDir, name)) as [string, string];
     standIn(join(on.repo, ".git", "hooks", "pre-commit"), `touch '${holding}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     const merged = on.merge();
-    await expect.poll(() => existsSync(holding), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => existsSync(holding), { timeout: STATE_MS }).toBe(true);
     // The word waits for the last commit asked for in this order (`daemon-word.ts#personWrote`).
     const order = on.recordCommits.get(on.repo);
     const over = (): Promise<unknown> => Promise.race([Promise.resolve(order).then(() => "over"), new Promise((resolve) => setImmediate(resolve, "waits"))]);

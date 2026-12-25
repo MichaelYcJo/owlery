@@ -357,6 +357,8 @@ export class ChainStageSubject {
     await Promise.race([session.ended, this.closes]);
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
+    // A commit made from here on is no agent's, so a daemon that ends before it wrote down what the stage left keeps the head it left (`cut-stage-files.ts`).
+    if (runBefore !== null) keepRunFiles(this.options.runDir, runOf, { files: "unread" in runBefore ? null : runBefore, env: envBefore }, await worktreeHead(worktree).catch(() => null));
     if (this.closed) throw new ChainStop("the daemon closed");
     // The first act in the worktree, before any git that could enter a repository the session planted there. A daemon that closed leaves the record, and the next one's start of the chain reads against it.
     const planted = stood === null ? null : await plantedNow(worktree);
@@ -367,7 +369,7 @@ export class ChainStageSubject {
     let waits = false;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
     const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
-    // What git signs of the session's commits is read from the same start: the one a cut stage left, where it is kept, so the commits of that stage count. Neither git of the read enters a repository inside the worktree, so it runs over one the session left too (`role-signing.ts`).
+    // What git signs of the session's commits is read from the same start. Those of an earlier stage that the daemon's end cut were told before this one (`cut-stage-files.ts`). Neither git of the read enters a repository inside the worktree, so it runs over one the session left too (`role-signing.ts`).
     const start = runBefore !== null && "head" in runBefore ? runBefore.head : (envBefore?.head ?? null);
     const unsigned = await unsignedDecision(worktree, start, directory, OWLERY_DECIDES);
     if (this.closed) throw new ChainStop("the daemon closed");

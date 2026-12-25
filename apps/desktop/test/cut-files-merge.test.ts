@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { keepsStood } from "../src/daemon/planted-gitlinks-kept";
+import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { repoView } from "./chain-delegated";
 import { PULL_REQUEST_URL, client } from "./chain-run";
 import { type CrafterWork, askBlock, commitInspection, fixes } from "./chain-roles";
@@ -25,8 +26,11 @@ import { CUTS, cutStages, ended, keptAt } from "./cut-stages";
 import { pressing } from "./merge-pull-request-cases";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
+import { asRole, commitsUnsigned, inheritsNoSigning, signs } from "./signed-repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+
+inheritsNoSigning();
 
 const DECISIONS = `${DIRECTORY}/decisions.md`;
 const TOLD = "chore: record what a failed stage changed on the machine";
@@ -149,6 +153,65 @@ describe("a press of Merge after a cut stage (#2031)", () => {
   });
 });
 
+/** Finishes the work item of a chain whose daemon closed, by a person's own records of a review and an inspection in place of the chain's, opens its pull request in the store, and starts a daemon whose stand-in for `gh` answers a press as GitHub would. `at` is the head it leaves. */
+async function byHand(on: Awaited<ReturnType<ReturnType<typeof cutStages>["upTo"]>>) {
+  const { worktree } = on;
+  const { branch } = on.item as unknown as Item;
+  git(worktree, "rm", "-r", "--quiet", "--force", DIRECTORY);
+  git(worktree, "commit", "--quiet", "-m", "chore: review by hand");
+  commitInspection(worktree, { workItem: NAME, branch: branch ?? "", base: head(on.made.repo) });
+  const at = head(worktree);
+  git(worktree, "push", "--quiet", "--set-upstream", "origin", branch ?? "");
+  const file = join(on.runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  const chain = store.repositories[0]!.workItems[0]!.chain as { state: string; stages: { state: string }[] };
+  // A chain stored as running starts again with the daemon, so it is stored as a daemon whose start of it was refused leaves it.
+  if (chain.state === "running") {
+    Object.assign(chain.stages.at(-1)!, { state: "failed", failure: DAEMON_ENDED });
+    Object.assign(chain, { state: "stopped", says: "The daemon could not start the chain.", since: 1 });
+  }
+  store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  on.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+  on.gh.answer("repo", repoView("MERGE"));
+  const c = await client(await on.start(), cleanups);
+  await c.message("ready");
+  const press = (requestId: number) => c.asked({ type: "mergePullRequest", requestId, workItemId: 1 });
+  const merges = (): string[][] => on.gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
+  return { at, c, press, merges };
+}
+
+describe("a press of Merge after the daemon's end cut a stage where git's settings sign commits (#2031, #2008)", () => {
+  const { upTo } = cutStages(cleanups, []);
+
+  it.each<[string, boolean]>([
+    ["records once that the agents' commits are unsigned, and asks no merge, where the cut session made one", true],
+    ["merges with nothing told where the person alone made an unsigned one, after the end", false],
+  ])("%s", async (_what, committed) => {
+    let began = (): void => {};
+    const beginning = new Promise<void>((resolve) => (began = resolve));
+    const crafter: CrafterWork = async (cwd, prompt) => {
+      if (committed) asRole(() => fixes(cwd, prompt));
+      began();
+      return new Promise<string>(() => {});
+    };
+    const on = await upTo({ ...CUTS["fix-pass"], given: { crafter } }, { before: signs });
+    await on.starts();
+    await beginning;
+    await on.d.close();
+    commitsUnsigned(on.worktree);
+    const item = on.item as unknown as Item;
+    const { at, press, merges } = await byHand(on);
+    if (!committed) {
+      expect([(await press(1)).type, merges().length, told(item, at), kept(on.runDir, item)]).toEqual(["pullRequestMerged", 1, { decided: [], commits: [] }, false]);
+      return;
+    }
+    expect([await press(1), merges(), told(item, at), kept(on.runDir, item)]).toEqual([{ type: "error", requestId: 1, message: RECORDED }, [], { decided: [UNSIGNED_DECIDED], commits: [TOLD] }, false]);
+    const next = await press(2);
+    expect(["message" in next && next.message === RECORDED, told(item, at)]).toEqual([false, { decided: [UNSIGNED_DECIDED], commits: [TOLD] }]);
+  });
+});
+
 describe("a press of Merge after a stage whose commit was held with nothing written (#2031, #470)", () => {
   const { upTo } = cutStages(cleanups, []);
   const HELD = "Owlery recorded what a stage whose commit still waits decided, asked or left to you, in a commit on its branch, so it did not merge the pull request. Read it among the work item's decisions, questions and steps.";
@@ -160,7 +223,7 @@ describe("a press of Merge after a stage whose commit was held with nothing writ
   ])("records the decisions and the question of a pass %s, once the person deleted the repository and finished by hand, asks no merge, and the chain's next run says none of it again", async (_which, committed) => {
     const made = ready(cleanups);
     const crafter: CrafterWork = (cwd, prompt) => {
-      const said = fixes(cwd, prompt);
+      const said = asRole(() => fixes(cwd, prompt));
       write(cwd, ".vscode/tasks.json", "{}\n");
       write(cwd, ".env", "A=1\n");
       const commit = made.plants(cwd, "vendor/x");
@@ -170,7 +233,12 @@ describe("a press of Merge after a stage whose commit was held with nothing writ
       }
       return `${said}\n${askBlock({ asks: ASKED, grounds: "The frame names none." })}`;
     };
-    const on = await upTo({ ...CUTS["fix-pass"], given: { crafter } }, { before: (worktree) => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".vscode/\n.env\n") });
+    const on = await upTo({ ...CUTS["fix-pass"], given: { crafter } }, {
+      before: (worktree) => {
+        writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".vscode/\n.env\n");
+        signs(worktree);
+      },
+    });
     await on.starts();
     const { state, says } = await ended(on.c);
     expect([state, says.includes("`vendor/x`"), says.includes(".vscode"), existsSync(keptAt(on.runDir))]).toEqual(["stopped", true, false, true]);
@@ -183,25 +251,12 @@ describe("a press of Merge after a stage whose commit was held with nothing writ
       git(worktree, "update-index", "--force-remove", "vendor/x");
       git(worktree, "commit", "--quiet", "-m", "chore: no library");
     }
-    // The person's own records of a review and an inspection stand in place of the chain's.
-    git(worktree, "rm", "-r", "--quiet", "--force", DIRECTORY);
-    git(worktree, "commit", "--quiet", "-m", "chore: review by hand");
-    commitInspection(worktree, { workItem: NAME, branch: item.branch ?? "", base: head(on.made.repo) });
-    const at = head(worktree);
-    git(worktree, "push", "--quiet", "--set-upstream", "origin", item.branch ?? "");
-    const file = join(on.runDir, "repositories.json");
-    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
-    writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-    on.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
-    on.gh.answer("repo", repoView("MERGE"));
-    const c = await client(await on.start(), cleanups);
-    await c.message("ready");
-    const merges = (): string[][] => on.gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
-    const pressed = await c.asked({ type: "mergePullRequest", requestId: 1, workItemId: 1 });
+    const { at, c, press, merges } = await byHand(on);
+    const pressed = await press(1);
     expect([pressed, merges()]).toEqual([{ type: "error", requestId: 1, message: HELD }, []]);
     const { decisions, stageQuestions } = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
-    expect(decisions.map(({ decided, heavy }) => [/`\.vscode\/tasks\.json` made/u.test(decided), /`\.env` made/u.test(decided), typeof heavy])).toEqual([[false, true, "string"], [true, false, "string"]]);
+    expect(decisions.map(({ decided, heavy }) => [/`\.vscode\/tasks\.json` made/u.test(decided), /`\.env` made/u.test(decided), typeof heavy])).toEqual([[false, true, "string"], [true, false, "string"], [false, false, "string"]]);
+    expect(decisions.at(-1)?.decided).toBe(UNSIGNED_DECIDED);
     expect([stageQuestions.map(({ asks }) => asks), told(item, at).commits, status(worktree), existsSync(keptAt(on.runDir))]).toEqual([[ASKED], [TOLD], [], true]);
     expect([kept(on.runDir, item), made.ran()]).toEqual([false, false]);
 
@@ -210,6 +265,6 @@ describe("a press of Merge after a stage whose commit was held with nothing writ
     await c.until(() => (existsSync(keptAt(on.runDir)) ? undefined : true));
     await ended(c);
     const after = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
-    expect([after.decisions.filter(({ kind }) => kind === "local").length, after.stageQuestions.length]).toEqual([2, 1]);
+    expect([after.decisions.filter(({ kind }) => kind === "local").length, after.stageQuestions.length]).toEqual([3, 1]);
   });
 });

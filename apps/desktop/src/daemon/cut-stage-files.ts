@@ -5,8 +5,11 @@
 // keeps the commit of the chain's newest stage (`stage-commit-kept.ts`), whose
 // blocks may stand in no record yet, those blocks are what is told: the
 // decisions, questions and steps of that commit, in its own words, which the
-// commit made later finds standing (`cut-commit.ts#finishCut`). No later stage
-// carries it. The chain's run tells it before each stage
+// commit made later finds standing (`cut-commit.ts#finishCut`). Where it
+// keeps none, the cut stage's unsigned commits are told with the files, where
+// git's settings sign (`role-signing.ts`, #2008): once for the work item, and
+// up to the head the session left, where the daemon kept it, since a later
+// commit is no agent's. No later stage carries any of it. The chain's run tells it before each stage
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`), and each merge Owlery asks
 // of GitHub tells it first: the watch's
 // (`daemon-pull-request.ts#PullRequestSubject`) and a person's press of
@@ -36,6 +39,7 @@ import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
+import { unsignedDecision } from "./role-signing";
 import { commitRecords, firstWords } from "./stage-commit";
 import { type KeptCommit, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
@@ -76,14 +80,16 @@ export function mayOwe(kept: KeptReads, { allowed }: CutSaid): boolean {
 export interface CutReads {
   files: Awaited<ReturnType<typeof runFilesAfter>> | null;
   env: { edits: Awaited<ReturnType<typeof stageEnvEdits>> } | { unread: string } | null;
+  /** The decision on the stage's unsigned commits (`role-signing.ts#unsignedDecision`), or null where they owe none. */
+  unsigned?: LocalDecision | null;
 }
 
 /**
  * The decisions of the kind `local` that what a cut stage left owes, by Owlery:
  * one for the files another program runs and one for the `.env` files, each
- * where such a file differs. Where a kind was not read, its decision says so
- * and why, and that of the files another program runs names those the stage
- * was allowed to write, since saying nothing would read as nothing left. One
+ * where such a file differs, and the one on its unsigned commits. Where a
+ * kind was not read, its decision says so and why, and that of the files
+ * another program runs names those the stage was allowed to write, since saying nothing would read as nothing left. One
  * decision says it of both kinds where no kept read reads. A
  * `.env` file nothing was kept of, as where the read before the stage failed,
  * is said nothing of, as it is after a stage that ended. `differs` opens the
@@ -103,6 +109,7 @@ export function cutDecisions(kept: KeptReads, said: CutSaid, reads: CutReads, di
   else if (files.edits.length > 0) owed.push(local(editsSaid(differs, files.edits), CUT_RUN_GROUNDS, RUN_HEAVY));
   if (env !== null && "unread" in env) owed.push(local(notRead("the `.env` files", `its read of them after the daemon's end failed: ${env.unread}`), CUT_UNREAD_GROUNDS, ENV_HEAVY));
   else if (env !== null && env.edits.length > 0) owed.push(local(envDecided(differs, env.edits), CUT_ENV_GROUNDS, ENV_HEAVY));
+  if (reads.unsigned) owed.push(reads.unsigned);
   return owed;
 }
 
@@ -226,7 +233,7 @@ export class CutStageFilesSubject {
 
     // A kept commit names what its stage left in its own blocks, so nothing is read against the kept read beside it.
     const commit = this.commitOf(item);
-    const reads: CutReads = commit === null && kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch) } : { files: null, env: null };
+    const reads: CutReads = commit === null && kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch), unsigned: await unsignedDecision(worktree, kept.files?.head ?? kept.env?.head ?? null, null, OWLERY_DECIDES, kept.ended ?? undefined) } : { files: null, env: null };
     const owed = commit === null ? cutDecisions(kept, said, reads) : [];
     // The same in the words of the stage's own end, which stand where that end wrote them and the daemon ended before their commit.
     const ended = commit !== null || said.stage === null ? [] : cutDecisions(kept, said, reads, stageDiffers(said.stage));

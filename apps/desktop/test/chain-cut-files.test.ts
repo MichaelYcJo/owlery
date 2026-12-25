@@ -5,8 +5,9 @@
 // finished the pass by hand, and before a round over a read an earlier build
 // kept and passed over, with nothing written where nothing differs, once
 // where a daemon ends between the commit and the removal of the read, and
-// once where a hook refuses the commit. The read of a stage at work stays. A
-// cut stage that runs again is `chain-run-files-live.test.ts`'s, what the
+// once where a hook refuses the commit. A cut stage's unsigned commit is told
+// so too where git's settings sign (#2008). The read of a stage at work
+// stays. A cut stage that runs again is `chain-run-files-live.test.ts`'s, what the
 // decisions say and what keeps one back is `cut-stage-files.test.ts`'s, and a
 // merge that waits for it is `cut-files-merge.test.ts`'s. Each case runs on
 // the fake adapter in a temporary repository with real git, and none starts
@@ -14,12 +15,16 @@
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { type CrafterWork, clean, closeFinding, commitFix, fixes, noted, proofs, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client } from "./chain-run";
 import { type Cleanups, NOW, TRAILER, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { CUTS, DECISIONS, ROUND, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
+import { asRole, inheritsNoSigning, signs } from "./signed-repositories";
 import { standIn } from "./stand-ins";
+
+inheritsNoSigning();
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -43,12 +48,13 @@ const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--",
 const atEnd = (c: Awaited<ReturnType<typeof client>>) => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
 const keptRead = (runDir: string): string => join(runDir, "run-files", "1.json");
 
-/** A chain whose fix pass wrote the files given and named `.vscode/tasks.json` in a call, and was cut by the daemon's end, with no daemon running. */
-async function cutPass(files: Record<string, string>, before: (worktree: string) => void = ignores(".vscode/", ".env")) {
+/** A chain whose fix pass wrote the files given, did `then` and named `.vscode/tasks.json` in a call, and was cut by the daemon's end, with no daemon running. */
+async function cutPass(files: Record<string, string>, before: (worktree: string) => void = ignores(".vscode/", ".env"), then: (cwd: string) => void = () => undefined) {
   let wrote = (): void => {};
   const written = new Promise<void>((resolve) => (wrote = resolve));
   const crafter: CrafterWork = async (cwd) => {
     for (const [path, text] of Object.entries(files)) write(cwd, path, text);
+    then(cwd);
     wrote();
     await new Promise(() => {});
   };
@@ -98,6 +104,19 @@ describe("what a cut stage left, before the chain goes on (#2031)", () => {
     expect([decided(worktree), under(worktree, TOLD).length, existsSync(keptRead(runDir))]).toEqual([both, 1, false]);
   });
 
+  it("says once that the cut stage's commits are unsigned where git's settings sign, before the chain rests on the usage limit, and nothing more in the run that goes on (#2008)", async () => {
+    const { worktree, runDir, next } = await cutPass({ "fixed.txt": "fixed\n" }, signs, (cwd) => void asRole(() => commitAll(cwd, "fix: half of the pass")));
+    limitAt(runDir, 0.95);
+    const held = await next();
+    await held.c.chain(1, "rested");
+    expect([decided(worktree), held.started(), under(worktree, TOLD).length, existsSync(keptRead(runDir))]).toEqual([[UNSIGNED_DECIDED], [], 1, false]);
+    await held.d.close();
+    limitAt(runDir, 0.01);
+    const again = await next({ crafter: (cwd, prompt) => asRole(() => fixes(cwd, prompt)) });
+    await atEnd(again.c);
+    expect([decided(worktree), under(worktree, TOLD).length]).toEqual([[UNSIGNED_DECIDED], 1]);
+  });
+
   it("stands before the round that follows a person who finished the pass by hand, and says that a commit carries the file the person committed (T2)", async () => {
     const { worktree, runDir, next } = await cutPass(WROTE, () => undefined);
     // The next daemon cannot start the chain while the worktree stands on no branch, so nothing is told yet.
@@ -105,7 +124,12 @@ describe("what a cut stage left, before the chain goes on (#2031)", () => {
     git(worktree, "checkout", "--quiet", "--detach");
     let before: string[] | undefined;
     const { c } = await next({ proofer: (given) => ((before ??= decided(worktree)), proofs(given)) });
-    expect((await c.chain(1, "stopped")).stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
+    // The first lists say how the daemon before it ended, and the start is refused after them.
+    const refused = await c.until(() => {
+      const chain = c.workItem(1)?.chain;
+      return chain?.state === "stopped" && !chain.says.startsWith("The daemon ended while") ? chain : undefined;
+    });
+    expect(refused.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
     expect([decided(worktree), existsSync(keptRead(runDir))]).toEqual([[], true]);
     git(worktree, "checkout", "--quiet", branch);
     closeFinding(worktree, ROUND, 1, `fixed ${commitFix(worktree)}`);

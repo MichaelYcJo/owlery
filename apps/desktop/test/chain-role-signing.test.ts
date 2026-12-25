@@ -11,23 +11,19 @@
 // real git, whose own config signs with an SSH key the case made. The
 // crafter's git takes the settings a role's launch gives. No case starts an
 // agent.
-import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { UNSIGNED_DECIDED, UNSIGNED_GROUNDS, UNSIGNED_HEAVY, signingOff } from "../src/daemon/role-signing";
+import { afterEach, describe, expect, it } from "vitest";
+import { UNSIGNED_DECIDED, UNSIGNED_GROUNDS, UNSIGNED_HEAVY } from "../src/daemon/role-signing";
 import { type CrafterWork, builds, closesBlock, fixes, framedForBuild, givenFix, linedRecord, planOf, roundRecord } from "./chain-roles";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./cut-stages";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
+import { asRole, commitsUnsigned, inheritsNoSigning, signs } from "./signed-repositories";
 import { standIn } from "./stand-ins";
-import { withEnvironment } from "./with-environment";
 
-// A suite run inside a role session inherits the settings that turn signing off, and the daemon of a case reads this process's environment.
-const inherited = Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/u.test(name));
-beforeAll(() => inherited.forEach(([name]) => delete process.env[name]));
-afterAll(() => inherited.forEach(([name, value]) => (process.env[name] = value)));
+inheritsNoSigning();
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -40,17 +36,6 @@ const { subject: PASS } = CUTS["fix-pass"];
 const FAILED = "chore: record what a failed stage changed on the machine";
 
 const passes = (crafter: CrafterWork, more: Partial<Cut["given"]> = {}): Cut => ({ ...CUTS["fix-pass"], given: { crafter, ...more } });
-/** What a crafter's session does in its worktree, with the git settings a role's launch gives its commands. */
-const asRole = <T>(work: () => T): T => withEnvironment(signingOff(), work);
-
-/** Turns signing on in the repository's own config, with a key made beside its git folder, in place of the `commit.gpgsign = false` each temporary repository holds. */
-function signs(worktree: string): void {
-  const folder = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
-  const key = join(folder, "..", "..", "sign");
-  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test@owlery.invalid", "-f", key]);
-  for (const [name, value] of [["gpg.format", "ssh"], ["user.signingkey", `${key}.pub`], ["commit.gpgsign", "true"]] as const) git(worktree, "config", name, value);
-}
-
 /** The decisions of the head's record that tell of the unsigned commits. */
 const told = (worktree: string) => recorded(worktree).decisions.filter(({ decided }) => decided === UNSIGNED_DECIDED);
 /** The decisions of the kind `local` the head's record holds, and none where the head holds no record. */
@@ -127,12 +112,14 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     expect([ran, under(worktree, PASS).length, locals(worktree)]).toEqual([2, 1, [UNSIGNED_DECIDED]]);
   });
 
-  it("are told by the stage that runs after one the daemon's end cut, where the cut session made the commit and the next one makes none (S7, S12)", async () => {
+  it("are told in a commit of their own before the stage that runs after one the daemon's end cut, where the cut session made the commit and the next one makes none (S7, S12; #2031)", async () => {
     let made = (): void => {};
     const making = new Promise<void>((resolve) => (made = resolve));
     let ran = 0;
+    let before = false;
     const crafter: CrafterWork = async (cwd, prompt) => {
       ran += 1;
+      if (ran > 1) before = tells(cwd, FAILED);
       if (ran > 1) return givenFix(prompt).open.map((finding) => closesBlock(finding, "rejected")).join("\n");
       asRole(() => fixes(cwd, prompt));
       made();
@@ -145,7 +132,26 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     const again = await next();
     // The next daemon reads the cut chain as stopped before it starts it again.
     await again.c.chain(1, "rested");
-    expect([ran, under(worktree, "fix: end the greeting").length, told(worktree).length, status(worktree)]).toEqual([2, 1, 1, []]);
+    expect([ran, under(worktree, "fix: end the greeting").length, told(worktree).length, status(worktree), before]).toEqual([2, 1, 1, [], true]);
+  });
+
+  it("are not told of a commit the person made unsigned after the daemon's end cut a stage whose agent committed nothing (#2031)", async () => {
+    let began = (): void => {};
+    const beginning = new Promise<void>((resolve) => (began = resolve));
+    let ran = 0;
+    const crafter: CrafterWork = async (_cwd, prompt) => {
+      if ((ran += 1) > 1) return givenFix(prompt).open.map((finding) => closesBlock(finding, "rejected")).join("\n");
+      began();
+      return new Promise<string>(() => {});
+    };
+    const { d, worktree, starts, next } = await upTo(passes(crafter), { before: signs });
+    await starts();
+    await beginning;
+    await d.close();
+    commitsUnsigned(worktree);
+    const again = await next();
+    await again.c.chain(1, "rested");
+    expect([ran, under(worktree, "chore: the person's own").length, locals(worktree)]).toEqual([2, 1, []]);
   });
 
   it("are told in the stage's own commit once the person continued, where the stage left a repository Owlery has no record of (#470)", async () => {
@@ -200,7 +206,7 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     await starts();
     expect((await c.chain(1, "stopped")).says).toContain("`vendor/x` in the worktree");
     rmSync(join(worktree, "vendor"), { recursive: true });
-    git(worktree, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "chore: the person's own");
+    commitsUnsigned(worktree);
     expect(await c.startChain(1)).toBe("done");
     await c.chain(1, "rested");
     expect([ran, under(worktree, "chore: the person's own").length, locals(worktree)]).toEqual([2, 1, []]);
