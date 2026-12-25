@@ -20,6 +20,7 @@ import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { BatchItem } from "../shared/batch";
 import { dayOf } from "./chain/routing";
 import type { CommitBounds } from "./bounded-git";
+import type { QueueChange } from "./change-queue";
 import type { RecordSubject } from "./daemon-record";
 import type { WordSubject } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
@@ -83,8 +84,8 @@ export interface RouteUses {
   broadcast: (message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Starts again a chain that rests in the state given, `parked` where none is given. */
   resumeChain: (workItemId: number, from?: "parked" | "rested") => Promise<void>;
   /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
@@ -137,7 +138,7 @@ export class RouteSubject {
   private readonly send: (socket: WebSocket, message: ServerMessage) => void;
   private readonly broadcast: (message: ServerMessage) => void;
   private readonly broadcastInbox: () => void;
-  private readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  private readonly queueChange: QueueChange;
   private readonly resumeChain: RouteUses["resumeChain"];
   private readonly readBranchNow: (workItemId: number) => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
@@ -330,7 +331,7 @@ export class RouteSubject {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id);
       // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
-      if (!inChain) void this.queueChange(() => this.resumeChain(id, "rested"));
+      if (!inChain) void this.queueChange({ workItem: id }, () => this.resumeChain(id, "rested"));
     }
     return committed;
   }

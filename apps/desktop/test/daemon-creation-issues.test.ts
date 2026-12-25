@@ -491,6 +491,9 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect(git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree "))).toHaveLength(1);
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+    // Both blocks the hand-over chose are free again, so the next creation takes the first (#1981, P3).
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "Made after", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 2)).workItem.ports).toEqual(FIRST_BLOCK);
   });
 
   it("leaves the branch of an undone hand-over that holds a commit a hook made beside the issue's, and names that commit with the issue it failed at", async () => {

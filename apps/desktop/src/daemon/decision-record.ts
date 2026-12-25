@@ -73,12 +73,12 @@ export function workItemDirectory(worktree: string, branch: string | null): stri
   return naming.length === 1 && only !== undefined ? only : null;
 }
 
-/** What a record the module creates opens with. */
+/** What a record the module creates opens with. A commit that opens a record with a step the inspector left keeps its inspection only where both readers of that rule know this line, so a change of its words adds them to `left-steps.ts#OPENINGS` and `pr-check/lib/left_steps.py#OPENINGS` and takes none out: a record an earlier build opened keeps its own. */
 function head(workItem: string): string {
   return [
     `# Decisions and questions: ${workItem}`,
     "",
-    "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
+    "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one question a stage of its chain asked, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
     "",
   ].join("\n");
 }

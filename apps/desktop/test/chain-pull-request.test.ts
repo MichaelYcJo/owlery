@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
@@ -635,6 +635,7 @@ describe("the pull request stage of a work item's chain", () => {
     const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
     const step = c.workItem(a.id)?.steps?.[0]?.id ?? 0;
+    const placed = vi.spyOn(d["changes"] as unknown as { inOrder: (order: string | null) => Promise<void> }, "inOrder");
     expect(await c.asked({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: step })).toMatchObject({ type: "done" });
     await c.until(() => (committing.waiting() ? true : undefined));
     // A read that began before the mark has ended once two more have begun.
@@ -651,6 +652,8 @@ describe("the pull request stage of a work item's chain", () => {
       ["inspection", "finished"],
       ["pull-request", "finished"],
     ]);
+    // Each step waited in the order of the work item's repository, the start after the mark's commit among them (#1981).
+    expect(new Set(placed.mock.calls.map(([order]) => order))).toEqual(new Set(["PROJECT"]));
     const cleared = head(a.worktree);
     expect(git(a.worktree, "log", "--format=%s", `${at}..${cleared}`).split("\n").filter((line) => line !== "")).toContain(`chore: record that the person took step ${String(step)}`);
     expect([branchesOf(stood.remote).some((line) => line.endsWith(` ${cleared}`)), merges(stood.gh)]).toEqual([true, []]);

@@ -12,8 +12,9 @@ import type { HeadlessState } from "../shared/protocol-sessions";
 import type { QueueRank } from "./agent-queue";
 import type { LeavesStep } from "./chain/answers";
 import { ENV_HEAVY, type EnvEdit, envDecided, stageName } from "./chain/says";
+import { withStageQuestions } from "./chain/stage-questions";
 import { RECORD_FILE } from "./decision-record";
-import { type NewDecision, oneLine, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
+import { type NewDecision, type NewStageQuestion, oneLine, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
 import type { RecordChange } from "./stage-commit";
 
 /** The grounds of a decision of the kind `local` that marks an edit of a `.env` file. */
@@ -49,9 +50,11 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
 /**
  * The change of the record of decisions a stage's commit carries
  * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
- * leaves (`chain/answers.ts#leftStepsOf`), by the role, then the stage's
- * decision of the kind `local` where it owes one; none where it owes
- * neither. A step that already stands `left` in the same words, by what it
+ * leaves (`chain/answers.ts#leftStepsOf`), by the role, then each question
+ * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then the
+ * stage's decision of the kind `local` where it owes one; none where it owes
+ * none of these. A question the record holds already is not written again
+ * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands `left` in the same words, by what it
  * does and how, is not left again, whoever left it: a stage that runs again
  * finds there the one its first answer left (`cut-commit.ts#withoutKept`).
  * One the person marked `taken` is left anew, since the action may be owed
@@ -59,14 +62,15 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
  * the subject knows the stage's own commit took the decision in, even where
  * the stage fails after that commit.
  */
-export function stageChange(steps: readonly LeavesStep[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
-  if (steps.length === 0 && local === null) return null;
+export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
+  if (steps.length === 0 && asks.length === 0 && local === null) return null;
   return (text) => {
     const stands = (written: string, step: LeavesStep): boolean => readDecisionRecord(written).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
     const stepped = steps.reduce((written, step) => (stands(written, step) ? written : withStep(written, { ...step, by: role })), text);
-    if (local === null) return stepped;
+    const asked = withStageQuestions(stepped, asks);
+    if (local === null) return asked;
     taken();
-    return withDecision(stepped, local);
+    return withDecision(asked, local);
   };
 }
 

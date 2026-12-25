@@ -27,7 +27,7 @@ import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-mem
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { withClosed } from "./plan-record";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
-import type { CommitKeeper, KeptThen } from "./stage-commit-kept";
+import type { CommitKeeper } from "./stage-commit-kept";
 import { commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -36,7 +36,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, the questions it asked and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
@@ -79,8 +79,8 @@ export interface StageRecords {
   change?: RecordChange;
   /** Runs once the texts and the record are written, before the commit. */
   written?: () => void;
-  /** What follows the commit, as the kept commit names it. */
-  then?: KeptThen;
+  /** The sentence the stage fails or the chain stops with once the commit stands, which the kept commit names, or null or none where the chain goes on. */
+  stops?: string | null;
   refused?: StageRefusals;
   trailers?: readonly string[];
   corrected?: true;
@@ -104,7 +104,7 @@ export function firstWords(error: unknown): string {
  * the file, nothing is kept, the log says why, and the stage commits as it
  * would with no keeper.
  */
-async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; then?: KeptThen }): Promise<boolean> {
+async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; stops: string | null }): Promise<boolean> {
   const { worktree, directory } = place;
   const path = (file: string): string => relative(worktree, file).split("\\").join("/");
   try {
@@ -124,7 +124,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
       subject: commit.subject,
       trailers: commit.trailers,
       refused: null,
-      then: commit.then ?? { asks: null, stops: null },
+      then: { asks: null, stops: commit.stops },
     });
     return true;
   } catch (error) {
@@ -181,7 +181,7 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
     const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
-    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, then: stage.then }));
+    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null }));
     const refuses = (says: string, why: string): never => {
       if (!kept) throw new ChainStop(says);
       keep.refused(why);

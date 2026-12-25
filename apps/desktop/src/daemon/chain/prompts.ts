@@ -113,6 +113,26 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
   ];
 }
 
+/**
+ * The lines of a build's prompt and of each fix pass's, on line comments and
+ * on a failed check among them, that name each path no commit held when the
+ * stage began (`drafts`). A start passes over such a path after a stage that
+ * left a draft (`chain-start-refusal.ts#whyNoStart`), and nothing tells an
+ * earlier stage's file from one the person changed meanwhile, so the crafter
+ * undoes only what is plainly a stage's: what no commit holds cannot be
+ * brought back. It names each path it leaves, and the stage's record is not
+ * committed over one outside the work item's directory
+ * (`stage-commit.ts#noChangeOutside`). A merge of the base says the same in
+ * words of its own (`merge-pass-stages.ts#mergePrompt`), since what is kept
+ * there goes into the merge.
+ */
+export function draftLines(drafts: readonly string[]): string[] {
+  return [
+    "These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.",
+    ...drafts.map((path) => `- \`${path}\``),
+  ];
+}
+
 /** The line of a round's or an inspection's prompt that names the records of the batches of the person's line comments `batches` that `unread` says no party has read, and says how each comment and its close are read, `how` ending the sentence. */
 function batchesLine(unread: string, batches: readonly string[], how: string): string {
   return `- The person's line comments ${unread} read, in ${batches.map((path) => `\`${path}\``).join(", ")}: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment${how}.`;
@@ -271,8 +291,8 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * one `closes:` block for each finding it answers in its final message, in
  * the form `closesForm` shows, and edits no line of the round record, which
  * Owlery writes and commits, then each path no commit
- * holds that an earlier stage left (`drafts`), such as a fix pass the
- * daemon's end cut, as a draft no party has read, where one stands, then
+ * holds (`drafts`), which a fix pass the daemon's end cut or the person may
+ * have left (`draftLines`), where one stands, then
  * the read of the sentences the pass adds about the code
  * (`added-sentences.ts#addedSentencesLine`), and then the heavy runs the
  * pass owes (`heavyRunsLines`). Where the daemon's
@@ -311,7 +331,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
-    ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
     addedSentencesLine(null),
     "",
     ...heavyRunsLines(given.runs),
@@ -791,10 +811,13 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * phase records, the closing memo where one stands, why it would stop the
  * phase's record commit where it would (`memo`, `memoLine`), and each commit of the
  * phase that an earlier stage of it made (`commits`,
- * `build-stages.ts#phaseCommits`) and each path no commit holds that an
- * earlier stage of this phase left (`drafts`), as a draft no party has
- * read, so a session that only writes the record of a phase whose code an
- * earlier stage committed closes it. It says to commit the code and tests in that
+ * `build-stages.ts#phaseCommits`), as a draft no party has read, and each
+ * path no commit holds, which an earlier stage of the phase or the person may
+ * have left (`drafts`, `draftLines`), so a session that only writes the record of a phase whose code an
+ * earlier stage committed closes it. Beside them it gives each question an
+ * earlier stage of the phase asked, with the orchestrator's ruling on it
+ * (`ruled`), since the session that builds the phase again is a new one and
+ * asked none of them. It says to commit the code and tests in that
  * worktree with `git -C` and its path quoted for a POSIX shell
  * (`hooks.ts#shellQuote`), to commit no file of the work item's
  * directory, with `TAKES_NO_UNMERGED_WORK` after that sentence, where the
@@ -811,7 +834,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -832,10 +855,11 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     "",
     `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",
+    ...((given.ruled ?? []).length === 0 ? [] : ["An earlier stage of this phase asked these questions and left no phase record, and the orchestrator ruled on each. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.", ...(given.ruled ?? []).map(({ asks, ruling }) => `- "${asks}" Ruled in ${ruling}`), ""]),
     ...(given.commits.length === 0 ? [] : ["An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.", ...given.commits.map(({ commit, subject }) => `- \`${commit.slice(0, 8)}\` ${subject}`), ""]),
     ...(given.drafts.length === 0
       ? ["The worktree holds no path an earlier stage of this phase left."]
-      : ["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``)]),
+      : draftLines(given.drafts)),
     "",
     addedSentencesLine(given.from),
     "",

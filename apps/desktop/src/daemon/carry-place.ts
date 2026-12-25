@@ -17,6 +17,7 @@
 import { basename } from "node:path";
 import type { Carry } from "../shared/protocol-carry";
 import { ROUTING_TRAILER } from "./chain/record-names";
+import type { QueueChange } from "./change-queue";
 import type { RecordSubject } from "./daemon-record";
 import type { InWorktree } from "./decision-carry-checkout";
 import { handHeldWhy, sentenceOf } from "./hand-git-act";
@@ -49,7 +50,7 @@ export interface CarryPlacesUses {
   /** What runs in a work item (`daemon-work-items.ts#WorkItemsSubject.whatRuns`). */
   whatRuns: (item: Held["item"]) => WhatRuns;
   /** Queues a step behind the creations, the renames of a branch and the deletes, which change the main checkout too. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  queueChange: QueueChange;
   /** Runs an act in the turn of a worktree's commits and, where `stagesRecord`, in the order a person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: (worktree: string, act: () => Promise<void>, stagesRecord: boolean) => Promise<void>;
   /** Reads a work item's record again for the lists. */
@@ -62,8 +63,8 @@ export class CarryPlaces {
   constructor(private readonly uses: CarryPlacesUses) {}
 
   /** Runs a carry in the turn of its place, and gives the promise of its end. One that names a work item the store does not hold has no turn to wait for, and `of` refuses it. A step of the queue does not start after the daemon's close, and one of a worktree's turn does, so the carry itself reads whether the daemon closed. */
-  turn({ workItemId }: PlaceNamed, carry: () => Promise<void>): Promise<void> {
-    if (workItemId === undefined) return this.uses.queueChange(carry);
+  turn({ id, workItemId }: PlaceNamed, carry: () => Promise<void>): Promise<void> {
+    if (workItemId === undefined) return this.uses.queueChange({ repository: id }, carry);
     const held = typeof workItemId === "number" ? this.uses.store.workItem(workItemId) : undefined;
     return held === undefined ? carry() : this.uses.inWorktree(held.item.worktree, carry, true);
   }
