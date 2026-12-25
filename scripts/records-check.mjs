@@ -12,10 +12,11 @@
 // copy. Its workflow clones Owlery at the first ref that stands of those its
 // clone step names, and GitHub reads that workflow in the merge of the branch
 // and its base. So this command reads the same step from the same merge, takes
-// `pr-check/` at the same ref into a temporary folder, and has it judge `HEAD`
-// on the branch checked out as a ready pull request. It hands the check no
-// token and never asks it to post. It prints the ref and the commit of the
-// copy, and one line for each way its run differs from the job's.
+// `pr-check/` and the file its release stands in at the same ref into a
+// temporary folder, and has it judge `HEAD` on the branch checked out as a
+// ready pull request. It hands the check no token and never asks it to post.
+// It prints the ref and the commit of the copy, and one line for each way its
+// run differs from the job's.
 //
 // Exit 0: the job would pass. Exit 1: the job would refuse, with each refusal
 // printed as the check prints it. Exit 2: the check could not run, with one
@@ -39,6 +40,9 @@ const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 
 /** The check's script, from the top of the copy. */
 const SCRIPT = ["pr-check", "skills", "code-review", "scripts", "chain_check.py"];
+
+/** The file the check reads its own release from (`pr-check/lib/writer.py#own`), from the top of the copy. */
+const RELEASE = "apps/desktop/package.json";
 
 /** The folder of the records, from the repository's top. */
 const RECORDS = "agentory/";
@@ -310,8 +314,8 @@ async function behind(run, git, cwd, base, commit, say) {
 }
 
 /**
- * Takes the check's folder at the first ref of `steps` that stands at its
- * address into `folder`, and gives that ref, its address, the commit and the
+ * Takes the check's folder, and the file the check reads its own release
+ * from, at the first ref of `steps` that stands at its address into `folder`, and gives that ref, its address, the commit and the
  * script's path. An address that does not answer ends the run rather than
  * passing to the next ref, whose copy may be another than the job's.
  * @param {ReturnType<typeof processes>["run"]} run
@@ -328,10 +332,11 @@ async function copied(run, folder, steps) {
     if (asked.status === 2) continue;
     if (asked.status !== 0) throw failed(address, asked);
     const at = join(folder, "owlery");
-    // The job's own clone, with no file but the check's folder and those at the top written, and no hook of a person's configuration run.
+    // The job's own clone, with no file but the check's folder and the one its release stands in left written, and no hook of a person's configuration run.
     const cloned = await run("git", ["-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", ref, address, at], { cwd: folder, bound });
     if (cloned.status !== 0) throw failed(address, cloned);
-    const written = await run("git", ["-c", "core.hooksPath=/dev/null", "sparse-checkout", "set", /** @type {string} */ (SCRIPT[0])], { cwd: at, bound });
+    // The option names one file, which git's cone patterns cannot, and a git that knows no `--no-cone` reads it too.
+    const written = await run("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.sparseCheckoutCone=false", "sparse-checkout", "set", `/${SCRIPT[0]}/`, `/${RELEASE}`], { cwd: at, bound });
     if (written.status !== 0) throw failed(address, written);
     const script = join(at, ...SCRIPT);
     if (!existsSync(script)) throw new CouldNotRun(`${ref} of ${address} holds no ${SCRIPT.join("/")}.`);

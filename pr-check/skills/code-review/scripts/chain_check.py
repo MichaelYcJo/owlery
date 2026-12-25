@@ -35,7 +35,10 @@ not judged (`carried_by`). The arms are ten:
                 own commits add or change (`edited_work_items`); a design with
                 no such section, and a work item with no design, pass, and a
                 heading near `## Rule changes` outside the section is another
-                section; in a section that parses, each `check:` line inside
+                section; operations in a code fence are read as with none, and
+                a section that holds no operation, such as the table the
+                AgenticSeal plugin writes, is named as not read and refused
+                for nothing; in a section that parses, each `check:` line inside
                 an `add` or `change` `to` is read by `.github/scripts/rules.py`,
                 the reader `rules.py --check` uses, and a line it refuses is
                 refused at its line in the design (`check_lines_in`); a `from`
@@ -197,6 +200,14 @@ it, read as
 named as notices at their lines in the design and refuse nothing
 (`pins_and_copies_in`): whether a named pin or copy is a finding is the
 proofer's judgment at review.
+
+A refusal of a line inside a block of a round record, `inspection.md` or
+`trail/gate.md`, and of an operation of `## Rule changes`, ends with the
+release of Owlery this check is and the releases the work item's records name
+as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
+release writes does not read as a mistake in the record. A refusal of the
+Markdown around them, such as a fence that never closes or a comment line, and
+one of a state, such as an inspection that lapsed, ends with no such sentence.
 
 Usage:
   chain_check.py --baseline <ref> [--root DIR] [--worktree] [--inspecting] [--post]
@@ -425,6 +436,8 @@ try:
     # `lib/merged_rounds.py`, the reading of the round records an earlier part
     # of a work item left on the base.
     MERGED_ROUNDS = sibling.load("lib/merged_rounds.py")
+    # `lib/writer.py`, the releases a refusal of an unknown line names.
+    WRITER = sibling.load("lib/writer.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -861,6 +874,32 @@ def finding_number(heading):
 # do not; the last two hide every block below their line.
 HIDING = (FIELDS.UNCLOSED, FIELDS.UNSURE)
 NOT_A_BLOCK_LINE = (FIELDS.COMMENT_LINE, *HIDING)
+
+
+def releases(root, item):
+    """What a refusal of a line the check does not know says of the releases:
+    the check's own, and those the work item's records at HEAD name
+    (`lib/writer.py#sentence`)."""
+    return WRITER.sentence(
+        WRITER.own(),
+        read_record(root, f"{item}/{BROAD_GATE_FILE}"),
+        read_record(root, f"{item}/{INSPECTION_FILE}"),
+    )
+
+
+def with_releases(root, item, text, kinds, problems):
+    """PROBLEMS, `[(path, line, why)]` of the record TEXT holding KINDS, with
+    `releases` after each that stands where `lib/fields.py` refuses a line
+    inside a block, or a block for what it lacks."""
+    inside = {
+        line
+        for line, why in FIELDS.read(text or "", kinds).refusals
+        if why not in NOT_A_BLOCK_LINE
+    }
+    return [
+        (rel, line, f"{why}. {releases(root, item)}" if line in inside else why)
+        for rel, line, why in problems
+    ]
 
 
 def round_read(reader, text, rel):
@@ -1854,7 +1893,8 @@ def policy_root(root):
 def rule_changes_read(reader, root, item, notices=None, sources=None):
     """[(path, line, problem)] for the work item's `frame/design.md` whose
     `## Rule changes` section `rule_changes.parse`, the one reader `settle`
-    groups by, refuses, or, where it parses, for each check line inside an
+    groups by, refuses, with `releases` after an error of an operation and
+    not after one of the Markdown (`rule_changes.of_the_markdown`), or, where it parses, for each check line inside an
     `add` or `change` `to` that `rules.py` refuses (`check_lines_in`); []
     where git carries no design. Each line the parser names as one it did
     not read, and each line of a `to` `rules.py` names so, goes to NOTICES
@@ -1866,14 +1906,20 @@ def rule_changes_read(reader, root, item, notices=None, sources=None):
     text = read_record(root, rel)
     if text is None:
         return []
-    parsed = rule_changes_reader().parse(text, policy_root(root))
+    changes = rule_changes_reader()
+    parsed = changes.parse(text, policy_root(root))
     if notices is not None:
         notices.extend(
             (rel, line, RULE_CHANGES_UNREAD.format(why=why))
             for line, why in parsed.unread
         )
     found = [
-        (rel, line, RULE_CHANGES_SAYS.format(reason=reason))
+        (
+            rel,
+            line,
+            RULE_CHANGES_SAYS.format(reason=reason)
+            + ("" if changes.of_the_markdown(reason) else f". {releases(root, item)}"),
+        )
         for line, reason in parsed.errors
     ] + check_lines_in(root, rel, parsed.ops or [], notices)
     if notices is not None:
@@ -2056,7 +2102,7 @@ def records(
         number = routing.round_number(path)
         read, errors = round_of(reader, text, path, number)
         rounds.append(read)
-        problems.extend(errors)
+        problems.extend(with_releases(root, item, text, FIELDS.ROUND_RECORD, errors))
         for f in read.findings:
             if not closed_on_base(path, f):
                 problems.extend(verdict_problems(root, path, f))
@@ -2393,7 +2439,7 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
         ]
     blocks, problems = blocks_of(rel, text, FIELDS.GATE, notices)
     if problems:
-        return problems
+        return with_releases(root, item, text, FIELDS.GATE, problems)
     # A block that names a check on a `check:` line is a run of another check
     # of the inspector module, which reads no module here (issue #768).
     runs = [block for block in blocks if FIELDS.CHECK not in block.fields]
@@ -2512,7 +2558,7 @@ def inspection(reader, root, item, base, notices=None, behind=None):
         ]
     verdicts, problems = blocks_of(rel, text, FIELDS.INSPECTION, notices)
     if problems:
-        return problems
+        return with_releases(root, item, text, FIELDS.INSPECTION, problems)
     if not verdicts:
         return [(rel, 0, NO_VERDICT_BLOCK)]
     newest = verdicts[-1]

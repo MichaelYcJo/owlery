@@ -10,7 +10,9 @@ A work item whose subject is the code states the rules it changes in its
 design's `## Rule changes` section, one item per operation; which work item
 edits the policy root directly instead is `skills/implement/SKILL.md`
 *Document layout — two roots, three lifetimes*'s. The operation's line
-comes first, then one field per line, indented two spaces:
+comes first, then one field per line, indented two spaces. The section holds
+these lines alone, with no code fence around them: a fence on this page marks
+an example, and is no part of the form.
 
 ```
 - change
@@ -80,9 +82,18 @@ comes first, then one field per line, indented two spaces:
   items, `- nothing` with the reason in its one field `why:`, and the block
   is read in that one spelling. The reason is the proofer's to read, and
   nothing refuses a block that lacks it. A first line that opens like it and
-  is not it, such as `nothing — <why>` or `- none`, is no block: the section
-  is refused at that line as the items refuse any line outside them, and the
-  reader names the line as one it did not read.
+  is not it is no block: `- none` is refused as an operation the form does
+  not hold, and `nothing — <why>`, where the section holds no operation, is
+  prose, as the next item says.
+- **A section that holds no operation is refused for nothing.** Another tool
+  writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`,
+  or one sentence that no rule changes. The pull request check names the
+  section as one it did not read, and the settler reads its rows as its
+  definition states. One line that opens an operation, a `- ` and one word,
+  makes the section this form's, and each line is then held to it.
+- **Operations written in a code fence are read as the same operations
+  without it**, by the check and by the settler, where the fence opens at the
+  start of a line and its first line of text opens an operation.
 - A block that does not match whole is refused at its line, and its design
   joins no group: the settle reads it whole.
 - The section's heading is `## Rule changes`, spelt exactly so, and no

@@ -30,7 +30,11 @@ The tree as read at `<commit>`.
 
 ## Rule changes
 
+<the operations `docs/forms/the-rule-changes.md` *Rule changes* states, one after another, as lines of this section with no code fence around them>
+
 ## Removes
+
+<the table below, or the no-change block, as lines of this section with no code fence around them>
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|

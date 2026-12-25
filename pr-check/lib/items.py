@@ -28,7 +28,8 @@ WHY = "why"
 NOTHING_WRITTEN = f"the block `- {NOTHING}` with `  {WHY}: <reason>`"
 # A first line that opens like the block and is not it: `none` or `nothing`
 # in any case, behind any list marker. The old `none — <why>` line is one.
-# Such a line is no block, and its reader names it (`unread_block`).
+# Such a line is no block, and where the section holds an item its reader
+# names it (`unread_block`).
 NEAR_NOTHING = re.compile(r"[-*+\s]*(?:none|nothing)\b", re.IGNORECASE)
 UNREAD_BLOCK = (
     f"`{{said}}` opens like {NOTHING_WRITTEN} and is not it, so it was read as prose"
@@ -89,9 +90,12 @@ def unread_block(body):
     """`(line number, why)` where BODY, a section's non-blank `[(line number,
     line)]`, opens with a line that opens like the no-change block and is
     not it (`NEAR_NOTHING`, `UNREAD_BLOCK`); else None. The line decides
-    nothing: `nothing_block` passes it on as any other line, and its reader
-    refuses the section for what it lacks and names the line. Whether it
-    meant the block is the judgment of the agent that reads the record."""
+    nothing: `nothing_block` passes it on as any other line, and `items`
+    refuses it as it refuses any line that is no item. Its reader asks here
+    only of a section that holds an item, `- none` among them, and names a
+    section that holds none as a whole
+    (`skills/settle/scripts/rule_changes.py#parse`). Whether the line meant
+    the block is the judgment of the agent that reads the record."""
     first_no, first = body[0]
     if opens_the_block(first) or not NEAR_NOTHING.match(first):
         return None
@@ -102,7 +106,9 @@ def nothing_block(body):
     """None where BODY, a section's non-blank `[(line number, line)]`, does
     not open with the no-change block; else its errors, `[(line number,
     reason)]`, empty where the block reads. The block is read in its one
-    spelling, and a line that opens like it is passed on (`unread_block`).
+    spelling, a code fence round it having been taken off before
+    (`skills/settle/scripts/rule_changes.py#without_fences`), and a line that
+    opens like it is passed on (`unread_block`).
     Its field `why` is optional and its value is returned to nobody: the
     readers use only that the section holds no row or no operation, and the
     reason is the agents' to read."""

@@ -122,6 +122,13 @@ describe("the role bundle", () => {
     for (const heading of ["## Technical context", "## Alternatives considered", "## Phases", "## Overlap with the release", "## Operational impact"]) expect(read("templates/records/sdd-plan.md"), heading).toContain(`\n${heading}\n`);
   });
 
+  it("tells a framer that a design's rule changes and what it removes stand with no code fence around them, in the form whose examples stand in fences and in the template at both headings (F8 of #1994)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("docs/forms/the-rule-changes.md")).toContain("The section holds these lines alone, with no code fence around them: a fence on this page marks an example, and is no part of the form.");
+    const design = flat("templates/records/sdd-design.md");
+    expect(design).toMatch(/ ## Rule changes <the operations `docs\/forms\/the-rule-changes\.md` \*Rule changes\* states, [^>]* with no code fence around them> ## Removes <the table below, or the no-change block, [^>]* with no code fence around them> /u);
+  });
+
   it("gives the frame the form the stages after it read: the framer's guide that a frame states the plan and leaves the code to the build, with its table and the two grounds of a choice left, whose reader is a party that reads a phase record; handovers numbered H<n> in the design's table; each Verdict cell opening with one of three words; the Phases table's Stands on column; and coordinates with no line number (H2, scenarios S1, S3 and S4)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const framer = flat("agents/framer.md");

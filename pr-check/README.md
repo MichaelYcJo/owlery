@@ -6,6 +6,10 @@ With `--post`, which the workflow Owlery writes passes, the check posts its verd
 
 The app does not ship this folder and the daemon runs none of it. On a person's machine, `node scripts/records-check.mjs <base>` at the top of Owlery's own repository runs the copy the workflow would fetch, on the branch checked out. A direct run of `chain_check.py` writes no bytecode into this folder, unless `PYTHONPYCACHEPREFIX` names a folder for it. The workflow of a connected repository fetches the folder from Owlery's repository and runs `skills/code-review/scripts/chain_check.py` on Python 3.12 or newer, with the standard library alone. `chain_check.py` finds every other script by a path from its own file, so each file keeps its place under this folder.
 
+**This copy of the check judges every record, whichever tool wrote it, and learns here a line a writer gains** (`docs/architecture.md` *Records are committed to the repository*). Until then it refuses the line, and the refusal ends with the release of Owlery the check is and the releases the work item's records name as their writer (`lib/writer.py`): the last `plugin:` line of `trail/gate.md` for AgenticSeal, and the last `rules:` line of `inspection.md` for Owlery. The check reads its own release from `apps/desktop/package.json` of the checkout this folder stands in. Where that file does not read, the check judges the same, and the refusal says that its release could not be read.
+
+Of a design's `## Rule changes` the check reads the operations of the role bundle's form, in a code fence or out of one. It names a section that holds no operation as not read, and refuses nothing for it: AgenticSeal writes a table there, or a sentence.
+
 ## Where the files come from
 
 The scripts started from AgenticSeal 0.38.4 (https://github.com/MichaelYcJo/AgenticSeal, tag `v0.38.4`, commit `0eca6e7`): `chain_check.py` and the files it loads, each at the path it had there. `lib/merge_resolution.py` started from AgenticSeal 0.47.1's `lib/merge_resolution.py`. AgenticSeal is under the MIT License, and its text is `LICENSE` in this folder.
@@ -18,4 +22,4 @@ Git leaves a moved submodule out of a list of changes where a setting hides it, 
 
 ## The cases
 
-`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts`, `pr-check-merged-parts.test.ts` and `pr-check-test-runner.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts`, `pr-check-merged-parts.test.ts`, `pr-check-test-runner.test.ts`, `pr-check-writer.test.ts` and `pr-check-rule-changes.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.

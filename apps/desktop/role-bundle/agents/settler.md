@@ -74,7 +74,14 @@ directory of `skills/agent-contract/SKILL.md` rule 17.
    answer. An operation on a document that has a `.ko.md` edition carries
    one on that edition, as the form says; where the design holds none,
    write the edition's sentence so that it says what the English one says.
-   A design whose section reads `- nothing` changes no rule. Where the
+   A design whose section reads `- nothing` changes no rule. Read operations
+   that stand in a code fence as you read operations with none. A section
+   that holds no operation and holds a table of `Rule` and `Document` is the
+   form the AgenticSeal plugin writes: take each row as a rule, the document
+   and the heading the row names as the place, and the row's sentence as the
+   decision. Write it there where the section does not state it and the code
+   bears it out. A sentence that no rule changes gives you nothing to write.
+   Where the
    policy root does not stand, write no rule change, and say in your answer
    that the repository holds no policy root.
 2. **Decide each open row of each memo against the tree.** A row is open
