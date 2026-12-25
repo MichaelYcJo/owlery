@@ -26,6 +26,7 @@ void showNotices(process.stdin, {
   },
   ready: () => app.whenReady(),
   make: (notice) => new Notification(notice),
+  // A packaged app started as the daemon starts it was sent no `activate` at its own start (Electron 45.3), so one that comes is a person's open.
   onOpen: (heard) => app.on("activate", heard),
   openApp,
   say: (text) => new Promise((resolve) => process.stdout.write(text, () => resolve())),
