@@ -1,4 +1,4 @@
-# Design: the pull request check names a line or a record it cannot read (#703, #735)
+# Design: the pull request check names a line or a record it cannot read (#703, #735, #1994)
 
 The tree as read at `fefd26a74`.
 
@@ -6,16 +6,17 @@ Words used below. **The plugin** is AgenticSeal, whose release 0.69.2 is install
 
 ## Scope
 
-What the tree already holds of the two issues:
+What the tree already holds of the three issues:
 
 - Of #703, no inspection reads `pr.md` any more. It is written after the cleared verdict, the prefix row and the rows a person answers are quoted by the plugin's own command and stand in no `pr.md`, and Owlery's daemon writes no `pr.md`, saves none and copies none into a body. So the daemon's half of the first *Done when* item holds in the tree, and the comment's proposal of 2026-12-08 has nothing left to do.
 - Of #735, the check knows each key release 0.69.2 writes into a round record, a gate record and an inspection. It does not know that release's `## Rule changes`, a table or one sentence.
+- Of #1994, nothing. The reader refuses a section whose operations stand in a code fence, and the form a framer copies shows each of its examples in one.
 
 What this work adds:
 
 1. **The decision which reader judges a record, written into the policy** (`## Rule changes`): the copy of the check the workflow names judges every record, and learns a form a writer gains.
 2. **A refusal of a line the check does not know names the release of the check and the release that wrote the record** (V1 to V5, H1). The reading of the two releases and the sentence are a new subject, in the new module `pr-check/lib/writer.py`. `pr-check/skills/code-review/scripts/chain_check.py` adds the sentence. `scripts/records-check.mjs` takes into its copy the file the check reads its own release from, so a run on a person's machine says what the job says.
-3. **A `## Rule changes` that holds no operation is another tool's form: it is named as not read and refused for nothing** (F1 to F4), in `pr-check/skills/settle/scripts/rule_changes.py`. The role bundle's form `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` says so, and it and `apps/desktop/role-bundle/agents/settler.md` say how the settler reads such a section (F5).
+3. **A `## Rule changes` that holds no operation is another tool's form: it is named as not read and refused for nothing** (F1 to F4), and **operations written in a code fence are read as the same operations without it** (F6, F7). Both are readings of `pr-check/skills/settle/scripts/rule_changes.py`. The role bundle's form `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` states both, and it and `apps/desktop/role-bundle/agents/settler.md` say how the settler reads such a section (F5, F7). **The two texts a framer copies say that the section holds its lines with no fence** (F8): that form, and `## Rule changes` and `## Removes` of `apps/desktop/role-bundle/templates/records/sdd-design.md`.
 4. **The check reads `pr.md`** (P1 to P7, H2). The reading is a new subject, in the new module `pr-check/lib/first_part.py`, and `chain_check.py` runs it as an arm of its own.
 5. **`pr-check/README.md` says what items 2 to 4 changed**, and the texts of `## Statements of a rewritten fact` are rewritten in place.
 
@@ -25,6 +26,8 @@ Out, with why:
 - **A judgment of the rows of the plugin's `Rule` and `Document` table.** Whether a row states what the build wrote is meaning, which the proofer reads.
 - **`pr.<lang>.md`.** Neither issue names it, and this repository writes none, since its two language keys agree.
 - **The daemon's own reader of the records**, in `apps/desktop/src/daemon/record-blocks.ts`. #735 asks which reader judges at the pull request.
+- **A reading of `## Rule changes` by the daemon at the frame's commit.** What is left to refuse once item 3 stands is an operation that is itself wrong, and that stays with the check. `frame/plan.md` *Alternatives considered* gives the grounds.
+- **A reading of `## Removes` by code.** No code of the check or of the daemon reads that section, so a fence there refuses nothing, and F8 is what it takes.
 - **A change of the plugin.** It is another repository's.
 
 ## User scenarios & acceptance *(mandatory)*
@@ -40,9 +43,12 @@ Each refusal below stands on its record and its line, as every refusal of the ch
 | V5 which refusals carry it | Given a refusal of a key, a first line, a value or an operation that the record's form does not hold, or one of P1 and P3, then it carries the sentence. A refusal of the Markdown around a block (a fence that never closes, a comment line), and one of a state (an inspection that lapsed, a missing record), carries none | rows of a case |
 | F1 the plugin's table | Given a design whose `## Rule changes` holds the table `Rule`, `Document` that release 0.69.2 writes, when the check runs, then it names the section once as not read, saying that it holds no operation, and refuses nothing for it | a case over the check |
 | F2 the plugin's sentence | Given a section that holds one sentence, that no rule changes, then as F1. A first line such as `nothing — <why>` is one | a row of F1's case |
-| F3 Owlery's form | Given a section that holds one line `- <word>` or more, then every refusal of today stands: a line outside an item, an unknown operation, a missing field, `- none` | the cases that stand, and a row with prose above an item |
-| F4 an empty section, or one hidden from the reader | Given an empty section, or one with a line that begins with a comment, then it is refused as today | the cases that stand, and a row each where none holds it |
+| F3 Owlery's form | Given a section that holds one line `- <word>` or more, in a fence or out of one, then once F6 has read its fences every refusal of today stands: a line outside an item, an unknown operation, a missing field, `- none` | the cases that stand, and a row with prose above an item |
+| F4 an empty section, or one hidden from the reader | Given an empty section, as a template left unfilled has it, then as F1. Given a section with a line that begins with a comment, or a fence that never closes, then it is refused as today | a row each |
 | F5 the settler meets the table | Given a released design in the plugin's form, then the settler takes each row as a rule: the document and the heading the row names, and the row's sentence as the decision, written where the section does not state it and the code bears it out. A sentence that no rule changes gives it nothing to write | a case that reads the two texts in the tree |
+| F6 operations in a fence | Given a section whose operations, or whose `- nothing`, stand in a code fence, then the check reads the same operations, with the same refusals and notices at the same lines of the design, as with the fence's two lines taken out. It takes a fence of backticks or tildes, with or without a word after it, that opens at the start of a line and whose first line of text opens an operation. Several such fences, one after another, are each taken so. Prose beside them is refused as F3 has it. A fence round a table or a sentence is as F1 | a case that parses each section with its fences and without, and compares; the section #1994 quotes through the whole check |
+| F7 the settler meets a fence | Given a released design whose operations stand in a fence, then the settler reads them as it reads operations with none | F5's case |
+| F8 what a framer copies | Given the form and the template, then the form says that its fences mark the examples and that a design's section holds the lines alone, and the template says so at `## Rule changes` and `## Removes` | a case that reads the two texts in the tree |
 | P1 a line outside the form | Given a work item H2 has the check read, whose `pr.md` holds a line that is none of H2's, when the check runs, then it refuses each such line, naming the file, the line and the lines the form takes | a case with a sentence alone, a sentence after `Closes #1.` on one line, a heading and a table |
 | P2 the form passes | Given a `pr.md` that holds each kind of line H2 names, then nothing is refused for it | a case |
 | P3 no prefix row | Given a work item H2 has the check read, whose `frame/plan.md` holds no row under *Judgments of the run* whose `Judgment` cell opens with `Which prefix the pull request's title takes:`, then the check refuses it at that file. With no `frame/plan.md` it refuses nothing for the row | a case for each |
@@ -87,22 +93,24 @@ The work changes no flow a user follows. A person who opens a refused check read
 
 ## Statements of a rewritten fact
 
-### R1 a `## Rule changes` that holds no operation is refused
+### R1 a `## Rule changes` that holds no operation, or holds them in a fence, is refused
 
-*Scope* item 3 changes it: such a section is named as not read.
+*Scope* item 3 changes it: the first is named as not read, and the second is read.
 
 ```
 git grep -n -E 'opens like (it|the (no-change )?block)|not match whole|line outside (an item|them)' -- . ':!agentory/threads'
 git grep -n -E '`## Rule changes` section parses|designs? not yet settled|settle reads (it|the design) whole' -- . ':!agentory/threads'
+git grep -n -E 'section is empty|fence inside the section|one spelling\. The reason' -- pr-check apps/desktop/role-bundle docs
 ```
 
 | Statement | The build |
 |---|---|
 | `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` *Rule changes*, "A design that changes no rule writes the no-change block", its sentence on `nothing — <why>` | rewritten |
 | `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` *Rule changes*, "A block that does not match whole is refused at its line" | stands: a block opens with an operation's line |
+| `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` *Rule changes*, "is read in that one spelling" | rewritten: a fence round the block changes nothing |
 | `apps/desktop/role-bundle/docs/forms/the-rule-changes.md` *Rule changes*, "The section's heading is `## Rule changes`, spelt exactly so" | stands: it speaks of another heading |
 | `pr-check/lib/items.py`, "A first line that opens like the block and is not it" and the docstrings of the two readers it serves | rewritten where they say the section is refused; the reading of an item stands |
-| `pr-check/skills/settle/scripts/rule_changes.py`, "into operations, refusing at its line any block that does not match whole", and the docstring and the comments of the parser | rewritten |
+| `pr-check/skills/settle/scripts/rule_changes.py`, "into operations, refusing at its line any block that does not match whole", and the docstring and the comments of the parser, "so a fence inside the section is refused at that line" and "the section is empty" among them | rewritten |
 | `pr-check/skills/code-review/scripts/chain_check.py`, "rule changes  the `## Rule changes` section parses with" in the list of the arms | rewritten |
 | `pr-check/skills/settle/scripts/rule_changes.py`, "`pending` reads the designs not yet settled" and "so the settle reads the design whole" | stands: they speak of a settled design and of another heading |
 

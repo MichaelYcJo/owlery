@@ -16,6 +16,8 @@
 
 **What produces the symptom of #703.** Nothing reads `pr.md` against its form: the plugin's `agentic pr-body` reads only its quotes. That producer is the check the issue asks for. The withheld inspections it reports have ended, because no inspection reads the file now.
 
+**What produces the symptom of #1994.** Two things, both in this repository. The form shows its examples in code fences and nowhere says that a design's section holds none, and the design's template leaves the section empty. The reader then drops the text inside a fence and refuses the fence's first line as "a line outside an item".
+
 - executed: `gh issue view 735 --json body,comments`. The check refused #733 over `plugin:`, #1882 and #1966 over the table of `## Rule changes`. Each writer was the plugin.
 - executed: a comparison of `pr-check/lib/fields.py` with the plugin's `lib/fields.py` at release 0.69.2 by `diff`. Each key and value shape of that release's round, finding, close, confirmation, verdict and run blocks reads here. The plugin's reader knows none of `built-by:`, `inspected-by:`, `model:`, `rules:`, `workflow:`, `inspector:` and `check:`, which Owlery's daemon writes.
 - The plugin's `skills/settle/rule-changes.md` *Rule changes* at release 0.69.2. The section holds a table `Rule`, `Document`, or one sentence where no rule changes. "No script reads the section".
@@ -27,6 +29,11 @@
 - executed: `git show v0.55.0:lib/body_quotes.py` in the plugin's repository holds the prefix row's spelling already, as does each later release read, up to 0.67.0.
 - The daemon writes `rules: owlery <version>` into every verdict block it appends (`apps/desktop/src/daemon/inspection-records.ts`), and refuses to save a `pr.md` from the window (`apps/desktop/test/daemon-hand-save.test.ts`). No code of `apps/desktop/src` writes a `pr.md`.
 - `apps/desktop/package.json` holds the version, and `Version files` of `agentory/config.json` names it, so each release and its marker move it. The workflow clones the whole repository. `scripts/records-check.mjs` writes `pr-check/` and the files at the top alone, so that file is absent there.
+- executed: a probe over the parser on 2026-12-25. A fence round `- nothing`, one round operations, one of tildes, one with a word after it, and two fences in a row are each refused at the opener, and no line inside is read. The same operations with no fence parse.
+- An empty section is refused as "the section is empty", and `apps/desktop/role-bundle/templates/records/sdd-design.md` leaves `## Rule changes` empty.
+- No script of `pr-check/` reads `## Removes`, and no code of `apps/desktop/src` names it. The proofer, the inspector and a person read it.
+- The daemon runs no Python (`docs/architecture.md` *Where Owlery started*). What it refuses of a frame at its commit stops the chain and leaves the files as the next frame stage's draft (`apps/desktop/src/daemon/stages-before-build.ts`).
+- `apps/desktop/role-bundle/agents/proofer.md`: a field a check reads is the check's, which refuses it "at the pull request at the latest, so a round does not read a record for it".
 - No code of the daemon parses `## Rule changes`. The settler reads it (`apps/desktop/src/daemon/release-settle-judgment.ts`, `apps/desktop/role-bundle/agents/settler.md`).
 - The window marks a repository whose workflow fetches the check of an older Owlery (`docs/design.md`, "The check's mark on a repository's row").
 - `scripts/suite-reads.mjs` lists the test files that run the check, so a new one is added there. `scripts/file-sizes.mjs` holds a file of `apps/desktop/test` to 1,000 lines and names one past 800; `apps/desktop/test/pr-check-records.test.ts` holds 821 at `fefd26a74`, so new cases stand in files of their own. The bound does not reach `pr-check/`.
@@ -43,4 +50,9 @@
 | A line of `pr.md` outside the form is a notice | The paragraphs nobody clears go on reaching bodies, as they did under 0.67.0 | the issue asks for a refusal, and the line is a fact read exactly |
 | `pr.md` is read in every work item | A person's own `pr.md` in a run of Owlery's is refused, though Owlery copies it nowhere | the role bundle leaves that file to the person |
 | A `Closes` beside an open row of `gaps.md` is refused | A row that waits on the pull request's own checks refuses the pull request it waits for | which row belongs to which item of which issue is meaning |
-| Two pull requests, one for each issue | Both change `chain_check.py` and `pr-check/README.md`, and #703's refusals carry #735's sentence | they share files, so the second would wait for the first |
+| A pull request for each issue | #703 and #735 both change `chain_check.py` and `pr-check/README.md`, and #703's refusals carry #735's sentence. #1994 changes the parser and the form that #735's part changes | they share files, so each would wait for the one before |
+| The daemon parses `## Rule changes` at the frame's commit and stops the chain where the check would refuse it | The chain rests until a person starts it again, and a framer that misspells the section twice rests it twice, for a section no build and no inspection stands on. The daemon also needs a second reader of the section's Markdown, which has to answer as the Python one does | it costs a stop and a second reader for the operations that are themselves wrong, and none of the refusals #735, #1289, #1148 and #1994 report was one |
+| The daemon parses it and hands the framer the refusal in a session of its own | Each misspelling costs a framer's session, and the same second reader is needed | the same grounds |
+| The proofer checks the section against the form at each round | A role judges what a script reads exactly, in every round of every work item | `apps/desktop/role-bundle/agents/proofer.md` leaves a field a check reads to the check |
+| The form's text alone says that the section holds no fence | A framer copies the example whole again, and the pull request fails after the inspection | #1994 asks for the reading, and a text is no guarantee |
+| The fence alone is read, and the text stays | A framer goes on writing what the form shows | the producer stays |
