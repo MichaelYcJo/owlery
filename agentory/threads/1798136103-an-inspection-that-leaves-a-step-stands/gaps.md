@@ -6,7 +6,8 @@
 unverified: 1
 item: the suite, the repository-wide lint and the typecheck, with the test files that read apps/desktop/src/daemon/record-blocks.ts, scripts/suite-reads.mjs and the daemon's files of phase 2, but those trail/phases/phase-2.md and trail/phases/phase-3.md name as run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd

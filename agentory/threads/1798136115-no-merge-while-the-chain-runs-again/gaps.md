@@ -6,7 +6,8 @@
 unverified: 1
 item: The desktop suite's other files, the repository-wide lint and the typecheck of the whole repository at the branch's head
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd

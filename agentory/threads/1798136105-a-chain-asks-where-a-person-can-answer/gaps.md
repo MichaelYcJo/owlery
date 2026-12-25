@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite and the typecheck over the whole work item
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done

@@ -6,21 +6,24 @@
 unverified: 1
 item: The desktop suite, the lint and the typecheck of the whole tree after phase 1, with each test file that reads a path the phase changed and that the phase did not run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd
 unverified: 2
 item: The desktop suite, the lint and the typecheck of the whole tree after phase 2, with each test file that reads a path the phase changed and that the phase did not run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd
 unverified: 3
 item: The desktop suite, the lint and the typecheck of the whole tree after phase 3, with each test file that reads a path the phase changed and that the phase did not run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done
