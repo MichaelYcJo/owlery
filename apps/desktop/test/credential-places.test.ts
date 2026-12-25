@@ -5,13 +5,14 @@
 // named where it is a link and where it does not stand, and what a launch
 // gives back inside one. Each case makes a home of its own under a temporary
 // folder with stand-ins that hold no credential, and opens no real home.
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commandReads } from "../src/daemon/adapters/claude-login-places";
-import { credentialPlaces, heldIn, homeOf } from "../src/daemon/credential-places";
+import { CREDENTIAL_PLACES, credentialPlaces, heldIn, homeOf } from "../src/daemon/credential-places";
 import { cleanups, temporaryFolder } from "./claude-adapter-cases";
+import { ownPath } from "./own-repository";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -69,6 +70,13 @@ describe("the places where a person's credentials stand", () => {
     const missing = join(home, "missing");
     expect(credentialPlaces(missing)).toEqual(PLACES.map((place) => join(missing, place)));
     expect(commandReads({ denyRead: [], allowRead: [] }, missing, [], []).denyRead).toEqual([join(missing, ".claude.json"), join(missing, ".claude")]);
+  });
+
+  it("stands whole in the rule of both editions of `docs/architecture.md`, with Claude Code's own places beside it (H1 of #285)", () => {
+    for (const [file, opening] of [["docs/architecture.md", "**A role session's commands run in the operating system's sandbox"], ["docs/architecture.ko.md", "**역할 세션의 명령은 운영체제의 샌드박스 안에서 돌고"]] as const) {
+      const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
+      expect([...CREDENTIAL_PLACES, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
+    }
   });
 
   it("takes the home `HOME` names, and the system's own for the user where it names none or an empty one", () => {
