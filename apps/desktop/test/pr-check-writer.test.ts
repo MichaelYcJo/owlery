@@ -59,7 +59,7 @@ const unknownInspection = (made: { repo: string; gate: string }, owlery: string)
 };
 
 describe("a refusal of a line the check does not know", () => {
-  it("names the release of AgenticSeal the gate's record names, the check's own from this repository, and `pr-check/` as what learns the line (V1)", async () => {
+  it("names the release of AgenticSeal the gate's record names, the check's own from this repository, and what the repository's workflow moves to (V1)", async () => {
     const made = await cleared.copy(cleanups);
     write(made.repo, `${THREAD}/trail/gate.md`, ["# Broad gate: 1-x", "", "```aicd", `run: ${made.gate} against ${made.gate}`, "plugin: 0.68.0", "```", "", "```aicd", `run: ${made.gate} against ${made.gate}`, "weather: fair", "plugin: 0.70.0", "```", ""].join("\n"));
     commitAll(made.repo, "chore: record the broad gate's run", "1-x");
@@ -69,7 +69,7 @@ describe("a refusal of a line the check does not know", () => {
     ]);
     const [said = ""] = at(ran.output, "trail/gate.md");
     const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
-    expect(said).toContain(`. This check is Owlery ${version}'s, and the work item's records name AgenticSeal 0.70.0 and Owlery 0.0.2 as what wrote them. Where AgenticSeal 0.70.0 wrote the line, \`pr-check/\` of Owlery's repository is what learns it.`);
+    expect(said).toContain(`. This check is Owlery ${version}'s, and the work item's records name AgenticSeal 0.70.0 and Owlery 0.0.2 as what wrote them. Where AgenticSeal 0.70.0 wrote the line as its form has it, the repository's inspection workflow moves to a release of Owlery that reads it.`);
     expect(said).not.toContain("newer");
     expect(ran.exit).toBe(1);
   });
@@ -158,8 +158,8 @@ describe("the reading of the releases", () => {
       ["1.2.0-next.2", null, inspection("1.2.0-next.10"), "newer than this check: where it wrote the line, the repository's inspection workflow moves to that version."],
       ["1.2.0", null, inspection("tomorrow"), "name Owlery tomorrow as what wrote them."],
       ["today", null, inspection("9.9.9"), "This check is Owlery today's, and the work item's records name Owlery 9.9.9 as what wrote them."],
-      ["1.2.0", gate("plugin: 0.70.0", "a plugin: 0.71.0", "plugin: 0.72.0 or later"), null, "name AgenticSeal 0.70.0 as what wrote them. Where AgenticSeal 0.70.0 wrote the line, `pr-check/` of Owlery's repository is what learns it."],
-      ["1.2.0", gate("plugin: 0.70.0", "plugin: 0.69.2"), null, "Where AgenticSeal 0.69.2 wrote the line, `pr-check/` of Owlery's repository is what learns it."],
+      ["1.2.0", gate("plugin: 0.70.0", "a plugin: 0.71.0", "plugin: 0.72.0 or later"), null, "name AgenticSeal 0.70.0 as what wrote them. Where AgenticSeal 0.70.0 wrote the line as its form has it, the repository's inspection workflow moves to a release of Owlery that reads it."],
+      ["1.2.0", gate("plugin: 0.70.0", "plugin: 0.69.2"), null, "Where AgenticSeal 0.69.2 wrote the line as its form has it, the repository's inspection workflow moves to a release of Owlery that reads it."],
     ];
     const script = "import json, sys\nsys.path.insert(0, sys.argv[1])\nimport writer\njson.dump([writer.sentence(*row) for row in json.load(sys.stdin)], sys.stdout)";
     const run = spawnSync("python3", ["-c", script, join(PR_CHECK, "lib")], { input: JSON.stringify(rows.map((row) => row.slice(0, 3))), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PYTHONPYCACHEPREFIX: bytecode } });

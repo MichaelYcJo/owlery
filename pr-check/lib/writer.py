@@ -49,8 +49,8 @@ NO_OWN = "The release of Owlery this check is of could not be read"
 NAMED = "{own}, and the work item's records name {writers} as what wrote them."
 NONE_NAMED = "{own}, and no record of the work item names the release that wrote it."
 PLUGIN_SAYS = (
-    " Where {plugin} wrote the line, `pr-check/` of Owlery's repository is what "
-    "learns it."
+    " Where {plugin} wrote the line as its form has it, the repository's "
+    "inspection workflow moves to a release of Owlery that reads it."
 )
 NEWER_SAYS = (
     " {owlery} is newer than this check: where it wrote the line, the "

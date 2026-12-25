@@ -60,6 +60,7 @@ function checked(made: { base: string; repo: string }, files: Record<string, str
 function refusedLines(said: string[]): number[] {
   return said.map((line) => {
     expect(line).toContain("not a line of the file's form: a line of `pr.md` is blank, `Closes #<n>` or `Part of #<n>`");
+    expect(line).toContain(". Take the line out of `pr.md`, and out of the pull request's body where it stands there too; a commit of that file alone keeps the inspection. This check is");
     expect(line).toMatch(RELEASES);
     return Number(/:(\d+) {2}/u.exec(line)?.[1]);
   });
@@ -131,7 +132,8 @@ describe("the reason for the title's prefix in the plan", () => {
     for (const text of [plan(other), plan(other, "", fenced), `${plan(other)}\n## Later\n\n| Date | Judgment |\n|---|---|\n| 2026-12-25 | ${PREFIX} |\n`, "# Plan: x\n"]) {
       const ran = checked(made, { "frame/plan.md": text });
       expect(ran.said("frame/plan.md"), text).toEqual([expect.stringContaining(`holds no row under \`## Judgments of the run\` whose \`Judgment\` cell opens with \`${PREFIX}\``)]);
-      expect(ran.said("frame/plan.md")[0]).toMatch(RELEASES);
+      // No line was written, so the refusal names no release, and it says what mends it.
+      expect(ran.said("frame/plan.md")[0]).toMatch(/: write the row that says why the pull request's title takes its prefix, and have the branch inspected again, since the plan is part of what was inspected$/u);
       expect(ran.exit).toBe(1);
     }
     expect(checked(made, { "frame/plan.md": plan(other, ROW) }).exit).toBe(0);

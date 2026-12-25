@@ -213,8 +213,8 @@ named as notices at their lines in the design and refuse nothing
 proofer's judgment at review.
 
 A refusal of a line inside a block of a round record, `inspection.md` or
-`trail/gate.md`, of an operation of `## Rule changes`, and of the first-part
-arm ends with the release of Owlery this check is and the releases the work item's records name
+`trail/gate.md`, of an operation of `## Rule changes`, and of a line of
+`pr.md` ends with the release of Owlery this check is and the releases the work item's records name
 as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
 release writes does not read as a mistake in the record. A refusal of the
 Markdown around them, such as a fence that never closes or a comment line, and
@@ -2768,11 +2768,16 @@ def newest_verdict(root, item):
     return rel, block, BLOCKS.gfm_lines(text)[block.line - 1 : block.end]
 
 
-NOT_THE_FORM = f"not a line of the file's form: {FIRST_PART.FORM}"
+NOT_THE_FORM = (
+    f"not a line of the file's form: {FIRST_PART.FORM}. Take the line out of "
+    f"`{PR_BODY_FILE}`, and out of the pull request's body where it stands there "
+    "too; a commit of that file alone keeps the inspection"
+)
 NO_PREFIX_ROW = (
     f"holds no row under `{FIRST_PART.JUDGMENTS}` whose "
     f"`{FIRST_PART.JUDGMENT_CELL}` cell opens with `{FIRST_PART.PREFIX_OPEN}`: "
-    "the plan says why the pull request's title takes its prefix"
+    "write the row that says why the pull request's title takes its prefix, and "
+    "have the branch inspected again, since the plan is part of what was inspected"
 )
 OPEN_ROW = (
     f"row {{number}} of `{MEMO_FILE}` is open beside this `Closes`: {{item}} "
@@ -2797,13 +2802,12 @@ def first_part(root, item, routing):
     newest = newest_verdict(root, item) if text is not None else None
     if newest is None or FIELDS.RULES in newest[1].fields:
         return [], []
-    problems = [(rel, line, NOT_THE_FORM) for line in FIRST_PART.outside(text, routing)]
+    found = FIRST_PART.outside(text, routing)
+    said = f"{NOT_THE_FORM}. {releases(root, item)}" if found else ""
+    problems = [(rel, line, said) for line in found]
     plan = read_record(root, f"{item}/{PLAN_FILE}")
     if plan is not None and not FIRST_PART.prefix_row(plan):
         problems.append((f"{item}/{PLAN_FILE}", 0, NO_PREFIX_ROW))
-    if problems:
-        said = releases(root, item)
-        problems = [(path, line, f"{why}. {said}") for path, line, why in problems]
     at = FIRST_PART.closes(text)
     memo = read_record(root, f"{item}/{MEMO_FILE}") if at is not None else None
     if memo is None:
