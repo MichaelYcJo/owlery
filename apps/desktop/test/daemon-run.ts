@@ -78,6 +78,9 @@ export const PORTS_FREE = { refused: async (): Promise<boolean> => false };
 export const FIRST_BLOCK = { first: 41000, count: 10 };
 export const SECOND_BLOCK = { first: 41010, count: 10 };
 
+/** The home of a daemon whose case names none: a folder that does not stand, so no case resolves a place of the person's own home. */
+const NO_HOME = "/owlery-home-of-no-case";
+
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
     token: TOKEN,
@@ -87,6 +90,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
     gh: NO_GH,
     ports: PORTS_FREE,
+    homeFolder: NO_HOME,
     ...options,
   });
   const port = await d.listen(0);
