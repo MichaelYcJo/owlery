@@ -803,6 +803,9 @@ describe("issues an open release takes on (#1238)", () => {
     await subject.close();
     subject.takeOnIssues({} as WebSocket, takeOn(3, [9]) as Parameters<ReleasesSubject["takeOnIssues"]>[1]);
     expect(await until(() => (sent.length === 1 ? sent : undefined), "the answer of a press after the close")).toEqual([{ type: "error", requestId: 3, message: "The daemon is closing, so the issues were not handed over" }]);
+    // Its place among the presses would be read from the store and from git, and this subject holds no store.
+    subject.openRelease({} as WebSocket, press("/none", 4) as unknown as Parameters<ReleasesSubject["openRelease"]>[1]);
+    expect(await until(() => sent[1], "the answer of an opening after the close")).toEqual({ type: "error", requestId: 4, message: "The daemon is closing, so the release was not opened" });
   });
 
   it("reads the release's milestone at once when a take-on ends, whether it handed over or was refused, in a daemon that follows the open releases' milestones (S5)", async () => {
