@@ -16,6 +16,13 @@ answerer: before the preflight: the orchestrator, once #285's squash has come in
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite, the repository-wide lint and the typecheck over phase 2
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 The app's window was not opened for L1. The daemon does the whole of it with no window, and the case that starts the built daemon as the app does shows it.
