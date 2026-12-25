@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 /** The places every role's launch refuses the reads of, whatever its adapter, in the design's order (H1 of #285). */
-const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".kube", ".docker/config.json", ".npmrc", ".config/gh", ".netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains"];
+const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".kube", ".docker/config.json", ".npmrc", ".config/gh", ".netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains", ".codex/auth.json"];
 
 /** A home of the case's own, reached through a link, so its path is not its real one: the path through the link, and the real one. */
 function homes(): { home: string; real: string } {
@@ -41,7 +41,17 @@ describe("the places where a person's credentials stand", () => {
     const { home, real } = homes();
     standInFile(join(real, ".npmrc"));
     mkdirSync(join(real, ".ssh"));
-    expect(credentialPlaces(home)).toEqual(PLACES.map((place) => join(real, place)));
+    expect(credentialPlaces(home, {})).toEqual(PLACES.map((place) => join(real, place)));
+  });
+
+  it("names Codex's sign-in file in the folder `CODEX_HOME` names beside the home's, by its real path, and nothing where the name is empty or no absolute path (H1 of #285)", () => {
+    const { home, real } = homes();
+    const elsewhere = temporaryFolder();
+    mkdirSync(join(elsewhere, "codex"));
+    symlinkSync(join(elsewhere, "codex"), join(elsewhere, "via"));
+    const own = PLACES.map((place) => join(real, place));
+    expect(credentialPlaces(home, { CODEX_HOME: join(elsewhere, "via") })).toEqual([...own, join(elsewhere, "codex/auth.json")]);
+    for (const named of ["", "codex"]) expect(credentialPlaces(home, { CODEX_HOME: named }), named).toEqual(own);
   });
 
   it("names a place that is a link where it leads, and a link whose target does not stand by its own path (C2 of #285)", () => {
@@ -52,7 +62,7 @@ describe("the places where a person's credentials stand", () => {
     symlinkSync(join(elsewhere, "ssh"), join(real, ".ssh"));
     symlinkSync(join(elsewhere, "npmrc"), join(real, ".npmrc"));
     symlinkSync(join(elsewhere, "gone"), join(real, ".aws"));
-    const places = credentialPlaces(home);
+    const places = credentialPlaces(home, {});
     const named = (place: string): string | undefined => places[PLACES.indexOf(place)];
     expect([named(".ssh"), named(".npmrc"), named(".aws")]).toEqual([join(elsewhere, "ssh"), join(elsewhere, "npmrc"), join(real, ".aws")]);
   });
@@ -61,14 +71,14 @@ describe("the places where a person's credentials stand", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
     symlinkSync(elsewhere, join(real, ".config"));
-    const places = credentialPlaces(home);
+    const places = credentialPlaces(home, {});
     expect([places[PLACES.indexOf(".config/gh")], places[PLACES.indexOf(".config/git/credentials")]]).toEqual([join(elsewhere, "gh"), join(elsewhere, "git/credentials")]);
   });
 
   it("names the places under the home as it is written where the system gives no real path for it (C10 of #285)", () => {
     const { home } = homes();
     const missing = join(home, "missing");
-    expect(credentialPlaces(missing)).toEqual(PLACES.map((place) => join(missing, place)));
+    expect(credentialPlaces(missing, {})).toEqual(PLACES.map((place) => join(missing, place)));
     expect(commandReads({ denyRead: [], allowRead: [] }, missing, [], []).denyRead).toEqual([join(missing, ".claude.json"), join(missing, ".claude")]);
   });
 
@@ -120,9 +130,9 @@ describe("Claude Code's own places", () => {
     const { home, real } = homes();
     const worktree = join(real, ".claude/worktrees/w");
     const gitFolder = join(real, ".ssh/repo/.git");
-    const reads = commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, [], [worktree, gitFolder]);
+    const reads = commandReads({ denyRead: credentialPlaces(home, {}), allowRead: [] }, home, [], [worktree, gitFolder]);
     expect(reads.allowRead).toEqual([join(real, ".claude/shell-snapshots"), worktree, gitFolder]);
     expect(reads.denyRead).toEqual([...PLACES, ".claude.json", ".claude"].map((place) => join(real, place)));
-    expect(commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, [], ["/w/tree", "/w/repo/.git"]).allowRead).toEqual([join(real, ".claude/shell-snapshots")]);
+    expect(commandReads({ denyRead: credentialPlaces(home, {}), allowRead: [] }, home, [], ["/w/tree", "/w/repo/.git"]).allowRead).toEqual([join(real, ".claude/shell-snapshots")]);
   });
 });

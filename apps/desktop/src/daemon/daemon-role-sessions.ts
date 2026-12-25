@@ -422,7 +422,7 @@ export class RoleSessionsSubject {
    */
   private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: NonNullable<RoleStart["commands"]>; scratch: string | null }> {
     const worktree = realpathSync.native(cwd);
-    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env)), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
+    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env), process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
     let gitFolder: string;
     try {
       gitFolder = await gitFolderOf(cwd);

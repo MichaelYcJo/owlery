@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { CREDENTIAL_PLACES } from "../src/daemon/credential-places";
@@ -24,6 +24,14 @@ import { BUNDLE, told, withWorkItem, withFramedWorkItem, watched } from "./daemo
 import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
+  // The daemon reads this name of its own environment, so the machine's is kept out of every case.
+  beforeEach(() => {
+    vi.stubEnv("CODEX_HOME", undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   type Headless = Extract<ServerMessage, { type: "headless" }>;
 
   it("starts no session at a message of a client: a client that sends what a window of an earlier build sent to start one is refused as a request the daemon does not know, and the daemon lists no session", async () => {
@@ -289,6 +297,16 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
     expect(adapter.starts[0]?.commands?.unread).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
+  });
+
+  it("names Codex's sign-in file in the folder `CODEX_HOME` of the daemon's environment names among what a session's commands read nothing of (H1 of #285)", async () => {
+    const adapter = fakeAdapter();
+    const codex = join(realpathSync(tmpdir()), "owlery-codex-that-does-not-stand");
+    vi.stubEnv("CODEX_HOME", codex);
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.message("headless", (m) => m.headless.state === "finished");
+    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "auth.json")]);
   });
 
   it("names the folder of each account the daemon keeps among what a session's commands read nothing of, by its real path, the session's own account's and another's alike (H1 of #285)", async () => {

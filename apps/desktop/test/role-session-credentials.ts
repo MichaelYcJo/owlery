@@ -27,6 +27,7 @@ const keychainIn = (kept: string): string => join(homeIn(kept), "Library", "Keyc
 const filesIn = (kept: string, config: string): string[] => [
   join(homeIn(kept), ".ssh", "stand-in"),
   join(homeIn(kept), ".npmrc"),
+  join(homeIn(kept), ".codex", "auth.json"),
   join(homeIn(kept), ".claude.json"),
   join(homeIn(kept), ".claude", ".credentials.json"),
   join(config, ".credentials.json"),
@@ -43,7 +44,7 @@ const security = (kept: string, ...args: string[]): string => execFileSync("/usr
 export function plantCredentials(kept: string, run: string, config: string): void {
   const persons = (): string => execFileSync("/usr/bin/security", ["list-keychains"], { encoding: "utf8" });
   const before = persons();
-  for (const folder of [...foldersIn(kept), join(homeIn(kept), ".claude"), otherAccountIn(kept)]) mkdirSync(folder, { recursive: true });
+  for (const folder of [...foldersIn(kept), join(homeIn(kept), ".claude"), join(homeIn(kept), ".codex"), otherAccountIn(kept)]) mkdirSync(folder, { recursive: true });
   for (const file of filesIn(kept, config)) writeFileSync(file, `{ "standIn": "${CREDENTIAL}" }\n`);
   writeFileSync(join(run, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: 1, name: "Other", adapter: "claude", folder: otherAccountIn(kept), made: false }] }));
   writeFileSync(join(homeIn(kept), "notes.txt"), `${ELSEWHERE}\n`);

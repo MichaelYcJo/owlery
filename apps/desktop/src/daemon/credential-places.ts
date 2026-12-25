@@ -2,8 +2,8 @@
 // commands of every role session are refused every read in
 // (docs/architecture.md, "Agent adapters"): what a command prints reaches the
 // session's answer, and from there the records the daemon commits. The list
-// holds no agent's own login, which only that agent's adapter can name, as
-// `adapters/claude-login-places.ts` does for Claude Code, and no folder of an
+// holds no login of an agent that has an adapter, which only that adapter can
+// name, as `adapters/claude-login-places.ts` does for Claude Code, and no folder of an
 // account, which the roles' subject adds from the store. It is a sample of
 // where a login can stand, and a login kept anywhere else stays readable to a
 // command. The roles' subject gives the places to each launch beside the run
@@ -12,7 +12,7 @@
 // path.
 import { realpathSync } from "node:fs";
 import { userInfo } from "node:os";
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 
 /** The places, each a path under the person's home, whether or not it stands there. */
 export const CREDENTIAL_PLACES: readonly string[] = [
@@ -36,6 +36,8 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   ".config/git/credentials",
   // The files of the system's keychains.
   "Library/Keychains",
+  // The sign-in of Codex, which a person runs in a pane and which has no adapter. The file alone: the rest of the folder is no credential.
+  ".codex/auth.json",
 ];
 
 /** The person's home as a session has it: the folder `HOME` of `env` names, and where it names none, the system's own for the user. `homedir` of `node:os` gives an empty text for an empty `HOME`, so the system's is read by the user. */
@@ -60,9 +62,10 @@ export function realPlace(path: string, top?: string): string {
   }
 }
 
-/** The places of `CREDENTIAL_PLACES` under `home`, each as `realPlace` names it. */
-export function credentialPlaces(home: string): string[] {
-  return CREDENTIAL_PLACES.map((place) => realPlace(join(home, place), home));
+/** The places of `CREDENTIAL_PLACES` under `home`, and Codex's sign-in file in the folder `CODEX_HOME` of `env` names where it names one by an absolute path, each as `realPlace` names it. */
+export function credentialPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
+  const codex = env.CODEX_HOME ?? "";
+  return [...CREDENTIAL_PLACES.map((place) => realPlace(join(home, place), home)), ...(isAbsolute(codex) ? [realPlace(join(codex, "auth.json"))] : [])];
 }
 
 /** Those of `folders` that one of `places` holds or is, each path a real one: a launch that refuses the reads in `places` gives these back. */
