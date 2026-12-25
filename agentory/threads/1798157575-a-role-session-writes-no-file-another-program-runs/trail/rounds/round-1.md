@@ -46,6 +46,12 @@ file changed behind it. Precondition of the second: the worktree is a linked
 worktree, whose git folder stands outside its top.
 ```
 
+```aicd
+verdict: fixed 87023fe8e
+answer: Each file below a folder whose own path is of the class is read by its bytes whatever the folder holds, less the entry `.git` and what stands in it, and a link of the class into the repository's git folder is read by the bytes behind it. A link to any other place outside the worktree keeps its text alone, since that place can be the person's own folder with credentials, so case F of the round's probe still gives no edit for a change behind the link, by the orchestrator's decision. Of what the replaced lines handled: a submodule or a checkout as one value is dropped, a folder that becomes or ceases to be a repository as one edit of the folder is dropped, the silence on the files below a folder that was a repository is dropped, and a path an earlier read held is still read below a folder of another name that a stage made a repository. Two cases of `apps/desktop/test/run-files.test.ts` hold it, one for the entry `.git` and one for the link, from the main worktree and from a linked one, each seen red. N6 and N8 of `frame/design.md`, the plan's row on the link and both editions of `docs/architecture.md` state it. False now in the phase records, which stay as written: the gap `trail/phases/phase-1.md` names as filled, a repository held as one value, and its sentence that a link into git's folder is read by its text alone.
+location: `apps/desktop/src/daemon/run-files.ts`, `apps/desktop/src/daemon/run-files-kept.ts`, `apps/desktop/test/run-files.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798157575-a-role-session-writes-no-file-another-program-runs/frame/design.md`, `agentory/threads/1798157575-a-role-session-writes-no-file-another-program-runs/frame/plan.md`
+```
+
 ### 2. No case of the suite holds that the list draws the words of a file that runs from the stage's paths
 
 ```aicd
@@ -64,6 +70,12 @@ Why it matters: the line's part is what the issue's *Done when* asks for, a writ
 // chain holds `runFiles: [".vscode/tasks.json"]`, as `apps/desktop/test/screenshots-app.ts` stores `failedBuild`.
 expect(await text(`#inbox-lines button[data-work-item="${withRunFiles}"] .second .runs`)).toBe(RUN_FILES_WORDS);
 expect(await app.evaluate(`document.querySelector('#inbox-lines button[data-work-item="${withRunFiles}"] .second .runs').title`)).toBe(`${RUN_FILES_WORDS}: .vscode/tasks.json`);
+```
+
+```aicd
+verdict: fixed 87023fe8e
+answer: A stored work item of that file now has a chain whose newest stage the daemon's end cut and names `.vscode/tasks.json`. A new case reads on its inbox line the words, the title and the name to a screen reader, and none of them on the line of a work item with no chain. It was seen red on the round's own break of `spoken("runs", runFilesMark(workItem))` in `list.ts`.
+location: `apps/desktop/test/decisions-and-questions.test.ts`
 ```
 
 ## Confirmations
