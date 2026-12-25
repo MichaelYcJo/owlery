@@ -175,17 +175,15 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     const { c, worktree, starts, runDir } = await upTo(once(commits(made, "vendor/x")));
     await starts();
     await ended(c);
-    // The head the stage's commits are still to be read from goes the same way (#2008).
-    const startIn = (id: number): string => join(runDir, "unsigned-since", `${String(id)}.json`);
-    expect([standsIn(runDir), existsSync(startIn(1)), await whyNoGit(worktree)]).toEqual([true, true, expect.stringContaining("vendor/x")]);
-    for (const file of [recordIn(runDir, 2), startIn(2)]) writeFileSync(file, "left by an earlier work item");
+    expect([standsIn(runDir), await whyNoGit(worktree)]).toEqual([true, expect.stringContaining("vendor/x")]);
+    writeFileSync(recordIn(runDir, 2), "left by an earlier work item");
     c.send({ type: "createWorkItem", requestId: 80, repo: c.workItem(1)!.repo, title: "Another" });
     expect((await c.message("workItemCreated")).workItem.id).toBe(2);
-    expect([recordIn(runDir, 2), startIn(2)].map((file) => existsSync(file))).toEqual([false, false]);
+    expect(existsSync(recordIn(runDir, 2))).toBe(false);
     const loss = await c.asked({ type: "readLoss", requestId: 81, id: 1 });
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
     expect((await c.asked({ type: "deleteWorkItem", requestId: 82, id: 1, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
-    expect([standsIn(runDir), existsSync(startIn(1)), await whyNoGit(worktree)]).toEqual([false, false, null]);
+    expect([standsIn(runDir), await whyNoGit(worktree)]).toEqual([false, null]);
   });
 
   it("names one that is a link, where git's own read of the worktree fails over it", async () => {

@@ -16,8 +16,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
-import { SIGNING_SETTINGS, UNSIGNED_DECIDED, dropStart, keepStart, keptStart, signingOff, unsignedDecision } from "../src/daemon/role-signing";
+import { SIGNING_SETTINGS, UNSIGNED_DECIDED, signingOff, unsignedDecision } from "../src/daemon/role-signing";
 import { ownPath } from "./own-repository";
+import { ready } from "./planted-repositories";
 import { standIn } from "./stand-ins";
 import { withEnvironment } from "./with-environment";
 import { world } from "./worlds";
@@ -193,19 +194,25 @@ describe("what the daemon reads of a role's commits", () => {
     expect(await owes()).not.toBeNull();
   });
 
-  it("keeps the head a read starts from until it is let go, for that work item alone, and gives none where the file does not read (#2008)", async () => {
-    const { base } = await built.copy(cleanups);
-    const of = { id: 7, createdAt: 5, worktree: "/w" };
-    keepStart(base, of, "a".repeat(40));
-    expect([of, { ...of, id: 8 }, { ...of, createdAt: 6 }, { ...of, worktree: "/x" }].map((each) => keptStart(base, each))).toEqual(["a".repeat(40), null, null, null]);
-    const file = join(base, "unsigned-since", "7.json");
-    for (const text of [JSON.stringify({ createdAt: 5, worktree: "/w", head: 1 }), "{"]) {
-      writeFileSync(file, text);
-      expect(keptStart(base, of)).toBeNull();
-    }
-    keepStart(base, of, "b".repeat(40));
-    dropStart(base, 7);
-    expect([existsSync(file), keptStart(undefined, of)]).toEqual([false, null]);
+  it.each<[string, (cwd: string, made: ReturnType<typeof ready>) => void]>([
+    ["an untracked one", (cwd, made) => void made.plants(cwd, "vendor/x")],
+    ["a committed one", (cwd, made) => made.enters(cwd, "vendor/x", made.plants(cwd, "vendor/x"))],
+  ])("runs nothing a repository planted in the worktree names, %s, and starts no program the person's settings name for a log (#470, #583)", async (_which, plants) => {
+    const at = await signing();
+    const made = ready(cleanups);
+    plants(at.repo, made);
+    unsigned(at, "a role's");
+    passes(at, "commit", "--quiet", "--allow-empty", "-m", "Owlery's");
+    const started = join(at.base, "started");
+    const program = standIn(join(at.base, "starts"), `echo started > '${started}'`);
+    writeFileSync(join(at.home, "signers"), "");
+    for (const [name, value] of [["log.showSignature", "true"], ["gpg.ssh.allowedSignersFile", join(at.home, "signers")], ["gpg.ssh.program", program], ["core.pager", program], ["pager.log", "true"], ["diff.external", program], ["core.fsmonitor", program]] as const) passes(at, "config", "--global", name, value);
+    expect(await under(at, () => unsignedDecision(at.repo, at.from, null, "owlery"))).not.toBeNull();
+    expect([made.ran(), existsSync(started)]).toEqual([false, false]);
+    // Both are live: a log that checks signatures starts the one, and a git that enters the repository the other.
+    git(at, {}, "log", "-1");
+    git({ ...at, repo: join(at.repo, "vendor", "x") }, {}, "status");
+    expect([made.ran(), existsSync(started)]).toEqual([true, true]);
   });
 
   it("owes none where the record in the worktree holds the decision, whatever its state, and owes it beside another decision of the kind (S8 of #2008)", async () => {
@@ -237,8 +244,8 @@ describe("the rule of both editions of `docs/architecture.md`", () => {
 
   it("says in both that the first stage whose session commits where the settings sign is marked heavy once for the work item (#2008)", () => {
     for (const [file, says] of [
-      ["docs/architecture.md", "The first stage of a work item whose session commits where the person's git settings sign commits is marked heavy too, once for the work item: its decision says that the commits a role session makes on the branch are not signed, and no later commit adds a signature to one ([Agent adapters](#agent-adapters)). A stage that stops on a repository it left in the worktree leaves this to the next stage."],
-      ["docs/architecture.ko.md", "사람의 git 설정이 커밋에 서명하게 하는 곳에서 세션이 커밋한 첫 단계도 작업마다 한 번 무거운 결정으로 표시합니다. 그 결정은 그 브랜치에서 역할 세션이 만드는 커밋에 서명이 없다고 말하며, 나중의 어떤 커밋도 그런 커밋에 서명을 더하지 못합니다([에이전트 어댑터](#에이전트-어댑터)). 워크트리에 남긴 저장소 때문에 멈춘 단계는 이 결정을 다음 단계에 넘깁니다."],
+      ["docs/architecture.md", "The first stage of a work item whose session commits where the person's git settings sign commits is marked heavy too, once for the work item: its decision says that the commits a role session makes on the branch are not signed, and no later commit adds a signature to one ([Agent adapters](#agent-adapters)). The stage's commits are read as it ends, over a repository it left in the worktree too, since neither `git config --get` nor `git log --format=raw` enters one."],
+      ["docs/architecture.ko.md", "사람의 git 설정이 커밋에 서명하게 하는 곳에서 세션이 커밋한 첫 단계도 작업마다 한 번 무거운 결정으로 표시합니다. 그 결정은 그 브랜치에서 역할 세션이 만드는 커밋에 서명이 없다고 말하며, 나중의 어떤 커밋도 그런 커밋에 서명을 더하지 못합니다([에이전트 어댑터](#에이전트-어댑터)). 단계의 커밋은 단계가 끝날 때 읽고, 단계가 워크트리에 저장소를 남겼을 때에도 그렇습니다. `git config --get`도 `git log --format=raw`도 그 저장소에 들어가지 않기 때문입니다."],
     ] as const) expect(readFileSync(ownPath(file, __filename), "utf8").includes(says), file).toBe(true);
   });
 });
