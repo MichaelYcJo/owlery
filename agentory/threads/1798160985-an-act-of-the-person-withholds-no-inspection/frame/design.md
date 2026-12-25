@@ -84,6 +84,7 @@ git grep -n -E 'the reason, read against the audited commit' -- apps docs pr-che
 | `apps/desktop/role-bundle/agents/crafter.md` *Order of work*, "you do not take: you prepare it and give it in your answer as" | rewritten: the paragraph also says that such an act gets no row |
 | `apps/desktop/role-bundle/skills/code-review/SKILL.md`, "opens with the kind of that party, `the person`" | rewritten: the paragraph also says that an act that leaves the machine owes no row |
 | `apps/desktop/role-bundle/skills/implement/SKILL.md` *4. The closing memo*, which gave the opening `the person` to a run alone and which the commands above do not print | rewritten: in a pane a row of this kind also holds an act that leaves the machine; the build found it |
+| `apps/desktop/role-bundle/templates/records/sdd-plan.md`, the guidance of the *Verified by* cell, which asked for a run on the real path for every promise and which the commands above do not print | rewritten: an act that leaves the machine is given to the person in place of a run; round 1 found it |
 | `apps/desktop/role-bundle/skills/core/SKILL.md`, "the session's answer, which Owlery writes as a step of the work item" | stands: it says who writes the step |
 | `docs/aicd.md` *The inspection and its check*, "it does not do the item, whatever a row says" and "An item no row holds is a reason" | rewritten |
 | `docs/aicd.md` *The inspection and its check*, "and `decisions.md` holds no step for the same act, as in a pane" | stands: it speaks of a row with no step |

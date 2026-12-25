@@ -33,6 +33,11 @@ In the new case of `role-bundle-frame.test.ts` for S6:
 expect(read("templates/records/sdd-plan.md")).toContain("Where the promise asks for an act that leaves the machine and the person takes it for this work item, the cell names that act in place of the run and says that it is the person's, also where the person takes it after the merge.");
 ```
 
+```aicd
+verdict: fixed 92db1b71f
+answer: The template's *Verified by* guidance holds the round's sentence, and the S6 case of `apps/desktop/test/role-bundle-frame.test.ts` pins it; the case fails with the template as `07297349c` holds it. Each file under `templates/` and `docs/forms/` of the role bundle was read for a run, a row or a step, and no other one states the old rule.
+```
+
 ### 2. The changelog tells the person that the roles stopped writing a second record, which they were never told to write
 
 ```aicd
@@ -48,6 +53,11 @@ Replace the second sentence of that bullet:
 
 ```text
 - **An act that is yours is written down once.** The step is its one record. Owlery's roles write no row for it in the closing memo, since such a row would stay open after "Mark taken". A run only you can take, because it starts an agent or needs another platform, still has its row there.
+```
+
+```aicd
+verdict: fixed 92db1b71f
+answer: The sentence is replaced, in words that differ from the round's in one point: it opens "Where Owlery runs the chain itself", since the changelog's last paragraph says that the closing memo holds the act in a chain a pane's session runs. It agrees with that paragraph and with line 3.
 ```
 
 ## Confirmations
