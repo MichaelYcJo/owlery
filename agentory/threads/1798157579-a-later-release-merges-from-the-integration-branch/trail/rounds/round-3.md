@@ -49,6 +49,11 @@ The search above is a sample, since other words escape it. These statements need
 
 `docs/architecture.md`, its Korean edition and `changelog.md` hold with the fix and need no change.
 
+```aicd
+verdict: deferred the orchestrator's report
+answer: The chain's third finding, so by the repository's rule a `should` is put off. The merge is only held, no merge goes wrong, and both ways the sentence gives end the hold; the person merges by hand for a reason that is not the true one, in a shallow clone alone. No issue is filed, since nobody has met it. The comment of `base-adds-nothing.ts` and S5 of `frame/design.md` said that such a cut hides nothing, and now say what it does.
+```
+
 ## Confirmations
 
 What holds of round 2's finding 1: the state it named is gone. A whole clone that fetched another remote's branch with a depth lets the release go, held by the case at `apps/desktop/test/base-adds-nothing.test.ts:179`. The close is not confirmed whole, since its answer says that a cut below the shared commits hides nothing, which finding 1 answers.
