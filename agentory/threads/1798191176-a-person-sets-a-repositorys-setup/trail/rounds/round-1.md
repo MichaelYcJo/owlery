@@ -39,6 +39,11 @@ approveWords.textContent = lines > 1 ? `Run this repository's setup command, of 
 
 The fix also owes the row "The setup's choice of the "New work item" form" of `docs/design.md` and of `docs/design.ko.md`, which states the label's words, a case of `apps/desktop/test/view-repository-setup.test.ts` for `shownLines`, and a case of `apps/desktop/test/setup-approval-window.test.ts` that reads the label over a command of several lines. It assumes nothing of the operating system.
 
+```aicd
+verdict: fixed 425ecbe53
+answer: Holds. The box's label now adds how long the command is, in the form and in the settings, from one place, `view/setup-approval.ts#commandRow`, whose field `length` both draw. It counts the lines of the text as `shown-command.ts#shownText` draws it, blank ones inside it too and none at its ends, where there is more than one: ", of 82 lines". The other state the prompt asked to weigh, one line so long that it wraps past the window, is real, since `.setup-text` wraps anywhere, and lines pushed out sideways are not, for the same reason. So the label also says the characters of the whole text where a line holds more than 100, a bound the builder chose, a line that the dialog wraps: ", of 5,000 characters", or ", of 2 lines and 5,007 characters". The settings say it too, since the start of a long command can stand above the window there. The paste-ready fix was not applied as written: it left out the long line and the settings, and its function `shownLines` is a unit the frame does not name, so the count stands in the body of `commandRow`, which `setupAsk` now reads. Both editions of `docs/design.md` state it in "A setup's text", and the rows of the two boxes cite that row, with an item of `frame/design.md` `## Rule changes` for each. `changelog.md` says it. Cases: two in `test/view-setup-approval.test.ts`, red under six breaks of the count, its trimming, both sides of the bound, the character count and the form's reading, and the two labels in `test/setup-approval-window.test.ts`, each red with its drawing line taken out. No mutant survived.
+```
+
 ### 2. No case fails where the settings stop handing the typed setup to the row that keeps a worktree ready
 
 ```aicd
@@ -66,6 +71,11 @@ it("takes a tick to keep a worktree ready once a setup of the person's own is ty
   // The daemon's list then holds the setup and the switch with the command the save left.
   expect(await listed(bare)).toMatchObject({ setupOwn: { command: "make mine" }, readyWorktree: { command: "make mine" } }); // NAME NOT IN TREE: listed, the repository as the daemon's lists hold it
 });
+```
+
+```aicd
+verdict: fixed ba47d238f
+answer: Holds. Two cases stand in `test/menu-dialogs.test.ts`, over the repository `second`, whose main checkout holds neither file at that point. One types a command, sees the box that keeps a worktree ready take a press, empties the field and sees it off again. The other types a command, ticks the box, and reads after one Save the kept command, the ticked box and the ready worktree in git's list, then turns both off in one Save and reads the worktree gone. Under the finding's two breaks, run apart with `agentic mutate`, the first case failed where `readyRow` lost the typed setup, on the box still off, and the second where `keepReadyField` lost it, on "the window never showed the setup kept and keeping on". No mutant survived, and no code changed.
 ```
 
 ## Confirmations
