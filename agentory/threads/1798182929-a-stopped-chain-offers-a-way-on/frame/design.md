@@ -6,7 +6,7 @@ Words used below. A work item's **chain** is the run of stages the daemon makes 
 
 ## Scope
 
-1. **One rule says what a work item offers, and it gains the stopped chain and the built head with no verdict** (W1 to W8). The rule stays in `apps/desktop/src/shared/new-inspection.ts`, the one function the daemon judges a press by and the window draws the control by, as H1 states it.
+1. **One rule says what a work item offers, and it gains the stopped chain and the built head with no verdict** (W1 to W8). The rule stays in `apps/desktop/src/shared/new-inspection.ts`, the one function the daemon judges a press by and the window draws the control by, as H1 states it. It offers nothing on a branch whose head holds no records root, which the daemon tells it (H3, W17).
 2. **The control says a third start, "Continue chain"** (W1, W4), in `apps/desktop/src/renderer/view/new-inspection.ts`, with the offer's third value on the protocol as H2 states it. The places that draw the control draw it from that one module, so each follows: the view's foot, the commit bar, the head of a file edited in the Files tab and the pull request section.
 3. **The policy says once which state has which way on** (W14): the items of `## Rule changes`, in both editions.
 4. **The views of the screenshot run whose drawing the rule changes carry their new shots**, and the work owes `user-flow.md`.
@@ -40,6 +40,8 @@ Out, with why:
 | W14 The policy | `docs/architecture.md` states the rule once, `docs/product.md` cites it, and `docs/design.md` names the control's three wordings, in both editions | the items of `## Rule changes` against the diff; `node scripts/documents-check.mjs` |
 | W15 A merge GitHub refused (#1641) | Given a cleared head whose open pull request GitHub did not merge, or whose base git cannot merge alone, and a chain that rested at the end of its route. Then the way-on control does not stand, and "Merge" in the pull request section is the way on. Where the chain stopped there at another stage than its pull request stage, "Continue chain" stands at the view's foot and in the Changes and Files tabs, and not beside a "Merge" that takes a press | a case of `logic` for each of the two refusals |
 | W16 A pane's own chain | Given a work item the control offers a start on, and a pane whose session runs a stage of that work item's chain, or whose broad gate runs or waits. Then a press is refused with a sentence that says so, nothing is started, and the next press after the stage ended starts the chain | a case of `logic`, and one of `pty` in a file of its own, `apps/desktop/test/daemon-new-inspection-pane.test.ts` |
+| W17 A branch with no records | Given a branch whose head holds no records root, as in a repository off the Owl Chain, and a build on it, an open pull request or a chain that stopped. Then the control stands nowhere, a press an earlier window sends is refused with a sentence that says to set up the records, and the pull request section's refusal ends with that sentence. Once a commit of the branch brings the root, the control stands as W1 to W5 say | cases of `logic`; a case of `daemon` that takes the root away and brings it back |
+| W18 A route with no inspection | Given a head with no inspection under the direct route or the review alone, and no way back beside the refusal of "Open pull request". Then the refusal names no pane's chain, since none gives an inspection there | a case of `logic` |
 
 ## User flow
 
@@ -58,15 +60,16 @@ None of these is in the work. Each names its cost and whether it meets a conditi
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The offer.** `inspectionOffer` answers `{ offers: "new" \| "first" \| "chain" }` or `{ refused: <sentence> }` from the work item's values alone, by the first of these that holds. (1) Refused, as today: no reading of the branch, an archived work item, a chain `running`, a chain `parked`, a merged pull request. (2) Refused: the chain is `rested` and holds `waits`. (3) Under a route that takes no inspection (`reviewed` holds a commit, or the route is the review alone): `chain` where the chain is `stopped`, or where the route is the review alone, `reviewed` is null and `buildCommits` is above 0; refused otherwise, as today. (4) `new` where the inspection lapsed. (5) Where the inspection is cleared: `chain` where the chain is `stopped` and `pullRequestRetry` offers no stage; refused otherwise. (6) `new` where the newest verdict reads `withheld` or `undecided`. (7) `chain` where the chain is `stopped`. (8) `first` where the records hold no verdict and either the pull request is open, or `buildCommits` is above 0 and the route is not direct. (9) Refused. An absent `buildCommits`, `reviewed` or `waits` is read as none. The daemon's `startInspection` judges a press by this function and starts the chain where it offers, whichever value it offers | the daemon at a press; the window's places of the control; the pull request offer, which carries the value as `wayBack` |
+| H1 | **The offer.** `inspectionOffer` answers `{ offers: "new" \| "first" \| "chain" }` or `{ refused: <sentence> }` from the work item's values alone, by the first of these that holds. (1) Refused: no reading of the branch, an archived work item, a chain `running`, a chain `parked`, a merged pull request, and a branch whose head holds no records root (H3). (2) Refused: the chain is `rested` and holds `waits`; and `pullRequestRetry` offers the pull request stage, whatever the route. (3) Under a route that takes no inspection (`reviewed` holds a commit, or the route is the review alone): `chain` where the chain is `stopped`, or where the route is the review alone, `reviewed` is null and `buildCommits` is above 0; refused otherwise, as today. (4) `new` where the inspection lapsed. (5) Where the inspection is cleared: `chain` where the chain is `stopped`; refused otherwise. (6) `new` where the newest verdict reads `withheld` or `undecided`. (7) `chain` where the chain is `stopped`. (8) `first` where the records hold no verdict and either the pull request is open, or `buildCommits` is above 0 and the route is not direct. (9) Refused. An absent `buildCommits`, `reviewed`, `waits` or `noRecords` is read as none. The daemon's `startInspection` judges a press by this function and starts the chain where it offers, whichever value it offers | the daemon at a press; the window's places of the control; the pull request offer, which carries the value as `wayBack` |
 | H2 | **The protocol.** `InspectionOffer` gains the value `"chain"`, so `inspectionStarted.offered` can carry it. `startInspection` stays the one request of the control, for the three values, and no request is added. The button of `chain` reads "Continue chain" | a window and a daemon of two builds; phase 2, whose shots show the words |
+| H3 | **A branch with no records root.** `WorkItem.noRecords`, optional, `true` where the head of the last reading of the branch holds no `agentory/README.md` that opens with a marker, and absent otherwise. `apps/desktop/src/daemon/records-place.ts#rootlessAt` reads it from git at a head that moved and at a creation, and a read git fails sends nothing. The refusal of the offer there is `NO_RECORDS` of `apps/desktop/src/shared/new-inspection.ts`, which the pull request offer ends its refusal with too | the offer and the pull request offer, in a window and in the daemon. A window of an earlier build reads nothing of it and shows "First inspection" there, whose press this daemon refuses with `NO_RECORDS`; a daemon of an earlier build sends none, so this window offers there what it did |
 
 ## Rule changes
 
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **A work item whose chain does not run has one way on, and its view offers it.** A chain that waits for something named goes on by that thing: a parked chain by the answers to its questions, and a chain that rests on a hold by what ends that hold. A chain that stopped where its pull request stage failed at a cleared head offers that stage alone, "Retry pull request". For every other work item, the inspection's place of its view offers a start of the daemon's chain where one of these holds, under the words that say which. It offers "New inspection" where the inspection at its head lapsed or the newest verdict reads `withheld` or `undecided`. Otherwise it offers "Continue chain" where its chain stopped, and where its route is the review alone and its branch holds a build the rounds do not hold. Otherwise it offers "First inspection" where the branch holds no verdict, and either its pull request is open or it holds a build and its route takes an inspection. At a cleared head whose chain did not stop it offers none: the way on stands in the view's pull request section, "Merge" after a merge GitHub refused among it. A start runs the step the records owe, whatever stopped the chain, so what the records hold as done does not run again, and no round, check or inspection the order owes is passed by. Where the records owe no stage, the chain rests with a sentence that says so. The daemon judges a press by the rule the window draws the button by, and refuses it with the start's own sentence where the chain cannot start, and while a pane of the work item runs a stage of its own chain. A work item that is archived, or whose pull request merged, offers none.
+  to: **A work item whose chain does not run has one way on for that chain, or none.** A chain that waits for something named goes on by that thing: a parked chain by the answers to its questions, and a chain that rests on a hold by what ends that hold. A chain that stopped where its pull request stage failed at a cleared head offers that stage alone, "Retry pull request". For every other work item, the inspection's place of its view offers a start of the daemon's chain in the cases below, under the words that say which. Where the route is the review alone, it offers "Continue chain" where its chain stopped, or where its branch holds a build the rounds do not hold, and nothing otherwise. Where the route is direct and the work item's records owe nothing more, it offers "Continue chain" where its chain stopped, and nothing otherwise. In every other case it offers "New inspection" where the inspection at its head lapsed or the newest verdict reads `withheld` or `undecided`. Otherwise it offers "Continue chain" where its chain stopped. Otherwise it offers "First inspection" where the branch holds no verdict, and either its pull request is open or it holds a build and its route is not direct. There, a cleared head whose chain did not stop offers none: the way on stands in the view's pull request section, "Merge" after a merge GitHub refused among it. A start runs the step the records owe, whatever stopped the chain, so what the records hold as done does not run again, and no round, check or inspection the order owes is passed by. Where the records owe no stage, the chain rests with a sentence that says so. The daemon judges a press by the rule the window draws the button by, and refuses it with the start's own sentence where the chain cannot start, and while a pane of the work item runs a stage of its own chain. A work item that is archived, whose pull request merged, whose branch's head holds no records root, or whose branch Owlery has not read, offers none. Neither does one that none of these cases names, such as one with no build, no verdict and no open pull request whose chain did not stop.
     check: apps/desktop/test/new-inspection.test.ts apps/desktop/test/daemon-new-inspection.test.ts
 - change
   file: docs/architecture.md
@@ -116,13 +119,13 @@ None of these is in the work. Each names its cost and whether it meets a conditi
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **체인이 돌지 않는 작업에는 나아갈 길이 하나 있고, 작업 화면이 그 길을 내놓습니다.** 이름이 있는 무언가를 기다리는 체인은 그것으로 이어집니다. 질문 때문에 멈춰 둔 체인은 그 질문의 답으로, 붙잡기에서 쉬는 체인은 그 붙잡기를 끝내는 것으로 이어집니다. PR 단계가 실패한 곳에서 멈춘 체인은 head의 검수가 합격이면 그 단계만을 "Retry pull request"로 내놓습니다. 그 밖의 작업에서는 작업 화면의 검수의 자리가 다음 가운데 하나가 성립할 때 데몬의 체인을 시작하는 단추를 내놓고, 단추의 말이 어느 것인지 말합니다. head의 검수가 효력을 잃었거나 가장 새 판정이 `withheld`나 `undecided`이면 "New inspection"을 내놓습니다. 그렇지 않고 체인이 멈췄거나, 경로가 리뷰만 받는 경로이고 브랜치에 회차가 아직 성립하지 않은 구현이 있으면 "Continue chain"을 내놓습니다. 그것도 아니고 브랜치에 판정이 없으며, 그 PR이 열려 있거나 브랜치에 구현이 있고 경로가 검수를 받으면 "First inspection"을 내놓습니다. head의 검수가 합격이고 체인이 멈추지 않았으면 아무것도 내놓지 않습니다. 그때 나아갈 길은 작업 화면의 PR 부분에 있고, GitHub이 거절한 머지 뒤의 "Merge"도 그 가운데 하나입니다. 시작한 체인은 무엇 때문에 멈췄든 기록이 빚진 단계를 돌립니다. 그래서 기록이 끝났다고 담은 것은 다시 돌지 않고, 순서가 빚진 회차와 검사와 검수는 하나도 건너뛰지 않습니다. 기록이 빚진 단계가 없으면 체인은 그렇다고 말하는 문장과 함께 쉽니다. 데몬은 창이 단추를 그리는 그 규칙으로 누름을 판단하고, 체인이 시작할 수 없으면 시작이 내는 문장 그대로 거절하며, 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다. 보관된 작업과 PR이 머지된 작업은 아무것도 내놓지 않습니다.
+  to: **체인이 돌지 않는 작업에는 그 체인이 나아갈 길이 하나 있거나 없습니다.** 이름이 있는 무언가를 기다리는 체인은 그것으로 이어집니다. 질문 때문에 멈춰 둔 체인은 그 질문의 답으로, 붙잡기에서 쉬는 체인은 그 붙잡기를 끝내는 것으로 이어집니다. PR 단계가 실패한 곳에서 멈춘 체인은 head의 검수가 합격이면 그 단계만을 "Retry pull request"로 내놓습니다. 그 밖의 작업에서는 작업 화면의 검수의 자리가 아래의 경우에 데몬의 체인을 시작하는 단추를 내놓고, 단추의 말이 어느 것인지 말합니다. 리뷰만 받는 경로에서는 체인이 멈췄거나 브랜치에 회차가 아직 성립하지 않은 구현이 있으면 "Continue chain"을 내놓고, 그 밖에는 아무것도 내놓지 않습니다. 직접 하는 경로이고 작업의 기록이 더 빚진 것이 없으면, 체인이 멈췄을 때 "Continue chain"을 내놓고 그 밖에는 아무것도 내놓지 않습니다. 나머지 경우에는 head의 검수가 효력을 잃었거나 가장 새 판정이 `withheld`나 `undecided`이면 "New inspection"을 내놓습니다. 그렇지 않고 체인이 멈췄으면 "Continue chain"을 내놓습니다. 그것도 아니고 브랜치에 판정이 없으며, PR이 열려 있거나, 브랜치에 구현이 있고 경로가 직접 하는 경로가 아니면 "First inspection"을 내놓습니다. 이 나머지 경우에 head의 검수가 합격이고 체인이 멈추지 않았으면 아무것도 내놓지 않습니다. 그때 나아갈 길은 작업 화면의 PR 부분에 있고, GitHub이 거절한 머지 뒤의 "Merge"도 그 가운데 하나입니다. 시작한 체인은 무엇 때문에 멈췄든 기록이 빚진 단계를 돌립니다. 그래서 기록이 끝났다고 담은 것은 다시 돌지 않고, 순서가 빚진 회차와 검사와 검수는 하나도 건너뛰지 않습니다. 기록이 빚진 단계가 없으면 체인은 그렇다고 말하는 문장과 함께 쉽니다. 데몬은 창이 단추를 그리는 그 규칙으로 누름을 판단하고, 체인이 시작할 수 없으면 시작이 내는 문장 그대로 거절하며, 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다. 보관된 작업, PR이 머지된 작업, 브랜치의 head에 기록 루트가 없는 작업, Owlery가 브랜치를 아직 읽지 않은 작업은 아무것도 내놓지 않습니다. 위의 어느 경우에도 들지 않는 작업도 그렇습니다. 구현도 판정도 열린 PR도 없고 체인이 멈추지 않은 작업이 그런 예입니다.
     check: apps/desktop/test/new-inspection.test.ts apps/desktop/test/daemon-new-inspection.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 사람이 직접 모는 브랜치는 그 칸의 체인에서 검수를 받거나, 작업 화면에서 "New inspection"이나 "First inspection"을 눌러 받습니다. 누르면 검수가 효력을 잃었거나, 가장 새 판정이 `withheld`나 `undecided`이거나, 브랜치에 판정이 없고 그 PR이 열려 있을 때 데몬이 체인을 시작합니다.
-  to: 사람이 직접 모는 브랜치는 그 칸의 체인에서 검수를 받거나, 작업 화면에서 데몬의 체인을 시작하는 단추를 눌러 받습니다. 작업 화면이 그 단추를 언제 내놓는지는 **체인이 돌지 않는 작업에는 나아갈 길이 하나 있고**로 시작하는 문단이 말합니다.
+  to: 사람이 직접 모는 브랜치는 그 칸의 체인에서 검수를 받거나, 작업 화면에서 데몬의 체인을 시작하는 단추를 눌러 받습니다. 작업 화면이 그 단추를 언제 내놓는지는 **체인이 돌지 않는 작업에는 그 체인이 나아갈 길이 하나 있거나**로 시작하는 문단이 말합니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -163,6 +166,36 @@ None of these is in the work. Each names its cost and whether it meets a conditi
   section: 부분과 그 상태
   from: 작업이 검수를 내놓을 때는 검수를 되돌리는 조작 "New inspection"이나 "First inspection"이 서고
   to: 작업이 체인의 시작을 내놓을 때는 작업의 체인을 시작하는 조작 "New inspection", "First inspection" 또는 "Continue chain"이 서고
+- change
+  file: docs/product.md
+  section: The inspection
+  from: offers the way back to a cleared inspection beside it.
+  to: offers beside it the way back to a cleared inspection where the work item has one.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: and the way back to a cleared inspection stands beside it.
+  to: and the way back to a cleared inspection stands beside it where the work item has one.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 합격한 검수로 돌아가는 길을 그 옆에 내놓습니다.
+  to: 작업에 합격한 검수로 돌아가는 길이 있으면 그 옆에 내놓습니다.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 합격한 검수로 돌아가는 길이 그 옆에 섭니다.
+  to: 작업에 합격한 검수로 돌아가는 길이 있으면 그 옆에 섭니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: where no control that brings an inspection back stands beside it, that the work item's pane takes the inspection through its chain
+  to: where no control that starts the chain stands beside it, what the way to an inspection is: that the records have to be set up, where the branch's head holds no records root, nothing where the route takes no inspection, and otherwise that the work item's pane takes the inspection through its chain
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 검수를 되돌리는 조작이 옆에 서지 않을 때는 작업의 패인이 그 체인으로 검수를 받는다고 말합니다.
+  to: 체인을 시작하는 조작이 옆에 서지 않을 때는 검수로 가는 길을 말합니다. 브랜치의 head에 기록 루트가 없으면 기록을 먼저 설정해야 한다고 말하고, 경로가 검수를 받지 않으면 아무것도 덧붙이지 않으며, 그 밖에는 작업의 패인이 그 체인으로 검수를 받는다고 말합니다.
 
 ## Statements of a rewritten fact
 

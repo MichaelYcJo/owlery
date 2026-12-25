@@ -241,8 +241,8 @@ export interface PressReads<H extends RefusedHeld> {
   paneStage: (held: H) => object | null;
 }
 
-/** Why a press is refused while a stage of a pane's chain stands in the work item (`WorkItem.paneStage`), which the reads of a start do not see: both chains would run the branch's next step. */
-export const PANE_STAGE_RUNS = "A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended.";
+/** Why a press is refused while a stage of a pane's chain stands in the work item (`WorkItem.paneStage`), which the reads of a start do not see: both chains would run the branch's next step. A stage that a live pane's session left stands until that pane closes, so the sentence names that too. */
+export const PANE_STAGE_RUNS = "A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended. If the pane's session left the stage, close the pane first.";
 
 /**
  * What a press of the control that starts the chain of a work item the

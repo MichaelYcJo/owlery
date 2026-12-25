@@ -66,6 +66,21 @@ describe("what the press offers for a work item's pull request", () => {
     expect(pullRequestOffer(item({ buildCommits: 2, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } }))).toEqual(refused(why, "chain"));
   });
 
+  it("ends the refusal with the sentence that says to set up the records on a branch whose head holds none, where no pane's chain runs either, the chain running or not (W17 of #927)", () => {
+    const says = "The head commit holds no inspection, so the pull request does not open. The work item's branch holds no place for work records, so no chain runs for it. Set up the records in the repository, and bring them onto this branch.";
+    expect(pullRequestOffer(item({ noRecords: true }))).toEqual(refused(says));
+    expect(pullRequestOffer(item({ noRecords: true, buildCommits: 2, chain: { state: "stopped", says: "", stages: [], since: 1 } }))).toEqual(refused(says));
+    expect(pullRequestOffer(item({ noRecords: true, route: { route: "direct", destination: null } }))).toEqual(refused(says));
+  });
+
+  it("names no pane's chain where the route takes no inspection, direct or the review alone, and names it where a route that takes one offers nothing (W18 of #927)", () => {
+    const why = "The head commit holds no inspection, so the pull request does not open.";
+    expect(pullRequestOffer(item({ buildCommits: 2, route: { route: "direct", destination: null } }))).toEqual(refused(why));
+    expect(pullRequestOffer(item({ route: { route: "review", destination: "stop" } }))).toEqual(refused(why));
+    expect(pullRequestOffer(item({ buildCommits: 2, reviewed: CLEARED }))).toEqual(refused(why));
+    for (const route of ["whole", "inspection", "left"] as const) expect(pullRequestOffer(item({ route: { route, destination: "stop" } })), route).toEqual(refused(`${why} ${PANE}`));
+  });
+
   it("offers nothing for an archived work item, one with no branch, one whose stored pull request is open or merged, and one whose branch the daemon has not read; and offers again where it was closed (H5)", () => {
     const cleared = { inspection: { state: "cleared" as const, commit: CLEARED, why: null } };
     expect(pullRequestOffer(item({ ...cleared, archivedAt: 5 }))).toBeNull();

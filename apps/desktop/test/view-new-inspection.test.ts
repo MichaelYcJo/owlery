@@ -34,7 +34,7 @@ describe("the control that starts a work item's chain", () => {
   it("draws the words docs/architecture.md gives each start of the chain in its one rule, and that docs/design.md names wherever it names the button, in both editions (W14)", () => {
     const quoted = (text: string): Set<string> => new Set([...text.matchAll(/"([^"]+)"/gu)].map(([, words]) => words ?? ""));
     const WORDS = [NEW_INSPECTION, FIRST_INSPECTION, CONTINUE_CHAIN];
-    for (const [file, opens] of [["docs/architecture.md", "**A work item whose chain does not run has one way on"], ["docs/architecture.ko.md", "**체인이 돌지 않는 작업에는 나아갈 길이 하나 있고"]] as const) {
+    for (const [file, opens] of [["docs/architecture.md", "**A work item whose chain does not run has one way on"], ["docs/architecture.ko.md", "**체인이 돌지 않는 작업에는 그 체인이 나아갈 길이"]] as const) {
       const rules = readFileSync(ownPath(file, __filename), "utf8").split("\n").filter((line) => line.startsWith(opens));
       expect(rules, file).toHaveLength(1);
       expect(quoted(rules[0] ?? ""), file).toEqual(new Set([...WORDS, "Retry pull request", "Merge"]));

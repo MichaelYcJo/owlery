@@ -16,7 +16,7 @@ import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
-import { inspectionOffer } from "../src/shared/new-inspection";
+import { NO_RECORDS, inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { clean, fixes, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
@@ -188,6 +188,26 @@ describe("the press of the control that starts the chain", () => {
     expect(await press(c, 1, a.id)).toEqual({ type: "inspectionStarted", requestId: 1, workItemId: a.id, offered: "first" });
     expect(stagesOf(await restedOpen(c, a.id))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
+  });
+
+  it("tells of a branch whose head holds no records root, refuses the press there with the sentence that says to set the records up, and offers the first inspection again once a commit brings the root (W17 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(c.workItem(a.id)).not.toHaveProperty("noRecords");
+    git(a.worktree, "rm", "-r", "--quiet", "agentory");
+    const without = commitAll(a.worktree, "chore: take the records away");
+    await c.until(() => (c.workItem(a.id)?.branchHead === without ? true : undefined));
+    expect(c.workItem(a.id)?.noRecords).toBe(true);
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: NO_RECORDS });
+    expect([c.workItem(a.id)?.chain ?? null, started]).toEqual([null, []]);
+
+    git(a.worktree, "revert", "--no-edit", "HEAD");
+    const back = head(a.worktree);
+    await c.until(() => (c.workItem(a.id)?.branchHead === back ? true : undefined));
+    expect(c.workItem(a.id)).not.toHaveProperty("noRecords");
+    expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "first" });
   });
 
   it("refuses a press while the chain rests on a hold, with the sentence that what it waits for starts it, and leaves the chain and the branch as they were (W6 of #927)", async () => {

@@ -78,6 +78,8 @@ export interface BranchReading {
   cameBack: CameBack | null;
   route: WorkItemRoute | null;
   reviewed: string | null;
+  /** Whether `head` holds no records root, as `WorkItem.noRecords` carries it. */
+  rootless: boolean;
   roles: WorkItemRoles | null;
   /** The skeleton of the workflow the work item runs at `head`, as `WorkItem.skeleton` carries it. */
   skeleton: SkeletonName | null;
@@ -642,6 +644,7 @@ export class WorkItemsSubject {
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
+      ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
       ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),

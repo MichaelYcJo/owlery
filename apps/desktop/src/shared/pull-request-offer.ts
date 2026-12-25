@@ -9,14 +9,14 @@
 // stands the start of the chain that #66's control offers (`./new-inspection.ts`). Where
 // the work item offers its stopped pull request stage again
 // (`./pull-request-retry.ts`, #1374), the press yields to that one.
-import { type InspectionOffer, inspectionOffer } from "./new-inspection";
+import { type InspectionOffer, NO_RECORDS, inspectionOffer } from "./new-inspection";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestRetry } from "./pull-request-retry";
 
 /** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the start of the chain #66's control offers beside it, null where it offers none. */
 export type PullRequestOffer = { offers: "cleared"; commit: string } | { offers: "hotfix"; prefix: string } | { offers: "refused"; says: string; wayBack: InspectionOffer | null };
 
-/** The sentence a refusal ends with where #66's control offers nothing beside it: where the way to a cleared inspection stands. */
+/** The sentence a refusal ends with where #66's control offers nothing beside it and the work item's route takes an inspection: where the way to a cleared inspection stands. */
 const PANE_TAKES_IT = "The work item's pane takes the inspection through its chain.";
 
 /** A commit as a sentence names it: its first seven characters. */
@@ -33,9 +33,11 @@ const short = (commit: string): string => commit.slice(0, 7);
  * inspection, or the newest verdict that cleared nothing, where the records
  * at the head name one (`commitMarks`), and carries the start #66's
  * control offers for the work item (`inspectionOffer`); where it offers
- * none, the sentence ends by naming the pane's chain.
+ * none, the sentence ends with `NO_RECORDS` on a branch with no records root,
+ * where no chain runs, says no more under a route that takes no inspection,
+ * direct or the review alone, and names the pane's chain otherwise.
  */
-export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "buildCommits" | "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
+export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "buildCommits" | "noRecords" | "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
   if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
   if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
   if ("commit" in pullRequestRetry(item)) return null;
@@ -44,7 +46,9 @@ export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | 
   if (item.hotfix) return { offers: "hotfix", prefix: item.hotfix.prefix };
   const way = inspectionOffer(item);
   const wayBack = "offers" in way ? way.offers : null;
-  return { offers: "refused", says: wayBack === null ? `${whyNot(item)} ${PANE_TAKES_IT}` : whyNot(item), wayBack };
+  const uninspected = Boolean(item.reviewed) || item.route?.route === "direct" || item.route?.route === "review";
+  const ends = item.noRecords === true ? NO_RECORDS : wayBack === null && !uninspected ? PANE_TAKES_IT : null;
+  return { offers: "refused", says: ends === null ? whyNot(item) : `${whyNot(item)} ${ends}`, wayBack };
 }
 
 /** Why the head opens no pull request, as the records at the head say it. */
