@@ -423,7 +423,7 @@ export interface GateLine {
   head: string;
   /** How the line's buttons name the check: "the broad gate", or "the check" and its name, as in "the check lint". */
   named: string;
-  /** The command the gate ran, as the stage holds it. */
+  /** The command the gate ran, as the window shows one (`shown-command.ts#shownText`). */
   command: string;
   /** The mark the line is drawn with: the gate's stage's state. */
   state: ChainStage["state"];
