@@ -23,6 +23,7 @@ import type { ReleaseCloseOptions } from "./daemon-release-close";
 import type { ReleaseMilestonesOptions } from "./daemon-release-milestones";
 import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
+import type { NoticesOptions } from "./daemon-notices";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
@@ -39,7 +40,7 @@ import { wireChanges } from "./daemon-wiring-changes";
 import { wirePullRequest } from "./daemon-wiring-pull-request";
 import { wireChain } from "./daemon-wiring-chain";
 import { wireClients } from "./daemon-wiring-clients";
-export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions, ReleaseMilestonesOptions, ReleaseNumberOptions {
+export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions, ReleaseMilestonesOptions, ReleaseNumberOptions, Omit<NoticesOptions, "runDir" | "paneKinds"> {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -358,7 +359,7 @@ export class Daemon {
   }
 
   /**
-   * Closes the daemon: it ends its timers, its panes, its headless runs,
+   * Closes the daemon: it ends its timers, with the notices no window and no program was handed, its panes, its headless runs,
    * its broad gates and its clients, and resolves once each of those has
    * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
@@ -405,6 +406,7 @@ export class Daemon {
     clearInterval(this.parts.word.wordTimer);
     clearTimeout(this.parts.pullRequest.watchTimer);
     clearTimeout(this.parts.clientsSubject.idleTimer);
+    this.parts.notices.close();
     this.parts.machine.endTimers();
     this.parts.roleSessions.queued.clear();
     // The snapshots under way are waited for, and a pane's end after this point writes none.

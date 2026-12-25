@@ -36,7 +36,7 @@ import { described, STATE_MS, until } from "./waits";
 export const TOKEN = "t".repeat(64);
 
 /** A client that keeps every message it receives. `at` is the daemon's address, or the address with the daemon itself, which a case that starts a chain through the client gives. */
-export async function client(at: string | { url: string; d: Daemon }, cleanups: Cleanups) {
+export async function client(at: string | { url: string; d: Daemon }, cleanups: Cleanups, isWindow = true) {
   const { url, d } = typeof at === "string" ? { url: at, d: undefined } : at;
   const socket = new WebSocket(url);
   const messages: ServerMessage[] = [];
@@ -45,7 +45,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
     socket.once("open", () => resolve());
     socket.once("error", reject);
   });
-  socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
+  socket.send(JSON.stringify({ type: "hello", token: TOKEN, ...(isWindow ? {} : { window: false }) }));
   cleanups.push(() => socket.close());
   // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
   const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages.filter((m) => m.type !== "headless") });

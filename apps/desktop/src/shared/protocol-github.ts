@@ -10,7 +10,7 @@ export interface PullRequestCheck {
   startedAt?: string;
 }
 
-/** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists, and whose newest run the window sets beside the daemon's own reading of the inspection (`PullRequest.inspectionCheck`, `renderer/view/inspection-apart.ts`). */
+/** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists, and whose newest run the window sets beside the daemon's own reading of the inspection (`PullRequest.inspectionCheck`, `inspection-apart.ts`). */
 export const INSPECTION_CHECK = "inspection";
 
 /**
