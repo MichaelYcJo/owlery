@@ -21,9 +21,10 @@ import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
-import { type Standing, type Step, closingRecord, inFolder, readFrom } from "./chain/step";
+import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-questions";
 import { oneLine, readDecisionRecord, withApplied } from "./decision-record-text";
+import { closingIn } from "./left-steps";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
@@ -453,14 +454,15 @@ async function droppedBy(worktree: string, merges: readonly MergeAfter[]): Promi
  * inspection at the head clears (`Standing.clearedCommit`) and the head holds
  * that commit, its run, which is that block's place in the file, the commit,
  * and each commit after it on the head's own line that changed a path other
- * than the work item's closing records (`commit-reads.ts#lineCommitsOutside`).
+ * than the work item's closing records, or changed `decisions.md` otherwise
+ * than in left steps alone (`left-steps.ts#closingIn`).
  * Null where no such verdict stands, where the head does not hold its commit,
  * and where no such commit follows it, so the inspection did not lapse.
  */
 export async function lapseOf(worktree: string, standing: Pick<Standing, "clearedCommit" | "verdicts" | "head" | "directory">): Promise<LapsedRun | null> {
   const cleared = standing.clearedCommit;
   if (cleared === null || !(await holdsCommit(worktree, standing.head, cleared))) return null;
-  const commits = await lineCommitsOutside(worktree, cleared, standing.head, (path) => closingRecord(path, standing.directory));
+  const commits = await lineCommitsOutside(worktree, cleared, standing.head, closingIn(worktree, standing.directory));
   return commits.length === 0 ? null : { run: standing.verdicts.length, commit: cleared, commits };
 }
 

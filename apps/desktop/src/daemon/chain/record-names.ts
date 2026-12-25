@@ -120,8 +120,9 @@ export const PR_FILE = "pr.md";
  * the gate's record, the inspection, the calls the inspector's role was
  * refused, and `pr.md`. With each `pr.<lang>.md` beside `pr.md`
  * (`closingRecordName`), they are the files that may follow the commit an
- * inspection names, and that are never input of the broad gate, whatever
- * `Check inputs` names. The pull request check holds the same members
+ * inspection names whatever changes in them, and that are never input of the
+ * broad gate, whatever `Check inputs` names. `decisions.md` counts as one of
+ * them where only left steps changed in it (`left-steps.ts`). The pull request check holds the same members
  * (`pr-check/skills/code-review/scripts/chain_check.py#ClosingRecords`), and
  * a case holds the two to one answer (`test/inspection-state.test.ts`).
  */

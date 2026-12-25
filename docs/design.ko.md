@@ -552,7 +552,7 @@ check: apps/desktop/test/view-approval-line.test.ts apps/desktop/test/view-inspe
 
 - **대상을 이름으로 부르는 온전한 문장.** "A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists." 부분의 이름표는 명사이고, 단추는 그것이 하는 일입니다. "Open the work item"이라고 쓰고, "OK"나 "Yes"라고 쓰지 않습니다.
 - **잃을 것은 잃기 전에 말하고, 잃지 않을 것도 말합니다.** "Nothing on a remote is removed."
-- **검수의 사실은 사실로 말합니다.** "An inspection binds to one commit and lapses if another lands after it."
+- **검수의 사실은 사실로 말합니다.** "An inspection binds to one commit and lapses if a later one changes more than the closing records."
 - **키는 문장 안에서 부릅니다.** "J K move through the inbox."
 - **상태는 많아야 두 낱말입니다.** 여섯 상태는 차례대로 "Needs you", "Inspection lapsed", "Working", "Cleared", "Finished", "Asleep"이고, 창은 상태를 부르는 모든 곳에서 이 낱말로 부릅니다. 상태마다 작업 수를 세는 문장에서는 낱말이 수에 맞춰 바뀝니다. "1 needs you, 2 working". 사이드바의 상태 줄은 데몬을 알립니다. "Daemon running, 2 agents".
 - **첫 글자만 대문자로 씁니다.** 머리, 이름표, 단추는 대문자 하나로 시작합니다. 글자 사이를 벌린 대문자로 쓴 이름표는 없습니다.
