@@ -362,9 +362,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   if (touched !== null) throw new ChainStop(touched);
   if (text === null && asks.length > 0) {
     if (place.left) {
-      const stood = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
-      const unruled = unruledQuestions(stood);
-      const ruled = stood.stageQuestions.filter((each) => each.at.stage === "build" && each.at.number === step.phase && !unruled.includes(each)).map((each) => each.asks);
+      // Each question the record holds before this commit has its ruling: the order owes that before it owes a build.
+      const { stageQuestions } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
+      const ruled = stageQuestions.filter(({ at }) => at.stage === "build" && at.number === step.phase).map((each) => each.asks);
       const words = asks.map((each) => oneLine(each.asks));
       const stops = words.every((each) => ruled.includes(each)) ? `it left no phase record and asked again what the orchestrator ruled on already: ${words.map((each) => `"${each}"`).join(" and ")}. The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}` : null;
       await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, { stops }, inTurn);
