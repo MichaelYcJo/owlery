@@ -284,22 +284,27 @@ describe("the press of the control that starts the chain", () => {
     const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
     const direct = routed(judgedRoutingText(left, { route: "direct", grounds: "Done is the person's eye.", look: "Read the greeting." }, null, TODAY));
 
-    for (const records of [whole, direct]) {
-      expect(await offered(mergedBase(records))).toHaveProperty("refused");
-      expect(await press(c, moves, a.id)).toMatchObject({ type: "error" });
-    }
-    expect([c.workItem(a.id)?.chain ?? null, started]).toEqual([null, []]);
-    expect(await offered(mergedBase(() => framedForBuild(a, planOf([""]))))).toEqual({ offers: "chain" });
-
-    /** A build beside the merged base. */
-    const builds = (): string => {
+    const framed = (): string => framedForBuild(a, planOf([""]), { route: "whole", destination: "pull-request", answered: TODAY });
+    /** The records given, merged with a base that moved, and a build after it. */
+    const built = (records: () => void): string => {
+      mergedBase(records);
       write(a.worktree, "feature.txt", "A greeting\n");
       return commitAll(a.worktree, "feat: greet");
     };
-    mergedBase(direct);
-    expect(await offered(builds())).toEqual({ offers: "chain" });
-    mergedBase(whole);
-    expect(await offered(builds())).toEqual({ offers: "first" });
+
+    const unbuilt = await offered(mergedBase(whole));
+    const pressed = await press(c, 1, a.id);
+    const unbuiltDirect = await offered(mergedBase(direct));
+    const pressedDirect = await press(c, 2, a.id);
+    // Read in one comparison, so a failure shows each state's offer.
+    expect({ unbuilt, unbuiltDirect, unbuiltFrame: await offered(mergedBase(framed)), builtDirect: await offered(built(direct)), built: await offered(built(whole)) }).toEqual({
+      unbuilt: { refused: expect.any(String) as unknown },
+      unbuiltDirect: { refused: expect.any(String) as unknown },
+      unbuiltFrame: { offers: "chain" },
+      builtDirect: { offers: "chain" },
+      built: { offers: "first" },
+    });
+    expect([pressed.type, pressedDirect.type, c.workItem(a.id)?.chain ?? null, started]).toEqual(["error", "error", null, []]);
     // The base takes the branch while its head stays.
     git(a.repo, "merge", "--quiet", "--no-edit", branchOf(a));
     await c.until(() => (c.workItem(a.id)?.built === false ? true : undefined));
