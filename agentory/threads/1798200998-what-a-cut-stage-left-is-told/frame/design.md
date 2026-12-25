@@ -1,0 +1,156 @@
+# Design: what a cut stage left is told before the chain goes on and before a merge (#2031)
+
+The tree as read at `d83094effd7d0fea11f4451eb65b470a81b3991b`.
+
+Words used below. A **cut stage** is a stage of the daemon's chain that was working when the daemon ended. The **files that run** are the files another program runs without being asked to, as #469 lists them in `apps/desktop/src/daemon/run-files.ts`. The **kept read** is the read of them that the daemon takes before a stage's session and keeps in its run folder. To **tell** what a cut stage left is to write it into the work item's `decisions.md` as a heavy decision, in a commit of that record. A **delegated merge** is a merge of the work item's pull request that the person gave Owlery.
+
+## Scope
+
+In:
+
+1. **The daemon tells what a cut stage left by itself, in the chain's next run, before any stage, gate, pull request stage or rest of that run** (T1 to T6). No later stage is asked to carry the names, so it does not matter which stage follows, or whether one does. The act is a subject of its own, in `apps/desktop/src/daemon/cut-stage-files.ts`: it reads the worktree against the kept read, writes the decisions of H2, commits them, and lets go of the kept read and of the names on the stage.
+2. **Owlery asks no merge of a work item's pull request while such files stand untold** (T7 to T9). The two merges Owlery makes, the delegated one the watch asks and a person's press of "Merge", each take the act of item 1 first and ask no merge where it told something or could not.
+3. **The `.env` files take the same course** (T4). The daemon's read of them before a stage stands in memory alone today, so a cut stage's edit of one is told by nobody. It is kept in the same file (H1) and told by the same act.
+4. **What stood on "the next stage that writes" goes** (`## Removes`): the stage's own read against a kept one, the field `runFilesChanged` and the line's words "A file that runs changed". The heavy decision says it from the start of the run in their place.
+5. The rules of `## Rule changes`, in both editions.
+
+Out, with why:
+
+- **Who changed the files.** The reads do not say it, as #469 states, and a hand that finished the phase may have changed them too. The decision names no writer.
+- **A merge the person makes on GitHub.** Owlery does not make it and learns of it afterwards.
+- **A work item whose chain never runs again and whose merge nobody asks of Owlery.** Its line keeps what #469 shows of a cut stage. `frame/plan.md` *Alternatives considered* weighs a telling at the daemon's start.
+- **A stage a pane's session runs.** #469 reads none of those, and this work adds none.
+- **The wait of a delegated merge for a heavy decision to be read.** It stands today, and #548 changes when one counts as read.
+
+## User scenarios & acceptance *(mandatory)*
+
+In each row a build or a fix pass was cut after its session wrote `.vscode/tasks.json`, unless the row says otherwise.
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| T1 the stage does not run again at once | Given an account at its usage limit, or a work item at its budget. When the next daemon starts and the chain rests or stops on that hold. Then the branch's head already holds the heavy decision that names the file, the line counts it, and the line's words "Wrote a file that runs" are gone | a daemon case with the usage hold, red at the commit above |
+| T2 the person finishes the phase by hand | Given T1's file, and a next daemon whose start of the chain was refused, so nothing is told yet. When the person finishes the phase, commits, and the chain starts. Then the decision's commit stands before the round starts, and it says that a commit carries the file where the person's commit does | a daemon case, red at the commit above; the run on the real path |
+| T3 the stage runs again | Given a chain that runs the cut stage again. Then the decision stands before that stage's session starts, and the stage's own commit marks only what changed after that | the daemon case of #469 that closes the daemon during the session, rewritten |
+| T4 a `.env` file | Given a cut stage that made or changed a `.env` file which the repository does not name as one it commits on purpose, or which git ignores. Then T1 to T3 hold for it, in the `.env` files' own heavy decision | a daemon case, red at the commit above |
+| T5 nothing differs | Given a cut stage that wrote no such file, or whose file was put back since. When the chain runs next. Then no decision is written, no commit is made, and the line's words are gone | a daemon case |
+| T6 there is nothing to read against | Given a kept read that does not read, or none though the cut stage names a file it was allowed to write. Then the decision says that Owlery did not read what became of the files, and names those the stage was allowed to write. Where neither stands, nothing is told | cases of the new module |
+| T7 a delegated merge | Given a cut fix pass, a chain that has not run since, and a pull request that is owed its merge on every other condition, as after a person who fixed, inspected in a pane and pushed by hand. When the watch reads the pull request. Then Owlery commits the decision, calls no `gh pr merge`, and the pull request says that the merge waits because of it. The head moved, so a later merge also waits for a cleared inspection there, and for the decision to be read | a daemon case over the suite's stand-in for `gh`, which holds every call, red at the commit above |
+| T8 a press of "Merge" | Given T7's work item, whose merge is not delegated. When the person presses "Merge". Then the same happens, and the press is refused with a sentence that says what was recorded and where it is read. A press after that is judged as any is | a daemon case |
+| T9 Owlery cannot commit now | Given T7 or T8 where the worktree stands on another branch, holds a merge under way, is busy with an act, or runs a pane's stage. Then nothing is written, no merge is asked, the sentence says why, and the next read or press tries again | a daemon case for one of them; cases of the new module |
+| T10 git or a hook refuses the commit | Then the decision stands written in the worktree's record, where the line counts it, the log says so, the next commit of the record carries it, and the chain goes on, as for a failed stage's mark today. No merge is asked at that read or press | a daemon case with a hook that refuses once |
+| T11 once | Given two askers at once, such as a read of the watch and a start of the chain, or a daemon that ends between the write and the commit, or between the commit and the removal of the kept read. Then the record holds the decision once | cases of the new module and a daemon case |
+| T12 a stage at work | Given a chain that runs. Then no read of the watch and no press reads against the kept read of the stage at work, or lets go of it | a daemon case |
+| T13 a cut commit | Given a stage whose session ended and whose commit was cut. Then its commit is finished first, and what it says is not told again | the daemon case of #469 for it, which stays |
+| T14 other builds | Given a kept read written by the build of #469, also one that a round or an inspection of that build already passed over. Then this build tells it by T1 or T7. Given a stored stage that holds `runFilesChanged`. Then the field is dropped | a case of the kept read; a case of `apps/desktop/test/chain-store.test.ts` |
+| D1 the rule is written | Given the tree after the build. Then the items of `## Rule changes` stand in both editions | `node scripts/documents-check.mjs`; review reads the items against the diff |
+
+## User flow
+
+The work changes no flow a user follows. The person meets the decision where they meet each heavy decision, and a merge that waits says why where it says so today.
+
+## What the daemon could do beyond the issue
+
+- **Keep the `.env` mark over the daemon's end.** Taken: *Scope* item 3.
+- **Tell what a cut stage left at the daemon's start, though the chain cannot start.** The person would read it before opening the folder to finish the phase, and not at the chain's next run. It costs one more caller of the same act, and rules for the starts it could not commit in.
+- **Read a pane's stage the same way.** The chain command knows where a pane's stage starts and ends. It costs the two reads and a commit in another process.
+- **Name the files that run which the branch changed in the prompt of a round and of the inspection**, so the reviewer judges what each would run. It costs a read of the branch's changed paths at two prompts.
+
+## Data & interfaces
+
+| # | Handover | Read by |
+|---|---|---|
+| H1 | **The kept read**, `run-files/<work item id>.json` in the daemon's run folder. It keeps the form number 1 and every field #469 gave it, and gains one optional field, `env`: an object of `head`, the commit the worktree stood at, and `hashes`, a list of pairs of a path and its hash, as the daemon's `.env` read gives them. `env` is absent where that read failed, and in a file of the build of #469. Where the read of the files that run failed and the `.env` read did not, the file holds `env` without `head`, `merging`, `files` and `staged`. It is written before the session starts and readable by the user alone | the next daemon, of this build or of an earlier one, which ignores `env` and reads a file without the four fields as none |
+| H2 | **The decisions a cut stage owes.** Up to two blocks of `decisions.md`, each of the kind `local`, by `owlery`, with the `heavy:` line its kind of file has today: one for the files that run, one for the `.env` files. The `decided:` names each path with what became of it and where it stands, in the words those decisions use today. It says that this is since Owlery read the worktree before a stage that the daemon's end cut, and names that stage where the chain's newest stage is the cut one. It does not say that the stage did it, and the `grounds:` says that the reads name no writer and that the second read came after the daemon's end. The commit holds the record of decisions, bears the subject a failed stage's mark bears today, and carries the routing trailer | the daemon's reader of `decisions.md`; the window; the pull request's body; the person; the reader of Owlery's own record commits |
+
+## Rule changes
+
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: The read before the session stands in the run folder until the decision is written, so what a stage left that the daemon's end cut is named by the work item's next stage whose grant writes.
+  to: The read before the session stands in the run folder, with the read of the `.env` files, until the decision is written. What differs after a stage that the daemon's end cut is named in such a decision before the chain's next stage, whichever that is, and before Owlery asks a merge of the work item's pull request.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: 세션 앞에서 읽은 것은 그 결정이 적힐 때까지 실행 폴더에 남으므로, 데몬이 끝나면서 끊긴 단계가 남긴 것은 그 작업에서 파일을 쓰도록 허락받은 다음 단계가 밝힙니다.
+  to: 세션 앞에서 읽은 것은 `.env` 파일을 읽은 것과 함께 그 결정이 적힐 때까지 실행 폴더에 남습니다. 데몬이 끝나면서 단계가 끊긴 뒤에 달라져 있는 것은, 체인의 다음 단계가 무엇이든 그 단계보다 먼저, 그리고 Owlery가 작업의 풀 리퀘스트를 머지하기 전에 그런 결정으로 밝힙니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: Otherwise, where such a file changed between the start of a stage that the daemon's end cut and the start of the next, they read "A file that runs changed", since the stage, the person or another program may have changed it. To a pointer and a screen reader they name each path, under the words true of it.
+  to: To a pointer and a screen reader they name each path.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 그렇지 않고 데몬이 끝나면서 끊긴 단계가 시작하기 전과 그다음 단계의 시작 사이에 그런 파일이 달라졌으면 "A file that runs changed"라고 씁니다. 끊긴 단계나 사람이나 다른 프로그램이 바꿨을 수 있기 때문입니다. 포인터와 화면 낭독기에는 경로를 하나하나, 그 경로에 맞는 문구 아래에 밝힙니다.
+  to: 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
+
+## Statements of a rewritten fact
+
+### R1 Who tells what a cut stage left
+
+*Scope* items 1 and 2 change it.
+
+```
+git grep -n -e 'next stage whose grant writes' -e 'next stage that writes' -e 'no decision names yet' -e 'until the chain lists its next stage' -e 'which one the daemon.s end cut held until now' -e '허락받은 다음 단계' -- docs apps/desktop scripts
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md` *Agent adapters*, "The read before the session stands in the run folder until the decision is written" | rewritten |
+| `docs/architecture.ko.md` *에이전트 어댑터*, "세션 앞에서 읽은 것은 그 결정이 적힐 때까지" | rewritten |
+| `apps/desktop/src/daemon/chain/store.ts`, "A stage before it keeps no files another program runs" | rewritten |
+| `apps/desktop/src/daemon/daemon-chain-stage.ts`, "so the work item's next stage whose grant writes is" | rewritten |
+| `apps/desktop/src/daemon/daemon-chain-stage.ts`, "It may edit a file that another program runs too" | rewritten |
+| `apps/desktop/src/daemon/daemon-chain-start.ts`, "It keeps the files another program runs that it names, which no decision names yet" | stands: the names stay on the cut stage until the act of *Scope* item 1 takes them |
+| `apps/desktop/src/daemon/run-files-kept.ts`, "session runs takes no read after it, and the next stage that writes would" | rewritten |
+| `apps/desktop/src/shared/protocol-chain.ts`, "Kept where the daemon ended while the stage worked, until the chain lists its next stage" | rewritten |
+| `apps/desktop/test/chain-run-files-live.test.ts`, "leaves the kept read of a cut stage to the next stage whose grant writes" | removed: `## Removes`, the row of that case |
+
+### R2 The field and the words for a file that changed across a cut stage
+
+*Scope* item 4 takes them out.
+
+```
+git grep -n -e runFilesChanged -e RUN_FILES_CHANGED -e 'A file that runs changed' -- docs apps/desktop scripts
+```
+
+| Statement | The build |
+|---|---|
+| `docs/design.md` *Components and their states*, "Otherwise, where such a file changed between the start of a stage" | rewritten |
+| `docs/design.ko.md` *부분과 그 상태*, "그렇지 않고 데몬이 끝나면서 끊긴 단계가" | rewritten |
+| `apps/desktop/src/shared/protocol-chain.ts`, "The files of the same kind that differed, as the stage began" | removed: `## Removes`, the row of the field |
+| `apps/desktop/src/daemon/chain/store.ts`, the read of a stored stage and the comment above it | rewritten |
+| `apps/desktop/src/daemon/daemon-chain-stage.ts`, "read against it, and holds from its start" | rewritten |
+| `apps/desktop/src/daemon/daemon-chain-start.ts`, the strip of a stage that ended | rewritten |
+| `apps/desktop/src/daemon/repositories.ts`, the list of the stored fields of a stage | rewritten |
+| `apps/desktop/src/renderer/view/line.ts`, "What a line says of such a file that changed since" and the comment of the mark | removed: `## Removes`, the row of the words |
+| `apps/desktop/src/renderer/index.html`, "Wrote a file that runs" or "A file that runs changed" after the count | rewritten |
+| `apps/desktop/src/renderer/list.ts`, "After the text, how many heavy decisions the person has not seen" | rewritten |
+| `apps/desktop/test/chain-store.test.ts`, "keeps the files the stage the daemon's end cut was allowed to write and those that changed before it" | rewritten |
+| `apps/desktop/test/chain-run-files-live.test.ts`, the two cases that close the daemon during the session | rewritten |
+| `apps/desktop/test/view-line.test.ts`, "says of a file that changed since before a stage the daemon's end cut" | removed: `## Removes`, the row of that case |
+
+### R3 A cut stage's edit of a `.env` file is told by nobody
+
+*Scope* item 3 changes it.
+
+```
+git grep -n -e 'file unmarked' -e 'since that read ends' -- docs apps/desktop scripts
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/daemon-chain-stage.ts`, "A stage the daemon's end cut leaves its edits of a `.env` file unmarked" | rewritten |
+
+## Removes
+
+| Removes | Coordinate | Where it lands, or why it can go |
+|---|---|---|
+| a stage's use of a kept read as the read before its session, and the names it lists from it | `apps/desktop/src/daemon/daemon-chain-stage.ts#runStage` | the act of *Scope* item 1 tells the kept read before any stage is listed, so each stage takes a read of its own |
+| the field | `apps/desktop/src/shared/protocol-chain.ts#runFilesChanged` | nothing sets it any more; the heavy decision says what changed |
+| the words "A file that runs changed" | `apps/desktop/src/renderer/view/line.ts#RUN_FILES_CHANGED_WORDS` | the line's count of heavy decisions stands in their place |
+| the case that a round and an inspection pass over the kept read, which held the fault | `apps/desktop/test/chain-run-files-live.test.ts`, "leaves the kept read of a cut stage to the next stage whose grant writes, over a round and an inspection, which write nothing (M8)" | T2's case holds the opposite: the decision stands before the round |
+| the case of those words | `apps/desktop/test/view-line.test.ts`, "says of a file that changed since before a stage the daemon's end cut that it changed" | the words go; the cases beside it hold what the line still says |
+
+Framed 2026-12-25 by framer, before the build.
