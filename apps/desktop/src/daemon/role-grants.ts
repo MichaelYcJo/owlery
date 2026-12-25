@@ -271,13 +271,13 @@ export interface CommandPlaces {
 /**
  * The places a role session's commands write in and are refused, by the
  * role's grant, from the worktree's real path, the repository's git folder
- * and the run folder the commands may not read, with the scratch folder
- * `scratch` makes, which it calls only for a grant that names one. A grant
- * that writes the worktree writes it, the git folder, which a commit in a
- * linked worktree writes, and the scratch folder, and is refused the git
- * folder's `hooks` and `config`. A grant of the scratch folder writes it
- * alone, and one of no folder writes none; each of those is refused the
- * worktree and the git folder.
+ * and the places the commands may not read (`unread`), which it passes on
+ * whole for every role, with the scratch folder `scratch` makes, which it
+ * calls only for a grant that names one. A grant that writes the worktree
+ * writes it, the git folder, which a commit in a linked worktree writes, and
+ * the scratch folder, and is refused the git folder's `hooks` and `config`.
+ * A grant of the scratch folder writes it alone, and one of no folder writes
+ * none; each of those is refused the worktree and the git folder.
  */
 export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
   const { worktree, gitFolder, unread } = places;
