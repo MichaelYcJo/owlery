@@ -87,7 +87,7 @@ describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, 
 
   it("gives back the reads as they were kept until they are let go, one git could not give left out, to that work item alone, and keeps nothing where both failed", () => {
     const { base } = repository();
-    for (const read of [{ files, env }, { files, env: null }, { files: null, env }]) {
+    for (const read of [{ files, env }, { files, env: null }, { files: null, env, stood: [] }, { files: null, env, stood: [1, 4] }, { files: null, env }]) {
       keepRunFiles(base, of, read);
       expect(keptRunFiles(base, of)).toEqual({ is: "read", ...read, ended: null });
     }
@@ -108,7 +108,7 @@ describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, 
     expect([held, names]).toEqual([{ head: "a".repeat(40), hashes: [["api/.env", "c".repeat(64)]] }, [...RUN_NAMES]]);
     writeFileSync(file, JSON.stringify(earlier));
     expect(keptRunFiles(base, of)).toEqual({ is: "read", files: { ...files, names: OF_0_20_0 }, env: null, ended: null });
-    for (const wrong of [{ form: 2 }, { names: null }, { names: [1] }, { head: null }, { head: undefined }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { staged: undefined }, { staged: [[".zshrc", 1]] }, { env: null }, { env: { head: "a" } }, { env: { head: "a", hashes: [["a"]] } }, { head: undefined, merging: undefined, files: undefined, staged: undefined }]) {
+    for (const wrong of [{ form: 2 }, { names: null }, { names: [1] }, { head: null }, { head: undefined }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { stood: null }, { stood: ["1"] }, { staged: undefined }, { staged: [[".zshrc", 1]] }, { env: null }, { env: { head: "a" } }, { env: { head: "a", hashes: [["a"]] } }, { head: undefined, merging: undefined, files: undefined, staged: undefined }]) {
       writeFileSync(file, JSON.stringify({ ...earlier, ...wrong }));
       expect(keptRunFiles(base, of), JSON.stringify(wrong)).toEqual({ is: "unread" });
     }

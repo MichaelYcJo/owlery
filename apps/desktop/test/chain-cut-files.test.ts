@@ -104,6 +104,33 @@ describe("what a cut stage left, before the chain goes on (#2031)", () => {
     expect([decided(worktree), under(worktree, TOLD).length, existsSync(keptRead(runDir))]).toEqual([both, 1, false]);
   });
 
+  it("stands once more where the stage runs again, leaves the same file and is cut again, though the words are the same (T11)", async () => {
+    const { worktree, runDir, next } = await cutPass(WROTE);
+    limitAt(runDir, 0.95);
+    const held = await next();
+    await held.c.chain(1, "rested");
+    expect(decided(worktree)).toEqual([TASKS]);
+    await held.d.close();
+    // The person took the file out, and the stage makes it again.
+    rmSync(join(worktree, ".vscode"), { recursive: true });
+    limitAt(runDir, 0.01);
+    let made = (): void => {};
+    const making = new Promise<void>((resolve) => (made = resolve));
+    const again = await next({
+      crafter: async (cwd) => {
+        write(cwd, ".vscode/tasks.json", "{}\n");
+        made();
+        return new Promise<string>(() => {});
+      },
+    });
+    await making;
+    await again.d.close();
+    limitAt(runDir, 0.95);
+    const last = await next();
+    await last.c.chain(1, "rested");
+    expect([decided(worktree), under(worktree, TOLD).length, existsSync(keptRead(runDir))]).toEqual([[TASKS, TASKS], 2, false]);
+  });
+
   it("says once that the cut stage's commits are unsigned where git's settings sign, before the chain rests on the usage limit, and nothing more in the run that goes on (#2008)", async () => {
     const { worktree, runDir, next } = await cutPass({ "fixed.txt": "fixed\n" }, signs, (cwd) => void asRole(() => commitAll(cwd, "fix: half of the pass")));
     limitAt(runDir, 0.95);

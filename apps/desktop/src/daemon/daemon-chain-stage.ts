@@ -54,7 +54,7 @@ import { dropsStood, endsStage, keepsStood, plantedNow, standsBefore } from "./p
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles } from "./run-files-kept";
 import { type LocalDecision, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
-import { type NewStageQuestion, addedBlockIn, addedBlocks } from "./decision-record-text";
+import { type NewStageQuestion, addedBlockIn, addedBlocks, readDecisionRecord } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { whyNoCommit } from "./worktree-stands";
@@ -102,6 +102,15 @@ export interface ChainStageUses {
   accountsSubject: Pick<AccountsSubject, "accountFor">;
   /** The share of a usage limit at which the hold holds a stage (`daemon-machine.ts#MachineSubject.usageHold`). */
   machine: Pick<MachineSubject, "usageHold">;
+}
+
+/** The ids of the decisions the record of the work item's directory holds, none where no record stands, and undefined where it cannot be read. */
+function decisionIds(directory: string | null): number[] | undefined {
+  try {
+    return directory === null ? [] : readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "").decisions.map(({ id }) => id);
+  } catch {
+    return undefined;
+  }
 }
 
 export class ChainStageSubject {
@@ -290,6 +299,7 @@ export class ChainStageSubject {
     const runOf = { id: workItemId, createdAt: held.item.createdAt, worktree: held.item.worktree };
     // It may edit a file that another program runs too, so those are read the same way. What an earlier stage that the daemon's end cut left was told before this one (`cut-stage-files.ts`).
     const runBefore = grantOf(role).writes === "nowhere" ? null : await runFilesBefore(worktree);
+    const readsBefore = runBefore === null ? null : { files: "unread" in runBefore ? null : runBefore, env: envBefore, stood: decisionIds(directory) };
     // What stands inside the worktree as a repository before the session is the person's or the setup's, and the read after the session is held against it.
     const stood = grantOf(role).writes === "nowhere" ? null : await standsBefore(worktree);
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
@@ -338,7 +348,7 @@ export class ChainStageSubject {
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     // The adapter starts after this turn, so the reads are kept before anything of the session writes.
-    if (runBefore !== null) keepRunFiles(this.options.runDir, runOf, { files: "unread" in runBefore ? null : runBefore, env: envBefore });
+    if (readsBefore !== null) keepRunFiles(this.options.runDir, runOf, readsBefore);
     // A daemon that closed keeps the reads: what it leaves of the stage may be written nowhere, and the next daemon tells it from them.
     const readsNamed = (): void => {
       if (!this.closed) dropRunFiles(this.options.runDir, workItemId);
@@ -358,7 +368,7 @@ export class ChainStageSubject {
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
     // A commit made from here on is no agent's, so a daemon that ends before it wrote down what the stage left keeps the head it left (`cut-stage-files.ts`).
-    if (runBefore !== null) keepRunFiles(this.options.runDir, runOf, { files: "unread" in runBefore ? null : runBefore, env: envBefore }, await worktreeHead(worktree).catch(() => null));
+    if (readsBefore !== null) keepRunFiles(this.options.runDir, runOf, readsBefore, await worktreeHead(worktree).catch(() => null));
     if (this.closed) throw new ChainStop("the daemon closed");
     // The first act in the worktree, before any git that could enter a repository the session planted there. A daemon that closed leaves the record, and the next one's start of the chain reads against it.
     const planted = stood === null ? null : await plantedNow(worktree);

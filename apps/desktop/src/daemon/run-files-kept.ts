@@ -5,7 +5,9 @@
 // the daemon's run folder. A daemon that ends while the session runs takes no
 // read after it, so the next daemon reads the worktree against these
 // (`cut-stage-files.ts`). It also keeps the head the session left, once its
-// process has ended, since a commit made after that is no agent's (#2008).
+// process has ended, since a commit made after that is no agent's (#2008), and
+// the ids of the decisions the work item's record held before the session,
+// since one of those tells of an earlier run and not of this one.
 // This module holds the file's form, its write, its
 // read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -37,22 +39,25 @@ const fileOf = (runDir: string, workItemId: number): string => join(runDir, RUN_
 export interface ReadsBefore {
   files: RunFiles | null;
   env: EnvAround | null;
+  /** The ids of the decisions the work item's record held before the session, or absent where they are not known: the record did not read, or an earlier build kept the file. */
+  stood?: readonly number[];
 }
 
 /** Keeps the reads before a stage's session, with the head the session left once it has ended (`ended`), in place of any before them, readable by the user alone. Where both failed, where the run folder refuses the file, which the log then says, or where the daemon was given none, nothing is kept. */
-export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env }: ReadsBefore, ended: string | null = null): void {
+export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env, stood }: ReadsBefore, ended: string | null = null): void {
   if (runDir === undefined || (files === null && env === null)) return;
   try {
     const file = fileOf(runDir, id);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const ran = files === null ? {} : { names: files.names, head: files.head, merging: files.merging, files: [...files.files], staged: [...files.staged] };
-    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }), ...(ended === null ? {} : { ended }) }));
+    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }), ...(stood === undefined ? {} : { stood }), ...(ended === null ? {} : { ended }) }));
   } catch (error) {
     console.error(`the files of ${worktree} that another program runs and its .env files were read and not kept, so an end of the daemon during the stage leaves what differs in them unnamed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
+const isIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id));
 const isFile = (value: unknown): value is [string, { is: string; at: string[] }] => Array.isArray(value) && value.length === 2 && isText(value[0]) && isRecord(value[1]) && isText(value[1].is) && Array.isArray(value[1].at) && value[1].at.every(isText);
 
 /** Whether a value is a pair of texts: a path with an object of git's, or with a hash. */
@@ -61,7 +66,7 @@ const isPair = (value: unknown): value is [string, string] => Array.isArray(valu
 /** What is kept of a work item: none, where no file stands or the one that stands is another work item's; one that does not read, as one cut short or of another form; or the reads, with the head the session left, null where the daemon ended before the session did or an earlier build kept the file. */
 export type KeptReads = { is: "none" } | { is: "unread" } | ({ is: "read"; ended: string | null } & ReadsBefore);
 
-/** The reads kept of a work item (`KeptReads`). A file an earlier build wrote holds no read of the `.env` files, and no names its read looked for, which are then those of that build. A file that does not read is logged with why. */
+/** The reads kept of a work item (`KeptReads`). A file an earlier build wrote holds no read of the `.env` files, no ids of decisions, and no names its read looked for, which are then those of that build. A file that does not read is logged with why. */
 export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf): KeptReads {
   if (runDir === undefined) return { is: "none" };
   let value: unknown;
@@ -77,8 +82,8 @@ export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktr
   if (value.form !== FORM || value.createdAt !== createdAt || value.worktree !== worktree) return { is: "unread" };
   const files = filesOf(value);
   const env = envOf(value.env);
-  const { ended = null } = value;
-  return files === undefined || !(ended === null || isText(ended)) || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env, ended };
+  const { ended = null, stood } = value;
+  return files === undefined || !(ended === null || isText(ended)) || !(stood === undefined || isIds(stood)) || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env, ended, ...(stood === undefined ? {} : { stood }) };
 }
 
 /** The read of the files another program runs a kept file holds, null where it holds none of its fields, and undefined where they do not read. */

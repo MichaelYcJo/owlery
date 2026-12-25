@@ -46,7 +46,7 @@ import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { type GitHubCli, type Viewed, ghCall, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
-import type { CutStageFilesSubject } from "./cut-stage-files";
+import { type CutStageFilesSubject, chainRunsSays } from "./cut-stage-files";
 import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
@@ -285,7 +285,7 @@ export class MergePullRequestSubject {
     const held = this.uses.store.workItem(workItemId) as Held;
     const { item } = held;
     if (item.branch === null) throw new Refused(`Work item ${String(item.id)} has no branch, so it has no pull request to merge.`);
-    if (this.uses.chains.has(item.id)) throw new Refused(`The daemon's chain runs in work item ${String(item.id)}, so Owlery does not merge its pull request until the chain rests.`);
+    if (this.uses.chains.has(item.id)) throw new Refused(chainRunsSays(item.id));
     if (this.uses.workItems.paneStageOf(item) !== null) throw new Refused(`A pane of work item ${String(item.id)} runs a stage, so Owlery does not merge its pull request until the stage ends.`);
     return held as Held & { item: { branch: string } };
   }

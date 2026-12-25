@@ -164,7 +164,7 @@ describe("a file that another program runs, on the working stage that writes it 
     await d.close();
     const of = { id: 1, createdAt: item.createdAt, worktree };
     const at = git(worktree, "rev-parse", "HEAD").trim();
-    expect(keptRunFiles(runDir, of)).toEqual({ is: "read", files: { names: [...RUN_NAMES], head: at, merging: null, files: new Map(), staged: new Map() }, env: { head: at, hashes: new Map() }, ended: at });
+    expect(keptRunFiles(runDir, of)).toEqual({ is: "read", files: { names: [...RUN_NAMES], head: at, merging: null, files: new Map(), staged: new Map() }, env: { head: at, hashes: new Map() }, stood: [], ended: at });
 
     // The next daemon cannot start the chain again while the worktree stands on no branch.
     const branch = git(worktree, "branch", "--show-current").trim();
