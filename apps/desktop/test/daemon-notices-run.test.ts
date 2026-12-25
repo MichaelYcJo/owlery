@@ -20,6 +20,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { withCloses } from "./batch-closes";
 import { inspectionWith, roles, roundRecord } from "./chain-roles";
+import { alive } from "./built-app";
 import { client, PULL_REQUEST_URL, stageWorld, standing, type StandingWorld, TOKEN } from "./chain-run";
 import { type Cleanups, commitAll, DIRECTORY, head, NAME, TODAY, write } from "./chain-work-item";
 import { answersEach, noticeStandIn } from "./notice-stand-in";
@@ -77,6 +78,8 @@ type Window = Awaited<ReturnType<typeof client>>;
 const GATHER = 100;
 /** What a case waits for a hand that must not come: several gatherings. */
 const NO_HAND = 600;
+/** What the stand-in does where it shows nothing until the file `shown` stands beside it. */
+const HELD = `while [ ! -e "$(dirname "$0")/shown" ] && [ -e "$0" ]; do sleep 0.02; done; ${answersEach("shown")}`;
 const FAILED = (name: string) => ({ title: "Cleared work", body: `Check failed: ${name}` });
 
 /** A daemon on a copy of a world, whose pull request's checks run, with the stand-in for the program that shows notices, and a window that was sent what the daemon first read. */
@@ -284,8 +287,7 @@ describe("what happens while no window is connected (#1266)", () => {
 
   it("is handed on before the daemon asks to exit with nothing left to do, which waits for the program's answer, and does not come where a window connected meanwhile", async () => {
     let idle = 0;
-    const hold = `while [ ! -e "$(dirname "$0")/shown" ] && [ -e "$0" ]; do sleep 0.02; done; ${answersEach("shown")}`;
-    const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++ }, hold);
+    const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++ }, HELD);
     s.checks(["build", null]);
     await s.read("pending");
     await readAgain(s.c);
@@ -304,6 +306,30 @@ describe("what happens while no window is connected (#1266)", () => {
     await leaves(window);
     await until(() => (idle > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.program.runs()).toHaveLength(1);
+  });
+
+  it("keeps no exit of a daemon whose chain began while the program showed it, and none of one that was closed, whose program ends with it", async () => {
+    for (const meanwhile of ["a chain", "a close"]) {
+      let idle = 0;
+      const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++, roleAdapter: roles({}, { delayMs: 60_000 }) }, `printf '%s' "$$" > "$(dirname "$0")/pid"; ${HELD}`);
+      s.checks(["build", null]);
+      await s.read("pending");
+      await readAgain(s.c);
+      idle = 0;
+      await leaves(s.c);
+      s.checks(["build", "FAILURE"]);
+      await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run as the daemon would end");
+      const program = Number(await until(() => readFileSync(join(s.folder, "pid"), "utf8") || undefined, "the program's process id"));
+      if (meanwhile === "a chain") {
+        // Asked of the daemon itself, since no client is connected.
+        await s.d.startChain(1, false);
+        writeFileSync(join(s.folder, "shown"), "");
+      } else await s.d.close();
+      await until(() => (alive(program) ? undefined : true), "the program's end");
+      // A wait that measures time on purpose: an exit asked for would have come within it.
+      await pause(NO_HAND, "no exit");
+      expect(idle, meanwhile).toBe(0);
+    }
   });
 
   it("is dropped where a person or the system ends the daemon", async () => {

@@ -452,7 +452,7 @@ export class ClientsSubject {
     const timer = setTimeout(() => {
       const shown = this.notices.handOnNow();
       if (shown === undefined) this.options.onIdle?.();
-      // Each start of something that keeps the daemon, and each end of it, takes the timer from here.
+      // A client that says hello takes the timer from here, also where it left again since. A chain that began by itself takes none, so what keeps the daemon is read again.
       else void shown.then(() => (this.idleTimer === timer && !this.closed && !this.busy() ? this.options.onIdle?.() : undefined));
     }, this.options.idleExitMs ?? 60_000);
     this.idleTimer = timer;

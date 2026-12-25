@@ -6,16 +6,23 @@
 // notices, which the app's own environment names, and the page keeps each
 // notification in `window.__notifications`, so nothing reaches the system's.
 // The daemon keeps the times it ships with here: 5 s of gathering, and 60 s
-// between two hands.
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+// between two hands. What the window does with a `ready` that names what was
+// told is held with a stand-in for the daemon, which the case starts and
+// stops, since a real one names the end of a way back only after a whole
+// chain and a pull request.
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { APP_END_MS, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { alive, APP_END_MS, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { noticeStandIn } from "./notice-stand-in";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { KINDS, LOGIN, PROJECT } from "./view-fixtures";
 import { until } from "./waits";
 
 describe("the daemon the app left, and the app that comes back to it", () => {
@@ -82,4 +89,62 @@ describe("the daemon the app left, and the app that comes back to it", () => {
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha"`, "the view of Alpha, which the click opens");
     expect(program.runs()).toHaveLength(1);
   }, 180_000);
+});
+
+describe("the window's first lists from a daemon that names what happened and what was told", () => {
+  const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+  /** A work item whose way back from the failed check `records` reads as over, once `why` is "cleared", and as waiting for the new head's checks before. */
+  const back = (id: number, why: "checks" | "cleared"): WorkItem => ({ ...LOGIN, id, title: `Way back ${String(id)}`, state: { is: why === "checks" ? "working" : "cleared", why, since: 5 }, inspection: { state: "cleared", commit: HEAD, why: null }, cameBack: { events: [{ kind: "check", name: "records", batch: 1, close: "fixed" }], cleared: HEAD }, pullRequest: { number: id, url: `https://github.com/o/r/pull/${String(id)}`, state: "open", head: HEAD, pushed: HEAD, checks: why === "checks" ? "pending" : "passed", list: [], listCount: 0, readAt: 10, failure: null } });
+  let folder = "";
+  let daemon: ChildProcess | undefined;
+  let app: BuiltApp | undefined;
+
+  afterAll(async () => {
+    await app?.stop();
+    if (daemon?.pid !== undefined && alive(daemon.pid)) {
+      daemon.kill("SIGTERM");
+      // A bound shorter than `STATE_MS` whose running out is a result: what is left after 10 s is killed.
+      for (const pid of await untilGone([daemon.pid], 10_000)) process.kill(pid, "SIGKILL");
+    }
+    if (folder !== "") rmSync(folder, { recursive: true, force: true });
+  }, 60_000);
+
+  it("raises each notice the daemon hands it, and the end of a way back only where the daemon does not name it as told", async () => {
+    folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-notices-window-")));
+    // The live pane of no work item has the load keep a daemon of another build.
+    const lists = (why: "checks" | "cleared") => ({ sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why)], archived: [] });
+    const notices = [{ title: "Way back 1", body: "Needs you", opens: "work-item/1" }, { title: "Owlery", body: "4 things happened", opens: "window" }];
+    const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }] };
+    const script = join(folder, "daemon.cjs");
+    writeFileSync(
+      script,
+      `const { WebSocketServer } = require(${JSON.stringify(createRequire(import.meta.url).resolve("ws"))});
+       const { existsSync, renameSync, writeFileSync } = require("node:fs");
+       const { join } = require("node:path");
+       const dir = ${JSON.stringify(folder)};
+       const server = new WebSocketServer({ host: "127.0.0.1", port: 0 }, () => {
+         writeFileSync(join(dir, "port.tmp"), String(server.address().port));
+         renameSync(join(dir, "port.tmp"), join(dir, "port"));
+       });
+       server.on("connection", (socket) => socket.on("message", (raw) => {
+         if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
+       }));
+       const sends = setInterval(() => {
+         if (!existsSync(join(dir, "cleared"))) return;
+         clearInterval(sends);
+         for (const socket of server.clients) socket.send(${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared") }))});
+       }, 20);`,
+    );
+    daemon = spawn(process.execPath, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
+    const pid = daemon.pid as number;
+    const port = await until(() => (existsSync(join(folder, "port")) ? Number(readFileSync(join(folder, "port"), "utf8")) : undefined), "the stand-in's port");
+    app = await BuiltApp.start({}, { writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
+    const raised = () => app!.evaluate(`window.__notifications.map(({ title, body }) => ({ title, body }))`);
+    const handed = notices.map(({ title, body }) => ({ title, body }));
+    await app.until(`window.__notifications.length > 0`, "the notifications of what the daemon handed over");
+    expect(await raised()).toEqual(handed);
+    writeFileSync(join(folder, "cleared"), "");
+    await app.until(`window.__notifications.length > ${String(handed.length)}`, "the notification of the way back's end that was not told");
+    expect(await raised()).toEqual([...handed, { title: "Way back 2", body: "Inspection cleared again after check records came back" }]);
+  }, 120_000);
 });

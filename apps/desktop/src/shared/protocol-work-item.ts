@@ -237,7 +237,7 @@ export interface WorkItem {
   /** Null where the daemon has read none. */
   changes: Changes | null;
   pinned: boolean;
-  /** True where the window raises no notification for a session of the work item. */
+  /** True where no notification is raised for what happens in the work item, by the window or, while none is connected, by the daemon. */
   muted: boolean;
   /** The group of its repository it stands in, or null where it stands in none. */
   groupId: number | null;
