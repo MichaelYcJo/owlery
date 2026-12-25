@@ -3,7 +3,7 @@
 // control that keeps the Mac awake, and what the Machine dialog shows and
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
-import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
+import { agentsSays, CAP_NAMES, capRefusal, diskKeptFreeSays, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, usageHoldSays, worktreesSays } from "../../shared/machine";
 import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
 import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -116,7 +116,9 @@ export interface CapRow {
  * What the Machine dialog shows: what the daemon read of the machine, in one
  * sentence, and a row for each cap, whose field holds the value a person set or
  * else the proposal. The scrollback's row stands after the panes', and not
- * against a daemon of an earlier build, which sends no scrollback. The row of
+ * against a daemon of an earlier build, which sends no scrollback. The row
+ * "Disk kept free", in whole gigabytes, stands after the limit on heavy
+ * commands, and not against a daemon that sends no `diskKeptFree`. The row of
  * the share at which runs are held, "Hold runs at usage", stands last, and
  * not against a daemon of an earlier build, which sends no `usageHold`. Nothing
  * against a daemon that sent no `machine`, one of an earlier build or one
@@ -124,7 +126,7 @@ export interface CapRow {
  */
 export function machineDialog(machine: Machine | null): { reading: string; rows: CapRow[] } | null {
   if (!machine) return null;
-  const { reading, agents, worktrees, panes, heavy, scrollback, usageHold } = machine;
+  const { reading, agents, worktrees, panes, heavy, scrollback, diskKeptFree, usageHold } = machine;
   const row = (cap: Cap, set: number | null, proposed: number | null, says: string): CapRow => ({ cap, label: CAP_NAMES[cap].label, value: set ?? proposed, proposed, isDefault: set === null, says });
   return {
     reading: readingSays(reading),
@@ -134,6 +136,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
       row("panes", panes.set, panes.proposed, panesSays(reading, panes.proposed)),
       ...(scrollback === undefined ? [] : [row("scrollback", scrollback.set, scrollback.proposed, scrollbackSays())]),
       row("heavyCommands", heavy.set, heavy.proposed, heavySays(heavy)),
+      ...(diskKeptFree === undefined ? [] : [row("diskKeptFree", diskKeptFree.set, diskKeptFree.proposed, diskKeptFreeSays())]),
       ...(usageHold === undefined ? [] : [row("usageHold", usageHold.set, usageHold.proposed, usageHoldSays())]),
     ],
   };
@@ -146,7 +149,7 @@ export function machineDialog(machine: Machine | null): { reading: string; rows:
  * proposal sends nothing while its field still shows the proposal, so the
  * cap keeps following it. A row a person set returns to its proposal, as
  * null, where "Use the default" was pressed or its field emptied. A value
- * that is no whole number from 1, or over the row's most, the limit on heavy
+ * that is no whole number from 1, or from 0 for the disk kept free, or over the row's most, the limit on heavy
  * commands over the machine's `cores`, is refused here in the daemon's own
  * sentence, and nothing is sent.
  */

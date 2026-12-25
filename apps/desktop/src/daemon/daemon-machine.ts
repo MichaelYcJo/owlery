@@ -9,7 +9,7 @@ import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Cap, KeepAwake, Machine, MachineReading, PlanDisk } from "../shared/protocol-machine";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
-import { agentsProposal, capRefusal, CHARS_PER_LINE, heavyProposal, KEEP_FREE_BYTES, panesProposal, SCROLLBACK_DEFAULT, USAGE_HOLD_DEFAULT, worktreesProposal } from "../shared/machine";
+import { agentsProposal, capRefusal, CHARS_PER_LINE, DISK_KEPT_FREE_DEFAULT, heavyProposal, keptFreeBytes, panesProposal, SCROLLBACK_DEFAULT, USAGE_HOLD_DEFAULT, worktreesProposal } from "../shared/machine";
 import { agentsKey } from "./agent-queue";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
@@ -343,8 +343,8 @@ export class MachineSubject {
     this.readMachineNow();
     const machine = this.machineNow();
     if (!machine?.reading.disk) return undefined;
-    const { standing, set, proposed } = machine.worktrees;
-    return { freeBytes: machine.reading.disk.freeBytes, keepFreeBytes: KEEP_FREE_BYTES, needsBytes: repo === null ? null : this.largestWorktree(repo), standing, cap: set ?? proposed };
+    const { standing, set, proposed, keepFreeBytes } = machine.worktrees;
+    return { freeBytes: machine.reading.disk.freeBytes, keepFreeBytes, needsBytes: repo === null ? null : this.largestWorktree(repo), standing, cap: set ?? proposed };
   }
 
   /**
@@ -489,13 +489,15 @@ export class MachineSubject {
     const set = this.limits.get();
     const standing = this.store.workItems().length + this.readyWorktrees().filter(({ stands }) => stands).length;
     const perWorktreeBytes = this.largestWorktree();
+    const keepFreeBytes = keptFreeBytes(set.diskKeptFree ?? DISK_KEPT_FREE_DEFAULT);
     return {
       reading,
       agents: { ...agentsProposal(reading, this.measuredBytes()), set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
-      worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes: KEEP_FREE_BYTES, left: this.leftWorktrees() },
+      worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes, keepFreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes, left: this.leftWorktrees() },
       panes: { proposed: panesProposal(reading), set: set.panes },
       heavy: { ...heavyProposal(reading), set: this.heavySet(reading), queue: this.turns.queue().map(({ folder, name, place, state, since }) => ({ workItemId: this.store.workItems().find(({ item }) => item.worktree === folder)?.item.id ?? null, folder, name, place, state, since })) },
       scrollback: { proposed: SCROLLBACK_DEFAULT, set: set.scrollback },
+      diskKeptFree: { proposed: DISK_KEPT_FREE_DEFAULT, set: set.diskKeptFree },
       usageHold: { proposed: USAGE_HOLD_DEFAULT, set: set.usageHold },
     };
   }

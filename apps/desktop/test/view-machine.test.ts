@@ -78,6 +78,17 @@ describe("machineDialog", () => {
     expect(machineDialog(MACHINE)?.rows.map(({ cap }) => cap)).not.toContain("usageHold");
   });
 
+  it("gives the disk kept free its row after the limit on heavy commands, in whole gigabytes, with the number a person set, 0 among them, and draws none against a daemon that sends no `diskKeptFree`, whose worktrees' sentence says 10 GB (N1, N4)", () => {
+    const measured: Machine = { ...MACHINE, worktrees: { ...MACHINE.worktrees, proposed: 35, perWorktreeBytes: 440_000_000 } };
+    const rows = machineDialog({ ...measured, diskKeptFree: { proposed: 10, set: null }, usageHold: { proposed: 90, set: null } })?.rows;
+    expect(rows?.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "scrollback", "heavyCommands", "diskKeptFree", "usageHold"]);
+    expect(rows?.[5]).toEqual({ cap: "diskKeptFree", label: "Disk kept free", value: 10, proposed: 10, isDefault: true, says: expect.stringMatching(/^The default is 10 GB\. /) as unknown as string });
+    expect(machineDialog({ ...measured, diskKeptFree: { proposed: 10, set: 0 } })?.rows.at(-1)).toMatchObject({ cap: "diskKeptFree", value: 0, proposed: 10, isDefault: false });
+    const older = machineDialog(measured)?.rows;
+    expect(older?.map(({ cap }) => cap)).not.toContain("diskKeptFree");
+    expect(older?.[1]?.says).toMatch(/, with 10 GB kept free\.$/);
+  });
+
   it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
     expect(machineDialog(null)).toBeNull();
   });
@@ -215,6 +226,7 @@ describe("capChanges", () => {
     panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
     heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
     scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
+    diskKeptFree: { text: text.diskKeptFree ?? "10", toDefault: toDefault.includes("diskKeptFree") },
     usageHold: { text: text.usageHold ?? "90", toDefault: toDefault.includes("usageHold") },
   });
 
@@ -237,6 +249,13 @@ describe("capChanges", () => {
     // Text a number is read from in another notation is no whole number as a person types one.
     expect(capChanges(rows({}), fields({ agents: "1e1" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
     expect(capChanges(rows({}), fields({ panes: "17" }))).toEqual({ refusal: "The cap on panes side by side is a whole number from 1 to 16." });
+  });
+
+  it("sends the disk kept free a person typed, 0 among them, and refuses any other text in the daemon's sentence, with nothing of the Save sent (N3)", () => {
+    const kept: CapRow[] = [...rows({}), { cap: "diskKeptFree", label: "Disk kept free", value: 10, proposed: 10, isDefault: true, says: "" }];
+    expect(capChanges(kept, fields({ diskKeptFree: "0" }))).toEqual({ caps: { diskKeptFree: 0 } });
+    expect(capChanges(kept, fields({ diskKeptFree: "1000" }))).toEqual({ caps: { diskKeptFree: 1000 } });
+    for (const text of ["-1", "2.5", "10 GB", "9".repeat(400)]) expect(capChanges(kept, fields({ agents: "3", diskKeptFree: text })), text).toEqual({ refusal: "The disk kept free is a whole number of gigabytes from 0." });
   });
 
   it("sends the limit on heavy commands a person typed, and refuses one over the machine's cores in the daemon's sentence", () => {

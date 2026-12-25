@@ -36,6 +36,7 @@ describe("the caps on the machine", () => {
     panes: { proposed: 8, set: null },
     heavy: { proposed: 1, byCores: 1, byMemory: 2, set: null, queue: [] },
     scrollback: { proposed: 5000, set: null },
+    diskKeptFree: { proposed: 10, set: null },
     usageHold: { proposed: 90, set: null },
   };
   const told = (c: { messages: ServerMessage[] }): Machine[] => c.messages.flatMap((m) => (m.type === "machine" ? [m.machine] : []));
@@ -85,6 +86,42 @@ describe("the caps on the machine", () => {
     expect((await c.message("machine")).machine).toEqual(PROPOSED);
     for (const each of both) expect(told(each)).toHaveLength(each === c ? 1 : 0);
     expect(existsSync(join(runDir, "limits.json"))).toBe(false);
+  });
+
+  it("takes the disk kept free a person sets while a session waits for the agent cap: tells both windows the number and its bytes, counts the next plan with it, leaves the queue as it stood, and keeps it for the daemon started next until it returns to 10 GB (N2, N3)", async () => {
+    // The first session holds the one place for as long as the case runs.
+    const { daemon: d, runDir, root, c, both, ready } = await machined({ roleAdapter: noting(600_000).roleAdapter });
+    c.send({ type: "setCaps", requestId: 1, agents: 1 });
+    await c.message("done", (m) => m.requestId === 1);
+    await d.startRoleSession(1, "Runs", PROOFER);
+    const waits = await d.startRoleSession(1, "Waits", PROOFER);
+    for (const each of both) await each.message("machine", (m) => m.machine.agents.queue.length === 1);
+    const plan = async (requestId: number) => {
+      c.send({ type: "planWorkItem", requestId, repo: ready.workItems[0]?.repo ?? "", title: "Next" });
+      return (await c.message("workItemPlan", (m) => m.requestId === requestId)).disk?.keepFreeBytes;
+    };
+    expect(await plan(2)).toBe(10_000_000_000);
+    // Each number, 0 and one larger than the disk's 494.4 GB among them, reaches both windows.
+    for (const [at, kept] of [0, 1000, 20].entries()) {
+      c.send({ type: "setCaps", requestId: 10 + at, diskKeptFree: kept });
+      for (const each of both) {
+        const { machine } = await each.message("machine", (m) => m.machine.diskKeptFree?.set === kept);
+        expect(machine).toMatchObject({ diskKeptFree: { proposed: 10, set: kept }, worktrees: { keepFreeBytes: kept * 1e9 }, agents: { running: 1, queue: [waits.id] } });
+      }
+      expect(await plan(20 + at)).toBe(kept * 1e9);
+    }
+    // One refused value keeps nothing of its Save.
+    c.send({ type: "setCaps", requestId: 30, panes: 2, diskKeptFree: -1 });
+    expect((await c.message("error", (m) => m.requestId === 30)).message).toBe("The disk kept free is a whole number of gigabytes from 0.");
+    expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":1,"diskKeptFree":20}');
+    await d.close();
+
+    const { url } = await daemon({ runDir, worktreesRoot: root, machine: reader().machine });
+    const next = await client(url);
+    expect((await next.message("ready")).machine).toMatchObject({ diskKeptFree: { proposed: 10, set: 20 }, worktrees: { keepFreeBytes: 20_000_000_000 }, panes: { set: null } });
+    next.send({ type: "setCaps", requestId: 1, diskKeptFree: null });
+    expect((await next.message("machine", (m) => m.machine.diskKeptFree?.set === null)).machine.worktrees.keepFreeBytes).toBe(10_000_000_000);
+    expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":1}');
   });
 
   it("answers `done`, and tells and writes nothing, where a cap is set to the value it holds", async () => {

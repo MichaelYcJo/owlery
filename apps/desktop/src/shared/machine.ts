@@ -13,8 +13,13 @@ export const AGENT_BYTES_UNMEASURED = 679 * MIB;
 /** How many agents the daemon measures on this machine before their own memory replaces `AGENT_BYTES_UNMEASURED`. */
 export const AGENTS_MEASURED_FIRST = 5;
 
-/** The disk the worktree cap leaves free, in the decimal gigabytes a disk is sold and shown in. */
-export const KEEP_FREE_BYTES = 10_000_000_000;
+/** How much of the worktrees' disk is kept free where no person set another number, in the whole decimal gigabytes a disk is sold and shown in. */
+export const DISK_KEPT_FREE_DEFAULT = 10;
+
+/** The disk kept free in bytes, from its number of gigabytes. A number whose bytes are more than a number holds gives the most one holds, since a message can carry no more. */
+export function keptFreeBytes(gigabytes: number): number {
+  return Math.min(gigabytes * 1e9, Number.MAX_VALUE);
+}
 
 /** The most panes a view shows side by side: Chromium's default limit of GPU terminals. */
 export const PANES_MOST = 16;
@@ -51,6 +56,7 @@ export const CAP_NAMES: Record<Cap, { label: string; inSentence: string }> = {
   panes: { label: "Panes side by side", inSentence: "panes side by side" },
   heavyCommands: { label: "Heavy commands at once", inSentence: "heavy commands at once" },
   scrollback: { label: "Scrollback lines", inSentence: "scrollback" },
+  diskKeptFree: { label: "Disk kept free", inSentence: "disk kept free" },
   usageHold: { label: "Hold runs at usage", inSentence: "share of a usage limit at which runs are held" },
 };
 
@@ -68,6 +74,11 @@ export function scrollbackSays(): string {
 /** The sentence under the row of the share at which runs are held: its default, and what it holds. */
 export function usageHoldSays(): string {
   return `The default is ${String(USAGE_HOLD_DEFAULT)}%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.`;
+}
+
+/** The sentence under the row of the disk kept free: its default, and what counts with it. */
+export function diskKeptFreeSays(): string {
+  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */
@@ -126,18 +137,18 @@ export function panesProposal(reading: MachineReading): number {
 /**
  * The proposal of the cap on worktrees: the worktrees that stand, each ready
  * worktree among them (`daemon/ready-worktree.ts`), and as many
- * more as the free disk less `KEEP_FREE_BYTES` holds at the size of the
- * largest worktree measured on this machine. Nothing until one is measured,
+ * more as the free disk less `keepFreeBytes`, what is kept free, holds at the
+ * size of the largest worktree measured on this machine. Nothing until one is measured,
  * and nothing where the disk was not read.
  */
-export function worktreesProposal(reading: MachineReading, standing: number, perWorktreeBytes: number | null): number | null {
+export function worktreesProposal(reading: MachineReading, standing: number, perWorktreeBytes: number | null, keepFreeBytes: number): number | null {
   if (perWorktreeBytes === null || reading.disk === null) return null;
-  return standing + more(reading.disk.freeBytes, perWorktreeBytes);
+  return standing + more(reading.disk.freeBytes, perWorktreeBytes, keepFreeBytes);
 }
 
-/** How many more worktrees of that size the free disk holds with `KEEP_FREE_BYTES` kept free. */
-function more(freeBytes: number, perWorktreeBytes: number): number {
-  return Math.max(0, Math.floor((freeBytes - KEEP_FREE_BYTES) / perWorktreeBytes));
+/** How many more worktrees of that size the free disk holds with `keepFreeBytes` kept free. */
+function more(freeBytes: number, perWorktreeBytes: number, keepFreeBytes: number): number {
+  return Math.max(0, Math.floor((freeBytes - keepFreeBytes) / perWorktreeBytes));
 }
 
 /** A count with its noun, the noun in the plural where the count is not 1. */
@@ -184,10 +195,10 @@ export function panesSays(reading: MachineReading, proposed: number): string {
 }
 
 /** The sentence that states the proposal of the cap on worktrees, or why there is none. */
-export function worktreesSays(reading: MachineReading, worktrees: Pick<Machine["worktrees"], "proposed" | "standing" | "perWorktreeBytes">): string {
+export function worktreesSays(reading: MachineReading, worktrees: Pick<Machine["worktrees"], "proposed" | "standing" | "perWorktreeBytes" | "keepFreeBytes">): string {
   if (worktrees.perWorktreeBytes === null) return "Nothing is proposed until a worktree is measured on this Mac.";
   if (reading.disk === null || worktrees.proposed === null) return "Nothing is proposed: the disk of the worktrees' folder could not be read.";
-  return `The default is ${String(worktrees.proposed)}: the ${String(worktrees.standing)} that stand, and ${String(more(reading.disk.freeBytes, worktrees.perWorktreeBytes))} more that ${diskWords(reading.disk.freeBytes)} free holds at ${String(Math.round(worktrees.perWorktreeBytes / 1e6))} MB a worktree, with ${diskWords(KEEP_FREE_BYTES)} kept free.`;
+  return `The default is ${String(worktrees.proposed)}: the ${String(worktrees.standing)} that stand, and ${String(more(reading.disk.freeBytes, worktrees.perWorktreeBytes, worktrees.keepFreeBytes))} more that ${diskWords(reading.disk.freeBytes)} free holds at ${String(Math.round(worktrees.perWorktreeBytes / 1e6))} MB a worktree, with ${diskWords(worktrees.keepFreeBytes)} kept free.`;
 }
 
 /**
@@ -213,7 +224,7 @@ export function readingSays(reading: MachineReading): string {
   return `${memoryWords(reading.memoryBytes)} of memory, ${cores}, a load of ${trimmed(reading.load)}, and ${disk}.`;
 }
 
-/** Why the daemon refuses a value a person gives a cap, or null where it takes it: a whole number from 1, for the panes to `PANES_MOST`, for the limit on heavy commands to the machine's cores where `cores` gives them, and for the share at which runs are held to `USAGE_HOLD_MOST`, a whole percent. The scrollback is a whole number from `SCROLLBACK_LEAST` to `SCROLLBACK_MOST`. */
+/** Why the daemon refuses a value a person gives a cap, or null where it takes it: a whole number from 1, for the panes to `PANES_MOST`, for the limit on heavy commands to the machine's cores where `cores` gives them, and for the share at which runs are held to `USAGE_HOLD_MOST`, a whole percent. The scrollback is a whole number from `SCROLLBACK_LEAST` to `SCROLLBACK_MOST`, and the disk kept free a whole number of gigabytes from 0, over the disk's size too. */
 export function capRefusal(cap: Cap, value: unknown, cores?: number): string | null {
   if (cap === "scrollback") {
     if (typeof value === "number" && Number.isInteger(value) && value >= SCROLLBACK_LEAST && value <= SCROLLBACK_MOST) return null;
@@ -222,6 +233,10 @@ export function capRefusal(cap: Cap, value: unknown, cores?: number): string | n
   if (cap === "usageHold") {
     if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= USAGE_HOLD_MOST) return null;
     return `The ${CAP_NAMES.usageHold.inSentence} is a whole percent from 1 to ${String(USAGE_HOLD_MOST)}.`;
+  }
+  if (cap === "diskKeptFree") {
+    if (typeof value === "number" && Number.isInteger(value) && value >= 0) return null;
+    return `The ${CAP_NAMES.diskKeptFree.inSentence} is a whole number of gigabytes from 0.`;
   }
   const most = cap === "panes" ? PANES_MOST : cap === "heavyCommands" && cores !== undefined ? cores : Number.POSITIVE_INFINITY;
   if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= most) return null;

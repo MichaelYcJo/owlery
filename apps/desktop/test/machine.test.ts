@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { placesFree, queueOrder } from "../src/daemon/agent-queue";
 import { AgentMemoryStore, LimitsStore, type MachineProbes, type MachineReader, readMachine, turnReading } from "../src/daemon/machine";
-import { agentsProposal, agentsSays, capRefusal, GIB, heavyProposal, heavySays, MIB, panesProposal, panesSays, readingSays, usageHoldSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
+import { agentsProposal, agentsSays, capRefusal, DISK_KEPT_FREE_DEFAULT, diskKeptFreeSays, GIB, heavyProposal, heavySays, keptFreeBytes, MIB, panesProposal, panesSays, readingSays, usageHoldSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
 import type { MachineReading } from "../src/shared/protocol-machine";
 
 const cleanups: (() => void)[] = [];
@@ -87,16 +87,30 @@ describe("the proposal of the cap on panes side by side", () => {
 });
 
 describe("the proposal of the cap on worktrees", () => {
+  /** The default's bytes, by which today's numbers are held. */
+  const KEPT = keptFreeBytes(DISK_KEPT_FREE_DEFAULT);
+
   it("is nothing until a worktree is measured, and then the worktrees that stand and as many more as the free disk less 10 GB holds", () => {
-    expect(worktreesProposal(OWNERS_MAC, 3, null)).toBeNull();
-    expect(worktreesSays(OWNERS_MAC, { proposed: null, standing: 3, perWorktreeBytes: null })).toBe("Nothing is proposed until a worktree is measured on this Mac.");
+    expect(worktreesProposal(OWNERS_MAC, 3, null, KEPT)).toBeNull();
+    expect(worktreesSays(OWNERS_MAC, { proposed: null, standing: 3, perWorktreeBytes: null, keepFreeBytes: KEPT })).toBe("Nothing is proposed until a worktree is measured on this Mac.");
     // (25.1 GB - 10 GB) / 440 MB is 34.
-    expect(worktreesProposal(OWNERS_MAC, 3, 440_000_000)).toBe(37);
-    expect(worktreesSays(OWNERS_MAC, { proposed: 37, standing: 3, perWorktreeBytes: 440_000_000 })).toBe("The default is 37: the 3 that stand, and 34 more that 25.1 GB free holds at 440 MB a worktree, with 10 GB kept free.");
+    expect(worktreesProposal(OWNERS_MAC, 3, 440_000_000, KEPT)).toBe(37);
+    expect(worktreesSays(OWNERS_MAC, { proposed: 37, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes: KEPT })).toBe("The default is 37: the 3 that stand, and 34 more that 25.1 GB free holds at 440 MB a worktree, with 10 GB kept free.");
     // A disk with less free than is kept free holds no more.
-    expect(worktreesProposal({ ...OWNERS_MAC, disk: { freeBytes: 9_000_000_000, totalBytes: 1 } }, 3, 440_000_000)).toBe(3);
-    expect(worktreesProposal({ ...OWNERS_MAC, disk: null }, 3, 440_000_000)).toBeNull();
-    expect(worktreesSays({ ...OWNERS_MAC, disk: null }, { proposed: null, standing: 3, perWorktreeBytes: 440_000_000 })).toBe("Nothing is proposed: the disk of the worktrees' folder could not be read.");
+    expect(worktreesProposal({ ...OWNERS_MAC, disk: { freeBytes: 9_000_000_000, totalBytes: 1 } }, 3, 440_000_000, KEPT)).toBe(3);
+    expect(worktreesProposal({ ...OWNERS_MAC, disk: null }, 3, 440_000_000, KEPT)).toBeNull();
+    expect(worktreesSays({ ...OWNERS_MAC, disk: null }, { proposed: null, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes: KEPT })).toBe("Nothing is proposed: the disk of the worktrees' folder could not be read.");
+  });
+  it("counts with the disk kept free it is given and names it in its sentence: 0, a number of the person's own, and one larger than the disk (N2)", () => {
+    const given = (gigabytes: number) => {
+      const keepFreeBytes = keptFreeBytes(gigabytes);
+      const proposed = worktreesProposal(OWNERS_MAC, 3, 440_000_000, keepFreeBytes);
+      return { proposed, says: worktreesSays(OWNERS_MAC, { proposed, standing: 3, perWorktreeBytes: 440_000_000, keepFreeBytes }) };
+    };
+    expect(given(0)).toEqual({ proposed: 60, says: "The default is 60: the 3 that stand, and 57 more that 25.1 GB free holds at 440 MB a worktree, with 0 GB kept free." });
+    expect(given(20)).toEqual({ proposed: 14, says: "The default is 14: the 3 that stand, and 11 more that 25.1 GB free holds at 440 MB a worktree, with 20 GB kept free." });
+    // The disk holds 494.4 GB.
+    expect(given(1000)).toEqual({ proposed: 3, says: "The default is 3: the 3 that stand, and 0 more that 25.1 GB free holds at 440 MB a worktree, with 1000 GB kept free." });
   });
 });
 
@@ -150,6 +164,22 @@ describe("what the window says of the reading, and of a value a person gives a c
     for (const share of [1, 90, 100]) expect(capRefusal("usageHold", share)).toBeNull();
     for (const share of [0, 101, 89.5, "90", null]) expect(capRefusal("usageHold", share), String(share)).toBe("The share of a usage limit at which runs are held is a whole percent from 1 to 100.");
     expect(usageHoldSays()).toBe("The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.");
+  });
+});
+
+describe("the disk kept free", () => {
+  it("takes a whole number of gigabytes from 0, one larger than any disk among them, and refuses any other value with a sentence (N3)", () => {
+    for (const kept of [0, 1, 10, 1_000_000]) expect(capRefusal("diskKeptFree", kept)).toBeNull();
+    for (const kept of [-1, 2.5, "10", null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) expect(capRefusal("diskKeptFree", kept), String(kept)).toBe("The disk kept free is a whole number of gigabytes from 0.");
+  });
+
+  it("is 10 decimal gigabytes until a person sets it, and gives bytes a message can carry for the largest number too", () => {
+    expect(keptFreeBytes(DISK_KEPT_FREE_DEFAULT)).toBe(10_000_000_000);
+    expect(JSON.parse(JSON.stringify(keptFreeBytes(1e308)))).toBe(Number.MAX_VALUE);
+  });
+
+  it("says its default, what counts with it, and that 0 holds nothing back (N1)", () => {
+    expect(diskKeptFreeSays()).toBe("The default is 10 GB. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.");
   });
 });
 
@@ -257,15 +287,15 @@ describe("the caps a person set", () => {
   it("keeps them in `limits.json` of the run folder, readable by the user alone, where a store started later reads them, and drops a cap returned to its proposal", () => {
     const runDir = folder();
     const store = new LimitsStore(runDir);
-    expect(store.get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
+    expect(store.get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null });
     store.set({ agents: 3 });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":3}');
     expect(statSync(join(runDir, "limits.json")).mode & 0o777).toBe(0o600);
     store.set({ panes: 12 });
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, usageHold: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null });
     store.set({ agents: null });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":12}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, usageHold: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 12, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null });
   });
 
   it("keeps the limit on heavy commands under its own key beside the caps, where a store started later reads it (scenario E)", () => {
@@ -273,7 +303,7 @@ describe("the caps a person set", () => {
     const store = new LimitsStore(runDir);
     store.set({ agents: 3, heavyCommands: 2 });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"agents":3,"heavyCommands":2}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: null, heavyCommands: 2, scrollback: null, usageHold: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: 3, worktrees: null, panes: null, heavyCommands: 2, scrollback: null, diskKeptFree: null, usageHold: null });
     store.set({ heavyCommands: null });
     expect(new LimitsStore(runDir).get().heavyCommands).toBeNull();
   });
@@ -283,8 +313,8 @@ describe("the caps a person set", () => {
     const store = new LimitsStore(runDir);
     store.set({ panes: 2, scrollback: 20_000, usageHold: null });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":2,"scrollback":20000}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: 20_000, usageHold: null });
-    store.set({ scrollback: null, usageHold: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: 20_000, diskKeptFree: null, usageHold: null });
+    store.set({ scrollback: null, diskKeptFree: null, usageHold: null });
     expect(new LimitsStore(runDir).get().scrollback).toBeNull();
   });
 
@@ -293,9 +323,36 @@ describe("the caps a person set", () => {
     const store = new LimitsStore(runDir);
     store.set({ panes: 2, usageHold: 75 });
     expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe('{"panes":2,"usageHold":75}');
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: null, usageHold: 75 });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: 2, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: 75 });
     store.set({ usageHold: null });
     expect(new LimitsStore(runDir).get().usageHold).toBeNull();
+  });
+
+  it("keeps the disk kept free under its own key, 0 and a number larger than the disk as they are, where a store started later reads it, and drops it returned to its default (N3)", () => {
+    const runDir = folder();
+    const store = new LimitsStore(runDir);
+    for (const kept of [0, 1_000_000]) {
+      store.set({ diskKeptFree: kept });
+      expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe(`{"diskKeptFree":${String(kept)}}`);
+      const later = new LimitsStore(runDir);
+      expect([later.get().diskKeptFree, later.setAside()]).toEqual([kept, null]);
+    }
+    store.set({ diskKeptFree: null });
+    expect(readFileSync(join(runDir, "limits.json"), "utf8")).toBe("{}");
+    expect(new LimitsStore(runDir).get().diskKeptFree).toBeNull();
+  });
+
+  it.each([
+    ["is negative", "-1"],
+    ["is no whole number", "2.5"],
+    ["is a number given as text", '"10"'],
+    ["is null", "null"],
+  ])("reads a stored disk kept free that %s as none set, keeps the caps beside it, and sets the file aside", (_, stored) => {
+    const runDir = folder();
+    writeFileSync(join(runDir, "limits.json"), `{"agents":3,"diskKeptFree":${stored}}`);
+    const store = new LimitsStore(runDir);
+    expect(store.get()).toMatchObject({ agents: 3, diskKeptFree: null });
+    expect(store.setAside()).not.toBeNull();
   });
 
   it.each([
@@ -306,13 +363,13 @@ describe("the caps a person set", () => {
   ])("reads a file that holds %s as no cap set", (_, text) => {
     const runDir = folder();
     writeFileSync(join(runDir, "limits.json"), text);
-    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
+    expect(new LimitsStore(runDir).get()).toEqual({ agents: null, worktrees: null, panes: null, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null });
   });
 
   it("keeps the caps in memory alone where it is given no run folder", () => {
     const store = new LimitsStore(undefined);
     store.set({ worktrees: 4 });
-    expect(store.get()).toEqual({ agents: null, worktrees: 4, panes: null, heavyCommands: null, scrollback: null, usageHold: null });
+    expect(store.get()).toEqual({ agents: null, worktrees: 4, panes: null, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null });
   });
 });
 

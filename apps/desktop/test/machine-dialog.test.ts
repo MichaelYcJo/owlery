@@ -26,8 +26,9 @@ const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
+const DISK_KEPT_FREE_SAYS = "The default is 10 GB. The proposed number of worktrees and the worktree kept ready leave this much of the worktrees' disk free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
-/** A window's height, in points, under the Machine dialog's height with its six caps, so the dialog scrolls. */
+/** A window's height, in points, under the Machine dialog's height with its seven limits, so the dialog scrolls. */
 const SHORT_HEIGHT = 560;
 /** The longest status line the screenshot run draws: the agents against their cap, a stage that waits, and the Mac kept awake. */
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
@@ -82,6 +83,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       { cap: "panes", label: "Panes side by side", value: "8", says: PANES_SAYS, offersDefault: false },
       { cap: "scrollback", label: "Scrollback lines", value: "5000", says: SCROLLBACK_SAYS, offersDefault: false },
       { cap: "heavyCommands", label: "Heavy commands at once", value: "1", says: HEAVY_SAYS, offersDefault: false },
+      { cap: "diskKeptFree", label: "Disk kept free", value: "10", says: DISK_KEPT_FREE_SAYS, offersDefault: false },
       { cap: "usageHold", label: "Hold runs at usage", value: "90", says: USAGE_HOLD_SAYS, offersDefault: false },
     ]);
     // A Save that changes nothing sends nothing and closes the dialog.
@@ -104,6 +106,25 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     expect((await shown())[3]).toEqual({ cap: "scrollback", label: "Scrollback lines", value: "20000", says: SCROLLBACK_SAYS, offersDefault: true });
     await app.click('#machine-caps [data-cap="scrollback"] button');
     expect((await shown())[3]?.value).toBe("5000");
+    await save();
+    expect(limits()).toBe("{}");
+  });
+
+  it("keeps the disk kept free a person types and saves, 0 among them, refuses a negative one in the daemon's sentence, and returns it to 10 at \"Use the default\" (N1, N3)", async () => {
+    await open();
+    await type("diskKeptFree", "-1");
+    await app.click("#machine-submit");
+    await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
+    expect(await app.evaluate<string>(`document.getElementById("machine-error").textContent`)).toBe("The disk kept free is a whole number of gigabytes from 0.");
+    expect(limits()).toBe("{}");
+    await type("diskKeptFree", "0");
+    await save();
+    expect(limits()).toBe('{"diskKeptFree":0}');
+
+    await open();
+    expect((await shown())[5]).toEqual({ cap: "diskKeptFree", label: "Disk kept free", value: "0", says: DISK_KEPT_FREE_SAYS, offersDefault: true });
+    await app.click('#machine-caps [data-cap="diskKeptFree"] button');
+    expect((await shown())[5]?.value).toBe("10");
     await save();
     expect(limits()).toBe("{}");
   });
