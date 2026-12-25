@@ -1,4 +1,4 @@
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, screen, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, Notification, screen, shell } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { readDiscovery, readyOf } from "../daemon/discovery";
+import { takeNotifierText } from "../daemon/notifier";
 import { answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { findOrStart, startedInside } from "./daemon-files";
@@ -19,6 +20,8 @@ import { readEditor, writeEditor } from "./editor";
 import { chooseOpener, openLink, takeOpener } from "./links";
 import { ACCOUNTS, CHECK_FOR_UPDATES, type MenuEntry, menuTemplate, QUIT_COMPLETELY, RESTART_DAEMON, SETTINGS } from "./menu";
 import { staysOnPage } from "./navigation";
+import { noticeClicks } from "./notice-click";
+import { notifierText, startsNoticeProcess } from "./notice-process";
 import { copyText, installedApps, openFolder, openInEditor, trashFolder, type Openers } from "./openers";
 import { chooseFinder, pathsOf, showInFinder } from "./paths";
 import { comeForward } from "./forward";
@@ -50,7 +53,10 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // tells the window whether the app started in the background, so that its
 // page raises no notification of the system's in such a start, and on macOS
 // hides the window at its close, so its page keeps raising the
-// notifications. In a build that can update itself it looks for a newer
+// notifications. For what happens while no window is connected it names its
+// own program to the daemon it starts, asks macOS whether Owlery may notify, and has the
+// window open what a click on such a notification names, and a start of that
+// program for the daemon shows notices and nothing else (./notice-process). In a build that can update itself it looks for a newer
 // published release at its start, every six hours and when a person chooses
 // "Check for Updates…", tells the window what it found, on the person's
 // word downloads it and checks the downloaded app's signature and
@@ -60,9 +66,12 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // one, exits where the lock is not given, with a dialog where a person opened
 // it and no running app answers, and brings the window forward where a person
 // opened the app again.
+// A start the daemon makes to show notices loads the script of that course here, before anything below reads the environment, and once Electron is ready it takes no lock, makes no window and starts no daemon.
+const showsNotices = startsNoticeProcess(process.argv);
+if (showsNotices) require(join(__dirname, "notices.js"));
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
-// A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's.
+// A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's. It asks macOS for no permission to notify either, and gives the daemon it starts no program of its own that shows a notification.
 // The variable leaves the environment here, so the daemon and the panes' processes start without it.
 const background = takeBackground(process.env);
 // The app's hold on its user data folder, and whether the app is quitting (./single-instance). `whenReady`'s callback at the end of this file asks for the lock and makes the window in one turn, so no open is heard between the two.
@@ -74,6 +83,15 @@ const instance = singleInstance(app, {
 });
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
+// The program that shows what happens while no window is connected: the one `OWLERY_NOTIFIER` names, and otherwise this app's own in a person's start on macOS (./notice-process, `notifierText`). The daemon this app starts is given it, and nothing else is, so the variable leaves the environment here too. Without it the daemon shows nothing.
+const notifier = notifierText({ given: takeNotifierText(process.env), background, platform: process.platform, program: process.execPath, appDir: app.isPackaged ? null : join(__dirname, ".."), scripts: __dirname, runDir });
+// The clicks on what the daemon had shown. macOS names the one that opened the app as Electron is ready, before or after the window stands.
+const clicks = noticeClicks({
+  runDir,
+  standing: background || process.platform !== "darwin" ? null : () => Notification.getHistory(),
+  tell: () => tellWindow((win) => win.webContents.send(Channel.noticeClicked)),
+});
+app.on("ready", (_event, launchInfo) => clicks.launched(launchInfo));
 // Who opens a link's address: that program, nobody in the background, and the system's opener otherwise (./links).
 const opener = chooseOpener(program, background, (address) =>
   shell.openExternal(address).then(
@@ -106,8 +124,8 @@ const held = chooseClipboard(background, {
 const pastedFolder = join(tmpdir(), "owlery-pasted");
 // From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app, and lets the lock go, so an app opened on the same folder meanwhile is not refused by this one. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
 app.on("before-quit", () => instance.quits());
-// Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
-if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
+// Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar. A start that shows notices sets this itself, in the background or not (./notice-process, `showNotices`).
+if (background && !showsNotices && process.platform === "darwin") app.setActivationPolicy("accessory");
 
 // What ./openers reads the Mac through: the bundles on its disk, `open` run with arguments and no shell, and Finder.
 const openers: Openers = {
@@ -134,7 +152,7 @@ const appDir = join(__dirname, "..");
 const replaced = new Set<string | undefined>();
 // Finds the daemon that answers, or starts one: the packaged app from a copy of its build's daemon files in `builds/` of the run folder, which outlives a replacement of the app's folder, and an app started from a checkout from `dist/` (./daemon-files, `findOrStart`). Where the copy cannot be made it starts none, and the window shows why.
 const attach = () =>
-  findOrStart({ appDir, runDir, packaged: app.isPackaged, answering: () => answeringDaemon(runDir), start: (script) => ensureDaemon(runDir, script) });
+  findOrStart({ appDir, runDir, packaged: app.isPackaged, answering: () => answeringDaemon(runDir), start: (script) => ensureDaemon(runDir, script, undefined, notifier) });
 // The one place that stops and starts the daemon, in turn (./daemon-control). It stops the daemon of this app's run folder and no other (./daemon-client, `stopDaemon`). A load's replacement of a daemon of another build that runs nothing runs inside the load's own turn, before the window attaches.
 const control = daemonControl({
   start: () => daemonForLoad(runDir, daemonScript, replaced, attach),
@@ -190,7 +208,7 @@ function tellUpdateMenu(): void {
   tellWindow((win) => win.webContents.send(Channel.updateMenu));
 }
 
-/** Brings the window forward, or makes one, and has `tell` say a menu's click to it once its page has loaded. */
+/** Brings the window forward, or makes one, and has `tell` say a click on the menu or on a notification to it once its page has loaded. */
 function tellWindow(tell: (win: BrowserWindow) => void): void {
   const [open] = BrowserWindow.getAllWindows();
   const win = open ?? createWindow();
@@ -265,6 +283,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  if (showsNotices) return;
   // The lock is asked for here and no sooner: an app that asks before it is ready, reaches another app and is then given the lock, because that one was frozen or ended just then, never becomes ready (probed 2026-12-24 on Electron 45.3.3). Nothing above this line writes a file, starts a process or makes a window, so an app that is refused leaves the running one's files as they are, but for `DevToolsActivePort`, which Electron itself writes where a test or an agent starts the app with a debugging port. Nothing is awaited between `ready` and the lock either: an app that waited a second there wrote into the running app's caches, and one that made a session there into its page's storage.
   if (!instance.take()) {
     // The app asks whether a running one has the lock, says what it found and ends.
@@ -279,6 +298,8 @@ app.whenReady().then(() => {
   }
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
+    // Each load of the page asks, the first at the app's start among them, which is where macOS asks the person.
+    void clicks.hear();
     try {
       const found = await control.daemon();
       // The script is read at each request, so a build made while the app runs is the one compared.
@@ -330,6 +351,8 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.openInEditor, (_event, path: unknown, line: unknown, column: unknown): Promise<string | null> => openInEditor(path, line, column, readEditor(userData), openers, { program, background }));
   // The window asks at a person's click on its notification, so the app takes the front from whichever app the person is in.
   ipcMain.handle(Channel.comeForward, (event): boolean => comeForward(BrowserWindow.fromWebContents(event.sender), background, () => app.focus({ steal: true })));
+  // What a click on a notification the daemon had shown opens, asked by the page once it has the daemon's lists (./notice-click).
+  ipcMain.handle(Channel.clickedNotice, (): string | null => clicks.take());
   // What the look for a newer release holds, asked at each load, and the person's ask, answered once the look ends (./update).
   ipcMain.handle(Channel.updateState, (): UpdateState => update.state());
   ipcMain.handle(Channel.checkForUpdates, (): Promise<UpdateAnswer> => update.ask());
@@ -356,6 +379,7 @@ app.whenReady().then(() => {
   // Set before the window is made, so the keys Electron's own menu binds are never the window's: that menu closes the window on Command+W.
   Menu.setApplicationMenu(Menu.buildFromTemplate(withClicks(menuTemplate(process.platform), { [CHECK_FOR_UPDATES]: tellUpdateMenu, [ACCOUNTS]: tellAccountsMenu, [SETTINGS]: tellSettingsMenu, [RESTART_DAEMON]: () => tellDaemonMenu("restart"), [QUIT_COMPLETELY]: () => tellDaemonMenu("quit") })));
   createWindow();
+  clicks.windowStands();
   // The first look runs at the start, after the window is made, and the window asks what it found at its load and is told at each change.
   update.start();
   // A click on the Dock icon arrives here. It shows the window a close hid, and makes one where none is left.
