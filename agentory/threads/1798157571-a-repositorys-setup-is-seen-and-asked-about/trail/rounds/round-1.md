@@ -30,6 +30,11 @@ Or frame/design.md:26 reads:
   The work says so in `docs/architecture.md`, and bounds nothing there.
 ```
 
+```aicd
+verdict: fixed facc2773e
+answer: The form's question holds the sentence as the block words it: the approval is of the command's text and not of what the command runs from the worktree. Both editions of `docs/design.md` and the two items of `## Rule changes` in `frame/design.md` say the same, so the bullet of *Scope* is true. `view-setup-approval.test.ts` pins the question whole, and was seen red with the sentence taken out (`agentic mutate`, 2 mutants, 2 red). The search of the `evidence:` line now prints `setup-approval.ts:22`. The changelog says it too (`fbb3ea3c1`).
+```
+
 ### 2. The form's sentence names a button and a count the form does not show, and the settings' sentence says the command runs while its box is clear
 
 ```aicd
@@ -69,6 +74,12 @@ docs/design.ko.md:525, in place of "명령이 사람의 권한으로 돈다는 �
 The items of `## Rule changes` at frame/design.md:117, :121, :125 and :129 take the same four replacements, which the orchestrator writes.
 ```
 
+```aicd
+verdict: fixed facc2773e
+answer: Both sentences, the rows of both editions of `docs/design.md` and the four items of `## Rule changes` take the block's texts. `view-setup-approval.test.ts` pins both sentences whole, in both states of the settings' sentence. The search of the `evidence:` line prints the new `ASK_SAYS`, the new `COMMAND_SAYS` and their pins in that file: each stands, since each says that the command runs with the box ticked. The pass also reworded `APPROVAL_MOVED` in `apps/desktop/src/daemon/setup-command.ts`, from the round's list outside its findings, so that it is true where the file holds another command and where it holds none, with `docs/product.md` in both editions, rows S6 and H4 and the code comments that state the same fact. `daemon-setup-approval.test.ts` pins it whole in the case where the file is gone, and was seen red against a sentence that tells the person to read the command the file holds now.
+location: `apps/desktop/src/renderer/view/setup-approval.ts`, `docs/design.md`, `docs/design.ko.md`, `docs/product.md`, `docs/product.ko.md`, `apps/desktop/src/daemon/setup-command.ts`, `apps/desktop/test/view-setup-approval.test.ts`, `apps/desktop/test/daemon-setup-approval.test.ts`
+```
+
 ### 3. The records state the second part's work as this pull request's
 
 ```aicd
@@ -94,6 +105,12 @@ gaps.md, under `## Not done`:
   The issue's first *Done when* item: the settings show the repository's command only, and edit neither a command nor the listed files. *Scope* items 6 to 9 of `frame/design.md` and phases 3 and 4 of `frame/plan.md` hold it, and the work's second pull request builds them.
 ```
 
+```aicd
+verdict: fixed fbb3ea3c1
+answer: The second part is a work item of its own, and this frame holds it no more: phases 3 and 4, *Scope* items 6 to 9, rows S9 to S12, H6 and H7, the value `person` of H3, decisions C5 and C6, the sections R2 and R3 and the 14 items of `## Rule changes` are taken out. *Scope* of `frame/design.md` and `gaps.md` *Not done* say whose work the issue's first *Done when* item is. *Operational impact* names `setupApproved` alone. The one statement of R2 this part rewrote, on the switch of a ready worktree in `docs/product.md`, moved to the table of R1. The `to:` text of each of the 14 items left stands in its document. The search for `setupOwn` prints this round record alone, which states what stood at its target.
+location: `agentory/threads/1798157571-a-repositorys-setup-is-seen-and-asked-about/frame/design.md`, `agentory/threads/1798157571-a-repositorys-setup-is-seen-and-asked-about/frame/plan.md`, `agentory/threads/1798157571-a-repositorys-setup-is-seen-and-asked-about/frame/questions.md`, `agentory/threads/1798157571-a-repositorys-setup-is-seen-and-asked-about/gaps.md`
+```
+
 ### 4. No case reads back a stored setup that carries `unapproved`
 
 ```aicd
@@ -111,6 +128,11 @@ Why it matters: H5 of `frame/design.md` has a setup that ran no command for want
 // with the store, reads the file with a new RepositoryStore(dir), and expects
 // workItems()[0]?.item.setup to match { command: "pnpm install\n", state: "succeeded", unapproved: true }.
 // It is seen red with each of the two replacements on this finding's `evidence:` line.
+```
+
+```aicd
+verdict: fixed bd005b954
+answer: `repositories.test.ts` holds the case "reads back a setup that ran no command for want of an approval, its mark kept (#1094)". It was seen red with each of the two replacements of the `evidence:` line (`agentic mutate`, 2 mutants, 2 red, 0 survived).
 ```
 
 ## Confirmations
