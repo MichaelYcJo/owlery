@@ -60,7 +60,7 @@ function world() {
   };
   /** The remote's `main`, as GitHub names it in its comparison. */
   const named = (): string => git(remote, "rev-parse", "refs/heads/main").trim();
-  const says = ({ head = at("release/next"), tip = named() }: { head?: string; tip?: string | null } = {}) => baseChangeSays({ folder: made.repo, cli }, { remote: "origin", base: "main", branch: "release/next", head, tip: tip ?? undefined });
+  const says = ({ folder = made.repo, head = at("release/next"), tip = named() }: { folder?: string; head?: string; tip?: string | null } = {}) => baseChangeSays({ folder, cli }, { remote: "origin", base: "main", branch: "release/next", head, tip: tip ?? undefined });
   return { ...made, remote, ended, at, commit, toMain, onMain, named, says };
 }
 
@@ -86,9 +86,9 @@ describe("what of the default branch holds a release's merge", () => {
     w.toMain(first, "main", first);
     w.commit("second");
     w.onMain(() => w.commit("hotfix"));
-    expect(await w.says()).toBe(`\`main\` holds changes \`release/next\` was not checked with: it changed \`hotfix\` since the last commit the two share, so Owlery does not merge the release's pull request. ${WAYS}`);
+    expect(await w.says()).toBe(`\`main\` holds commits \`release/next\` lacks, which changed \`hotfix\` since the last commit the two share, so Owlery does not merge the release's pull request. ${WAYS}`);
     w.onMain(() => w.commit("a", "b", "c"));
-    expect(await w.says()).toContain("it changed `a`, `b`, `c` and 1 more file since");
+    expect(await w.says()).toContain("which changed `a`, `b`, `c` and 1 more file since");
     w.onMain(() => git(w.repo, "revert", "--no-edit", "HEAD", "HEAD~1"));
     expect(await w.says()).toBeNull();
   });
@@ -117,20 +117,40 @@ describe("what of the default branch holds a release's merge", () => {
     const hotfix = w.onMain(() => w.commit("hotfix"));
     // The hotfix with the tree of the release before it, under the hotfix's own name.
     git(w.repo, "replace", hotfix, git(w.repo, "commit-tree", `${release}^{tree}`, "-p", release, "-m", "hides the hotfix").trim());
-    expect(await w.says()).toContain("it changed `hotfix` since");
+    expect(await w.says()).toContain("which changed `hotfix` since");
     git(w.repo, "replace", "--delete", hotfix);
     // The release's branch made to hold the hotfix, so the shared commit is the hotfix itself.
     writeFileSync(join(w.repo, ".git", "info", "grafts"), `${w.at("release/next")} ${first} ${hotfix}\n`);
-    expect(await w.says()).toContain("it changed `hotfix` since");
+    expect(await w.says()).toContain("which changed `hotfix` since");
   });
 
-  it("names a release's files where it was squashed into main, though git merges the two with no conflict (S4)", async () => {
+  it("names the commits main holds and the files they changed, and says nothing of what the branch was checked with, where a release was squashed into main or a fix on main was written again on the branch, though the branch holds the same files and git merges the two with no conflict (S4)", async () => {
     const w = world();
     const first = w.commit("first");
     const tip = w.toMain(first, "main");
     const head = w.commit("second");
     expect(mergedTree(w.repo, tip, head)).toBe(w.at(`${head}^{tree}`));
-    expect(await w.says()).toContain("it changed `first` since the last commit the two share");
+    const said = (file: string) => `\`main\` holds commits \`release/next\` lacks, which changed \`${file}\` since the last commit the two share, so Owlery does not merge the release's pull request. ${WAYS}`;
+    expect(await w.says()).toBe(said("first"));
+    const again = world();
+    again.commit("first");
+    again.onMain(() => again.commit("fix"));
+    again.commit("fix");
+    expect(git(again.repo, "diff", "--name-only", "origin/main", "release/next")).toBe("first\n");
+    expect(await again.says()).toBe(said("fix"));
+  });
+
+  it("says a shallow clone holds only a part of the history, where it hides the commit the two share, and is nothing once the command it gives brought the rest (S5)", async () => {
+    const w = world();
+    const first = w.commit("first");
+    w.toMain(first, "main", first);
+    w.commit("second");
+    git(w.repo, "push", "--quiet", "origin", "release/next");
+    const folder = join(w.base, "shallow");
+    git(w.base, "clone", "--quiet", "--depth", "1", "--branch", "release/next", `file://${w.remote}`, folder);
+    expect(await w.says({ folder })).toBe("The repository's folder holds only a part of the history, so git cannot tell what the commits of `main` that `release/next` lacks change, and Owlery does not merge the release's pull request. Run `git fetch --unshallow origin` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.");
+    git(folder, "fetch", "--quiet", "--unshallow", "origin");
+    expect(await w.says({ folder })).toBeNull();
   });
 
   it("says git cannot tell what main changed where the two share no commit, and where they share two newest commits (S5)", async () => {

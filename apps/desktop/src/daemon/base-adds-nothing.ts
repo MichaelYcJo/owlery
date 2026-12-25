@@ -38,17 +38,19 @@ function filesNamed(paths: readonly string[]): string {
 }
 
 /**
- * What of the default branch `base` holds the merge of the commit `head`, the
- * head of the pull request from the release's branch `branch`, as one
+ * What of the default branch `base` holds the merge of the commit `head`,
+ * the head of the pull request from the release's branch `branch`, as one
  * sentence, or null where `base` changed nothing since the one newest commit
  * the two share. The person's git runs in `folder`, the repository's, which
- * holds `head`, and each call ends where the signal of `cli` fires. It
- * fetches the tip of `base` from `remote`. The merge is held where that is
- * not `tip`, the commit GitHub names as the tip of `base`, or GitHub names
- * none; where the tip's tree is not the shared commit's, with the files that differ; where
- * the two share no commit or more than one newest commit, since no one tree
- * then says what `base` changed; and where a call of git fails or was ended,
- * with git's words. It never throws and stores nothing but the fetch's
+ * holds `head`, and each call ends where the signal of `cli` fires. The
+ * merge is held in a shallow clone, with the command that brings the rest.
+ * It fetches the tip of `base` from `remote`. The merge is also held where
+ * that is not `tip`, the commit GitHub names as the tip of `base`, or GitHub
+ * names none; where the tip's tree is not the shared commit's, with the
+ * files that differ, whether or not `head` holds the same change; where the
+ * two share no commit or more than one newest commit, since no one tree then
+ * says what `base` changed; and where a call of git fails or was ended, with
+ * git's words. It never throws and stores nothing but the fetch's
  * remote-tracking branch.
  */
 export async function baseChangeSays({ folder, cli }: { folder: string; cli: GitHubCli }, { remote, base, branch, head, tip }: { remote: string; base: string; branch: string; head: string; tip: string | undefined }): Promise<string | null> {
@@ -56,6 +58,8 @@ export async function baseChangeSays({ folder, cli }: { folder: string; cli: Git
   const git = releaseGit(folder, { ...cli, env: { ...cli.env, ...AS_MADE } });
   try {
     if (tip === undefined) return `GitHub did not name the newest commit of \`${base}\`, so Owlery cannot tell what the commits \`${branch}\` lacks change, does not merge the release's pull request, and reads it again.`;
+    // A shallow clone can hide the commits the two share, or show an older one as the newest.
+    if ((await git(["rev-parse", "--is-shallow-repository"])).trim() !== "false") return `The repository's folder holds only a part of the history, so git cannot tell what the commits of \`${base}\` that \`${branch}\` lacks change, and Owlery does not merge the release's pull request. Run \`git fetch --unshallow ${remote}\` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.`;
     const fetched = await fetchTip(git, remote, base);
     if (fetched !== tip) return `GitHub names ${tip.slice(0, 7)} as the newest commit of \`${base}\`, and the fetch from \`${remote}\` brought ${fetched.slice(0, 7)}, so Owlery cannot tell what the commits \`${branch}\` lacks change, does not merge the release's pull request, and reads it again. Where this stays, have \`${remote}\` fetch from GitHub itself, or merge the pull request on GitHub yourself.`;
     // `<head>...<tip>` prints the two and each commit `git merge-base --all` names, that one after a `^`. Where they share none it prints the two alone and exits with 0, where `merge-base` exits with 1 as at a failure.
@@ -65,7 +69,7 @@ export async function baseChangeSays({ folder, cli }: { folder: string; cli: Git
     const [tipTree, sharedTree] = (await git(["rev-parse", `${tip}^{tree}`, `${from}^{tree}`])).trim().split("\n");
     if (tipTree === sharedTree) return null;
     const changed = (await git(["diff", "--name-only", "--no-renames", "-z", from, tip, "--"])).split("\0").filter((path) => path !== "");
-    return `\`${base}\` holds changes \`${branch}\` was not checked with: it changed ${filesNamed(changed)} since the last commit the two share, so Owlery does not merge the release's pull request. ${ways}`;
+    return `\`${base}\` holds commits \`${branch}\` lacks, which changed ${filesNamed(changed)} since the last commit the two share, so Owlery does not merge the release's pull request. ${ways}`;
   } catch (error) {
     return `Owlery could not read what the commits of \`${base}\` that \`${branch}\` lacks change, so it does not merge the release's pull request, and reads it again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`;
   }

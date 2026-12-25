@@ -493,7 +493,7 @@ describe("the daemon's close of a release", () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery"), releaseOf(2, "0.9.0", "owlery")]);
     await w.release("0.8.0", (release) => release.state === "closed");
     const second = await w.release("0.9.0", (release) => release.state === "closing" && release.close?.says !== null);
-    expect(second.close?.says).toBe("`main` holds changes `release/v0.9.0` was not checked with: it changed `work-0.8.0.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/v0.9.0` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
+    expect(second.close?.says).toBe("`main` holds commits `release/v0.9.0` lacks, which changed `work-0.8.0.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/v0.9.0` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
     expect(w.gh.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 80"]);
     expect(w.remoteAt("refs/tags/v0.9.0")).toBe("");
   });
@@ -667,7 +667,7 @@ describe("the daemon's close of a release on a branch an earlier release closed 
   it("asks GitHub for no merge and pushes no tag where main also took a commit of its own, and says which files it changed and how the release goes on (#1696's S3)", async () => {
     const w = await sharing({ owlery: true, hotfix: true });
     const held = await w.release((release) => release.state === "closing" && release.close?.says !== null);
-    expect(held.close?.says).toBe("`main` holds changes `release/next` was not checked with: it changed `hotfix.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/next` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
+    expect(held.close?.says).toBe("`main` holds commits `release/next` lacks, which changed `hotfix.txt` since the last commit the two share, so Owlery does not merge the release's pull request. Merge `main` into `release/next` by a merge commit, which keeps the commits of `main`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.");
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(git(w.remote, "tag", "--list")).toBe("");
   });
