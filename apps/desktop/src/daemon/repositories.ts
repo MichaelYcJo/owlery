@@ -297,10 +297,10 @@ const GROUP_FIELDS: Names<Group> = { id: true, name: true };
 const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
 const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true };
-const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone } = {
+const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged: Gone } } = {
   state: true,
   says: true,
-  stages: { kind: true, round: true, state: true, failure: true, startedAt: true, endedAt: true, headlessId: true, refusals: true, gate: { command: true, check: true, exitCode: true, output: true, waits: true }, pid: true, session: { id: true, account: { id: true, name: true } }, runFiles: true, reached: true },
+  stages: { kind: true, round: true, state: true, failure: true, startedAt: true, endedAt: true, headlessId: true, refusals: true, gate: { command: true, check: true, exitCode: true, output: true, waits: true }, pid: true, session: { id: true, account: { id: true, name: true } }, runFiles: true, runFilesChanged: "gone", reached: true },
   since: true,
   atEnd: true,
   waits: true,

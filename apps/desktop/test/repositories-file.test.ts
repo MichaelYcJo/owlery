@@ -465,6 +465,12 @@ describe("RepositoryStore, on a file with fields this build does not know", () =
     expect(written(dir).repositories[0]!.workItems.map(({ chain }) => chain)).toEqual([{ ...CHAIN, later: 1 }, CHAIN]);
   });
 
+  it("writes a chain without the field in which an earlier build named the files that changed before a stage, with no other change, and gives none of it to a reader (#2031)", () => {
+    const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { workItems: [item(1, { chain: { ...CHAIN, stages: [{ ...STAGE, runFilesChanged: [".mcp.json"], later: 1 }] } })] })] });
+    store.setRepository(1, { name: "Named" });
+    expect(written(dir).repositories[0]!.workItems.map(({ chain }) => chain)).toEqual([{ ...CHAIN, stages: [{ ...STAGE, later: 1 }] }]);
+  });
+
   it("writes nothing of an entry it removed, none in one it added, and the other's as they stood (B5)", () => {
     const { dir, store } = storeOn({ ...COUNTS, repositories: [repository(1, { gone: 1, workItems: [item(1, { gone: 1 })] }), repository(2, { kept: 1, groups: [{ id: 1, name: "G", kept: 1 }], workItems: [item(2, { gone: 1 }), item(3, { kept: 1 })] })] });
     store.removeRepository(1);
