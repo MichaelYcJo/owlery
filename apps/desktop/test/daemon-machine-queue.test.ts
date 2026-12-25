@@ -138,6 +138,22 @@ describe("the caps on the machine", () => {
     expect(await until(() => (starts.length > 0 ? starts : undefined), "the first run's start")).toEqual(["First?"]);
   });
 
+  it("opens a pane, plans a work item and gives a heavy command its turn while the disk holds a session back, and leaves the session waiting (D8 of #1258)", async () => {
+    const { roleAdapter, starts } = noting();
+    const low: MachineReader = { ...reader().machine, read: () => ({ ...READING, disk: { freeBytes: 3e9, totalBytes: 494_384_795_648 } }) };
+    const { daemon: d, c, ready } = await machined({ roleAdapter, machine: low });
+    const waits = await d.startRoleSession(1, "Waits", PROOFER);
+    expect((await c.message("machine", (m) => m.machine.diskKeptFree?.holds === true)).machine.agents.queue).toEqual([waits.id]);
+    c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
+    expect((await c.message("started", (m) => m.requestId === 1)).session.alive).toBe(true);
+    c.send({ type: "planWorkItem", requestId: 2, repo: ready.workItems[0]?.repo ?? "", title: "Next" });
+    expect((await c.message("workItemPlan", (m) => m.requestId === 2)).disk).toMatchObject({ freeBytes: 3e9, keepFreeBytes: 1e10 });
+    const turn = d.turnGiver().ask({ folder: "/elsewhere", name: "test", place: "outside", alone: false });
+    expect(turn.waits).toBe(false);
+    (await turn.turn)?.end();
+    expect([starts, newest(c, waits.id)?.state]).toEqual([[], "queued"]);
+  });
+
   it("refuses to remove an account a queued session would run under, naming the session (scenario 9)", async () => {
     const { roleAdapter } = noting();
     const { daemon: d, c } = await atCap({ roleAdapter });

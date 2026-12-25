@@ -169,6 +169,20 @@ whose `answerer:` opens with `the person`, and gives the run as one
 `frame/questions.md` holds such a run: Owlery asks the person the rows
 that only a person answers in the batch before the build, where nothing
 built can be run yet.
+An act that leaves the machine, such as a deployment, a publication or a
+value set in an outside account, is no run. Where a promise asks for such an
+act and the person takes it for this work item, the cell names the act in
+place of that promise's run, and says that the act is the person's. It is no
+later act of the sentences below, even where the person takes it after the
+merge. The crafter gives the act as one `leaves:` block, and the step Owlery
+writes from it in `decisions.md` is the act's one record: no row of `gaps.md`
+holds the act, since the person marks the step taken and a row would stay
+open. In a pane, whose chain command writes no step from an answer, a row
+whose `answerer:` opens with `the person` holds the act. What the promise
+asks to be built is the build's, with its cases, as for any other promise.
+Where a promise asks for a run besides the act, such as a look at the
+deployed page on a phone, the sentences on a run give that run its party and
+its row.
 A promise that a later act first applies excuses the build from its run
 too. A later act runs only after the pull request merges, such as the
 settle of the release that carries the work, so no stage of the work item

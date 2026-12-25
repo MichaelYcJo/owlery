@@ -33,6 +33,7 @@ export function wireSessions(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueNow: () => parts.roleSessions.queueNow(),
     drainQueue: () => parts.roleSessions.drainQueue(),
+    lookForLeftFolders: () => void parts.roleSessions.scratchFolders.look(),
     sessionList: () => parts.clientsSubject.sessionList(),
     headlessList: () => parts.clientsSubject.headlessList(),
     worktreeNamed: (folder) => parts.workItems.worktreeNamed(folder),

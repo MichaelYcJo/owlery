@@ -26,8 +26,9 @@ const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
+const DISK_KEPT_FREE_SAYS = "The default is 10 GB. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees, the worktree kept ready and the warning of a new work item count with it too. What macOS can clear by itself does not count as free, so macOS may show more. 0 holds nothing back.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
-/** A window's height, in points, under the Machine dialog's height with its six caps, so the dialog scrolls. */
+/** A window's height, in points, under the Machine dialog's height with its seven limits, so the dialog scrolls. */
 const SHORT_HEIGHT = 560;
 /** The longest status line the screenshot run draws: the agents against their cap, a stage that waits, and the Mac kept awake. */
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
@@ -75,13 +76,14 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   it("opens from a button at the sidebar's foot, and shows what the daemon read under `OWLERY_MACHINE` in one sentence and each cap's default with the numbers it came from (scenarios 1 and 16)", async () => {
     expect(await app.evaluate<{ hidden: boolean; label: string | null; title: string }>(`(() => { const button = document.getElementById("machine-button"); return { hidden: button.hidden, label: button.getAttribute("aria-label"), title: button.title }; })()`)).toEqual({ hidden: false, label: "Machine", title: "Machine…" });
     await open();
-    expect(await app.evaluate<string>(`document.getElementById("machine-reading").textContent`)).toBe("36 GB of memory, 12 cores of which 6 are performance cores, a load of 0, and 25.1 GB free of 494.4 GB on the worktrees' disk.");
+    expect(await app.evaluate<string>(`document.getElementById("machine-reading").textContent`)).toBe("36 GB of memory, 12 cores of which 6 are performance cores, a load of 0, and 25 GB free of 494.4 GB on the worktrees' disk.");
     expect(await shown()).toEqual([
       { cap: "agents", label: "Agents at once", value: "6", says: AGENTS_SAYS, offersDefault: false },
       { cap: "worktrees", label: "Worktrees", value: "", says: WORKTREES_SAYS, offersDefault: false },
       { cap: "panes", label: "Panes side by side", value: "8", says: PANES_SAYS, offersDefault: false },
       { cap: "scrollback", label: "Scrollback lines", value: "5000", says: SCROLLBACK_SAYS, offersDefault: false },
       { cap: "heavyCommands", label: "Heavy commands at once", value: "1", says: HEAVY_SAYS, offersDefault: false },
+      { cap: "diskKeptFree", label: "Disk kept free", value: "10", says: DISK_KEPT_FREE_SAYS, offersDefault: false },
       { cap: "usageHold", label: "Hold runs at usage", value: "90", says: USAGE_HOLD_SAYS, offersDefault: false },
     ]);
     // A Save that changes nothing sends nothing and closes the dialog.
@@ -104,6 +106,25 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     expect((await shown())[3]).toEqual({ cap: "scrollback", label: "Scrollback lines", value: "20000", says: SCROLLBACK_SAYS, offersDefault: true });
     await app.click('#machine-caps [data-cap="scrollback"] button');
     expect((await shown())[3]?.value).toBe("5000");
+    await save();
+    expect(limits()).toBe("{}");
+  });
+
+  it("keeps the disk kept free a person types and saves, 0 among them, refuses a negative one in the daemon's sentence, and returns it to 10 at \"Use the default\" (N1, N3)", async () => {
+    await open();
+    await type("diskKeptFree", "-1");
+    await app.click("#machine-submit");
+    await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
+    expect(await app.evaluate<string>(`document.getElementById("machine-error").textContent`)).toBe("The disk kept free is a whole number of gigabytes from 0.");
+    expect(limits()).toBe("{}");
+    await type("diskKeptFree", "0");
+    await save();
+    expect(limits()).toBe('{"diskKeptFree":0}');
+
+    await open();
+    expect((await shown())[5]).toEqual({ cap: "diskKeptFree", label: "Disk kept free", value: "0", says: DISK_KEPT_FREE_SAYS, offersDefault: true });
+    await app.click('#machine-caps [data-cap="diskKeptFree"] button');
+    expect((await shown())[5]?.value).toBe("10");
     await save();
     expect(limits()).toBe("{}");
   });
@@ -215,7 +236,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   it("keeps what a person typed where another window changes a cap while the dialog is open, and shows that change in the other rows", async () => {
     await open();
     await type("agents", "4");
-    // Another window of the same daemon sets the cap on panes.
+    // Another window of the same daemon sets the cap on panes and the disk kept free.
     const discovery = readDiscovery(join(app.userData, "run"));
     if (!discovery) throw new Error("the daemon wrote no discovery file");
     const other = new WebSocket(`ws://127.0.0.1:${String(discovery.port)}`);
@@ -225,7 +246,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         other.once("error", reject);
       });
       other.send(JSON.stringify({ type: "hello", token: discovery.token }));
-      other.send(JSON.stringify({ type: "setCaps", requestId: 1, panes: 12 }));
+      other.send(JSON.stringify({ type: "setCaps", requestId: 1, panes: 12, diskKeptFree: 20 }));
       await app.until(`document.getElementById("machine-panes").value === "12"`, "the other window's cap in the dialog");
       expect((await shown()).map(({ value, offersDefault }) => ({ value, offersDefault }))).toEqual([
         { value: "4", offersDefault: true },
@@ -233,9 +254,10 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         { value: "12", offersDefault: true },
         { value: "5000", offersDefault: false },
         { value: "1", offersDefault: false },
+        { value: "20", offersDefault: true },
         { value: "90", offersDefault: false },
       ]);
-      other.send(JSON.stringify({ type: "setCaps", requestId: 2, panes: null }));
+      other.send(JSON.stringify({ type: "setCaps", requestId: 2, panes: null, diskKeptFree: null }));
       await app.until(`document.getElementById("machine-panes").value === "8"`, "the panes back on their default");
     } finally {
       other.close();
@@ -532,6 +554,35 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
     await app.until(`document.getElementById("delete-says").textContent !== ${JSON.stringify(deleteSays(null))}`, "the loss in the delete dialog");
     await app.click("#delete-cancel");
     await app.until(`!document.getElementById("delete-dialog").open`, "the delete dialog closed");
+  });
+
+  it("says in the line, at the view's foot and over the dialog's list that the stage waits for disk space once the number kept free is above what is free, and that it waits for the machine again once the person lowers it (D2, D4, D6 of #1258)", async () => {
+    // The stage of the cases above still waits for the one place, on the harness's disk with 25.1 GB free.
+    const foot = `document.getElementById("inspection-says").textContent`;
+    /** Waits until the work item's line in "Work in progress" and the foot of its view say what is given. */
+    const says = async (line: string, whole: string): Promise<void> => {
+      await app.click("#nav-inbox");
+      await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="1"] .second')?.textContent === ${JSON.stringify(line)}`, `the line ${line}`);
+      await app.click('#inbox-lines button[data-work-item="1"]');
+      await app.until(`document.getElementById("inbox-screen").hidden && ${foot} === ${JSON.stringify(whole)}`, `the foot ${whole}`);
+    };
+    const keep = async (gigabytes: string, label: string): Promise<void> => {
+      await app.click("#machine-button");
+      await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
+      await app.click("#machine-diskKeptFree");
+      await app.evaluate(`document.getElementById("machine-diskKeptFree").select()`);
+      await app.type("#machine-diskKeptFree", gigabytes);
+      await app.click("#machine-submit");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+      await app.click("#machine-button");
+      await app.until(`document.getElementById("machine-queue-head")?.textContent === ${JSON.stringify(label)} && document.getElementById("machine-queue-head").offsetParent !== null`, `the label ${label}`);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    };
+    await keep("30", "Waiting for disk space");
+    await says("Waiting for disk space", 'Waiting for disk space: 25 GB of the worktrees\' disk is free, not counting what macOS can clear by itself, and 30 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.');
+    await keep("5", "Waiting for the machine");
+    await says("Waiting for the machine", "Waiting for the machine");
   });
 });
 

@@ -231,8 +231,12 @@ export function lineMarks(workItem: WorkItem): { mark: "pinned" | "muted"; words
   return [...(workItem.pinned ? [{ mark: "pinned" as const, words: "Pinned" }] : []), ...(workItem.muted ? [{ mark: "muted" as const, words: "Notifications muted" }] : [])];
 }
 
-/** What a line, and a chain's foot, say while a session or a heavy command of the work item waits for the machine, with how many go before it. */
-export function machineWaits(ahead: number): string {
+/** What a session that waits is behind: how many go before it in the daemon's queue, or the disk, which holds every session of the queue whatever its place. */
+export type Ahead = number | "disk";
+
+/** What a line, and a chain's foot, say while a session or a heavy command of the work item waits for the machine, with how many go before it, or where the disk holds the session, that it waits for disk space. */
+export function machineWaits(ahead: Ahead): string {
+  if (ahead === "disk") return "Waiting for disk space";
   return ahead > 0 ? `Waiting for the machine (${ahead} ahead)` : "Waiting for the machine";
 }
 
@@ -312,7 +316,8 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
  * for the machine (`machineAhead`), "Waiting for the machine" and how many
- * go before it, as in "Waiting for the machine (2 ahead)". Then, by the
+ * go before it, as in "Waiting for the machine (2 ahead)", or "Waiting for
+ * disk space" where the disk holds the session. Then, by the
  * row: a stage its chain runs (`stage`), the stage in short, who runs it
  * and what it is, as in "Proofer, round 2", and "Broad gate" for the broad
  * gate; its request still framed (`framing`), "Its request is still being
@@ -350,7 +355,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * new writing on the pull request say what they say otherwise. While a search is typed it is
  * the branch, where the letters that match are marked.
  */
-export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
+export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: Ahead | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   if (searching) return { says: "branch", text: workItem.branch ?? NO_BRANCH };
   const why = line.why;
   const open = why === "question" ? parkedWith(workItem) : null;
