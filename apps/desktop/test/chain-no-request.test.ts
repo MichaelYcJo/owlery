@@ -11,7 +11,7 @@
 // the fake adapter, and `gh` is a stand-in.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { chainCommand } from "../src/daemon/chain-command";
 import { ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
@@ -220,13 +220,17 @@ describe("a work item in no request whose record holds an open question of the b
     write(worktree, RECORD, `${readFileSync(join(worktree, RECORD), "utf8")}\n\`\`\`aicd\nquestion: 2\nasks: Does the greeting end with a full stop?\ngrounds: No document says.\nstate: open\n\`\`\`\n`);
     commitAll(worktree, "chore: record the question an earlier build wrote");
     parks(stood.runDir);
-    const c = await client(await stood.start(), cleanups);
+    const { d, url } = await stood.start();
+    const placed = vi.spyOn(d["changes"] as unknown as { inOrder: (order: string | null) => Promise<void> }, "inOrder");
+    const c = await client({ url, d }, cleanups);
     await c.message("ready");
     const request = await asked(c, id);
     expect(await c.asked({ type: "answerQuestions", requestId: 84, workItemId: id, answers: [{ questionId: 2, answer: "It does." }] })).toEqual({ type: "done", requestId: 84 });
     // The start that answer tries has been refused once the chain holds the daemon's own time in place of the stored one.
     const refused = await c.until(() => ((c.workItem(id)?.chain?.since ?? 1) === 1 ? undefined : c.workItem(id)?.chain));
     expect([refused?.state, refused?.says]).toEqual(["parked", PARKED_SAYS]);
+    // Each step waited in the order of the work item's repository, the start the answer asked for among them (#1981).
+    expect(new Set(placed.mock.calls.map(([order]) => order))).toEqual(new Set(["PROJECT"]));
     await answers(c, id, worktree, request);
     expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
   });

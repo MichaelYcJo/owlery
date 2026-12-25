@@ -36,7 +36,7 @@ Choices from the `left to the build` rows of `frame/plan.md`:
 
 One row of R1 marked `stands` was rewritten: `test/ready-keeper.ts` queued every step in one line of its own, and now runs the real `ChangeQueue`, so its cases hold what the daemon does.
 
-S2 is shown for four creations and a delete. That a rename, an archive and a restore wait in their own repository is held by the queue's cases and by the seams the mutants below broke.
+S2 is shown for four creations and a delete. No case of this phase shows that an archive that removes the folder, a restore, a setup of the records place, an adoption, a carry in the main checkout, a setup run again or a chain's start waits in its own repository, and the mutants below broke none of their names. Review round 1 found that, and `test/changes-named.test.ts` of its fix pass holds which repository each names.
 
 The mutants, each run with `--tests "node scripts/test-in-electron.mjs --bail=1 <the files named>"` in `apps/desktop`:
 
@@ -72,7 +72,7 @@ git grep -nE "in the queue|(the|one|daemon's) queue[ .,;:)]|behind every (step|c
 git grep -nE "gained a commit of another|gained another's commit|남의 커밋이 더해진" -- apps/desktop docs
 ```
 
-What the first prints and the build leaves standing says that a step waits in the queue of changes, or behind the creations, the renames or the deletes, which holds for the step's own repository, as the frame's R1 has it. In the second, `docs/architecture.md`, `terminal-input.ts`, `machine-turns.ts`, `agent-queue.ts`, `daemon-machine.ts`, `daemon-role-sessions.ts`, `turn-bounds.ts`, `turn-socket.ts`, `daemon-drafts.ts`, `daemon-release-milestones.ts` and the pull request and release files speak of other queues, or of a fork on GitHub. The third prints the two sentences the phase rewrote.
+What the first prints and the build leaves standing says that a step waits in the queue of changes, or behind the creations, the renames or the deletes, which holds for the step's own repository, as the frame's R1 has it. In the second, `docs/architecture.md`, `terminal-input.ts`, `machine-turns.ts`, `agent-queue.ts`, `daemon-machine.ts`, `daemon-role-sessions.ts`, `turn-bounds.ts`, `turn-socket.ts`, `daemon-drafts.ts`, `daemon-release-milestones.ts` and the pull request files speak of other queues, or of a fork on GitHub. The one turn of the presses in `daemon-releases.ts`, which held every repository's, is printed by none of the three; review round 1 found it. The third prints the two sentences the phase rewrote.
 
 The merge of the base, `2f66e7adc`, after the phase's records:
 
