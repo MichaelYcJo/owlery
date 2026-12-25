@@ -4,7 +4,7 @@
 
 ```aicd
 unverified: 1
-item: The whole suite, the repository-wide lint and the typecheck over the phase's tree, with each test file that reads a path the phase changed and that it did not run
+item: The whole suite, the repository-wide lint and the typecheck over the work item's tree, with each test file that reads a path a phase changed and that no phase ran
 answerer: the broad run
 state: open
 ```
