@@ -2,7 +2,7 @@
 
 ## Alternatives considered
 
-C1 to C4 stood in the frame of the first part, before the work was cut in two, as its C5 to C8. The first part's built tree contradicts none of them. C4 now also says what a Save of the person's command does to the keeper's saved command.
+C1 and C2 are the decisions C5 and C6 of the first part's frame as it stood before the work was cut in two, and this frame alone holds them now. C3 and C4 carry C7 and C8 of that frame, which stand there for the repository's command, on to the person's. The first part's built tree contradicts none of the four. C4 now also says what a Save of the person's command does to the keeper's saved command.
 
 | Approach | Failure scenario | Verdict |
 |---|---|---|
