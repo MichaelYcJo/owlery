@@ -715,7 +715,7 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (held() === undefined ? true : undefined));
   });
 
-  it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, commits the change once nothing refuses it, and closes no pull request the change leaves open (#393 scenario 32)", async () => {
+  it("merges nothing from the person's change away from the merge on, while its commit waits and the routing at the head still answers Merge Owlery, commits the person's next change, which nothing refuses, and closes no pull request the change leaves open (#393 scenario 32)", async () => {
     const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -727,8 +727,8 @@ describe("the pull request stage of a work item's chain", () => {
     const at = head(a.worktree);
     const routing = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toContain("| Merge | Owlery |");
-    // A hook that refuses every commit keeps the change stored, and the routing at the head as it stood.
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), "exit 1");
+    // A hook that refuses every commit but the second change's keeps the first change stored, and the routing at the head as it stood. It stands to the case's end, so no try of the first change, one under way when the second is made among them, can be committed (issue #705).
+    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `grep -qF '| Destination | stop before the pull request |' '${routing}' || exit 1`);
     onOwlChain(stood.made.repo);
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The person merges this one." })).toEqual({ type: "done", requestId: 7 });
     // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. That the stored route and not the routing at the head says whether the person chose the merge, and the hold `mergeOwed` gives where the person did not, are calls in `pull-request-watch.test.ts` and `pull-request-owed.test.ts`.
@@ -738,8 +738,7 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
     expect(head(a.worktree)).toBe(at);
-    // With the hook gone, a change to stop at the branch is committed, and the pull request it leaves open is read on and not closed.
-    rmSync(join(stood.made.repo, ".git", "hooks", "pre-commit"));
+    // A change to stop at the branch, which the hook lets through, is committed, and the pull request it leaves open is read on and not closed.
     expect(await c.asked({ type: "changeRoute", requestId: 8, workItemId: a.id, route: { route: "whole", destination: "stop" }, grounds: "Keep the branch for now." })).toEqual({ type: "done", requestId: 8 });
     const moved = await c.until(() => (head(a.worktree) !== at ? head(a.worktree) : undefined));
     const text = git(a.worktree, "show", `${moved}:${routing}`);
