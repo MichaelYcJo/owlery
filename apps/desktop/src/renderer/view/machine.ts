@@ -95,10 +95,20 @@ export function queueLabel(machine: Machine | null): string {
   return machineWaits(machine?.diskKeptFree?.holds === true ? "disk" : 0);
 }
 
-/** What the foot of a work item's view says while the disk holds the session of its chain's stage (`stageAhead`), with what is free and what is kept free, or null where the disk does not hold it. */
-export function stageDiskSays(workItem: WorkItem, machine: Machine | null): string | null {
+/**
+ * What the window says while the disk holds the session that `of` waits on
+ * (`diskHoldSays`), or null where the disk does not hold it. `of` is a work
+ * item, whose chain's stage begins the session (`stageAhead`), or what a
+ * session of a release was begun for (`HeadlessInfo.begunFor`), which is
+ * looked for among the sessions of `headless` that wait.
+ */
+export function stageDiskSays(of: WorkItem | NonNullable<HeadlessInfo["begunFor"]>, machine: Machine | null, headless: readonly HeadlessInfo[] = []): string | null {
   const disk = machine?.reading.disk ?? null;
-  return machine === null || disk === null || stageAhead(workItem, machine) !== "disk" ? null : diskHoldSays(disk.freeBytes, machine.worktrees.keepFreeBytes);
+  if (machine === null || disk === null) return null;
+  const says = (starts: "stage" | "session"): string => diskHoldSays(disk.freeBytes, machine.worktrees.keepFreeBytes, starts);
+  if ("title" in of) return stageAhead(of, machine) === "disk" ? says("stage") : null;
+  const session = headless.find(({ id, begunFor }) => begunFor?.repositoryId === of.repositoryId && begunFor.releaseId === of.releaseId && machine.agents.queue.includes(id));
+  return session !== undefined && aheadOf(machine.agents.queue.indexOf(session.id), machine) === "disk" ? says("session") : null;
 }
 
 /** The sessions that wait for the machine, as the Machine dialog lists them under the agent row in the order they start: each by its work item's title and what it waits to run, by its stage's name (`sessionName`). A session the window holds no line of is listed by its number. */

@@ -134,6 +134,12 @@ describe("the press", () => {
 describe("the repository's releases", () => {
   const release = (id: number, more: Partial<ListedRelease>): ListedRelease => ({ id, repositoryId: 1, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "w", at: 0 }, releaseMerge: { by: "person", words: "r", at: 0 } }, request: null, state: "opening", stopped: null, openedAt: 0, close: null, proposal: null, numberTaken: null, repo: REPO, ...more });
 
+  it("says in the row of an open release, in the place of its close's sentence, what holds back the session the close waits for, and names nothing of it in the row of another release or of a closed one (D11 of #1258)", () => {
+    const close = { pullRequest: null, mergeCommit: null, tagged: false, says: "The orchestrator is proposing the number.", readAt: 1 };
+    const rows = releaseRows([release(1, { state: "open", close }), release(2, { state: "open", close }), release(3, { state: "closed", close: { ...close, says: null } })], REPO, OPENED, [], ({ id }) => (id === 2 ? null : "Waiting for disk space."));
+    expect(rows.map(({ says }) => says)).toEqual(["Release 0.1.0, on release/v0.1.0: open. Waiting for disk space.", "Release 0.2.0, on release/v0.2.0: open. The orchestrator is proposing the number.", "Release 0.3.0, on release/v0.3.0: closed, tagged `v0.3.0`."]);
+  });
+
   it("moves a plan where a release appeared or went, or where its version, its state, the commit it was cut from, its milestone's number or title, its stop, or its close's pull request, merge commit or tag changed, and by no other change: a later read, the first close that found nothing, a sentence, a hold, an answer, an issue, the number taken with the version as it was, a reading of the milestone, or a field this window does not name (#1928 S1 to S5)", () => {
     const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 1 };
     const milestone = { number: 4, title: "release: 0.1.0", url: "https://github.com/owner/project/milestone/4", made: true, description: null };

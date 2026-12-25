@@ -34,6 +34,7 @@ import type { ReleaseProposal } from "../shared/protocol-release-proposal";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
 import { refusalSays } from "./view/connection";
+import { stageDiskSays } from "./view/machine";
 import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
@@ -120,7 +121,7 @@ export function showRelease(): void {
   }
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");
-  const rows = releaseRows(held.releases, repository.folder, dialog, repository.drafts);
+  const rows = releaseRows(held.releases, repository.folder, dialog, repository.drafts, (release) => stageDiskSays({ repositoryId: release.repositoryId, releaseId: release.id }, held.machine, held.headless));
   byId("release-releases").hidden = rows.length === 0;
   const drawnRows = rows.map((row) => {
     const item = document.createElement("li");
@@ -239,7 +240,7 @@ export function showRelease(): void {
   proposeButton.textContent = press.label;
   proposeButton.disabled = press.off;
   // The sentence under the press stands in the form of a field's hint, and an ask that failed in the form of a refusal, in the same place.
-  const { says, refusal } = proposalSays(dialog);
+  const { says, refusal } = proposalSays(dialog, stageDiskSays({ repositoryId: repository.id, releaseId: null }, held.machine, held.headless));
   say("release-proposal-says", refusal ? "" : says);
   say("release-proposal-refusal", refusal ? says : "");
   const move = versionMoveOf(dialog.picks, dialog.versionMove);

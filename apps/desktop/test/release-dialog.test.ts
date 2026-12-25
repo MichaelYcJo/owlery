@@ -24,21 +24,25 @@
 // withdrawn or refused before one could. A second app starts on a run folder that holds a release
 // whose kept answer gave Owlery its merge under an earlier build's words, and
 // the dialog asks that answer again, and a closed release, whose row draws its
-// tag and its merge commit in the fixed-width face (#1107). Nothing reaches a
-// network.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// tag and its merge commit in the fixed-width face (#1107). With more disk kept
+// free than the harness's machine has, the ask's session, and in an app of its
+// own the one that judges a release's number, wait and start nothing (#1258).
+// Nothing reaches a network.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { HAND_OVER, RELEASE_MERGE_ASKED, TAKE_NUMBER } from "../src/renderer/view/release";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
+import { diskHoldSays } from "../src/shared/machine";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { pressRefresh } from "./refresh-press";
 import { milestone, releaseGh, viewed } from "./release-gh";
+import { settling } from "./release-settle-world";
 import { git, temporaryRepository } from "./repositories";
 import { until, within } from "./waits";
 
@@ -336,6 +340,59 @@ describe("the dialog Open a release in the built app (A1)", () => {
     expect(await value<string>(`document.getElementById("release-propose").textContent`)).toBe(PROPOSE_LABEL);
     await app.click("#release-cancel");
   });
+
+  it("says under the press that the ask waits for disk space, with the two ways on, while the disk holds the ask's session back (D11 of #1258)", async () => {
+    // More is kept free than the harness's disk has free.
+    await app.click("#machine-button");
+    await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
+    await app.click("#machine-diskKeptFree");
+    await value(`document.getElementById("machine-diskKeptFree").select()`);
+    await app.type("#machine-diskKeptFree", "100");
+    await app.click("#machine-submit");
+    await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    await openDialog();
+    await app.until(`document.querySelectorAll("#release-issues input").length === 2`, "the milestone's two issues");
+    await app.click(`#release-issues li:nth-child(1) input`);
+    await app.click("#release-propose");
+    await app.until(`document.getElementById("release-proposal-says").textContent.startsWith("Waiting for disk space")`, "what holds the ask");
+    expect(await text("release-proposal-says")).toBe(diskHoldSays(25_088_950_272, 100e9, "session"));
+    expect(await value<string>(`document.getElementById("release-propose").textContent`)).toBe(WITHDRAW_LABEL);
+    await app.click("#release-cancel");
+  });
+});
+
+describe("a release whose number waits for the disk, in the built app (D11 of #1258)", () => {
+  let app: BuiltApp | undefined;
+  afterAll(async () => {
+    await app?.stop();
+  }, STOP_MS);
+
+  it("says in the release's row that the close waits for disk space, with the two ways on, in the place of the sentence that the orchestrator proposes the number", async () => {
+    const w = await settling();
+    // The dialog is offered on a repository that holds a records root.
+    mkdirSync(join(w.repo, "agentory"), { recursive: true });
+    writeFileSync(join(w.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(w.repo, "add", "agentory");
+    git(w.repo, "commit", "--quiet", "-m", "chore: the records place");
+    app = await BuiltApp.start(
+      { OWLERY_WORKTREES: w.root },
+      {
+        gh: join(w.folder, "gh"),
+        writeRun: (folder) => {
+          for (const file of ["repositories.json", RELEASES_FILE]) copyFileSync(join(w.base, "run", file), join(folder, file));
+          writeFileSync(join(folder, "limits.json"), JSON.stringify({ diskKeptFree: 100 }));
+        },
+      },
+    );
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    const row = `document.querySelector("#release-releases li > span.sentence")?.textContent`;
+    await app.until(`${row}?.includes("Waiting for disk space")`, "what holds the release's close");
+    expect(await app.evaluate<string>(row)).toBe(`Release 0.8.0, on release/next: open. ${diskHoldSays(25_088_950_272, 100e9, "session")}`);
+    await app.click("#release-cancel");
+  }, 120_000);
 });
 
 describe("a release that asks again who merges it, in the built app (#1107, round 1's finding 5)", () => {

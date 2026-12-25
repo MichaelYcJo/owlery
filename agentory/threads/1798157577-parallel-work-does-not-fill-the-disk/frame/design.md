@@ -11,7 +11,7 @@ What Owlery itself writes and leaves comes first, and the hold second.
 1. **A role session's clone copies no git objects** (C1, C2). The role bundle has a session clone the repository into its scratch folder, and each clone copies all of the repository's objects. The two texts that give the command, `apps/desktop/role-bundle/agents/framer.md` and `apps/desktop/role-bundle/skills/agent-contract/SKILL.md`, and the sentence of the prompt that names the scratch folder, in `apps/desktop/src/daemon/daemon-role-sessions.ts`, give `git clone --shared` in its place. A proofer and an inspector read the command in that sentence and in the contract.
 2. **The daemon removes left scratch folders** (L1 to L7). Today a daemon that is killed or crashes leaves the scratch folder of each session that ran, and nothing removes it. The subject, the making of a scratch folder, its removal and the look for left ones, stands in the new module `apps/desktop/src/daemon/scratch-folders.ts`. The making and the removal move there from `apps/desktop/src/daemon/daemon-role-sessions.ts`. The daemon looks only where every daemon that ran on its run folder before it has ended: it holds the run folder's lock, and the process `daemon.json` named at its start has ended, since a build before the lock took none (`apps/desktop/src/daemon/run-folder-hold.ts#earlierEnded`). It takes only a folder that is the person's own and that nobody else may read, as each one it makes is.
 3. **A person sees and sets the number** (N1 to N4, H1), in a row "Disk kept free" of the Machine dialog. Each reader of today's fixed 10 GB takes it: the proposal of the cap on worktrees, the warning of the "New work item" form and the hold of a ready worktree.
-4. **The hold** (D1 to D10, H2). The judgment, whether the disk holds a session back and when the disk is read again, is the new module `apps/desktop/src/daemon/disk-hold.ts`. The queue of the cap on agents, in `apps/desktop/src/daemon/daemon-role-sessions.ts`, asks it before each start. The window says what a held work item waits for and how the person goes on.
+4. **The hold** (D1 to D11, H2, H3). The judgment, whether the disk holds a session back and when the disk is read again, is the new module `apps/desktop/src/daemon/disk-hold.ts`. The queue of the cap on agents, in `apps/desktop/src/daemon/daemon-role-sessions.ts`, asks it before each start. The window says what a held work item and a held session of a release wait for and how the person goes on, in one sentence (`apps/desktop/src/shared/machine.ts#diskHoldSays`).
 
 Out, with why:
 
@@ -41,6 +41,7 @@ Out, with why:
 | N4 builds that differ | Given a window of this build and a daemon of an older one, then no row is drawn and every sentence says 10 GB as today. Given an older window, then the daemon keeps to the number and that window draws what it drew | a case of the view, and one of the protocol |
 | D1 a stage waits | Given less free than the number, when a chain's next stage or a judgment for a release asks for a session, then the session is listed as waiting, no process starts, and what already runs goes on. Exactly the number free holds nothing | a daemon case with a reader of its own |
 | D2 what a held work item shows | Given D1, then the work item's line says "Waiting for disk space" in the group of work in progress. The sentence at its view's foot says how much is free, how much is kept free, and the two ways on: to free space, or to lower "Disk kept free" in the Machine dialog. That dialog lists the waiting sessions under "Waiting for disk space" | cases of the view, and a built-app case |
+| D11 what a held release shows | Given D1 and the session is a release's, then the sentence that says it works is the foot's sentence of D2 in its place, with "the session" for "the stage": under "Propose the number and the order" for the ask, and in the release's row of the dialog "Open a release" for the session that judges its number or its settle. No other release and no other repository says it | cases of the view and of the daemon, and built-app cases of the ask and of the row |
 | D3 it ends by itself | Given D1, when enough space is free again, then the sessions start within a minute, with no press and with no window open, in the queue's order and as many as the cap on agents allows | a daemon case |
 | D4 the person ends it | Given D1, when the person lowers the number to what is free or less, 0 among them, then the sessions start at once | a daemon case, and the built-app case of D2 |
 | D5 the person stops it | Given D1, then "Stop", an archive and a delete take the session out of the queue as they do today | the cases that hold it for the cap, one of them under the hold |
@@ -69,6 +70,7 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 |---|---|---|
 | H1 | **The number.** The caps gain the member `diskKeptFree`: a whole number of decimal gigabytes from 0, no upper bound, default 10. It is a key of `limits.json`, an optional field of `setCaps` (null returns it to the default), and the optional field `diskKeptFree: { proposed: number; set: number \| null }` of the `machine` message, absent from a daemon of an older build. `keepFreeBytes`, in the plan's disk and in the worktrees' part of `machine`, carries the number in force, in bytes. The cap's label is "Disk kept free" | phase 3; the window; `limits.json` at the next start |
 | H2 | **The hold.** The field `diskKeptFree` of H1 gains `holds: boolean`: true while at least one headless session waits and the last read of the disk found less free than the number. While it is true, every session of `machine.agents.queue` waits for the disk, whatever the cap on agents. The daemon sends `machine` again whenever `holds` changes. A window reads an absent field as false | the window |
+| H3 | **What a session of no work item was begun for.** `HeadlessInfo` gains the optional `begunFor: { repositoryId: number; releaseId: number \| null }`, with the release whose number or settle the session judges, or null for the proposal a person asks. A session of a work item, and a daemon of an older build, send none, and the window then says what it said before | the window |
 
 ## Rule changes
 
@@ -105,7 +107,7 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - add
   file: docs/architecture.md
   section: Memory design
-  to: **A headless session starts only while the worktrees' disk has the space free that is kept free, and the person sets how much that is.** The daemon keeps 10 GB free until the person sets another whole number of gigabytes under "Disk kept free" in the Machine dialog, and 0 holds nothing back. While less is free, a session waits in the queue, its work item's line says that it waits for disk space, and the daemon reads the disk again until the session can start. The person frees space or lowers the number, and the work goes on with no other press. What already runs goes on, and the hold keeps back no pane, no creation and no heavy command. It is on sessions because their clones are what Owlery's own work writes most.
+  to: **A headless session starts only while the worktrees' disk has the space free that is kept free, and the person sets how much that is.** The daemon keeps 10 GB free until the person sets another whole number of gigabytes under "Disk kept free" in the Machine dialog, and 0 holds nothing back. While less is free, a session waits in the queue, its work item's line says that it waits for disk space, as the dialog "Open a release" says of a release's session, and the daemon reads the disk again until the session can start. The person frees space or lowers the number, and the work goes on with no other press. What already runs goes on, and the hold keeps back no pane, no creation and no heavy command. It is on sessions because their clones are what Owlery's own work writes most.
     check: apps/desktop/test/disk-hold.test.ts apps/desktop/test/view-machine.test.ts
 - change
   file: docs/architecture.ko.md
@@ -140,7 +142,7 @@ None of these is in the work. Each names its cost and which condition of `docs/r
 - add
   file: docs/architecture.ko.md
   section: 메모리 설계
-  to: **headless 세션은 worktree의 디스크에 남겨 두기로 한 공간이 비어 있을 때만 시작하고, 얼마를 남겨 둘지는 사람이 정합니다.** 데몬은 10 GB를 남겨 두고, 사람은 Machine 대화 상자의 "Disk kept free"에서 그 값을 다른 정수 GB로 바꿉니다. 0이면 아무것도 붙들지 않습니다. 비어 있는 공간이 그보다 적으면 세션은 대기열에서 기다리고, 작업의 줄은 디스크 공간을 기다린다고 말하며, 데몬은 세션이 시작할 수 있을 때까지 디스크를 다시 읽습니다. 사람이 공간을 비우거나 그 값을 낮추면 더 누를 것 없이 일이 이어집니다. 이미 도는 것은 계속 돌고, 칸과 작업 만들기와 무거운 명령은 이것이 붙들지 않습니다. 세션을 붙드는 것은 Owlery가 하는 일 가운데 세션의 복제본이 디스크에 가장 많이 쓰기 때문입니다.
+  to: **headless 세션은 worktree의 디스크에 남겨 두기로 한 공간이 비어 있을 때만 시작하고, 얼마를 남겨 둘지는 사람이 정합니다.** 데몬은 10 GB를 남겨 두고, 사람은 Machine 대화 상자의 "Disk kept free"에서 그 값을 다른 정수 GB로 바꿉니다. 0이면 아무것도 붙들지 않습니다. 비어 있는 공간이 그보다 적으면 세션은 대기열에서 기다리고, 작업의 줄은 디스크 공간을 기다린다고 말하고, 릴리스의 세션이면 대화 상자 "Open a release"가 그렇게 말하며, 데몬은 세션이 시작할 수 있을 때까지 디스크를 다시 읽습니다. 사람이 공간을 비우거나 그 값을 낮추면 더 누를 것 없이 일이 이어집니다. 이미 도는 것은 계속 돌고, 칸과 작업 만들기와 무거운 명령은 이것이 붙들지 않습니다. 세션을 붙드는 것은 Owlery가 하는 일 가운데 세션의 복제본이 디스크에 가장 많이 쓰기 때문입니다.
     check: apps/desktop/test/disk-hold.test.ts apps/desktop/test/view-machine.test.ts
 - change
   file: docs/design.md
@@ -163,6 +165,11 @@ None of these is in the work. Each names its cost and which condition of `docs/r
   from: with the free disk, the 10 GB kept free and what a worktree of the repository takes
   to: with the free disk, what is kept free and what a worktree of the repository takes
 - change
+  file: docs/design.md
+  section: Components and their states
+  from: While the dialog asks, the button reads "Withdraw the ask" and the sentence says that Owlery is asking the orchestrator.
+  to: While the dialog asks, the button reads "Withdraw the ask" and the sentence says that Owlery is asking the orchestrator, or, while the disk holds the ask's session back, that it waits for disk space, with what is free, what is kept free and the two ways on. The row of a release says the same in the place of its close's sentence while the disk holds back the session that judges its number or its settle.
+- change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: "Waiting for the machine", 계정의 사용 한도가
@@ -182,6 +189,11 @@ None of these is in the work. Each names its cost and which condition of `docs/r
   section: 부분과 그 상태
   from: 남은 디스크, 비워 두는 10 GB, 이 저장소의 작업 트리가
   to: 남은 디스크, 비워 두는 공간, 이 저장소의 작업 트리가
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 대화 상자가 묻는 동안 단추는 "Withdraw the ask"로 읽히고, 문장은 Owlery가 orchestrator에 묻고 있다고 말합니다.
+  to: 대화 상자가 묻는 동안 단추는 "Withdraw the ask"로 읽히고, 문장은 Owlery가 orchestrator에 묻고 있다고 말합니다. 디스크가 그 세션을 붙들고 있는 동안에는 문장이 디스크 공간을 기다린다는 것과 비어 있는 공간, 남겨 두는 공간, 이어 가는 두 가지 길을 말합니다. 릴리스의 번호나 settle을 판단하는 세션을 디스크가 붙들고 있으면, 그 릴리스의 행도 닫는 일의 문장 자리에서 같은 것을 말합니다.
 
 ## Statements of a rewritten fact
 

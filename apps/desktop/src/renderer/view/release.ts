@@ -228,9 +228,9 @@ function rowWord(release: ListedRelease, dialog: ReleaseDialog): RowWord | null 
 /** A sentence after another, where it is not empty. */
 const after = (says: string, more: string): string => (more === "" ? says : `${says} ${more}`);
 
-/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. */
-function closeSays(release: ListedRelease): string {
-  const says = release.close?.says ?? null;
+/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. `held`, what the window says where the disk holds back the session that judges the release's number or settle, stands in the place of the close's sentence, which says that the session works. */
+function closeSays(release: ListedRelease, held: string | null): string {
+  const says = held ?? release.close?.says ?? null;
   const waits = says === null ? "" : ` ${says}`;
   if (release.state === "open") return `open.${waits}`;
   if (release.state === "closing") {
@@ -247,7 +247,8 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
 /**
  * The releases the daemon keeps for the repository of the folder `repo`, in
  * the daemon's order: an open, a closing and a closed one, each with what it
- * says of its close (`closeSays`), and an open or a closing one whose kept
+ * says of its close (`closeSays`), or with `heldBy`'s sentence where the disk
+ * holds back the session its close waits for (./machine, `stageDiskSays`), and an open or a closing one whose kept
  * answer gave Owlery its merge under words that do not grant it also says
  * so and offers the two answers again (`protocol-release.ts#releaseMergeOf`);
  * one whose opening runs now; one whose opening stopped, with its step and
@@ -265,14 +266,14 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
  * takes the person's word on its number offers the field of the word
  * (`RowWord`, R2), which holds what the dialog holds of it.
  */
-export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = []): ReleaseRow[] {
+export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = [], heldBy: (release: ListedRelease) => string | null = () => null): ReleaseRow[] {
   return releases
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
       const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [], draft: null, word: rowWord(release, dialog) };
       // What the close says, then what the release says of the number it took (issue #1699's R1).
-      const close = (): string => after(`${head}: ${closeSays(release)}`, numberSays(release));
+      const close = (): string => after(`${head}: ${closeSays(release, heldBy(release))}`, numberSays(release));
       if (release.state === "open" || release.state === "closing") {
         if (releaseMergeOf(release) !== "asked") return { ...row, says: close() };
         return { ...row, says: `${close()} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };

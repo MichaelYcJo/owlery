@@ -39,6 +39,8 @@ import { NUMBER_SAYS, WORD_REFUSED } from "../src/daemon/release-number";
 import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
+import { stageDiskSays } from "../src/renderer/view/machine";
+import { READING } from "./daemon-machine-cases";
 import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
@@ -100,6 +102,16 @@ describe("the number a release takes at its close", () => {
     expect(readFileSync(join(w.folder, "title-92"), "utf8").trim()).toBe("Release 0.9.0");
     expect(git(w.remote, "rev-parse", "refs/tags/v0.9.0^{}").trim()).toBe(w.remoteAt("main"));
     expect(git(w.remote, "tag", "--list")).toBe("v0.9.0\n");
+  });
+
+  it("lists the session that waits for the disk with the release it judges the number of, so the window says what holds the close back (D11 of #1258)", async () => {
+    const w = await settling();
+    const adapter = answering();
+    const run = await w.start({ roleAdapter: adapter, releaseNumber: true, machine: { read: () => ({ ...READING, disk: { freeBytes: 2e9, totalBytes: 494_384_795_648 } }), memoryOf: () => Promise.resolve(new Map()), sizeOf: () => Promise.resolve(null) } });
+    await run.release((release) => release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
+    const { machine } = await run.c.message("machine", (m) => m.machine.diskKeptFree?.holds === true);
+    expect(stageDiskSays({ repositoryId: RELEASE.repositoryId, releaseId: RELEASE.id }, machine, told(run.c))).toContain("Waiting for disk space: 2 GB");
+    expect(adapter.starts).toEqual([]);
   });
 
   it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one, and reads the version files against it, so the settle moves a file that names the planned number (N6, #1698's C4)", async () => {

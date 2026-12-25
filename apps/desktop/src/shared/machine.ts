@@ -171,9 +171,9 @@ export function freeWords(bytes: number): string {
   return `${String(Math.floor(bytes / 1e8) / 10)} GB`;
 }
 
-/** What the foot of a work item's view says while the disk holds the session of its chain's stage back: what is free, what is kept free, and the two ways on. */
-export function diskHoldSays(freeBytes: number, keepFreeBytes: number): string {
-  return `Waiting for disk space: ${freeWords(freeBytes)} of the worktrees' disk is free, and ${diskWords(keepFreeBytes)} is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.`;
+/** What the window says where the disk holds back a session a person waits on, the foot of a work item's view and the dialog "Open a release" alike: what is free, what is kept free, and the two ways on. `starts` names what starts then: a chain's stage, or a session of a release. */
+export function diskHoldSays(freeBytes: number, keepFreeBytes: number, starts: "stage" | "session" = "stage"): string {
+  return `Waiting for disk space: ${freeWords(freeBytes)} of the worktrees' disk is free, and ${diskWords(keepFreeBytes)} is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the ${starts} starts with no other press.`;
 }
 
 /** A number to one place, without a place that is 0. */

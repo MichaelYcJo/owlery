@@ -316,7 +316,7 @@ export class RoleSessionsSubject {
    * `at.role` in the folder `at.folder`, the settler in the worktree the
    * settle made (#1633's `frame/design.md` *Scope* item 5), whose file tools
    * write in that folder by its grant. It is listed with
-   * `protocol-sessions.ts#NO_WORK_ITEM` as its work item, launched from the
+   * `protocol-sessions.ts#NO_WORK_ITEM` as its work item and with what it was begun for, the repository and the release `releaseId`, launched from the
    * role's stage of the role bundle's workflow whatever workflow the
    * repository names, since a definition of the repository's own does not
    * hold the form of the proposal's answer and the settler's stage stands in
@@ -331,7 +331,7 @@ export class RoleSessionsSubject {
    * not keep, and a role whose grant writes the frame, which no folder of no
    * work item holds.
    */
-  beginForRepository(repoId: number, prompt: string, at: { role: RoleStage; folder: string } | null = null): HeadlessSession {
+  beginForRepository(repoId: number, prompt: string, at: { role: RoleStage; folder: string } | null = null, releaseId: number | null = null): HeadlessSession {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     const repository = this.store.repository(repoId);
     if (repository === undefined) throw new Error(`no repository ${String(repoId)}`);
@@ -340,7 +340,7 @@ export class RoleSessionsSubject {
     // The orchestrator's grant writes nowhere, so a write the folder would let land is refused before the folder is read.
     const writable = this.writableOf(role, folder, null);
     if (writable === null) throw new Error(NO_FRAME_FOLDER);
-    return this.beginHeadless({ repository, item: null }, { shown: prompt, given: prompt }, role, null, folder, writable, null, "first-stage", { routed: null, workflow: bundleWorkflow(this.options.bundleDir) });
+    return this.beginHeadless({ repository, item: null, releaseId }, { shown: prompt, given: prompt }, role, null, folder, writable, null, "first-stage", { routed: null, workflow: bundleWorkflow(this.options.bundleDir) });
   }
 
   /**
@@ -600,7 +600,7 @@ export class RoleSessionsSubject {
    * session that waits for the machine after it goes on as decided, but where
    * somebody took the conversation up meanwhile (`startAnewWhereTaken`).
    */
-  beginHeadless({ item, repository }: { repository: StoredRepository; item: StoredWorkItem | null }, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void, mayResume: MayResume | null = null): HeadlessSession {
+  beginHeadless({ item, repository, releaseId = null }: { repository: StoredRepository; item: StoredWorkItem | null; releaseId?: number | null }, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void, mayResume: MayResume | null = null): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
@@ -624,7 +624,7 @@ export class RoleSessionsSubject {
     const resumed = mayResume === null || item === null || stage?.definition !== undefined ? null : resumeOf(mayResume.earlier, this.ledger.read(item.id, item.createdAt).entries, { now: (this.options.now ?? Date.now)(), accountId, model: launchedOn.model, rules: this.options.roleAdapter.rulesOf?.(role, stage ?? undefined) ?? null });
     const text = mayResume === null || resumed === null ? prompt : { shown: mayResume.prompt.shown, given: promptText(mayResume.prompt) };
     const session: HeadlessSession = {
-      info: { id: this.nextHeadlessId++, workItemId: item?.id ?? NO_WORK_ITEM, prompt: text.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
+      info: { id: this.nextHeadlessId++, workItemId: item?.id ?? NO_WORK_ITEM, ...(item === null ? { begunFor: { repositoryId: repository.id, releaseId } } : {}), prompt: text.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
       prompt: text.given,
       run: undefined,

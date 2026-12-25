@@ -115,6 +115,8 @@ export interface HeadlessInfo {
   id: number;
   /** The work item the session was begun for, or `NO_WORK_ITEM` for a session begun for a repository and no work item. */
   workItemId: number;
+  /** What a session of no work item was begun for: the repository, by its id, and the release whose number or settle it judges, by its id, or null for the proposal a person asks before a release opens. A session of a work item has none, and a daemon of an earlier build sends none. */
+  begunFor?: { repositoryId: number; releaseId: number | null };
   /** The prompt as it was asked. For a stage of a chain it is the stage's prompt without the diff the agent was given after it. */
   prompt: string;
   state: HeadlessState;

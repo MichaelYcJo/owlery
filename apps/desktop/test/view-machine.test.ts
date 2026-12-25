@@ -2,6 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead, queueLabel, stageAhead, stageDiskSays } from "../src/renderer/view/machine";
 import { chainSays } from "../src/renderer/view/facts";
+import { type HeadlessInfo, NO_WORK_ITEM } from "../src/shared/protocol-sessions";
+import { OPENED } from "../src/renderer/view/release";
+import { asked, proposalSays } from "../src/renderer/view/release-proposal";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Cap, Machine } from "../src/shared/protocol-machine";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -158,6 +161,21 @@ describe("the queue of the agents", () => {
     // A chain whose stage works says its stage, though another session waits for the disk.
     const working: Machine = { ...held, agents: { ...held.agents, queue: [7] } };
     expect(chainSays(CHAINED, stageAhead(CHAINED, working), stageDiskSays(CHAINED, working))).toBe("Review round 2 is running.");
+  });
+
+  it("says for a session of a release what the foot says for a stage, to the ask or the release it was begun for alone, and nothing where it works, where the cap alone holds it, and of a daemon of an earlier build (D11 of #1258)", () => {
+    const begun = (id: number, releaseId: number | null, state: HeadlessInfo["state"] = "queued") => headless(id, { workItemId: NO_WORK_ITEM, state, begunFor: { repositoryId: 1, releaseId } });
+    const sessions = [begun(7, null), begun(8, 4), begun(9, 5, "working"), headless(3, { workItemId: NO_WORK_ITEM, state: "queued" })];
+    const held: Machine = { ...QUEUED, reading: { ...QUEUED.reading, disk: { freeBytes: 8.2e9, totalBytes: 494_384_795_648 } }, agents: { ...QUEUED.agents, queue: [3, 8, 7] }, diskKeptFree: { proposed: 10, set: null, holds: true } };
+    const says = (repositoryId: number, releaseId: number | null, machine: Machine | null = held) => stageDiskSays({ repositoryId, releaseId }, machine, sessions);
+    const words = stageDiskSays(CHAINED, held)?.replace("the stage starts", "the session starts");
+    expect(words).toContain("Waiting for disk space: 8.2 GB");
+    expect([says(1, null), says(1, 4)]).toEqual([words, words]);
+    expect([says(1, 5), says(1, 6), says(2, null), says(2, 4), says(1, null, null)]).toEqual([null, null, null, null, null]);
+    expect(says(1, null, { ...held, diskKeptFree: { proposed: 10, set: null, holds: false } })).toBeNull();
+    // The dialog says them in the place of what says that the session works.
+    expect(proposalSays(asked(OPENED, 21), says(1, null))).toEqual({ says: words, refusal: false });
+    expect(proposalSays(OPENED, says(1, null)).says).not.toBe(words);
   });
 
   it("counts how many go before a work item's first session that waits, and gives null for a work item none of whose sessions waits and against a daemon that keeps no cap", () => {
