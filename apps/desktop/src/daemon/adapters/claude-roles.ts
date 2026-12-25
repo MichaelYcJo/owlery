@@ -113,6 +113,9 @@ const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
 /** What every role session's head says of the reads its commands are refused, whatever its grant: the places the daemon names (`../credential-places.ts`) and those of Claude Code's own (`claude-login-places.ts`). */
 const COMMANDS_READ = "The system also refuses their reads of the places where the person's credentials stand, such as `.ssh`, `.npmrc` and the `.claude` folder of the home: where a step needs a file there, say in your report which step needed it. Yarn 1 runs no script while the home holds an `.npmrc`: call it as `yarn --no-default-rc`, and where a script calls `yarn` itself, run that script's commands yourself, since the flag does not reach them.";
 
+/** What every role session's head says of a signature: the launch turns git's signing off (`../role-signing.ts`), and one a command asks for itself needs the key or the agent the system refuses. */
+const COMMANDS_SIGN = "Git signs none of your commits or tags, whatever the repository's or the person's settings say: ask for no signature, as `git commit -S` does, and where a rule asks for a signed commit or tag, say in your report which step needed it.";
+
 /**
  * What a role session's head says of where its file tools write, by the
  * place the grant gives them (`RoleGrant.writes`), where the head says
@@ -166,7 +169,7 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane"
       ? `You hold, of the tools ${own ? "the stage agent that started you names" : "your definition names"}, those the session that started you offers, and that session's tools where ${own ? "it names" : "your definition names"} none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call.`
-      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} ${COMMANDS_READ} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
+      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} ${COMMANDS_READ} ${COMMANDS_SIGN} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
     "",
     "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
     "",

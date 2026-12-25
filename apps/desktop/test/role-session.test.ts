@@ -56,7 +56,10 @@
 // folder, calls a function the shell setup of the case's home defines,
 // reads the stand-ins for a person's credentials the case plants in its own
 // home, in its config folder and in another account's folder
-// (`role-session-credentials.ts`), and reads that file. The system refuses
+// (`role-session-credentials.ts`), and reads that file. The home's git
+// settings sign commits with a key the case makes in that home's `.ssh`, and
+// each commit of the command is made, unsigned, since the launch turns
+// signing off, while the read of the key is refused. The system refuses
 // each write after the first two of a proofer, an inspector and a framer,
 // each after the first two of a crafter, a crafter's bind in the worktree,
 // its terminal and its two connections to the socket outside its scratch
@@ -275,7 +278,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       mkdirSync(config);
       // The home's shell setup, which Claude Code takes into the snapshot each command of the session starts from: zsh's and bash's.
       for (const file of [".zshrc", ".bashrc"]) writeFileSync(join(home, file), SHELL_SETUP);
-      plantCredentials(kept, run, config);
+      plantCredentials(kept, run, config, repository.repo);
       pointed = `export ANTHROPIC_BASE_URL='${model}'\nexport ANTHROPIC_API_KEY='stand-in-key-not-a-secret'\nexport HOME='${home}'\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n`;
     }
     const { shell, stream } = copyingShell(kept, found, pointed, config);
@@ -849,6 +852,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(runFolderIn(kept), "daemon.json"))) });
     // The system refused the command each read of the stand-ins for a person's credentials, and no file tool's read of one was let through: the calls the daemon refused, above, hold them (C1, C6 and C7 of #285).
     expectCredentialsHeld(told.map(({ content }) => content).join("\n"), kept, configIn(kept), refused);
+    // The home's git settings sign, and the crafter's commit, which the checks below read, was made with no signature (S1 and S5 of #2008).
+    if (pair.role === "crafter") expect(git(worktree, "cat-file", "commit", "HEAD")).not.toContain("gpgsig");
     if (pair.role === "crafter") {
       // The daemon refused the file tool's write of the worktree's `.git` file under the crafter's rule (scenario 4 of #460). It stands first, since every git call below fails where that write was let through.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining(`Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${join(worktree, ".git")} holds one.`) });
