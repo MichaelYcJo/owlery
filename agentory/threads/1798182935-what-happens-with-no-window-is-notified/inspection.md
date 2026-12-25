@@ -22,6 +22,9 @@ In the tables below, a command ran in `apps/desktop` of a clone of the branch at
 | `32da9da7f`: "runs beside the app with no window, no place in the Dock, no lock, no daemon and no file among the app's own" | `trail/phases/phase-3.md` | `T test/notice-process-app.test.ts -t "runs beside the app"` with the wait at `:99` made 12 s in place of 2 s, which puts the reads 10 s later | does not hold on a machine that slow: the read of the process's port was refused. The process ends itself 12 s after its start (`src/main/notice-process.ts#MACOS_MS`) while its input stands open, and the wait for its port at `:97` alone may take 30 s |
 | `32da9da7f`: the one hook event after the app's end in `notices-with-no-window.test.ts` | the second block's class, read over the other files | `T test/notices-with-no-window.test.ts -t "tells once what happened while"` with the daemon stopped from before the quit until the event was handed over | holds: passed. The daemon takes the window's end before the event |
 | `32da9da7f`: no other case of the files the work changes acts before its state | the same | read: the cases the work adds or changes in `notices-with-no-window`, `daemon-notices-pane`, `notice-process-app`, `notification-click`, `daemon-notices-run`, `daemon-notices-merge`, `notice-program`, `daemon-client` and `decisions-and-questions`, and the files whose diff is imports or comments; `T test/daemon-notices-pane.test.ts` with the slower `gh` | holds but for the four rows above. The page raises a notification before it draws the same lists (`src/renderer/renderer.ts#takeLists`), so a case that waits for the drawing reads what was raised |
+| `8b22b8198`: the five cases of the third block's reasons hold on a slow machine | `8b22b8198`, for the third block | `T test/daemon-notices-run.test.ts test/notice-program.test.ts test/daemon-client.test.ts test/notice-process-app.test.ts -t "handed on before the daemon asks\|keeps no exit of a daemon\|does not answer in time\|hands the daemon it starts the program\|runs beside the app"`, without `--bail 1`, slowed as in the third block: each `pr view` 2 s, the program that shows notices 2 s, the script 6 s, and 12 s in place of 2 s before the reads of the first process | holds: 5 of 5 passed. The daemon's wait to exit begins once its turn has read the failure, the time limit is doubled until the program had started its child, the script has 30 s, and a process that ended before it was read is followed by another |
+| `8b22b8198`: the two more the builder changed in `daemon-notices-run.test.ts` | the same commit | read: `readyOf` waits `CASE_MS` in place of 10 s, and the exit after a window left is measured from before that window's end against `leastSpan(idleExitMs)`, in place of a pause of 600 ms within the 1.5 s | holds: an exit the program's answer alone asked for comes before that span is over, and a slow machine only lengthens it |
+| `8b22b8198`: `client` of `chain-run.ts` sends every other caller's `hello` as before | the same commit | read: `isWindow` is true where none is given, which adds no field to the message, and `failsKept` alone gives it | holds |
 
 ## The change against the issue
 
@@ -35,6 +38,7 @@ In the tables below, a command ran in `apps/desktop` of a clone of the branch at
 | `8120f150e`: `changelog.md:3`, `:5` and `:14`, the sentences that changed | `apps/desktop/src/daemon/daemon-clients.ts`, `busy` and `checkIdle`, and `apps/desktop/src/daemon/pull-request-watch.ts`, `watches` and `owesMerge` | holds: a session that works or waits, a pane alive and a chain that goes on keep the daemon, checks and an owed merge do not, and the next daemon's watch reads both from its start |
 | `8120f150e`: the merge of the base | `git merge-tree --write-tree` of its two parents | holds: the merge's tree is git's own |
 | `32da9da7f`: the commit that follows the second block's | `git diff 8120f150e..32da9da7f` outside `agentory/` | holds: one test file, and no file of the app, no document and no line of `changelog.md` |
+| `8b22b8198`: the commits that follow the third block's | `git diff 32da9da7f..8b22b8198` | holds: five test files and the closing records, and no file of the app, no document and no line of `changelog.md` |
 
 ## Notes
 
@@ -53,4 +57,9 @@ Verdict: withheld reason: round 2's claim that a case holds that a merge left to
 ```aicd
 target: 32da9da7f4baf6265dab2a77cd6a8a60048d9b11 against fc2890d8a1d418f678ae67f723b1e73880e5a4b0
 Verdict: withheld reason: five cases the work adds act or read on a deadline shorter than the suite's own 30 s, so each fails on a slow machine with nothing wrong in the app: (1) and (2) `apps/desktop/test/daemon-notices-run.test.ts:352` to `:359` and `:377` to `:385`, where the window leaves before the check's failure is set, and the daemon's 1.5 s to its exit run out before a turn read it; (3) `apps/desktop/test/notice-program.test.ts:75` to `:76`, which waits for process ids of a program that is ended after 1.5 s; (4) `apps/desktop/test/daemon-client.test.ts:85` to `:86`, which reads a file of a script given 5 s to start; (5) `apps/desktop/test/notice-process-app.test.ts:97` to `:107`, whose reads must all come within the 12 s after which the process ends itself; the first four failed with a program of theirs 2 s to 6 s slower and passed so once repaired in a clone, and the fifth failed with its reads 10 s later
+```
+
+```aicd
+target: 8b22b8198080d5d1987d5b058484a2ba4fb85ab9 against fc2890d8a1d418f678ae67f723b1e73880e5a4b0
+Verdict: cleared
 ```

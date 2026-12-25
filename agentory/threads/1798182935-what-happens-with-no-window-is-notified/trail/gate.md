@@ -23,3 +23,11 @@ The run at 32da9da7f4ba skipped no test file whole.
 run: 32da9da7f against fc2890d8a
 plugin: 0.69.2
 ```
+
+The gate at 8b22b8198080 ran the typecheck and 125 test files for the change since its last run at 32da9da7f4ba: passed. The 1-minute load was 96.25 when the run started and 21.44 when it ended, on 10 cores.
+The run at 8b22b8198080 skipped 3 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/role-session-merge.test.ts`, run by `role:run:merge` with `OWLERY_ROLE_RUN=merge`; `apps/desktop/test/role-session-resume.test.ts`, run by `role:refusal:resume` with `OWLERY_ROLE_REFUSAL=resume`; `apps/desktop/test/role-session-run-files.test.ts`, run by `role:run:run-files` with `OWLERY_ROLE_RUN=run-files`.
+
+```aicd
+run: 8b22b8198 against fc2890d8a
+plugin: 0.69.2
+```
