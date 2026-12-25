@@ -115,6 +115,9 @@ describe("headless sessions on a disk nearly full", () => {
   it("starts those that wait before one asked for after them, where the disk was freed and not read since (D3)", async () => {
     const { roleAdapter, starts } = noting();
     const { daemon: d, at, c } = await onDisk(3, { roleAdapter, diskReadMs: 600_000 });
+    // One place, so the second starts only after the first ended.
+    c.send({ type: "setCaps", requestId: 1, agents: 1 });
+    await c.message("done", (m) => m.requestId === 1);
     expect((await d.startRoleSession(1, "Earlier", PROOFER)).state).toBe("queued");
     at.free = 25;
     const later = await d.startRoleSession(1, "Later", PROOFER);

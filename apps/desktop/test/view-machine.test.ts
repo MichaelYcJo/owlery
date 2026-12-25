@@ -146,7 +146,7 @@ describe("the queue of the agents", () => {
     expect([queuedAhead(1, HEADLESS, held), queuedAhead(3, HEADLESS, held)]).toEqual(["disk", null]);
     expect(secondRow(LOGIN, undefined, false, machineAhead(LOGIN, HEADLESS, held))).toEqual({ says: "machine", text: "Waiting for disk space" });
     // The person may have to end the wait for the disk, so it is said before a heavy command that waited first.
-    expect(machineAhead({ ...LOGIN, machineWait: { name: "test", since: 1, ahead: 2 } }, HEADLESS, held)).toBe("disk");
+    expect(machineAhead({ ...LOGIN, machineWait: { name: "test", since: 1, ahead: 2 } }, HEADLESS.map((info) => ({ ...info, queuedAt: 5 })), held)).toBe("disk");
     expect(queueLabel(held)).toBe("Waiting for disk space");
     // The free disk is rounded down, so the foot never says that what is kept free is free.
     const says = 'Waiting for disk space: 9.9 GB of the worktrees\' disk is free, and 10 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.';
