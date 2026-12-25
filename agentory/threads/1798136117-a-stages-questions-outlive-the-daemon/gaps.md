@@ -27,7 +27,8 @@ state: open
 unverified: 4
 item: The promise with a real agent in the running app: a build's crafter asks one question, the daemon is ended once the build's commit stands and is started again, and the ruling's commit follows with no second build session. Its bound is 45 minutes
 answerer: before the preflight: the orchestrator, by the plugin's skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, since the run starts an agent
-state: open
+state: closed
+closure: recorded in `frame/plan.md`: a real crafter's question outlived the daemon's end between its commit and the ruling's, with one ruling and no second build session, in one run
 ```
 
 ## Not done
