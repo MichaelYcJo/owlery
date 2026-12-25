@@ -1,8 +1,8 @@
 // Whether the commits of the default branch that a release's pull request
-// lacks change nothing (issue #1696). Every merge of a release into the
-// default branch leaves a merge commit there that the release's branch never
-// takes, so from the second release on a branch the head lacks commits of its
-// base's tip for good. Git merges two commits by what each changed since the
+// lacks change nothing (issue #1696). A release that a merge commit closed
+// leaves that commit on the default branch, and the release's branch does not
+// take it, so from the second release on that branch the head lacks commits of
+// its base's tip. Git merges two commits by what each changed since the
 // commit they share. Where the tip's tree is that shared commit's tree, the
 // default branch changed nothing since, so the merge has the head's tree, the
 // one the checks ran on, whatever algorithm makes it. A commit made on the
