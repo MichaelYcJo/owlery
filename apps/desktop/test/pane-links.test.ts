@@ -4,7 +4,9 @@
 // link where something stands at it, a worktree's link puts its work
 // item's view in front, a file's link opens in the editor the person chose
 // at the line the pane printed, and a link under the pointer shows a card
-// of what a click does.
+// of what a click does. It also holds how the harness takes the pointer off a
+// link's card (./terminal-pane.ts, `pointAway`) and what a missed link, card or
+// opened address says reached the page (./pointer-notes.ts).
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in. The file counts its panes
 // itself, and loads the page again before its first case, for the reasons
@@ -201,13 +203,10 @@ describe("a terminal pane's basics in the built app", () => {
     return openedLines();
   }
 
-  // The assertions below end their failure with what reached the page since the harness took the pointer off every link (./pointer-notes.ts).
+  // These assertions, and those the cases make in `withNotes`, end their failure with what reached the page since the harness took the pointer off every link (./pointer-notes.ts).
 
   /** Asserts whether the card shows. */
   const expectCard = (shown: boolean, says?: string): Promise<void> => withNotes(app, async () => expect(await app.evaluate<boolean>(CARD_SHOWN), says).toBe(shown));
-
-  /** Asserts what the opener was handed, as `opened` or `openedNoMore` answers it. */
-  const expectOpened = (lines: Promise<string[]>, holds: (lines: ReturnType<typeof expect<string[]>>) => void): Promise<void> => withNotes(app, async () => holds(expect(await lines)));
 
   /** Asserts whether the terminal finds a link at a cell (./terminal-pane.ts, `linkAt`). */
   async function expectLink(found: boolean, ...at: Parameters<typeof linkAt>): Promise<void> {
@@ -222,32 +221,32 @@ describe("a terminal pane's basics in the built app", () => {
 
   it("opens a link a pane printed in the system's opener, at a click with the Command key held", async () => {
     const own = await app.evaluate<string>("location.href");
-    await expectOpened(opened(0), (lines) => lines.toEqual([]));
+    await withNotes(app, async () => expect(await opened(0)).toEqual([]));
     await clickLink(0, COMMAND);
-    await expectOpened(openedNoMore(1), (lines) => lines.toEqual([PRINTED]));
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
     expect(await app.pages()).toEqual([own]);
   });
 
   it("opens nothing at a click on a link without the Command key", async () => {
     await clickLink(0, 0);
     await clickLink(0, SHIFT);
-    await expectOpened(openedNoMore(1), (lines) => lines.toEqual([PRINTED]));
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
   });
 
   it("opens a link that a name carries under the same rule, and asks nothing", async () => {
     // The terminal's own way with such a link is the browser's question. Should it ask, the answer is no and the case says so.
     await app.evaluate(`void (window.confirm = () => { window.__asked = true; return false; })`);
     await clickLink(1, 0);
-    await expectOpened(openedNoMore(1), (lines) => lines.toEqual([PRINTED]));
+    await withNotes(app, async () => expect(await openedNoMore(1)).toEqual([PRINTED]));
     await clickLink(1, COMMAND);
-    await expectOpened(openedNoMore(2), (lines) => lines.toEqual([PRINTED, NAMED]));
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual([PRINTED, NAMED]));
     expect(await app.evaluate<boolean>("window.__asked === undefined")).toBe(true);
     expect(await app.pages()).toHaveLength(1);
   });
 
   it("shows a card under a link the pointer rests on, with what a click does, and copies the address from its row", async () => {
     const before = [PRINTED, NAMED];
-    await expectOpened(opened(2), (lines) => lines.toEqual(before));
+    await withNotes(app, async () => expect(await opened(2)).toEqual(before));
     // The clipboard of an app started in the background is its own, and starts empty.
     expect(await clipboard()).toBe("");
     await pointAway();
@@ -289,7 +288,7 @@ describe("a terminal pane's basics in the built app", () => {
     expect(await clipboard()).toBe(NAMED);
     // The press took nothing from the terminal, and opened nothing.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
-    await expectOpened(openedNoMore(2), (lines) => lines.toEqual(before));
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual(before));
 
     // The pointer goes from the link onto the card, and the card stays under it.
     await restOn(9, 0);
@@ -340,7 +339,7 @@ describe("a terminal pane's basics in the built app", () => {
     await expectCard(false);
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
-    await expectOpened(openedNoMore(2), (lines) => lines.toEqual(before));
+    await withNotes(app, async () => expect(await openedNoMore(2)).toEqual(before));
   });
 
   /** Has the card stand at least so tall and so wide while `act` runs, its own width where none is given, with its own size back however that ends. */
@@ -485,7 +484,7 @@ describe("a terminal pane's basics in the built app", () => {
 
   it("names what came before a click, after the pointer left the link again, in the message of a missed address", async () => {
     await clickLink(0, 0);
-    await expect(expectOpened(opened(0), (lines) => lines.toEqual(["no address"]))).rejects.toThrow(/^expected .*; at \d+ ms a link came under the pointer; .*; at \d+ ms the link under the pointer went/s);
+    await expect(withNotes(app, async () => expect(await opened(0)).toEqual(["no address"]))).rejects.toThrow(/^expected .*; at \d+ ms a link came under the pointer; .*; at \d+ ms the link under the pointer went/s);
   });
 
   it("names a card that showed and went, the page's visibility, a move made in the page, and output and a replay for the pane in front", async () => {
@@ -568,24 +567,24 @@ describe("a terminal pane's basics in the built app", () => {
     const file = join(await worktreeInFront(), PRINTED_PATH);
     const before = await opened(2);
     await clickLink(2, COMMAND | SHIFT);
-    await expectOpened(opened(3), (lines) => lines.toEqual([...before, file]));
+    await withNotes(app, async () => expect(await opened(3)).toEqual([...before, file]));
     await clickLink(2, 0);
     await clickLink(2, SHIFT);
-    await expectOpened(openedNoMore(3), (lines) => lines.toEqual([...before, file]));
+    await withNotes(app, async () => expect(await openedNoMore(3)).toEqual([...before, file]));
     // The second row of the path that wraps is the same link.
     await clickLink(5, COMMAND | SHIFT, 3);
-    await expectOpened(opened(4), (lines) => lines.toEqual([...before, file, wrapped]));
+    await withNotes(app, async () => expect(await opened(4)).toEqual([...before, file, wrapped]));
 
     await restOn(9, 3);
     expect(await card()).toEqual({ title: file, rows: FILE_ROWS });
     await pressCardRow(FILE_ROWS.length - 1);
     await expectCard(false);
     expect(await clipboard()).toBe(file);
-    await expectOpened(openedNoMore(4), (lines) => lines.toHaveLength(4));
+    await withNotes(app, async () => expect(await openedNoMore(4)).toHaveLength(4));
     await restOn(9, 2);
     await pressCardRow(FILE_ROWS.length - 2);
     await expectCard(false);
-    await expectOpened(openedNoMore(5), (lines) => lines.toEqual([...before, file, wrapped, file]));
+    await withNotes(app, async () => expect(await openedNoMore(5)).toEqual([...before, file, wrapped, file]));
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
 
     // A card that would pass the window's right edge is moved to stand inside it.
@@ -685,23 +684,23 @@ describe("a terminal pane's basics in the built app", () => {
     const before = await opened(5);
     await clickLink(2, COMMAND);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the click");
-    await expectOpened(openedNoMore(before.length), (lines) => lines.toEqual(before));
+    await withNotes(app, async () => expect(await openedNoMore(before.length)).toEqual(before));
 
     await viewOf("Korean input");
     await clickLink(2, COMMAND | SHIFT);
-    await expectOpened(opened(before.length + 1), (lines) => lines.toEqual([...before, second]));
+    await withNotes(app, async () => expect(await opened(before.length + 1)).toEqual([...before, second]));
     expect(await app.evaluate<string>(`document.getElementById("view-title").textContent`)).toBe("Korean input");
     // The row of the card does what the click it names does.
     await restOn(9, 2);
     await pressCardRow(0);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the card's row");
-    await expectOpened(openedNoMore(before.length + 1), (lines) => lines.toHaveLength(before.length + 1));
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 1)).toHaveLength(before.length + 1));
     await viewOf("Korean input");
     await restOn(9, 2);
     await pressCardRow(1);
-    await expectOpened(opened(before.length + 2), (lines) => lines.toEqual([...before, second, second]));
+    await withNotes(app, async () => expect(await opened(before.length + 2)).toEqual([...before, second, second]));
     await clickLink(ownRow, COMMAND);
-    await expectOpened(openedNoMore(before.length + 3), (lines) => lines.toEqual([...before, second, second, first]));
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 3)).toEqual([...before, second, second, first]));
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
@@ -743,7 +742,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.click("#app-settings-cancel");
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
     expect(keptEditor()).toBeNull();
-    await expectOpened(openedNoMore(before.length), (lines) => lines.toEqual(before));
+    await withNotes(app, async () => expect(await openedNoMore(before.length)).toEqual(before));
 
     // A Save that names an editor keeps it and opens the file, at its line and its column, in the stand-in the start runs in the editor's place.
     const chosen = EDITORS.at(-1) ?? "";
@@ -751,11 +750,11 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(SETTINGS_OPEN, "the Settings dialog, at the click again");
     await saveEditor(chosen);
     expect(keptEditor()).toEqual({ editor: chosen });
-    await expectOpened(opened(before.length + 1), (lines) => lines.toEqual([...before, `${file}:12:5`]));
+    await withNotes(app, async () => expect(await opened(before.length + 1)).toEqual([...before, `${file}:12:5`]));
     // The next click opens the file and asks nothing.
     await clickLink(2, COMMAND);
     expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(false);
-    await expectOpened(opened(before.length + 2), (lines) => lines.toEqual([...before, `${file}:12:5`, `${file}:12:5`]));
+    await withNotes(app, async () => expect(await opened(before.length + 2)).toEqual([...before, `${file}:12:5`, `${file}:12:5`]));
     await restOn(9, 2);
     expect(await card()).toEqual({
       title: file,
@@ -766,9 +765,9 @@ describe("a terminal pane's basics in the built app", () => {
       ],
     });
     await pressCardRow(0);
-    await expectOpened(opened(before.length + 3), (lines) => lines.toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`]));
+    await withNotes(app, async () => expect(await opened(before.length + 3)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`]));
     await clickLink(2, COMMAND | SHIFT);
-    await expectOpened(opened(before.length + 4), (lines) => lines.toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file]));
+    await withNotes(app, async () => expect(await opened(before.length + 4)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file]));
 
     // "Settings…" of the application menu opens the dialog on the choice kept. A Save of Finder gives the file a path's card and clicks.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
@@ -776,7 +775,7 @@ describe("a terminal pane's basics in the built app", () => {
     expect(await editorField()).toBe(chosen);
     await saveEditor("finder");
     expect(keptEditor()).toEqual({ editor: "finder" });
-    await expectOpened(openedNoMore(before.length + 4), (lines) => lines.toHaveLength(before.length + 4));
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 4)).toHaveLength(before.length + 4));
     await restOn(9, 2);
     expect(await card()).toEqual({
       title: file,
@@ -787,7 +786,7 @@ describe("a terminal pane's basics in the built app", () => {
     });
     await pointAway();
     await clickLink(2, COMMAND);
-    await expectOpened(openedNoMore(before.length + 5), (lines) => lines.toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]));
+    await withNotes(app, async () => expect(await openedNoMore(before.length + 5)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]));
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");

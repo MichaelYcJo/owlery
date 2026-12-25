@@ -38,7 +38,7 @@ interface Notes {
 /** The window's global that holds the notes. */
 const NOTES = "window.__pointerNotes";
 
-/** The page's script that has it keep notes, once in each page. Its listeners take each event at the window, before any part of the page does, and it tells the output of a pane as the page reads the daemon's message. */
+/** The page's script that has it keep notes, once in each page. Its listeners take an event in the capture phase, and it notes a pane's output as the page reads the daemon's message. */
 const KEEP = `(() => {
   if (${NOTES} !== undefined) return;
   const notes = (${NOTES} = { began: performance.now(), leaving: true, sent: 0, list: [] });
