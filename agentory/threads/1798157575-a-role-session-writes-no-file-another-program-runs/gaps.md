@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of the desktop app over this work item's changes, its four phases'
 answerer: the broad run: the orchestrator, after the rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd

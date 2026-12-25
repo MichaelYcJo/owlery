@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the repository-wide lint and the typecheck over phase 1
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd
@@ -21,14 +22,16 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal` at `de194b95c`: wi
 unverified: 3
 item: The whole suite, the repository-wide lint and the typecheck over phase 2
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ```aicd
 unverified: 4
 item: The whole suite, the repository-wide lint and the typecheck over phase 3
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done

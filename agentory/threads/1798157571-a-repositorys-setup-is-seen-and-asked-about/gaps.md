@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of the desktop app, the test files that read the change of phases 1 and 2 through the protocol alone among them, the repository-wide lint and the typecheck of the other packages
 answerer: the broad run: phases 1 and 2 ran the files that name the setup, the keeper, the repositories' store or the changed dialogs
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done

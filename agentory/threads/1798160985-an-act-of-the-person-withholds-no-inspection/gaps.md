@@ -14,7 +14,8 @@ closure: recorded in `frame/plan.md`: the built app with real sessions at `7f107
 unverified: 2
 item: the suite, the repository-wide lint and the typecheck, with the test files that read a changed path beyond those trail/phases/phase-1.md names as run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done

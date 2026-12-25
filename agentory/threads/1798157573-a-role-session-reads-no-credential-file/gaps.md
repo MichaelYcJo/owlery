@@ -6,7 +6,8 @@
 unverified: 1
 item: The desktop suite whole over the finished build
 answerer: the broad run: each phase ran the test files it changed and those that read the launch, the head, the grants and the bundle
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at the commit it names, and it runs the suite, the lint and the typecheck
 ```
 
 ## Not done
