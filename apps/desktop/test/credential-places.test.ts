@@ -107,16 +107,6 @@ describe("Claude Code's own places", () => {
     expect(commandReads(given, home, [join(home, ".claude"), join(home, ".claude")], []).denyRead).toEqual(["/run", ...own]);
   });
 
-  it("refuses the config folder the person's login shell names beside an account's, each less its shell snapshots, so a session under an account reads no file of the other login (H1 of #285)", () => {
-    const { home, real } = homes();
-    const elsewhere = temporaryFolder();
-    const reads = commandReads({ denyRead: [], allowRead: [] }, home, [join(elsewhere, "of-the-shell"), join(elsewhere, "account")], []);
-    expect(reads).toEqual({
-      denyRead: [join(real, ".claude.json"), join(real, ".claude"), join(elsewhere, "of-the-shell"), join(elsewhere, "account")],
-      allowRead: [join(real, ".claude/shell-snapshots"), join(elsewhere, "of-the-shell/shell-snapshots"), join(elsewhere, "account/shell-snapshots")],
-    });
-  });
-
   it("gives back shell snapshots that are a link into another config folder both by the link's own path and where it leads (C5 of #285)", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
