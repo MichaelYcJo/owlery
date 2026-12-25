@@ -187,6 +187,9 @@ describe("telling what a cut stage left (#2031)", () => {
     on.chains.set(1, null);
     expect(await asked).toBeNull();
     untouched(on);
+    // A stage's act holds the worktree's turn, and the merge itself says that the chain runs.
+    void on.word.inWorktree(on.repo, () => new Promise<void>(() => {}));
+    expect(await on.merge()).toBeNull();
   });
 
   it("tells it once for two askers at once, and once where a daemon ended before the commit or before it let go of the read (T11)", async () => {

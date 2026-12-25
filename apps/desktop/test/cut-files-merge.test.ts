@@ -64,29 +64,31 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     const started = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
     const c = await client(started, cleanups);
     await c.message("ready");
-    const held = (): string | undefined => c.workItem(item.id)?.pullRequest?.held ?? undefined;
+    /** The sentences the pull request said its merge was held with, in every list the daemon sent, since a later read of the watch says anew what then holds it. */
+    const said = (): string[] => c.messages.flatMap((message) => (message.type === "inbox" || message.type === "ready" ? message.workItems.filter(({ id }) => id === item.id).flatMap(({ pullRequest }) => pullRequest?.held ?? []) : []));
+    const says = (sentence: string) => c.until(() => (said().includes(sentence) ? true : undefined));
     const merges = (): string[] => stood.gh.calls().filter((call) => call.includes(` pr merge ${urlOf(item.id)} `));
-    return { ...stood, c, item, from, held, merges };
+    return { ...stood, c, item, from, says, said, merges };
   }
 
   it("asks no merge at the read that finds it owed: it commits the heavy decision, and the pull request says that the merge waits because of it (T7)", async () => {
     const w = await watched();
-    await w.c.until(() => (w.held() === undefined ? undefined : true));
-    expect([w.held(), w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([RECORDED, [], { decided: [TASKS], commits: [TOLD] }, false]);
+    await w.says(RECORDED);
+    expect([w.said()[0], w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([RECORDED, [], { decided: [TASKS], commits: [TOLD] }, false]);
     await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
-    // GitHub's head follows the branch's in the stand-in, and no inspection is cleared there, so the next read asks no merge either.
+    // The commit moved the head, where no inspection is cleared, so the read after that asks no merge either.
     await w.c.asked({ type: "readLists", requestId: 9 });
-    await w.c.until(() => (w.held() === RECORDED ? undefined : true));
+    await w.says("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
     expect([w.merges(), told(w.item, w.from).commits]).toEqual([[], [TOLD]]);
   });
 
   it("writes nothing and says why while the worktree stands on another branch, and tells it at the read after that (T9)", async () => {
     const w = await watched(({ worktree }) => void git(worktree, "checkout", "--quiet", "--detach"));
-    await w.c.until(() => (w.held() === undefined ? undefined : true));
-    expect([w.held(), w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([OFF_BRANCH(w.item.branch ?? ""), [], { decided: [], commits: [] }, true]);
+    await w.says(OFF_BRANCH(w.item.branch ?? ""));
+    expect([w.said()[0], w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([OFF_BRANCH(w.item.branch ?? ""), [], { decided: [], commits: [] }, true]);
     git(w.item.worktree, "checkout", "--quiet", w.item.branch ?? "");
     await w.c.asked({ type: "readLists", requestId: 9 });
-    await w.c.until(() => (w.held() === RECORDED ? true : undefined));
+    await w.says(RECORDED);
     expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [TOLD] }]);
   });
 });
