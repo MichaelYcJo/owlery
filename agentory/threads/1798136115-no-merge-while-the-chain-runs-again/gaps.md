@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: T3: ten hosted unit jobs in a row pass chain-pull-request.test.ts
 answerer: before the preflight: the orchestrator, which pushes the probe branch as the Verified by cell of phase 2 in frame/plan.md states, once the rounds have settled (skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path)
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run test:unit --shard=1/3` at `e167b8e497b4996df4b7a69a160573bafbedb5a2`: ten jobs of GitHub's macOS runner, in run 51673395098 of a probe branch that adds one workflow file to this commit; each job's log shows the file's 31 cases passed, and no job that ran failed. GitHub gave seven starts no runner, and those jobs were started again
 ```
 
 ## Not done
