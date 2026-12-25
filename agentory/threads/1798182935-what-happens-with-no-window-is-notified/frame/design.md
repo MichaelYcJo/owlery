@@ -48,7 +48,7 @@ In N1 to N12 the notice process is a program that stands in for it (H3) and writ
 | N5 a way back's end | Given a way back whose end one of the two told, when the other sees the line come from the cleared inspection again at the same cleared commit, then neither tells it again | a daemon case each way |
 | N6 muted | Given a muted work item, then none of its events is handed on. A request is told of while one of its work items is not muted, as today. An archived work item is told of by none | cases of the comparison and one daemon case |
 | N7 the first lists | Given a daemon that just started, then what its first lists hold is told by none, as a window's first lists are | a daemon case |
-| N8 a burst | Given notices that come within 5 s of the first, then they are handed on together. Up to three are each a notification. More are one, titled "Owlery", that says how many things happened and in how many work items, and opens the window. After notices were handed on, the next go 60 s later at the soonest | daemon cases with a clock of their own |
+| N8 a burst | Given notices that come within 5 s of the first, then they are handed on together. Up to three are each a notification. More are one for each work item, titled by it, that says its first notice's words and how many more came, and opens that work item. A notice that tells of no single work item stays alone. Where more than three are left, one titled "Owlery" goes in their place, which says how many things happened and in how many work items, and opens the window. After notices were handed on, the next go 60 s later at the soonest | daemon cases with a clock of their own |
 | N9 a window connects while notices gather | Given gathered notices, when a window connects, then its `ready` carries them and the window raises them, by the rule of N8, and the daemon hands on none of them. A client that is no window (H6) is given none and changes nothing here | daemon cases, and a case in the built app |
 | N10 the daemon ends | Given gathered notices, when the daemon ends because it has nothing left to do, then they are handed on before it ends. Where a person or the system ends it, they are dropped | a daemon case for each |
 | N11 the notice process fails | Given that it cannot start, does not answer within 15 s, or answers that macOS refused, then the log holds one line with why and no title or body, a process still there is ended, the notices are not tried again, and nothing else of the daemon waits for it | daemon cases |
@@ -91,7 +91,7 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
 - add
   file: docs/architecture.md
   section: Screen framework: Electron
-  to: **What happens while no window is connected is notified by the daemon, once, under Owlery's own name.** The window and the daemon decide by one rule what a person is told, so a kind of event added to it is told by both, and a muted work item by neither. The daemon starts the app's own program for a moment, with no window, since macOS shows a notification under the name of the program that hands it over. That process ends once macOS has the notification, so nothing stays in memory for it. The daemon holds only what the rule compares between two lists. A window that connects raises nothing that was already told. Notices that come close together are told together, and a burst is told as one notification that counts it. A click opens Owlery at the work item. macOS asks the person for the permission at the app's start. A start with `OWLERY_BACKGROUND=1` asks for none, and neither it nor the daemon it starts shows a notification.
+  to: **What happens while no window is connected is notified by the daemon, once, under Owlery's own name.** The window and the daemon decide by one rule what a person is told, so a kind of event added to it is told by both, and a muted work item by neither. The daemon starts the app's own program for a moment, with no window, since macOS shows a notification under the name of the program that hands it over. That process ends once macOS has the notification, so nothing stays in memory for it. The daemon holds only what the rule compares between two lists. A window that connects raises nothing that was already told. Notices that come close together are told together. Where more than three come, those of one work item are told as one notification that names the first and counts the rest, and a burst over more than three work items is told as one notification that counts it. A click opens Owlery at the work item. macOS asks the person for the permission at the app's start. A start with `OWLERY_BACKGROUND=1` asks for none, and neither it nor the daemon it starts shows a notification.
     check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts apps/desktop/test/notice-process-app.test.ts
 - change
   file: docs/architecture.ko.md
@@ -101,8 +101,18 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
 - add
   file: docs/architecture.ko.md
   section: 화면 프레임워크: Electron
-  to: **연결된 창이 없는 동안 일어난 일은 데몬이 Owlery의 이름으로 한 번 알립니다.** 무엇을 알릴지는 창과 데몬이 규칙 하나로 정합니다. 그래서 그 규칙에 더한 종류는 둘 다 알리고, 알림을 끈 작업은 둘 다 알리지 않습니다. macOS는 알림을 넘긴 프로그램의 이름으로 알림을 보여 주므로, 데몬은 앱 자신의 프로그램을 창 없이 잠깐 띄웁니다. 그 프로세스는 macOS가 알림을 받으면 끝나고, 알림 때문에 메모리에 남아 있지 않습니다. 데몬은 규칙이 두 목록 사이에서 견주는 것만 지닙니다. 나중에 연결된 창은 이미 알린 일을 다시 알리지 않습니다. 가까이 붙어 일어난 일은 함께 알리고, 한꺼번에 몰리면 몇 건인지 세는 알림 하나로 알립니다. 알림을 누르면 Owlery가 그 작업을 엽니다. 알림 권한은 앱이 시작할 때 macOS가 사람에게 묻습니다. `OWLERY_BACKGROUND=1`로 띄운 앱은 권한을 묻지 않고, 그 앱도 그 앱이 띄운 데몬도 알림을 보여 주지 않습니다.
+  to: **연결된 창이 없는 동안 일어난 일은 데몬이 Owlery의 이름으로 한 번 알립니다.** 무엇을 알릴지는 창과 데몬이 규칙 하나로 정합니다. 그래서 그 규칙에 더한 종류는 둘 다 알리고, 알림을 끈 작업은 둘 다 알리지 않습니다. macOS는 알림을 넘긴 프로그램의 이름으로 알림을 보여 주므로, 데몬은 앱 자신의 프로그램을 창 없이 잠깐 띄웁니다. 그 프로세스는 macOS가 알림을 받으면 끝나고, 알림 때문에 메모리에 남아 있지 않습니다. 데몬은 규칙이 두 목록 사이에서 견주는 것만 지닙니다. 나중에 연결된 창은 이미 알린 일을 다시 알리지 않습니다. 가까이 붙어 일어난 일은 함께 알립니다. 셋보다 많으면 한 작업의 일은 첫 일을 말하고 나머지를 세는 알림 하나로 알리고, 셋보다 많은 작업에 걸쳐 몰리면 몇 건인지 세는 알림 하나로 알립니다. 알림을 누르면 Owlery가 그 작업을 엽니다. 알림 권한은 앱이 시작할 때 macOS가 사람에게 묻습니다. `OWLERY_BACKGROUND=1`로 띄운 앱은 권한을 묻지 않고, 그 앱도 그 앱이 띄운 데몬도 알림을 보여 주지 않습니다.
     check: apps/desktop/test/notices.test.ts apps/desktop/test/daemon-notices.test.ts apps/desktop/test/notice-process.test.ts apps/desktop/test/notice-click.test.ts apps/desktop/test/notice-process-app.test.ts
+- change
+  file: docs/product.md
+  section: The inspection
+  from: A failure that the window finds as it connects raises none, and the line says it.
+  to: A failure told before a window connects raises none in that window, and the line says it.
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 창이 연결될 때 이미 있던 실패는 알리지 않고 줄이 말합니다.
+  to: 창이 연결되기 전에 알린 실패는 그 창이 다시 알리지 않고 줄이 말합니다.
 
 ## Statements of a rewritten fact
 
