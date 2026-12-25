@@ -136,7 +136,7 @@ export async function cutEntry(cut: Pick<ChainStage, "kind" | "round" | "started
   return { ...entry, usage: cutUsage(logged, earlier), account: session.account, session: session.id, resumed: earlier.length === 0 ? null : session.id };
 }
 
-/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps neither its process id nor its session (`bare`, `daemon-chain-start.ts#withoutLive`): null where the stage stored neither, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
+/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps neither its process id nor its session (`bare`, `daemon-chain-start.ts#withoutProcess`): null where the stage stored neither, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
 export function withoutCutLive(chain: Chain | null | undefined, cut: ChainStage, bare: (stage: ChainStage) => ChainStage): Chain | null {
   if ((cut.pid === undefined && cut.session === undefined) || !chain) return null;
   return { ...chain, stages: chain.stages.map((each) => (each === cut ? bare(cut) : each)) };

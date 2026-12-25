@@ -79,9 +79,13 @@ describe("the picks", () => {
 
 describe("the plan and the answers", () => {
   it("says the branch it cuts or takes, the milestone it makes or takes, the setup, the plan's refusal, and the wait for a plan of the version typed", () => {
-    expect(planSays(READY)).toBe('Cuts release/v0.8.0 on origin from main. Makes the milestone "release: 0.8.0". Each work item copies the ignored files .worktreeinclude names from the main checkout. Each work item then runs: pnpm install');
+    expect(planSays(READY)).toBe(`Cuts release/v0.8.0 on origin from main. Makes the milestone "release: 0.8.0". Each work item copies the ignored files the setup names from the main checkout. Each work item then runs the repository's setup command: pnpm install`);
     expect(planSays({ ...READY, plan: { version: "0.8.0", answer: { ...PLAN, branchStands: true, milestoneStands: true, setupCommand: null, includes: false } } })).toBe('Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description.');
     expect(planSays({ ...READY, plan: { version: "0.8.0", answer: { error: "The repository has no remote" } } })).toBe("The repository has no remote");
+    // An unapproved command is said once for the release, and no work item is said to run it.
+    const unapproved = planSays({ ...READY, plan: { version: "0.8.0", answer: { ...PLAN, setupCommandFrom: "unapproved" } } });
+    expect(unapproved.split("The repository's setup command runs in no work item of the release, since you have not approved it, and the repository's settings approve it: pnpm install")).toHaveLength(2);
+    expect(unapproved).not.toContain("then runs");
     expect(planSays({ ...READY, version: "0.9.0" })).toBe("Asking what the release takes…");
     expect(planSays({ ...READY, version: " " })).toBe("");
   });
@@ -273,7 +277,7 @@ describe("the repository's releases", () => {
     const stopped = [release(8, { version: "0.8.0", branch: "release/v0.8.0", stopped: { step: "hand-over", says: "The daemon ended." } }), release(9, { stopped: { step: "push", says: "rejected" } })];
     const [eight, nine] = releaseRows(stopped, REPO, READY);
     expect(eight).toMatchObject({ continues: true, planned: planSays(READY), sends: true });
-    expect(eight?.planned).toContain("Each work item then runs: pnpm install");
+    expect(eight?.planned).toContain("Each work item then runs the repository's setup command: pnpm install");
     expect(nine).toMatchObject({ continues: true, planned: "", sends: false });
     expect(releaseRows(stopped, REPO, { ...READY, version: " 0.8.0 " })[0]).toMatchObject({ planned: planSays(READY), sends: true });
     expect(releaseRows(stopped, REPO, { ...READY, plan: null })[0]).toMatchObject({ planned: "Asking what the release takes…", sends: false });
@@ -330,10 +334,11 @@ describe("the repository's releases", () => {
     it("says what a hand-over's work item copies and runs from the plan the dialog asked, while it asks, or the plan's refusal, and sends the issue with the setup command shown only once the plan answered with no refusal (W1, W2)", () => {
       expect(handOverSays(null)).toBe("Asking what a hand-over's work item runs…");
       expect(handOverSays({ error: "The repository has no remote" })).toBe("The repository has no remote");
-      expect(handOverSays(PLAN)).toBe("A hand-over's work item copies the ignored files .worktreeinclude names from the main checkout, then runs: pnpm install");
-      expect(handOverSays({ ...PLAN, includes: false, setupCommand: " make setup\n" })).toBe("A hand-over's work item copies no ignored file, then runs: make setup");
-      expect(handOverSays({ ...PLAN, setupCommand: null })).toBe("A hand-over's work item copies the ignored files .worktreeinclude names from the main checkout and runs no setup command.");
+      expect(handOverSays(PLAN)).toBe("A hand-over's work item copies the ignored files the setup names from the main checkout, then runs the repository's setup command: pnpm install");
+      expect(handOverSays({ ...PLAN, includes: false, setupCommand: " make setup\n" })).toBe("A hand-over's work item copies no ignored file, then runs the repository's setup command: make setup");
+      expect(handOverSays({ ...PLAN, setupCommand: null })).toBe("A hand-over's work item copies the ignored files the setup names from the main checkout and runs no setup command.");
       expect(handOverSays({ ...PLAN, includes: false, setupCommand: null })).toBe("A hand-over's work item copies no ignored file and runs no setup command.");
+      expect(handOverSays({ ...PLAN, setupCommandFrom: "unapproved" })).toBe("A hand-over's work item copies the ignored files the setup names from the main checkout. Its setup command does not run, since you have not approved it, and the repository's settings approve it: pnpm install");
       expect(takeOnOf(OPENED, 1, 11)).toBeNull();
       expect(takeOnOf({ ...OPENED, setup: { error: "no remote" } }, 1, 11)).toBeNull();
       expect(takeOnOf({ ...OPENED, setup: PLAN }, 1, 11)).toEqual({ release: 1, issues: [11], setupCommand: "pnpm install" });

@@ -283,8 +283,6 @@ export const settleSays = {
   changesHeld: (number: number, authors: readonly (string | null)[]): string => `Owlery holds the merge of the settle's pull request #${String(number)} ${changesStandSays(authors)}, and your own merge of the pull request on GitHub goes over ${authors.length > 1 ? "them" : "it"}.`,
   /** Owlery merged the settle's pull request into the release's branch `branch` at this read, and the next read of the close fetches the tip that merge made (#1107's A9). */
   merged: (number: number, branch: string): string => `Owlery merged the settle's pull request #${String(number)} into ${codeSpan(branch)}, and the close goes on at its next read.`,
-  /** GitHub took Owlery's merge of the settle's pull request and does not read it merged after, so the next read judges it again. */
-  unmerged: (number: number): string => `GitHub does not read the settle's pull request #${String(number)} as merged after Owlery's merge, so the close reads it again.`,
   /** The settle's pull request of the tip was closed without a merge, so no other opens for that tip (A11). */
   closed: (number: number): string => `The settle's pull request #${String(number)} was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.`,
   /**

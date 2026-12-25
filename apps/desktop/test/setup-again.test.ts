@@ -33,7 +33,7 @@ describe("a run again of a setup", () => {
     for (const earlier of [{ state: "succeeded" as const }, { state: "failed" as const }, null, undefined]) expect(outcome(() => checkSetupNotRunning(4, earlier)), JSON.stringify(earlier)).toBeUndefined();
   });
 
-  it("names the repository that names no setup, with both files it reads", () => {
-    expect(noSetupSays("/work/project")).toBe("/work/project names no setup: it holds neither .worktreeinclude nor .worktreesetup.");
+  it("names the repository that has no setup, with both files it reads and the person's own", () => {
+    expect(noSetupSays("/work/project")).toBe("/work/project has no setup: it holds neither .worktreeinclude nor .worktreesetup, and you set none of your own in its settings.");
   });
 });
