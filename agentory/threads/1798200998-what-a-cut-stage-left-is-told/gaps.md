@@ -24,6 +24,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 4
+item: T2 once more, since the act that tells what a cut stage left changed after the run row 1 records: `pnpm --filter @owlery/desktop run role:run:run-files`, whose second case has a real session cut and the next daemon record the decision before round 1
+answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; the run's bound is 45 minutes, as `frame/plan.md` *Phases* states it
+state: open
+```
+
 ## Not done
 
 nothing

@@ -15,9 +15,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { ENV_HEAVY } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, untold } from "../src/daemon/cut-stage-files";
+import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
-import { addedBlocks, readDecisionRecord, withDecision, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
+import { addedBlocks, readDecisionRecord, withDecision, withNoBatch, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
@@ -205,6 +205,8 @@ describe("telling what a cut stage left (#2031)", () => {
     expect(await on.merge()).toMatch(/^Owlery wrote what a stage whose commit still waits decided, asked or left to you, and git did not commit it: .*the hook refuses, so it did not merge the pull request\. Read it among the work item's decisions, questions and steps\.$/u);
     const { decisions, steps, stageQuestions } = readDecisionRecord(readFileSync(join(on.repo, DECISIONS), "utf8"));
     expect([decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, does }) => [id, does]), stageQuestions.map(({ id, asks }) => [id, asks])]).toEqual([[[1, "The person's."], [2, MCP], [3, "A file runs."]], [[4, "Publish."]], [[5, "Which?"]]]);
+    // A batch with no question tells the person nothing.
+    expect(unrecorded("", addedBlocks("", withNoBatch("", "Nothing was asked.")))).toEqual([]);
     const read = readKept(on.runDir, 1);
     expect([read.is === "kept" && read.kept.blocks.map(({ id }) => id), on.kept(), await on.merge()]).toEqual([[3, 4, 5], "none", null]);
     // Of a daemon that ended between the write and the commit the read stands too, and the merge has them committed.
@@ -225,6 +227,11 @@ describe("telling what a cut stage left (#2031)", () => {
     const named = "`vendor/x` did not stand in the worktree when the chain's stage began, and `own` changed in the worktree since the chain's stage began";
     expect(await on.merge()).toBe(cannot(`${named}, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved \`own\` and \`vendor/x\` out of the worktree, or deleted \`vendor/x\` where you did not make it. The merge waits until then. What you moved can go back once Owlery has recorded what the stage left`));
     untouched(on);
+    made.plants(on.repo, "vendor/y");
+    made.forgets();
+    expect(await on.merge()).toContain("out of the worktree, or deleted `vendor/x` and `vendor/y` where you did not make them. The merge waits");
+    rmSync(join(on.repo, "vendor", "y"), { recursive: true });
+    made.forgets();
     await expect(on.stage()).rejects.toThrow(`Owlery did not record what a stage that the daemon's end cut left: Owlery ran no git here, since ${named}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped, and continue the chain`);
     untouched(on);
     rmSync(join(on.repo, "vendor"), { recursive: true });
