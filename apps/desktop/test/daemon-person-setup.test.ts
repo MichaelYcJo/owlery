@@ -2,14 +2,14 @@
 // The setup a person sets for a repository of their own (#1094) over a
 // running daemon: their command runs in place of the repository's on each
 // path that begins a setup, under no approval, their patterns join the
-// repository's, only the settings' save sets either, and each is kept with
+// repository's or keep a path from being copied, only the settings' save sets either, and each is kept with
 // the repository, reaches every client and is forgotten with it. No case
 // starts a pane, a pty or an agent (`daemon-setup-cases.ts`). The two texts'
 // joining stands in `person-setup.test.ts`, git's read of the two in
-// `worktree-setup.test.ts`, the ready worktree in
+// `included-paths.test.ts`, the ready worktree in
 // `ready-worktree-person.test.ts`, and a release's setups in
 // `daemon-releases.test.ts`.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
@@ -125,6 +125,32 @@ describe("the setup a person sets for a repository", () => {
     expect([(await planned(c, repo.repo)).includes, await copied()]).toEqual([true, [".env.local"]]);
     await save(c, { patterns: "\n" });
     expect([(await planned(c, repo.repo)).includes, await copied()]).toEqual([false, []]);
+  });
+
+  it("copies a folder the repository names without the file the person leaves out in it, and lists the parts it copied (#2033)", async () => {
+    const repo = repositoryWithCommand();
+    writeFileSync(join(repo.repo, ".gitignore"), ".env\nconfig/\n");
+    git(repo.repo, "commit", "--quiet", "-am", "ignore the config folder too");
+    mkdirSync(join(repo.repo, "config", "deep"), { recursive: true });
+    for (const name of ["dev.env", "prod.env", "deep/a.txt"]) writeFileSync(join(repo.repo, "config", name), `${name}\n`);
+    writeFileSync(join(repo.repo, ".worktreeinclude"), "config/\n.env\n");
+    const { c } = await added(repo);
+    await save(c, { patterns: "!config/prod.env\n!.env\n" });
+    const item = await made(c, repo.repo);
+    expect(item.setup).toMatchObject({ copied: ["config/deep/", "config/dev.env"], copiedCount: 2, failedCopies: [], failure: null });
+    expect(["config/deep/a.txt", "config/dev.env", "config/prod.env", ".env"].map((name) => existsSync(join(item.worktree, name)))).toEqual([true, true, false, false]);
+  });
+
+  it("copies of a folder the repository names, of which git ignores only some files, those files and no other (#2033)", async () => {
+    const repo = repositoryWithCommand();
+    writeFileSync(join(repo.repo, ".gitignore"), "*.key\n");
+    git(repo.repo, "commit", "--quiet", "-am", "ignore the keys");
+    mkdirSync(join(repo.repo, "part"));
+    for (const name of ["a.key", "notes.txt"]) writeFileSync(join(repo.repo, "part", name), `${name}\n`);
+    writeFileSync(join(repo.repo, ".worktreeinclude"), "part/\n");
+    const { c } = await added(repo);
+    const item = await made(c, repo.repo);
+    expect([item.setup?.copied, item.setup?.failure, readdirSync(join(item.worktree, "part"))]).toEqual([["part/a.key"], null, ["a.key"]]);
   });
 
   it("runs the person's command in each work item of a hand-over, at a restore, whose plan and stamp hold it, and in a setup run again (S1)", async () => {

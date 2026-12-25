@@ -22,7 +22,7 @@ import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
-import { stageRulingGrounds, unruledQuestions } from "./chain/stage-questions";
+import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
 import { oneLine, readDecisionRecord, withApplied } from "./decision-record-text";
 import { closingIn } from "./left-steps";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
