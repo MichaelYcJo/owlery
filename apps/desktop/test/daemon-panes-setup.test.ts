@@ -261,7 +261,8 @@ describe("the setup of a new worktree", () => {
     const made = repositoryNaming({ include: ".env\n", command: "true" });
     const { url, c, answer } = await createdIn(made);
     await setupEnded(c);
-    const held = heldGit(made.base, '[ "$1" = check-ignore ]');
+    // The read of the repository's patterns, which every copy with a .worktreeinclude makes before it copies a file.
+    const held = heldGit(made.base, 'case "$*" in *--exclude-from=*) true ;; *) false ;; esac');
     c.send({ type: "runSetup", requestId: 2, workItemId: answer.workItem.id, cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 3, id: answer.workItem.id, running: { panes: [answer.session.id], headless: [] } });

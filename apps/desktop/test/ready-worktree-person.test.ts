@@ -1,16 +1,18 @@
 // layer: process
 // The keeper of ready worktrees (`src/daemon/ready-worktree.ts`) and the setup
 // the person set for the repository (#1094): it runs the person's command
-// under no approval, copies what their patterns match, makes the ready
+// under no approval, copies what their patterns add and nothing they leave out, makes the ready
 // worktree again after a save that changes either, and gives a creation none
 // that was made before the save. Each case gives the keeper a start that runs
 // no process, and runs git in a copy of the file's world
 // (`ready-keeper.ts`). A save sent to a running daemon stands in
 // `daemon-person-setup.test.ts`.
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { walkDigest } from "../src/daemon/ready-made-from";
 import { COMMAND_CHANGED_READY, NO_SETUP_NOW, noSetupSays } from "../src/daemon/ready-worktree";
+import { readKeepings, writeKeepings } from "./ready-file";
 import { COMMAND, keeperCases, linked, reaches, startOf } from "./ready-keeper";
 import { git } from "./repositories";
 
@@ -88,6 +90,41 @@ describe("the keeper of ready worktrees and the setup the person set", () => {
     k.own.now = undefined;
     await k.keeper.refresh(k.repo);
     expect([k.keeper.shown(k.repo)?.why, linked(k.repo)]).toEqual([NO_SETUP_NOW, []]);
+  });
+
+  it("holds no file the person leaves out in a folder the repository names, stays as it is where that file alone changes, and is made again where another of the folder does (#2033)", async () => {
+    const k = await keeperOf();
+    writeFileSync(join(k.repo, ".gitignore"), ".env\nconfig/\n");
+    git(k.repo, "commit", "--quiet", "-am", "ignore the config folder too");
+    mkdirSync(join(k.repo, "config"));
+    for (const name of ["dev.env", "prod.env"]) writeFileSync(join(k.repo, "config", name), `${name}\n`);
+    writeFileSync(join(k.repo, ".worktreeinclude"), "config/\n");
+    k.own.now = { patterns: "!config/prod.env\n" };
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    (await startOf(k.started, 0)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    const first = linked(k.repo)[0]!.folder;
+    expect(readdirSync(join(first, "config"))).toEqual(["dev.env"]);
+    writeFileSync(join(k.repo, "config", "prod.env"), "another secret\n");
+    await k.keeper.refresh(k.repo);
+    expect([k.started.length, linked(k.repo).map(({ folder }) => folder)]).toEqual([1, [first]]);
+    // One an earlier build made with the file in it was made from the folder whole.
+    const file = readKeepings(k.runDir);
+    const kept = file.keepings.get(k.repo)!;
+    await k.keeper.close();
+    writeFileSync(join(first, "config", "prod.env"), "secret\n");
+    writeKeepings(k.runDir, new Map([[k.repo, { ...kept, made: { ...kept.made!, paths: { "config/": await walkDigest(join(k.repo, "config")) } } }]]), file.leaving);
+    const next = k.again();
+    await next.start();
+    expect(await next.take(k.repo, git(k.repo, "rev-parse", "main").trim(), join(k.root, "project", "taken"), COMMAND)).toBeNull();
+    void next.refresh(k.repo);
+    (await startOf(k.started, 1)).exit(0);
+    await reaches(next, k.repo, "ready");
+    const second = linked(k.repo)[0]!.folder;
+    expect([linked(k.repo).length, second === first, readdirSync(join(second, "config"))]).toEqual([1, false, ["dev.env"]]);
+    writeFileSync(join(k.repo, "config", "dev.env"), "changed\n");
+    void next.refresh(k.repo);
+    expect(readFileSync(join((await startOf(k.started, 2)).cwd, "config", "dev.env"), "utf8")).toBe("changed\n");
   });
 
   it("writes the rest of a save before it keeps the switch, keeps the command the save leaves in place of the one shown, and writes nothing where the switch is refused", async () => {

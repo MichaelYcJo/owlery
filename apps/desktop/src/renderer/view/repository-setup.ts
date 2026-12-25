@@ -17,7 +17,7 @@ export interface OwnFields {
 export const OWN_COMMAND_SAYS = "Runs with your rights in each new worktree in place of the repository's setup command, with no question. Leave it empty to use the repository's.";
 
 /** What the settings say under the field "Your files to copy". */
-export const OWN_PATTERNS_SAYS = "One pattern a line, in the syntax of .gitignore, read after the repository's: each ignored file they match is copied too, and one that starts with ! leaves a file out. Owlery keeps your command and your patterns on this Mac and writes neither into the repository.";
+export const OWN_PATTERNS_SAYS = "One pattern a line, in the syntax of .gitignore: each ignored file they match is copied beside the repository's. One that starts with ! keeps a file, or a folder with all it holds, from being copied, also where the repository names the folder it stands in, and a later pattern of yours takes one in again. Owlery keeps your command and your patterns on this Mac and writes neither into the repository.";
 
 /**
  * What the settings say under a field of the person's own setup, `says` with

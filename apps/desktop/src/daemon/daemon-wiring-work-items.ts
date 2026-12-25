@@ -1,5 +1,5 @@
-// The builder of the work items and the repositories: the work items, the
-// archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
+// The builder of the work items and the repositories: the work items, what the
+// clients were told of what holds a person's hand act in them, the archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
 // repository's records, the late reversals, the carry of a reversed decision to an issue, the calls of GitHub of the shared workflows, the
 // creation, the releases, the follow of each open release's milestone, the proposal of a release, the reads from outside
 // and the ledger's export.
@@ -17,6 +17,7 @@ import { DraftsSubject } from "./daemon-drafts";
 import { PublishDraftSubject } from "./daemon-publish-draft";
 import { FailingCasesSubject } from "./daemon-failing-cases";
 import { WorkItemsSubject } from "./daemon-work-items";
+import { HeldTold } from "./held-told";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReleasesSubject } from "./daemon-releases";
@@ -75,6 +76,7 @@ export function wireWorkItems(root: Wiring): void {
     dropCopies: (workItemId) => dropCopies(options.runDir, workItemId),
     keptTexts: (workItemId) => keptTexts(options.runDir, workItemId),
   });
+  parts.heldTold = new HeldTold((held) => parts.workItems.handHeldNow(held));
   parts.archive = new ArchiveSubject(options, {
     store: parts.store,
     archiving: root.archiving,
@@ -178,7 +180,7 @@ export function wireWorkItems(root: Wiring): void {
     record: parts.record,
     repositories: parts.repositories,
     word: parts.word,
-    workItems: { heldMoved: (held) => parts.workItems.heldMoved(held) },
+    heldTold: parts.heldTold,
     lateReversals: parts.lateReversals,
     startRequest: (request) => parts.chainStart.startRequest(request),
     send: (socket, message) => parts.clientsSubject.send(socket, message),

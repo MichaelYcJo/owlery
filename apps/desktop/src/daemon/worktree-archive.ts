@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
-import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
+import { commitRunner, endedAtClose, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
 import { type PersonSetup, newSetup } from "./person-setup";
@@ -36,7 +36,7 @@ import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
-import { gitWith, readSetup } from "./worktree-setup";
+import { readSetup } from "./worktree-setup";
 import { underWay } from "./worktree-stands";
 
 /** The folder of the run folder that holds a store for each work item whose folder an archive removed, named by the work item's id. */

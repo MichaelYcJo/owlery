@@ -4,7 +4,8 @@
 // (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
 // (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
 // program for as long as it runs, so what waits for git needs an end of its
-// own. `execGit` runs one git and gives what `execFile` gives of it.
+// own. `execGit` runs one git and gives what `execFile` gives of it, and
+// `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
 // caller's signal, and says whether git was ended.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
@@ -281,5 +282,16 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
     if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
     if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
     give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
+  });
+}
+
+/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `execGit` states: a git ended at it gives no exit code, and says so as its error output. The reading of the paths to copy (`included-paths.ts`) and the restore of an archive (`worktree-archive.ts`) run it. */
+export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
+      // A code that is no number is the name of why git did not start, which its message says.
+      if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
+      else resolve({ code: error === null ? 0 : error.code, stdout, stderr });
+    });
   });
 }
