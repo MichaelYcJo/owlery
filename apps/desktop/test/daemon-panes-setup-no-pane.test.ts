@@ -31,17 +31,17 @@ describe("the setup of a new worktree", () => {
     return made;
   }
 
-  /** A daemon and a client, and the answer to a creation in the repository that names no kind of pane and carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan. */
+  /** A daemon and a client, and the answer to a creation in the repository that names no kind of pane and carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan, and approves it, which a creation that carries `shown` does not. */
   async function createdIn(made: { repo: string; root: string }, options: Partial<DaemonOptions> = {}, shown?: string | null) {
     const { url, daemon: d } = await daemon({ worktreesRoot: made.root, setupCommandFor, now: () => 1234, ...options });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown, ...(shown === undefined ? { approvesSetup: true } : {}) });
     return { url, d, c, answer: await c.message("workItemCreated", (m) => m.requestId === 1) };
   }
 
   it("runs at a creation no command but the one the creation carries: where .worktreesetup changed after the plan, or the creation carries none, it copies, starts no setup pane and says why", async () => {
-    const changed = ".worktreesetup changed after the setup was shown, so no command ran.";
+    const changed = "The setup's command changed after the setup was shown, so no command ran.";
     const made = repositoryNaming({ include: ".env\n", command: "echo ran > ran.txt" });
     const { url, c, answer } = await createdIn(made, {}, "pnpm install\n");
     expect(answer.workItem.setup).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "echo ran > ran.txt", paneId: null, state: "failed", exitCode: null, failure: changed, startedAt: 1234, endedAt: 1234 });

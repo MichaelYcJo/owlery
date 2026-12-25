@@ -110,7 +110,7 @@ const ROWS: Row[] = [
     },
     refuses: [[3], "3"],
     reads: [{}, { agents: 3 }, { panes: 2, later: "x" }],
-    parts: [1000, null].map((panes) => ({ json: { agents: 3, panes }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, usageHold: null } })),
+    parts: [1000, null].map((panes) => ({ json: { agents: 3, panes }, held: { agents: 3, worktrees: null, panes: null, heavyCommands: null, scrollback: null, diskKeptFree: null, usageHold: null } })),
     words: { what: "the limits you set for this machine", did: "started with none", lost: "no change to the limits" },
   },
   {

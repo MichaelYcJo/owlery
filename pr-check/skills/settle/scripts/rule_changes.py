@@ -4,8 +4,12 @@
 The grammar is `skills/settle/rule-changes.md` *Rule changes*. `GRAMMAR` below is
 the one spelling of its operations in code; the item lines, their fields and
 the no-change block are spelt once in `lib/items.py`. `parse` reads a section
-into operations, refusing at its line any block that does not match whole, and names, without
-refusing it, a line that opens like one of the section's forms and is not it.
+into operations, refusing at its line any operation that does not match
+whole. It reads operations that stand in a code fence as the same operations
+with none, and names a section that holds no operation, such as the table the
+AgenticSeal plugin writes, without refusing it for holding none. It also
+names, without refusing it, a line that opens like one of the section's forms
+and is not it.
 Each operation carries its fields' lines at their lines in the design
 (`Op.lines`), by which `skills/code-review/scripts/chain_check.py` names a
 check line inside a `to` at its line, and `section_lines` finds a
@@ -64,15 +68,30 @@ GRAMMAR = {
 # with `\n` are the value `old`, `new`, `file` or `section` holds.
 Op = collections.namedtuple("Op", "kind file section old new line lines")
 # `ops` is None where the design has no section, and `[]` with no error
-# where it holds the no-change block; `errors` is `[(line, reason)]`;
-# `unread` is `[(line, why)]` for each line that opens like one of the
-# section's forms and is not it, which decides nothing (`parse`).
+# where it holds the no-change block or no operation; `errors` is
+# `[(line, reason)]`; `unread` is `[(line, why)]` for a section that holds no
+# operation, at its heading, and for each line that opens like one of the
+# section's forms and is not it, which decide nothing (`parse`).
 Parsed = collections.namedtuple("Parsed", "ops errors unread")
 # What `parse` says of a heading near `## Rule changes`, at its line.
 NEAR_HEADING = (
     "`{written}` opens like `## {heading}` and is not it, so it is another "
     "section and none of its lines were read; the one heading read is "
     "`## {heading}`, spelt exactly so"
+)
+# What `parse` says of a section that holds no operation, at its heading.
+NO_OPERATION = (
+    "`## Rule changes` holds no operation, so nothing of it was read as one. An "
+    "operation opens with a line `- add`, `- change`, `- remove` or `- nothing` "
+    "of its own. What the section says, such as the table or the sentence the "
+    "AgenticSeal plugin writes, is for the proofer and the settler to read. "
+    "{first}"
+)
+SECOND_SECTION = "a second `## Rule changes`"
+INSIDE_SPAN = (
+    "this line begins inside a code span an earlier line opened, "
+    "and settle would drop it: close each span on the line that "
+    "opens it"
 )
 
 
@@ -138,6 +157,45 @@ def letters(text):
     return re.sub(r"[^a-z]", "", text.casefold())
 
 
+def of_the_markdown(reason):
+    """Whether REASON, an error of `parse`, refuses the Markdown the section
+    stands in and no operation of it: a comment line, a fence that never
+    closes, a code span that crosses lines, or a second section."""
+    f = fields()
+    return reason in (f.COMMENT_LINE, f.UNCLOSED, INSIDE_SPAN, SECOND_SECTION)
+
+
+def without_fences(numbered):
+    """NUMBERED, the section's `[(line number, line)]`, with the two lines of
+    each fence that holds operations taken out.
+
+    Such a fence opens at the start of its line, closes, and its first line of
+    text opens an item. The form shows its examples in fences, and a framer
+    that copies one with its fence wrote operations. One fence is taken at a
+    time and the rest read again, so what is left reads as a section that
+    never held the fences. Where the section ends was read with them in place,
+    so a heading a fence holds ends nothing: it is a line of the section, which
+    the items refuse."""
+    r, item = reader(), grammar().ITEM_RE
+    while True:
+        lines = [line for _, line in numbered]
+        fence = next(
+            (
+                (first, last)
+                for first, last in r.fence_spans(lines)
+                if last is not None
+                and lines[first][:1] in "`~"
+                and item.match(
+                    next((s for s in lines[first + 1 : last] if s.strip()), "")
+                )
+            ),
+            None,
+        )
+        if fence is None:
+            return numbered
+        numbered = [entry for n, entry in enumerate(numbered) if n not in fence]
+
+
 def parse(text, policy_root):
     """The `## Rule changes` section of a design's TEXT, as a `Parsed`; each
     `file` is a `.md` of the directory POLICY_ROOT or of one group directory
@@ -150,18 +208,29 @@ def parse(text, policy_root):
     is read, nothing is refused for it, and it goes to `unread` at its line
     (`NEAR_HEADING`), so the settle reads the design whole. Such a heading
     below level 2 inside the section is a line of the section, refused as
-    the items refuse a line outside them, and is not named. A first
-    line of the section that opens like the no-change block and is not it
-    goes there too (`lib/items.py#unread_block`), beside the refusal
-    the items give it. Whether either meant the form is the judgment of the
-    agent that reads the design."""
+    the items refuse a line outside them where the section holds a line of the
+    form, and is not named.
+
+    Operations in a code fence are read as with none (`without_fences`), each
+    at its own line of TEXT. A section holds no operation where no line of it,
+    in a fence or out of one, is one of the form's: an operation's line in its
+    own spelling, or a line that opens with a field's name, `why` apart. It goes
+    to `unread` at its heading (`NO_OPERATION`), with its first line quoted, and
+    is not refused for holding none, an empty section among them. Any other
+    section is held to the form whole. A section with a comment line, or with a
+    fence that never closes, is refused whatever else it holds, since either
+    hides lines from the reader. In a section that holds an operation, a first line that
+    opens like the no-change block and is not it goes to `unread` too
+    (`lib/items.py#unread_block`), beside the refusal the items give it.
+    Whether any of these meant the form is the judgment of the agent that
+    reads the design."""
     r, g = reader(), grammar()
     lines = blocks().gfm_lines(text)
     marks = headings(lines, comments=False)
     found = [(n, lv) for n, lv, t in marks if lv == 2 and t == HEADING]
     # A section runs to the next heading of level 2 or higher, so a heading
-    # below level 2 inside one is a line of it, read and refused as the
-    # items refuse a line outside them, and not named.
+    # below level 2 inside one is a line of it, read as any other line of the
+    # section is, and not named.
     inside = set()
     for start, _ in found:
         end = next((n for n, lv, _ in marks if n > start and lv <= 2), len(lines))
@@ -178,41 +247,60 @@ def parse(text, policy_root):
     if not found:
         return done(None, [])
     if len(found) > 1:
-        return done([], [(found[1][0] + 1, "a second `## Rule changes`")])
+        return done([], [(found[1][0] + 1, SECOND_SECTION)])
     start = found[0][0]
     end = next((n for n, lv, _ in marks if n > start and lv <= 2), len(lines))
+    # From here on LINES are the section's, below its heading, and `at` gives
+    # the line of TEXT each one is.
+    numbered = without_fences(list(enumerate(lines, 1))[start + 1 : end])
+    at = [no for no, _ in numbered]
+    lines = [line for _, line in numbered]
     live = [flag for _, flag in r.live_lines(lines, comments=False)]
     # `live_lines` ANDs two readings, here with no comment state, since a
     # design carries no comment. In this one a code span never leaves
     # its line, so a line dead here is in a fence and is skipped. A fence's
-    # opener is live, so a fence inside the section is refused at that line
-    # as no field. A line live here and dead in `live` begins inside a code
+    # opener is live, so a fence `without_fences` left in a section that holds
+    # an operation is refused at that line, as the items refuse any line that is
+    # none of theirs. A line live here and dead in `live` begins inside a code
     # span an earlier line opened, and is refused, before a line
     # beginning with `<!--` is, since an opener inside a span is text.
     literal = r.liveness(lines, spans_cross_lines=False, comments=False)
     commented = set(r.comment_lines(r.blank_fences(lines)))
+    unclosed = [n for n, last in r.fence_spans(lines) if last is None]
+    # The lines that are the form's in its own spelling. Whether any other line
+    # meant an operation is read from its words, which is no script's to do.
+    kinds = "|".join([*GRAMMAR, g.NOTHING])
+    names = "|".join({name for need, may in GRAMMAR.values() for name in need + may})
+    own = re.compile(rf"- (?:{kinds})\s*$|\s*(?:{names}):(?:\s|$)")
+    if (
+        not unclosed
+        and not commented
+        and not any(own.match(line) for line in lines)
+    ):
+        first = next((line for line in lines if line.strip()), None)
+        said = (
+            "The section is empty"
+            if first is None
+            else f"The section's first line reads: {first.strip()[:80]}"
+        )
+        unread.append((start + 1, NO_OPERATION.format(first=said)))
+        return done([], [])
 
     body = []
-    for n in range(start + 1, end):
-        line = lines[n]
+    for n in range(len(lines)):
         if literal[n] and not live[n]:
-            why = (
-                "this line begins inside a code span an earlier line opened, "
-                "and settle would drop it: close each span on the line that "
-                "opens it"
-            )
-            return done([], [(n + 1, why)])
+            return done([], [(at[n], INSIDE_SPAN)])
         if n in commented:
-            return done([], [(n + 1, fields().COMMENT_LINE)])
+            return done([], [(at[n], fields().COMMENT_LINE)])
+        if n in unclosed:
+            return done([], [(at[n], fields().UNCLOSED)])
         if not literal[n]:
             continue
-        body.append((n + 1, line))
+        body.append((at[n], lines[n]))
     while body and not body[-1][1].strip():
         body.pop()
     while body and not body[0][1].strip():
         body.pop(0)
-    if not body:
-        return done([], [(start + 1, "the section is empty")])
 
     block = g.nothing_block(body)
     if block is not None:
@@ -276,7 +364,7 @@ def parse(text, policy_root):
 def value_lines(numbers, first, parts):
     """`[(line number, text)]` for one field whose value lines are PARTS, the
     first at line FIRST, NUMBERS being the line numbers of the section's body
-    in order: each part takes the number of its body line, and the leading
+    in order, a fence's two lines taken out: each part takes the number of its body line, and the leading
     empty parts and the trailing blank ones are dropped and the last part's
     end trimmed, as `lib/items.py#field_values` strips its value."""
     at = numbers.index(first)

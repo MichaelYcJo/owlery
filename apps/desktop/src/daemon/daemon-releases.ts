@@ -53,6 +53,8 @@ import { ReleaseStore } from "./releases";
 import type { Held, RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { repositoryOf } from "./worktree-repository";
+import { newSetup, personSetupIn } from "./person-setup";
+import { commandFrom } from "./setup-command";
 import { readSetup } from "./worktree-setup";
 
 /** What Owlery cannot do without `gh`, as the end of the sentence that says no `gh` stands on the login shell's `PATH`. */
@@ -218,7 +220,7 @@ export class ReleasesSubject {
       const cli = await this.cli(folder, "list the milestones");
       const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${branch}`, `refs/tags/${releaseTag(version)}`]), branch, releaseTag(version));
       const milestone = await milestoneTitled(cli, releaseMilestoneTitle(version));
-      const setup = await readSetup(folder).catch(() => ({ include: false, command: null }));
+      const setup = newSetup(await readSetup(folder), personSetupIn(this.uses.store, folder));
       this.uses.send(socket, {
         type: "releasePlan",
         requestId: message.requestId,
@@ -231,7 +233,8 @@ export class ReleasesSubject {
         branchStands: read.branchStands,
         milestoneStands: milestone?.state === "open",
         setupCommand: setup.command,
-        includes: setup.include,
+        ...commandFrom(this.uses.store, folder, setup.command),
+        includes: setup.includes,
       });
     });
   }
@@ -363,7 +366,7 @@ export class ReleasesSubject {
           const read = await readMilestone(cli, milestone.number, TAKE_ON_AGAIN);
           const description = describedWithTakeOn(read.description, numbers, taking.branch, (this.options.now ?? Date.now)());
           if (description !== read.description) await describeMilestone(cli, milestone.number, description, TAKE_ON_AGAIN);
-          await this.uses.handOverFrom(socket, { repo: folder, base: `${taking.remote}/${taking.branch}`, numbers, route: taking.answers.route, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, ...SETUP_SIZE, release: taking });
+          await this.uses.handOverFrom(socket, { repo: folder, base: `${taking.remote}/${taking.branch}`, numbers, route: taking.answers.route, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, approves: null, ...SETUP_SIZE, release: taking });
           this.releases.takeOn(taking.id, numbers);
           this.uses.broadcastInbox();
           this.uses.send(socket, { type: "done", requestId: message.requestId });
@@ -468,7 +471,7 @@ export class ReleasesSubject {
         // An issue that has a work item of the release already, from a hand-over a failure or the daemon's end cut short, is not handed over again.
         const made = this.workItemsOf(release);
         const left = release.issues.filter((number) => !made.has(number));
-        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, ...SETUP_SIZE, release });
+        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, approves: null, ...SETUP_SIZE, release });
         this.releases.set(release.id, { request });
         return;
       }

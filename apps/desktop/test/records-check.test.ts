@@ -153,6 +153,18 @@ describe("the records check", () => {
     expect(ran.status).toBe(0);
   });
 
+  it("hands the check the file its release stands in, so a refusal of a line the check does not know names the release the job would name (H1 of #735)", async () => {
+    const made = await built.copy(cleanups);
+    write(made.owlery, "apps/desktop/package.json", '{ "version": "7.7.7" }\n');
+    write(made.owlery, "apps/desktop/other", "beside it\n");
+    commitAll(made.owlery, "the app");
+    write(made.repo, "agentory/threads/1-x/trail/gate.md", ["```aicd", `run: ${git(made.repo, "rev-parse", "HEAD").trim()} against ${git(made.repo, "rev-parse", "origin/main").trim()}`, "weather: fair", "```", ""].join("\n"));
+    commitAll(made.repo, "chore: record the broad gate's run", "1-x");
+    const ran = check(made);
+    expect(ran.stdout).toMatch(/trail\/gate\.md:3 {2}`weather: fair` is no field of a run block.*\. This check is Owlery 7\.7\.7's, and no record of the work item names the release that wrote it\.\n/u);
+    expect(ran.status).toBe(1);
+  });
+
   it("exits 0 on a branch no work item names, as the check does (S13)", async () => {
     const made = await built.copy(cleanups);
     git(made.repo, "checkout", "--quiet", "-b", "docs/settle", "origin/main");

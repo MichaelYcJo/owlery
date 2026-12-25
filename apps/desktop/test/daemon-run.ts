@@ -52,7 +52,7 @@ export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict:
 export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null, hotfix: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
-export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, settlesReleases: false, readyWorktree: null };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, settlesReleases: false, setupApproved: null, setupOwn: { command: null, patterns: null }, readyWorktree: null };
 export const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -138,6 +138,14 @@ export async function client(url: string, token: string | null = TOKEN) {
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Answered<K>) => boolean = () => true) =>
       waited(() => messages.find((m): m is Answered<K> & ServerMessage => m.type === type && where(m as Answered<K>)) as Answered<K> | undefined, `a message \`${type}\` that ${described(where)} takes`),
   };
+}
+
+let approvals = 9000;
+/** Approves `command` as the setup command of a repository, the first the daemon keeps where no other is named, as the repository's settings do, or takes the approval back where it is null, and waits for the answer. */
+export async function approveSetup(c: Awaited<ReturnType<typeof client>>, command: string | null, id = 1): Promise<void> {
+  const requestId = approvals++;
+  c.send({ type: "setRepository", requestId, id, setupApproved: command });
+  await c.message("done", (m) => m.requestId === requestId);
 }
 
 /**
@@ -356,7 +364,7 @@ export const proofersAnswer = (prompt: string): string => `As the proofer at the
  * scenarios 4 and 5 of #310).
  */
 export const withScratch = (prompt: string, folder: string, place: "worktree" | "scratch" = "scratch"): string =>
-  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree."} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Clone the repository with `git clone --shared`, which copies none of its objects."} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 /** The prompt a session was started with, read from what its adapter was given: the paragraph `withScratch` adds taken off, for a case's adapter that picks what it does by the prompt. */
 export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch, given.role?.role === "crafter" ? "worktree" : "scratch"), ""));
 

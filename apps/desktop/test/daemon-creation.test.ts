@@ -184,8 +184,8 @@ describe("work items", () => {
     };
     // The work item made first has no branch yet, so the branch a making of this title gives is free, and the folder is taken.
     const planned = await plan(2, { title: "Fix the login bug" });
-    expect(planned).toEqual({ type: "workItemPlan", requestId: 2, branch: "owlery/fix-the-login-bug", worktree: join(root, "project", "fix-the-login-bug-2"), held: [{ branch: "main", folder: repo }], localBases: ["main"], remoteBases: [], defaultBase: "main", setupCommand: null, includes: false, defaultBranch: null, owl: false, personMerges: ["~DEFAULT_BRANCH"] });
-    expect(Object.keys(planned).sort()).toEqual(["branch", "defaultBase", "defaultBranch", "held", "includes", "localBases", "owl", "personMerges", "remoteBases", "requestId", "setupCommand", "type", "worktree"]);
+    expect(planned).toEqual({ type: "workItemPlan", requestId: 2, branch: "owlery/fix-the-login-bug", worktree: join(root, "project", "fix-the-login-bug-2"), held: [{ branch: "main", folder: repo }], localBases: ["main"], remoteBases: [], defaultBase: "main", setupCommand: null, includes: false, repositorySetup: { command: null, patterns: null }, defaultBranch: null, owl: false, personMerges: ["~DEFAULT_BRANCH"] });
+    expect(Object.keys(planned).sort()).toEqual(["branch", "defaultBase", "defaultBranch", "held", "includes", "localBases", "owl", "personMerges", "remoteBases", "repositorySetup", "requestId", "setupCommand", "type", "worktree"]);
     // The name sent names the branch where the title leaves no slug, and a generated name where neither does.
     expect(await plan(3, { title: "로그인 버그", name: "amber-heron" })).toMatchObject({ branch: "owlery/amber-heron", worktree: join(root, "project", "amber-heron") });
     const name = generateName(() => 0.5);
@@ -226,6 +226,7 @@ describe("work items", () => {
       defaultBase: "origin/main",
       setupCommand: null,
       includes: false,
+      repositorySetup: { command: null, patterns: null },
       defaultBranch: "main",
       owl: false,
       personMerges: ["~DEFAULT_BRANCH"],

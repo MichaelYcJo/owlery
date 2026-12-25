@@ -46,7 +46,7 @@ import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
 import { keep } from "../scripts/kept-failures.mjs";
-import { MERGED_DECISION, MERGED_REVERSAL, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, CLOSING_RELEASE, SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
+import { MERGED_DECISION, MERGED_REVERSAL, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, MERGE_LEFT, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, MERGE_LEFT_RECORDS, CLOSING_RELEASE, SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -56,6 +56,16 @@ export let held: Held;
 export const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
 export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
 export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
+/** Scrolls a work item's line of the sidebar into sight and gives its selector. The scene's work items run the sidebar's list past the status line, and a view leaves the list where its own line stood in sight; a line that stands there moves nothing. */
+export async function lineInSight(id: number): Promise<string> {
+  const line = `#repositories button[data-work-item="${String(id)}"]`;
+  await app.evaluate(`document.querySelector('${line}').scrollIntoView({ block: "nearest" })`);
+  return line;
+}
+/** Clicks a work item's line in the sidebar, scrolled into sight. */
+export async function openLine(id: number): Promise<void> {
+  await app.click(await lineInSight(id));
+}
 /** The folder of the account the run hands over, once the run's temporary folders stand. */
 let handedFolder = "";
 /** The folder of the second account the run hands over, once the run's temporary folders stand. */
@@ -74,6 +84,7 @@ export const RETRYABLE_ID = WORK_ITEMS.findIndex(({ title }) => title === RETRYA
 export const STOPPED_ID = WORK_ITEMS.findIndex(({ title }) => title === STOPPED) + 1;
 export const UNREWRITTEN_ID = WORK_ITEMS.findIndex(({ title }) => title === UNREWRITTEN) + 1;
 export const BEHIND_ID = WORK_ITEMS.findIndex(({ title }) => title === BEHIND) + 1;
+export const MERGE_LEFT_ID = WORK_ITEMS.findIndex(({ title }) => title === MERGE_LEFT) + 1;
 /** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
 export let tookSays = "";
 /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
@@ -315,7 +326,7 @@ export function startApp(): void {
     commitAll(framingAt.worktree, "chore: declare the work item's routing");
     const failedFrame: ChainStage = { ...ran("frame", 0, 0), state: "failed", failure: FRAME_FAILURE };
     const framingChain: Chain = { state: "stopped", says: stoppedSays("frame", 0, FRAME_FAILURE), since: failedFrame.endedAt ?? stored, stages: [failedFrame] };
-    // The work item whose build of phase 2 failed: its routing, which names a framer and a crafter, its frame of two phases, the first phase's build and its record with the Status cell Owlery writes, committed with git, and its chain stored stopped at the second phase's build.
+    // The work item whose build of phase 2 the daemon's end cut, after it was allowed to write a file that another program runs: its routing, which names a framer and a crafter, its frame of two phases, the first phase's build and its record with the Status cell Owlery writes, committed with git, and its chain stored stopped at the second phase's build.
     const buildingAt = await branchedWorktree({ folder: made.repo, title: BUILDING, root: made.root });
     const buildingDirectory = `agentory/threads/${BUILDING_RECORDS}`;
     write(buildingAt.worktree, `${buildingDirectory}/routing.md`, routingText(BUILDING_RECORDS, buildingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |").replace("| Implementation | the session |", "| Implementation | crafter |"));
@@ -332,8 +343,8 @@ export function startApp(): void {
     write(buildingAt.worktree, `${buildingDirectory}/${RECORD_FILE}`, withStep("", BUILDING_STEP));
     git(buildingAt.worktree, "add", "agentory");
     git(buildingAt.worktree, "commit", "--quiet", "-m", "chore: record phase 1 of the build", "-m", `IADD-Routing: ${BUILDING_RECORDS}\nIADD-Built-By: s-build-1`);
-    const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE };
-    const buildingChain: Chain = { state: "stopped", says: stoppedSays("build", 2, BUILD_FAILURE), since: failedBuild.endedAt ?? stored, stages: [ran("build", 1, 0), failedBuild] };
+    const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE, endedAt: null, runFiles: [BUILDING_WROTE] };
+    const buildingChain: Chain = { state: "stopped", says: stoppedSays("build", 2, BUILD_FAILURE), since: stored - 51 * 60_000, stages: [ran("build", 1, 0), failedBuild] };
     // The work item whose workflow runs the skeleton `inspection-alone`: the workflow's file, a second one the loaders refuse and its routing, which names the first and holds the whole Owl Chain's rows, committed with git, and its chain stored stopped on that routing, with no stage run.
     const aloneAt = await branchedWorktree({ folder: made.repo, title: ALONE, root: made.root });
     write(aloneAt.worktree, ALONE_FILE, aloneWorkflowText());
@@ -382,6 +393,12 @@ export function startApp(): void {
     commitInspection(behindAt.worktree, { workItem: BEHIND_RECORDS, branch: behindAt.branch, base: behindAt.baseCommit, route: { route: "whole", destination: "merge", answered: TODAY } });
     const behindHead = git(behindAt.worktree, "rev-parse", "HEAD").trim();
     const behindPullRequest: PullRequest = { number: BEHIND_PULL_REQUEST_NUMBER, url: BEHIND_PULL_REQUEST_ADDRESS, state: "open", head: behindHead, pushed: behindHead, checks: "passed", list: CHECKS.map((name) => ({ name, state: "passed", link: null })), listCount: CHECKS.length, readAt: stored, failure: null };
+    // The work item whose merge the person gave Owlery and which the stand-in for gh refuses: from `main`, one commit and the records of a cleared inspection whose routing gives Owlery the merge, and its pull request stored open at that head. The daemon asks for the merge at its first read of it.
+    const leftAt = await branchedWorktree({ folder: made.repo, title: MERGE_LEFT, root: made.root });
+    commitFile(leftAt.worktree, "sheets.ts");
+    commitInspection(leftAt.worktree, { workItem: MERGE_LEFT_RECORDS, branch: leftAt.branch, base: leftAt.baseCommit, route: { route: "whole", destination: "merge", answered: TODAY } });
+    const leftHead = git(leftAt.worktree, "rev-parse", "HEAD").trim();
+    const leftPullRequest: PullRequest = { ...behindPullRequest, number: MERGE_LEFT_PULL_REQUEST_NUMBER, url: MERGE_LEFT_PULL_REQUEST_ADDRESS, head: leftHead, pushed: leftHead };
     // The work item whose chain rests on the usage limit of the account the run hands over: one commit and its routing, and its chain stored rested after its first stage with the sentence the hold gives, under the limit values and the share the run writes below, which the daemon reads again at its start and keeps.
     const heldAt = await branchedWorktree({ folder: made.repo, title: HELD, root: made.root });
     commitFile(heldAt.worktree, "compress.ts");
@@ -452,7 +469,7 @@ export function startApp(): void {
       const kept = keep({ folder: at.worktree, started: stored - hours * 60 * 60_000, pid: 1, words: [] }, { gate: true, reason: "failed", unhandled: [], files: [{ file: FAILING.file, errors: [], cases: [{ name: FAILING.name, errors: [`${FAILING.message}\n    at uploads.test.ts:12:5`] }] }] });
       if (!("path" in kept)) throw new Error(`the scene's failed gate run on ${at.branch} was not kept: ${kept.problem}`);
     }
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }, { ...item(RETRYABLE_ID, RETRYABLE, retryableAt), chain: retryableChain }, { ...item(STOPPED_ID, STOPPED, stoppedAt), chain: stoppedChain, pullRequest: stoppedPullRequest }, { ...item(UNREWRITTEN_ID, UNREWRITTEN, unrewrittenAt), pullRequest: unrewrittenPullRequest }, { ...item(BEHIND_ID, BEHIND, behindAt), pullRequest: behindPullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }, { ...item(RETRYABLE_ID, RETRYABLE, retryableAt), chain: retryableChain }, { ...item(STOPPED_ID, STOPPED, stoppedAt), chain: stoppedChain, pullRequest: stoppedPullRequest }, { ...item(UNREWRITTEN_ID, UNREWRITTEN, unrewrittenAt), pullRequest: unrewrittenPullRequest }, { ...item(BEHIND_ID, BEHIND, behindAt), pullRequest: behindPullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, { ...item(MERGE_LEFT_ID, MERGE_LEFT, leftAt), pullRequest: leftPullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
       {
@@ -524,6 +541,11 @@ export function startApp(): void {
       await openForm(title);
       await app.evaluate(`document.getElementById("work-item-kind").value = ${JSON.stringify(kind)}`);
       if (route !== undefined) await chooseRoute(route);
+      // The setup runs only as the person approves its command, which the form asks until one creation did.
+      if (setup !== null) {
+        await app.until(`!document.getElementById("work-item-approve-field").hidden || document.getElementById("work-item-setup").textContent.includes("Then runs ")`, `the form's setup of ${title}`);
+        if (await app.evaluate<boolean>(`!document.getElementById("work-item-approve-field").hidden`)) await app.click("#work-item-approve");
+      }
       await app.click("#work-item-create");
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
       // The events follow the pane's start at once: a Claude Code pane that says nothing for ten seconds is listed as waiting.
@@ -541,6 +563,8 @@ export function startApp(): void {
       await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
       await until(async () => (((await setupOf(title))?.state !== "succeeded") ? undefined : true), `the setup of ${title} succeeded`, { poll: 100, fails: async () => `the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}` });
     }
+    // The approval is taken back, so each view's form, restore dialog and release dialog draw a command the person has not approved.
+    await listed({ type: "setRepository", requestId: 990, id: 1, setupApproved: null });
     await archiveWithItsFolderRemoved();
     // The shown work item's view is brought to the front, as a person brings it.
     await app.click(SIDEBAR_LINE);

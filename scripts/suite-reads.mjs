@@ -87,7 +87,7 @@ export const PATH_READERS = {
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts"],
   // The version and the pins a case compares with what a build or a setup wrote, the scripts that start the launcher, the copy the run's app folder holds, and a path a case hands the listing.
-  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/version-files.test.ts"],
+  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/pr-check-writer.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/version-files.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
   "apps/desktop/role-bundle": [
     "apps/desktop/test/chain-command-run.ts",
@@ -129,8 +129,8 @@ export const PATH_READERS = {
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
   // A case holds the sentence of both editions that names the two kinds of a run's folder the code counts.
-  "docs/architecture.ko.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
+  "docs/architecture.ko.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/run-files.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/run-files.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
@@ -148,17 +148,20 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-base-gained.test.ts",
     "apps/desktop/test/pr-check-body.test.ts",
     "apps/desktop/test/pr-check-body-section.test.ts",
+    "apps/desktop/test/pr-check-first-part.test.ts",
     "apps/desktop/test/pr-check-folder.test.ts",
     "apps/desktop/test/pr-check-gate.test.ts",
     "apps/desktop/test/pr-check-hotfix.test.ts",
     "apps/desktop/test/pr-check-merged-parts.test.ts",
     "apps/desktop/test/pr-check-post.test.ts",
     "apps/desktop/test/pr-check-records.test.ts",
+    "apps/desktop/test/pr-check-rule-changes.test.ts",
     "apps/desktop/test/pr-check-shared-commits.test.ts",
     "apps/desktop/test/pr-check-shots.test.ts",
     "apps/desktop/test/pr-check-small-change.test.ts",
     "apps/desktop/test/pr-check-submodules.test.ts",
     "apps/desktop/test/pr-check-test-runner.test.ts",
+    "apps/desktop/test/pr-check-writer.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
     "apps/desktop/test/record-texts.ts",
     "apps/desktop/test/records-check.test.ts",
