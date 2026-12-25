@@ -23,6 +23,13 @@ answerer: the broad run: the whole suite
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The test files that read a file phase 3 changed and that the phase did not run
+answerer: the broad run: the whole suite
+state: open
+```
+
 ## Not done
 
 nothing
