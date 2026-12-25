@@ -1,0 +1,216 @@
+# Design: a heavy decision is read where it was shown (#548)
+
+The tree as read at `c9ab44828`.
+
+Words used below. A **delegated merge** is the merge of a work item's pull request that the person gave Owlery in its window. A **heavy decision** is a decision of the work item's `decisions.md` whose block holds a `heavy:` line and that stands `decided`. The **look** is the daemon's record of the lists as they stood when the window last left the front, `last-look.json`. The **hold** is the sentence a pull request carries in `PullRequest.held`, which the work item's view shows under the pull request. The **read record** is the daemon's new record of the heavy decisions the person read (H1).
+
+## Scope
+
+1. **Which heavy decisions the person read is a record of its own, and the delegated merge is held on it** (S1, S2, S7 to S11). The record, its store and the judgment of which heavy decisions of a work item stand unread are a new subject, in a module of its own, `apps/desktop/src/daemon/heavy-reads.ts`. The count that holds a merge in `apps/desktop/src/daemon/pull-request-watch.ts` takes its unread heavy decisions from that judgment, and no longer reads the look.
+2. **The daemon takes a window's report of a read, sends each heavy decision with whether it is read, and reads the work item's pull request at once** (H2, H3, S2, S10), in `apps/desktop/src/shared/protocol.ts`, `apps/desktop/src/shared/protocol-decisions.ts` and the daemon's wiring.
+3. **The hold says how many heavy decisions are unread and where they are read** (S4), in `apps/desktop/src/daemon/chain/says.ts`.
+4. **The window reports a heavy decision as read where a work item's view showed it in front of the person** (S1 to S3, S5, S6). Telling what the view shows in front of the person is a new subject, in a module of its own, `apps/desktop/src/renderer/decisions-in-sight.ts`. The line's count of heavy decisions in `apps/desktop/src/renderer/view/decisions.ts` counts by H3.
+5. **The pull request's *Read before merging* lists each heavy decision with a box, and a ticked box is a read** (H4, S12 to S17). Writing the boxes and reading the ticks is a new subject, in a module of its own, `apps/desktop/src/daemon/read-first-ticks.ts`.
+6. **The hold on an unread heavy decision makes the line wait for the person and raises one notification** (H5, S19 to S24). It takes a value of the field #1641 adds for a hold that is the person's, in `apps/desktop/src/shared/protocol-github.ts`, with the line's rule in `apps/desktop/src/shared/line-state.ts`, its words in `apps/desktop/src/renderer/view/line.ts` and its notification in `apps/desktop/src/renderer/view/notifications.ts`. After this work a delegated merge is held on an unread heavy decision far more often than today and only the person ends that hold, so a line that did not wait would be a stop this work brings in.
+7. **The policy documents say the rule**, as `## Rule changes` gives it, in both editions.
+
+The look has other readers, and the work changes two of them:
+
+| Reader of the look | After the work |
+|---|---|
+| the count that holds a delegated merge, in `apps/desktop/src/daemon/pull-request-watch.ts` | changes: reads the read record |
+| the line's count of heavy decisions, "1 heavy", in `apps/desktop/src/renderer/view/decisions.ts` | changes: counts by H3, so the line and the hold count the same decisions |
+| the line's count of the other decisions made without asking, "2 decided" | stays on the look: such a decision holds nothing |
+| the summary of what changed since the person last looked, its count of new decisions among it, in `apps/desktop/src/renderer/view/summary.ts` | stays: it says what is new since the look, heavy or not |
+| the badge and the dots of the commits gained since the look | stays |
+| the answered questions a view lists until the look holds them, in `apps/desktop/src/renderer/view/questions.ts` | stays |
+
+The window still sends `looked` where it does today, and the daemon still writes the look whole.
+
+Out, with why:
+
+- **A read in the inbox's preview.** The preview draws the same decision, and the inbox draws it for the line it selects by itself as the app opens, with no act of the person. The issue's *Done when* names the work item's view. `frame/questions.md` Q1 offers the preview.
+- **The steps left for the person.** They hold the merge as today, by the record's own state.
+- **A person's press of "Merge" in the view.** It is the person's own merge, and no unread decision holds it today.
+- **Every other cause of a heavy decision's mark on the line.** A heavy decision of a work item whose merge is not delegated, one whose merge another condition holds first, a read heavy decision, and a step left for the person change no state of the line, as today (S20).
+- **A read taken back.** A box unticked after its read, and a view closed, leave the decision read.
+- **A release's pull request.** A release has no `decisions.md`, and its merge is held on no decision.
+
+## User scenarios & acceptance *(mandatory)*
+
+In each scenario the work item's merge is delegated and owed on every other condition `apps/desktop/src/daemon/chain/pull-request.ts` reads, and its record holds one heavy decision unless the row says otherwise.
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| S1 listed, never opened | Given the window lists the work item in the inbox and the person never opens its view, when the window loses focus, is hidden or closes, then Owlery asks no merge, the pull request carries the hold of S4, and the line still counts "1 heavy" | a built-app case, and a case of the layer `daemon` whose client sends `looked` and no report |
+| S2 opened | Given S1, when the person opens the work item's view and the decision stands in sight while the window is in front, then the window reports it (H2), the daemon records it (H1), the line counts it no more, and the daemon reads the pull request at once and asks the merge, with no further act of the person | a built-app case, and a case of the layer `daemon` |
+| S3 not in front of the person | Given the view is open, when the window is not focused or is hidden, or the decision stands outside the visible part of the view, then nothing is reported. It is reported once the decision stands in sight in the focused window | a built-app case |
+| S4 the hold's words | Given a merge held on the record, then the hold says how many heavy decisions the person has not read and that they are read under "Decided without asking" in the work item's view. It names the pull request's *Read before merging* as a second place only where the body GitHub holds lists each of them with a box (H4). Where steps hold the merge it says how many, and where no heavy decision is unread it names none | cases of the unit that makes the sentence |
+| S5 the open view shows it | Given a work item with an unread heavy decision, when the person opens its view, then the first unread heavy decision stands in sight without a scroll | a built-app case |
+| S6 a read costs nothing of the branch | Given S2, then the read writes nothing in the worktree and makes no commit, so the head does not move and no check runs again. Ten work items held on one heavy decision each are ended by opening ten views | a case of the layer `daemon` that reads the worktree's status and the branch's head after the read |
+| S7 the line and the hold agree | Given a daemon of this build, then the line's "N heavy" counts each decision H3 marks unread, which are the decisions the hold counts. Given a daemon of an earlier build, which sends no such mark, then the line counts each heavy decision | cases of `apps/desktop/test/view-decisions.test.ts` |
+| S8 what an earlier build wrote | Given a `last-look.json` that holds the decision, as an earlier build's look does, and no read record, then the decision is unread and the merge is held | a case of the layer `daemon` |
+| S9 a record that does not read | Given a read record the daemon cannot read at its start, then it is set aside as the other stores' files are, the notice of the stores names it, and each heavy decision is unread | a case of the store |
+| S10 a decision that changed | Given a read decision, when its block's `decided:` or `heavy:` text changes, then it is unread. A report whose texts are not the ones the daemon's last read of the record holds records nothing | a case of the new module |
+| S11 reports that name nothing to record | Given a report that names a work item the store does not hold, a decision the record does not hold, or one that is not heavy or no longer `decided`, or a second report of a read decision, then the record is unchanged and nothing is answered | a case of the layer `daemon` |
+| S12 the record's write | Given a write of the read record that fails, then the read stands in the daemon's memory, and a daemon that starts later reads the decision as unread. A daemon that ends before the write leaves the same | a case of the store |
+| S13 another build at the other end | Given a window of an earlier build, which sends no report, then the merge stays held and the hold says where the decision is read. Given a daemon of an earlier build, then the window's report is dropped there and nothing in the window waits for an answer | a case of the layer `daemon` for the first; H2 holds no `requestId` for the second |
+| S14 a tick on GitHub | Given a body that lists the decision with a box, when the box is ticked on GitHub, then a later read of the pull request by the watch records the decision read, the line counts it no more, and Owlery asks the merge once the checks at the head have passed | a case of the layer `daemon` with the suite's stand-in for `gh`; the run on GitHub's page is `frame/questions.md` Q2 |
+| S15 a rewrite of the body | Given a body Owlery writes again, then each decision the read record holds is written ticked, and a tick GitHub holds that no read took yet is recorded before the body is written | a case of the layer `daemon` |
+| S16 a body without boxes | Given a body an earlier build wrote, or one that does not list the decision, then no read comes from it and the hold names the view alone | a case of the new module |
+| S17 a tick that matches no decision | Given a ticked item whose text is not that of a heavy decision of the record, or a box unticked after its read, then the record is unchanged | a case of the new module |
+| S18 two windows | Given two windows that show the decision, then each may report it and the record holds it once | a case of the layer `daemon` |
+| S19 the line waits | Given S1, then the pull request carries `personHold` `read` (H5), the line's state is `waiting` with the row `merge` that #1641 adds, and the line stands under "Needs you" and says "A heavy decision waits for your read before the merge" | a case of the layer `daemon`, cases of `apps/desktop/test/line-state.test.ts` and `apps/desktop/test/view-line.test.ts`, and the built-app case of S1 |
+| S20 nothing else of a heavy decision moves the line | Given an unread heavy decision where the merge is not delegated, where the pull request is not open, or where another condition holds the merge before the record is judged, as a check that still runs; or a merge held on a step left alone; then the pull request carries no `personHold` `read` and the line's state is what it is today, with its "N heavy" mark | cases of the layer `daemon`, and the case of `apps/desktop/test/line-state.test.ts` that a heavy decision changes no state, which stays |
+| S21 one notification for one hold | Given lists in which the pull request carries `personHold` `read` that the lists before did not hold for it, then the window raises one notification, as #1641's rule for the field gives it. A second unread heavy decision that joins the hold, a later read of the pull request, and a later `looked` raise none. A muted work item, the work item in front of a focused window and the first lists a window finds raise none | cases of `apps/desktop/test/view-notifications.test.ts` |
+| S22 reading ends it | Given S19, when the read record gains the last unread heavy decision, by a report (H2) or a tick (H4), then the lists the daemon sends for that read carry no `personHold` `read`, and the line leaves "Needs you" without waiting for GitHub's answer | a case of the layer `daemon`, and the built-app case of S2 |
+| S23 a later hold | Given S22, when a new heavy decision later holds the merge again, then the field is set again and one notification is raised for that hold | a case of `apps/desktop/test/view-notifications.test.ts` |
+| S24 another build | Given a window of an earlier build that knows the field, then it draws the line with the state the daemon sent. Given a store that holds no `read`, then the first read of the pull request sets it or leaves it absent | a case of `apps/desktop/test/line-state.test.ts` |
+
+## User flow
+
+The work changes a flow the person follows, so it owes `user-flow.md`. The person is the one who gave Owlery a work item's merge. Today the merge goes out once the window has listed the work item and left the front. After the work the merge waits, a notification says so, the line stands under "Needs you" and counts the heavy decision, and the hold says where it is read. The person opens the work item's view, where the decision stands in sight, or ticks its box in the pull request's *Read before merging* on GitHub, and the merge follows with no press.
+
+## Data & interfaces
+
+| # | Handover | Read by |
+|---|---|---|
+| H1 | The read record, `heavy-reads.json` in the daemon's run directory, kept through `apps/desktop/src/daemon/state-file.ts` as `last-look.json` is. It holds `{ workItems: { id: number; decisions: { id: number; says: string; heavy: string }[] }[] }`: for each work item's id, each heavy decision read, with its id and the `decided:` and `heavy:` texts that were read. A heavy decision of a work item is read where the record holds, under that work item's id, an entry with its id and both of its texts as the daemon's last read of `decisions.md` gives them. A file that is not of this form is no record. An entry is never removed by a later read | phases 2 and 3; a daemon of a later build |
+| H2 | The client's message `{ type: "decisionsRead"; workItemId: number; decisions: { id: number; says: string; heavy: string }[] }`, with no `requestId` and no answer. The texts are the decision's `says` and `heavy` as the window drew them. The daemon records each named decision that its last read of the work item's record holds as a heavy decision with the same two texts, and drops each other. Where the record gained an entry, it sends every client the lists and makes the work item's pull request due at once | phase 2, which sends it; a daemon of an earlier build, which drops it |
+| H3 | `Decision.read`, an optional boolean the daemon sends on each decision whose block holds a `heavy:` line: `true` where the read record holds it (H1), `false` otherwise. It is absent on every other decision. A client reads its absence on a heavy decision as unread | phase 2; a window of another build, through the lists |
+| H4 | In the body's `## Read before merging`, under `### Heavy decisions`, each decision's item opens `- [ ] ` where the read record does not hold the decision and `- [x] ` where it does, followed by what was decided, with its `  Heavy: ` line and its `  Grounds: ` line as today. A ticked item is one whose first line opens `- [x] ` or `- [X] `. It is a read of each heavy decision of the record whose `decided:` text is the rest of that line and whose `heavy:` text is the item's `  Heavy: ` line | the person on GitHub; the watch's read of the body; `apps/desktop/test/pull-request.test.ts` and `apps/desktop/test/chain-handover.test.ts`, which pin the section |
+| H5 | `PullRequest.personHold`, the field #1641 adds, gains the value `"read"`. A read of the watch sets it on an open pull request where the judgment of the merge reaches the record with every earlier condition met and at least one heavy decision is unread. It is absent where steps alone hold the merge. The daemon takes it off the stored pull request at once where the read record gains the work item's last unread heavy decision, before the lists of H2 go out. The line's rule reads it as it reads the field's other values: `waiting` with the row `merge` | phase 2; a window and a daemon of another build, through the lists and `repositories.json` |
+
+## What the daemon could do beyond the issue
+
+- **The summary leads with the merges that wait on a read**, each with its decision's words, so ten held work items are read on one screen. It takes a new part of the summary and a report of sight from it.
+- **A decision made heavy while no window runs raises a notification** through what #1266 carries.
+- **The view marks which heavy decisions are unread.** With several heavy decisions in one record, the person sees which one still holds the merge.
+
+## Rule changes
+
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A delegated merge waits until the person's look holds every heavy decision and no step is left but one that files follow-up issues.
+  to: A delegated merge waits until the person has read every heavy decision and no step is left but one that files follow-up issues. A heavy decision is read where the work item's view showed it in the window in front of the person, or where its box in the pull request's *Read before merging* is ticked on GitHub. A work item that the window only lists has none of its decisions read.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 맡긴 머지는 사람이 본 것에 무거운 결정이 모두 들고, 후속 이슈를 올리는 단계 말고는 남은 단계가 없을 때까지 기다립니다.
+  to: 맡긴 머지는 사람이 무거운 결정을 모두 읽고, 후속 이슈를 올리는 단계 말고는 남은 단계가 없을 때까지 기다립니다. 무거운 결정은 사람 앞에 있는 창의 작업 화면이 그 결정을 보였을 때, 또는 GitHub에서 PR의 *Read before merging*에 있는 그 결정의 체크박스를 체크했을 때 읽은 것입니다. 창이 목록에 띄우기만 한 작업의 결정은 읽은 것이 아닙니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A settlement that defers a finding holds one `heavy:` line naming each finding it defers, so the pull request's *Read before merging* shows it, and a delegated merge waits until the person's look holds it.
+  to: A settlement that defers a finding holds one `heavy:` line naming each finding it defers, so the pull request's *Read before merging* shows it, and a delegated merge waits until the person has read it.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 지적을 넘긴 정리에는 넘긴 지적을 하나하나 이름 대는 `heavy:` 줄이 하나 있어서, PR의 *Read before merging*이 그것을 보이고, 맡긴 머지는 사람이 본 것에 그것이 들 때까지 기다립니다.
+  to: 지적을 넘긴 정리에는 넘긴 지적을 하나하나 이름 대는 `heavy:` 줄이 하나 있어서, PR의 *Read before merging*이 그것을 보이고, 맡긴 머지는 사람이 그것을 읽을 때까지 기다립니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: A decision made without asking, a heavy decision, a question carried to the person and a step left for the person change no state, and the line marks them in every state.
+  to: A decision made without asking, a heavy decision, a question carried to the person and a step left for the person change no state, and the line marks them in every state. One case differs: where an unread heavy decision is what holds a merge the person delegated, the line waits for the person until they have read it.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 묻지 않고 내린 결정, 무거운 결정, 사람에게 넘긴 질문, 사람의 몫으로 남긴 단계는 상태를 바꾸지 않고, 줄은 어느 상태에서든 그것을 표시합니다.
+  to: 묻지 않고 내린 결정, 무거운 결정, 사람에게 넘긴 질문, 사람의 몫으로 남긴 단계는 상태를 바꾸지 않고, 줄은 어느 상태에서든 그것을 표시합니다. 한 가지는 다릅니다. 사람이 맡긴 머지를 붙드는 것이 읽지 않은 무거운 결정이면, 사람이 그것을 읽을 때까지 줄은 사람을 기다립니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: The count of the heavy decisions the person has not seen stands first, "1 heavy" or "2 heavy", and the count of the decisions counts them no more.
+  to: The count of the heavy decisions the person has not read stands first, "1 heavy" or "2 heavy", and the count of the decisions counts them no more.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 맨 앞에는 사람이 아직 보지 않은 무거운 결정의 수가 "1 heavy"나 "2 heavy"로 오고, 결정의 수는 그 결정을 더는 세지 않습니다.
+  to: 맨 앞에는 사람이 아직 읽지 않은 무거운 결정의 수가 "1 heavy"나 "2 heavy"로 오고, 결정의 수는 그 결정을 더는 세지 않습니다.
+
+## Statements of a rewritten fact
+
+### R1 what makes a heavy decision read, and what the delegated merge is held on
+
+*Scope* items 1 to 4 change it: the read record takes the look's place for a heavy decision.
+
+```
+git grep -n -E "heavyUnreadSays|unreadBeforeMerge|UnreadReads" -- apps docs
+git grep -n -E "heavy decisions? (the|that the) (person|look)|look holds (it|every heavy)|look does not hold, and no step|what the person has seen|본 것에|보지 않은 무거운|heavy decisions the person has not read" -- apps docs
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/pull-request-watch.ts`, "What `unreadBeforeMerge` counts from: the record as the daemon last read it", with the interface under it | rewritten |
+| `apps/desktop/src/daemon/pull-request-watch.ts`, "What of a work item's record the person has still to read or take before a merge Owlery makes", with the function under it | rewritten |
+| `apps/desktop/src/daemon/chain/pull-request.ts`, "`unread` counts no heavy decision that stands decided and that the person's look does not hold", with the import and the use of `heavyUnreadSays` | rewritten |
+| `apps/desktop/src/daemon/chain/says.ts`, "Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided", with the constant under it | rewritten |
+| `apps/desktop/src/daemon/daemon-pull-request.ts`, "The person's last look, which says which heavy decisions the person has read.", with the member under it | removed `apps/desktop/src/daemon/daemon-pull-request.ts#PullRequestUses.lastLook` |
+| `apps/desktop/src/daemon/daemon-pull-request.ts`, "the heavy decisions the person has not read and the steps but filing steps left", with the import and the call of `unreadBeforeMerge` | rewritten |
+| `apps/desktop/src/daemon/last-look.ts`, "The decisions and the questions a look holds, each under its work item's id" | rewritten |
+| `apps/desktop/src/daemon/decision-record-text.ts`, "The record holds no clock and nothing of what the person has seen" | stands: the read record is the daemon's too, and `decisions.md` holds none of it |
+| `apps/desktop/src/shared/filing-step.ts`, "(`daemon/pull-request-watch.ts#unreadBeforeMerge`), and the window so that" | stands: it speaks of the count of the steps, which the work leaves |
+| `apps/desktop/src/renderer/list.ts`, "After the text, how many heavy decisions the person has not seen" | rewritten |
+| `apps/desktop/src/renderer/view/decisions.ts`, "The mark a work item's line carries for the steps left for the person", whose text says which decisions the person has not seen | rewritten |
+| `apps/desktop/src/renderer/view/summary.ts`, "A work item's state as the look holds it" | stands: the summary keeps reading the look |
+| `apps/desktop/src/renderer/view/work-item.ts`, "not: the work item as the look holds it", and "A work item as the look holds it, or nothing where no look is recorded" | stands: the look is still what the window listed, which the line's other counts and the summary read |
+| `apps/desktop/test/pull-request-watch.test.ts`, the helper `given` and the cases of `unreadBeforeMerge` that count heavy decisions | rewritten |
+| `apps/desktop/test/pull-request-watch.test.ts`, the case "counts no heavy decision the person's last look holds for the work item, and each one the look holds only for another work item" | removed `apps/desktop/test/pull-request-watch.test.ts`, that case |
+| `apps/desktop/test/pull-request-watch.test.ts`, the cases of `unreadBeforeMerge` that count steps | stands: the steps' count is as it was |
+| `apps/desktop/test/pull-request-owed.test.ts`, "owes none while a heavy decision the person's look does not hold stands decided", with each pin of `heavyUnreadSays` | rewritten |
+| `apps/desktop/test/chain-store.test.ts`, "expect(heavyUnreadSays).toBe(", with the import | rewritten |
+| `apps/desktop/test/chain-pull-request.test.ts`, "The person reads the decision. What of the record holds the merge" | rewritten |
+| `apps/desktop/test/view-decisions.test.ts`, "puts first on a line how many heavy decisions the person has not read" | rewritten |
+| `apps/desktop/test/view-decisions.test.ts`, "A decision the look holds for the work item is one the person has seen" | stands: it speaks of a decision that is not heavy |
+| `apps/desktop/test/decisions-and-questions.test.ts`, "A work item as the look holds it: the fields the daemon lists it with" | stands: the case reads the summary and the line's other counts |
+| `apps/desktop/test/view-questions.test.ts`, "lists an answered question until the look holds it as answered", and "lists the questions of a work item's batch in its view" | stands: the questions keep reading the look |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges*, "A delegated merge waits until the person's look holds every heavy decision" | rewritten |
+| `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, "맡긴 머지는 사람이 본 것에 무거운 결정이 모두 들고" | rewritten |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges*, "A settlement that defers a finding holds one `heavy:` line" | rewritten |
+| `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, "지적을 넘긴 정리에는 넘긴 지적을 하나하나 이름 대는" | rewritten |
+| `docs/architecture.md` *Where Owlery started*, "Moving records to another machine", whose row names "what the person has seen" among the daemon's state | stands: the read record is the daemon's state as the look is |
+| `docs/architecture.md` *Where Owlery started*, "The daemon", whose row names "what the person has seen" | stands, for the same reason |
+| `docs/design.md` *Components and their states*, "The count of the heavy decisions the person has not seen stands first" | rewritten |
+| `docs/design.ko.md` *부분과 그 상태*, "맨 앞에는 사람이 아직 보지 않은 무거운 결정의 수가" | rewritten |
+
+### R2 the form of a heavy decision's item in the pull request's body
+
+H4 changes it.
+
+```
+git grep -n -E "### Heavy decisions|\"  Heavy: " -- apps docs
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/github.ts`, "if (records.heavy.length > 0) parts.push(\"### Heavy decisions\"", with the comment above its function, "What a person reads before a merge, above a new body's inspection section" | rewritten |
+| `apps/desktop/test/pull-request.test.ts`, the lines "### Heavy decisions" and "  Heavy: A record format that a later build reads." of the case "opens with Read before merging above the inspection section, outside both pairs of markers" | rewritten |
+
+### R3 whether a heavy decision changes the line's state
+
+*Scope* item 6 and H5 change it.
+
+```
+git grep -n -E "change no state|changes no state|상태를 바꾸지 않고" -- apps docs
+```
+
+| Statement | The build |
+|---|---|
+| `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, "A decision made without asking, a heavy decision, a question carried to the person" | rewritten |
+| `docs/product.ko.md` *바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널*, "묻지 않고 내린 결정, 무거운 결정, 사람에게 넘긴 질문" | rewritten |
+| `apps/desktop/test/line-state.test.ts`, "changes no state for a decision made without asking, a heavy decision unread, a question carried to the person or a step left for the person" | stands: its work item holds no pull request with the field, which is S20 |
+| `apps/desktop/test/line-state.test.ts`, "queue, of a request, of what changes no state, and of the lists the" | stands, for the same reason |
+| `apps/desktop/src/renderer/view/summary.ts`, "so an inspection that only one side read changes no state" | stands: it speaks of an inspection |
+
+## Removes
+
+| Removes | Coordinate | Where it lands, or why it can go |
+|---|---|---|
+| the watch's reach to the look | `apps/desktop/src/daemon/daemon-pull-request.ts#PullRequestUses.lastLook` | the watch reads the read record of `apps/desktop/src/daemon/heavy-reads.ts`; the clients' connection keeps the look |
+| the case that a decision the look holds ends the hold | `apps/desktop/test/pull-request-watch.test.ts`, the case "counts no heavy decision the person's last look holds for the work item, and each one the look holds only for another work item" | the behaviour it held is the one the issue removes. That a read ends the hold for its own work item alone is held by a case of the new module's test file, and the call that wires the judgment into the watch by S2's case of the layer `daemon` |
+
+The work adds no gate, check, hook or mark, so nothing is owed in return for one.
+
+Framed 2026-12-25 by framer, before the build.
