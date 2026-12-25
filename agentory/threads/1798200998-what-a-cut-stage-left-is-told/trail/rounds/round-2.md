@@ -31,6 +31,12 @@ export function noMergeSays(planted: Planted): string {
 
 The sentences in `apps/desktop/test/cut-stage-files.test.ts` and `apps/desktop/test/cut-files-merge.test.ts` change with it. The case with `own` and `vendor/x` then holds that `own` is offered no deletion.
 
+```aicd
+verdict: fixed 98cd2ded9b2580106e46e85d0f7a0f52488a22b6
+answer: The round's words are in `noMergeSays`, with "them" for several new repositories. A changed repository is offered no deletion, a new one is offered to be moved out or deleted, and one Owlery does not know of keeps the general words; each sentence says that a moved one can go back once Owlery has recorded what the stage left. The three sentences are pinned whole, and four mutants of the sentence each turn `cut-stage-files.test.ts` red, the plural one with the case added at deb3903cb. Beside the finding, the same commit has a merge record what a stage's waiting commit decided, asked and left to the person (T15 of `frame/design.md`), which replaces the judgment that such a commit holds no merge back.
+location: `apps/desktop/src/daemon/planted-gitlinks.ts`, `apps/desktop/src/daemon/cut-stage-files.ts`, `apps/desktop/test/cut-stage-files.test.ts`, `apps/desktop/test/cut-files-merge.test.ts`
+```
+
 ## Confirmations
 
 ```aicd
