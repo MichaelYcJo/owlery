@@ -36,9 +36,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
+import { unreadSays } from "../src/daemon/merge-turns";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
-import { chainStoppedSays } from "../src/daemon/chain/says";
+import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
+import { handsMergeAt } from "../src/daemon/daemon-merge-pass";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -273,8 +275,40 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(asked).toEqual([[w.a.id, moreAt]]);
     // A second work item of the base, at a head git can merge the base into, waits behind the first.
     expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
-    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
     expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
+  });
+
+  it("leaves no merge git cannot make to the person while the read of whether the chain hands it over fails, and does once a read says that it does not (#1641)", async () => {
+    const w = await opened();
+    let fails = true;
+    const { started, onTip } = subject(() => null, () => {
+      if (fails) throw new Error("fatal: unable to read the head");
+      return false;
+    });
+    baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    const unread = await onTip(w);
+    expect([unread.merges, unread.personHold, unread.held.includes("asks again at a later read: fatal: unable to read the head.")]).toEqual([false, undefined, true]);
+    fails = false;
+    expect(await onTip(w)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
+    expect(started).toEqual([]);
+  });
+
+  it("reads whether the chain hands a merge over from the routing at the head: no where the head holds none or the workflow is refused, and no answer, with git's words, where git cannot read the head or the workflow (#1641)", async () => {
+    const w = await opened();
+    const item = { worktree: w.a.worktree, branch: w.a.branch };
+    const holds = () => Promise.resolve("rounds-then-inspection" as const);
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    expect(await handsMergeAt(item, main, holds)).toBe(false);
+    await expect(handsMergeAt(item, "9".repeat(40), holds)).rejects.toThrow("not a tree object");
+    const file = join(w.a.worktree, routingOf(w.a.worktree));
+    writeFileSync(file, readFileSync(file, "utf8").replace("| straight to the PR |", "| through the review chain |"));
+    git(w.a.worktree, "commit", "--quiet", "-am", "docs: a route with review rounds");
+    const rounds = head(w.a.worktree);
+    expect(await handsMergeAt(item, w.at, holds)).toBe(false);
+    expect(await handsMergeAt(item, rounds, holds)).toBe(true);
+    expect(await handsMergeAt(item, rounds, () => Promise.reject(new StageStopped("The workflow is refused.")))).toBe(false);
+    await expect(handsMergeAt(item, rounds, () => Promise.reject(new Error("fatal: bad object")))).rejects.toThrow("fatal: bad object");
   });
 
   it("hands no merge git cannot make over while the work item's chain rests on its usage limit: names the paths of the newest conflict before any other work item's turn, holds no turn, still starts the chain for a base git can merge alone, and once its start is forgotten hands the merge over at the same head and commit (#1738's A1, A4)", async () => {
@@ -369,7 +403,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: true, held: TIP });
     expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
     // The pass made no merge, so the head and the base's commit stand: the read carries the conflict's sentence and frees the turn.
-    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
     expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: true, held: TIP });
     expect(started).toEqual([[7, { name: STORED_BASE, commit: conflicted }], [10, { name: STORED_BASE, commit: conflicted }]]);
   });
@@ -386,6 +420,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     await c.message("ready");
     const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
+    // That merge is the person's, so the daemon's lists have the line wait for it (#1641's M9).
+    expect([c.workItem(a.id)?.pullRequest?.personHold, c.workItem(a.id)?.state]).toEqual(["base", { is: "waiting", why: "merge", since: null }]);
     expect(git(stood.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), c.workItem(a.id)?.chain ?? null]).toEqual([at, before, false, null]);
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);
@@ -574,6 +610,54 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.chain(w.second.id, "rested");
     expect([w.merged(w.second), w.pushed(w.second)]).toEqual([[w.at.second, brought], head(w.second.worktree)]);
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 1"]);
+  });
+
+  it("brings no other work item up to the base while no read says what became of the holder's merge, though its checks passed: the other says that it waits for the one ahead, and is brought up once a read finds the first merged (#1641, M6)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    w.gh.set("lost-1");
+    for (const requestId of [7, 8]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+    }
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", held: expect.stringMatching(/^Owlery does not know whether GitHub merged the pull request/u) as string });
+    expect([w.c.workItem(w.second.id)?.pullRequest?.held, head(w.second.worktree)]).toEqual([expect.stringContaining(behindSays(BASE, TWO[0]!)), w.at.second]);
+    w.gh.unset("lost-1");
+    w.gh.unset("view-fails-1");
+    w.c.send({ type: "readLists", requestId: 9 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    await w.c.chain(w.second.id, "rested");
+    expect([w.merged(w.second), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([[w.at.second, head(w.first.worktree)], ["merged 1"]]);
+  });
+
+  it("starts no second bring-up of the work item that holds the base's turn itself while no read says what became of the merge of another, says why on its pull request, and brings it up once a read has answered (#1641, *Scope* item 3)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    // The first's failed check frees the turn, which the second takes with its bring-up and keeps while its own check runs.
+    w.gh.set("failing-1");
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    w.gh.set("pending-2");
+    await w.c.chain(w.second.id, "rested");
+    const brought = head(w.second.worktree);
+    w.c.send({ type: "readLists", requestId: 8 });
+    await w.c.message("done", (m) => m.requestId === 8);
+    // Then the first merges with no read to say so, and the second's check has passed at a head that lacks what that merge brought.
+    w.gh.set("lost-1");
+    w.gh.unset("failing-1");
+    w.gh.unset("pending-2");
+    for (const requestId of [9, 10]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+    }
+    expect([w.c.workItem(w.second.id)?.pullRequest?.held?.endsWith(` ${unreadSays(BASE, { url: urlOf(w.first.id), of: `the work item "${TWO[0]!}"`, stands: () => true })}`), head(w.second.worktree)]).toEqual([true, brought]);
+    w.gh.unset("lost-1");
+    w.gh.unset("view-fails-1");
+    w.c.send({ type: "readLists", requestId: 11 });
+    await w.c.until(() => (head(w.second.worktree) === brought ? undefined : true));
+    expect(w.merged(w.second)).toEqual([brought, head(w.first.worktree)]);
   });
 
   it("frees the turn at the read that finds a check of the holder's merged head failed, and merges the base into the other at that read (A12)", async () => {

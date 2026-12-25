@@ -9,8 +9,10 @@
 // waits in one repository is no part of another's turn; and it answers a
 // person's "Start now" (`startPastHold`), whose run reads no hold, nor the run after it where the
 // first started no session and rested at the end of its route
-// (`usage-hold.ts#pastHoldAfter`). A start the turn asks that is
-// refused stops the chain, and a press refused is answered with why. The
+// (`usage-hold.ts#pastHoldAfter`). A chain whose start the turn asks and that
+// is refused is stored as `chain-restart.ts#restartStopped` gives it, or
+// `stopped` with the refusal alone where a value still holds it, and a press
+// refused is answered with why. The
 // start refuses where the work item's pull request merged while the chain
 // rested (`daemon-chain-start.ts#ChainStartSubject.startResting`), and the
 // turn asks it for such a chain in place of writing it again. What holds a chain is read as
@@ -165,9 +167,9 @@ export class UsageHoldSubject {
    * start after another, or writes it again with the sentence and the time
    * the hold gives. A chain whose work item's pull request merged while it
    * rested is not written again: its start is asked, which refuses it. A
-   * start refused leaves the chain `stopped` as
+   * start refused leaves the chain as
    * `chain-restart.ts#restartStopped` gives it where nothing holds it any
-   * more, and with the refusal's sentence alone where a value still holds
+   * more, and `stopped` with the refusal's sentence alone where a value still holds
    * it. A daemon that closes ends
    * the turn at its next chain. The timer, one for the chains of every
    * repository, is set again at the turn's end.
@@ -189,11 +191,10 @@ export class UsageHoldSubject {
       try {
         await this.startResting(item.id);
       } catch (error) {
-        const why = error instanceof Error ? error.message : String(error);
         const chain = this.store.workItem(item.id)?.item.chain;
         // A read that still holds the chain did not release it, so the stop says the refusal alone, the merged pull request's sentence (S6), and not that the limit let it go.
-        const stopped = owed === "starts" ? restartStopped(chain, "usage", why, () => this.now()) : chain ? { ...chain, state: "stopped" as const, says: why, since: this.now() } : null;
-        if (stopped !== null) this.chainSet(item.id, stopped);
+        const refused = owed === "starts" ? restartStopped(chain, "usage", error, () => this.now()) : chain ? { ...chain, state: "stopped" as const, says: error instanceof Error ? error.message : String(error), since: this.now() } : null;
+        if (refused !== null) this.chainSet(item.id, refused);
       }
     }
     if (!this.isClosed()) this.arm(this.resting());

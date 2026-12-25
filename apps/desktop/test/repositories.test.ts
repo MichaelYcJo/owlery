@@ -386,6 +386,20 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
   });
 
+  it("keeps whether a pull request's hold is the person's, and drops a value it does not know while it reads the rest (#1641, H1)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Owlery's merge did not go through: no." };
+    for (const personHold of ["base", "call"] as const) {
+      expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
+      expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
+    }
+    const path = join(dir, "repositories.json");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"personHold":"call"', '"personHold":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+  });
+
   it("keeps why Owlery did not rewrite a pull request's body, reads a store of an earlier build or a null as holding no sentence, and refuses a file where it is of another kind (#1435 S8)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

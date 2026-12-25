@@ -349,7 +349,7 @@ export const QUESTION_BLOCK = kind(
  * until the orchestrator rules on it and after: who asked, `at:` which stage,
  * a build by its phase, and a round or a fix pass by its round, which is 0
  * for a pass that ran before any round. It holds no state: its ruling is the
- * decision or the step whose grounds name it (`chain/stage-questions.ts`).
+ * decision or the step whose grounds name it (`chain/stage-rulings.ts`).
  * No check reads it, so the pull request check spells none of it.
  */
 export const STAGE_QUESTION_BLOCK = kind(
