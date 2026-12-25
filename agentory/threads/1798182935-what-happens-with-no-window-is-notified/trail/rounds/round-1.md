@@ -74,6 +74,11 @@ docs/architecture.ko.md:832, in place of "가까이 붙어 일어난 일은 함�
 가까이 붙어 일어난 일은 함께 알립니다. 셋보다 많으면 한 작업의 일은 첫 일을 말하고 나머지를 세는 알림 하나로 알리고, 셋보다 많은 작업에 걸쳐 몰리면 몇 건인지 세는 알림 하나로 알립니다.
 ```
 
+```aicd
+verdict: fixed 934b01d3c
+answer: More than three gathered notices are first one for each work item, titled by it, with its first notice's words and how many more came, and a click opens that work item; the one that counts stands only where more than three are left. The round's text of `toTell` was read against N8 and the code and taken as it stood. What the replaced line handled: up to three stay as they are (kept, "goes as it is where up to three things happened" and "goes as three notifications where three things happened" in `daemon-notices.test.ts`); more than three with work items counted once and what is of no work item left out of that count (kept, the same second case and "counts the work items of a request whose batch is ready"); the same in a window's `ready` (kept, "goes in the `ready` of a window that connects while it gathers"); more than three of three subjects or fewer counted as one (dropped, the finding). New cases: four failed checks of one work item, the pane a click keeps, and the notices that stay alone. Three of the first nine mutants survived (the early return for up to three, a request of several work items grouped with its first, two sessions of no work item grouped as one) and are red against the case "goes as it is where up to three things happened" of 10ab3cf56; the other six were red at once. N8, the row of `frame/plan.md`, both editions of `docs/architecture.md`, the items of *Rule changes* and the changelog say the new rule since 1ee1fb3bd, which also adds the two items of the nit on `docs/product.md` and its Korean edition. The round's `git grep` still prints the texts of the new rule, its code and its cases, the row of `frame/plan.md` *Judgments of the run* that decided it, this record, `notices-with-no-window.test.ts:116`, whose counting notice is only a text the page raises, and `trail/phases/phase-2.md:17`, whose words for the one that counts still hold where it stands.
+```
+
 ### 2. No case holds that the lists of a `ready` and of a `readLists` answer pass the comparison before they are sent
 
 ```aicd
@@ -96,6 +101,11 @@ A case of `apps/desktop/test/daemon-notices-run.test.ts`, in the words of its he
 Seen red with `const lists = this.takenLists();` of `greet` replaced by `const lists = this.lists();`.
 ```
 
+```aicd
+verdict: fixed a8d18d1bc
+answer: Each call serves a flow, so both stay, and no code changed. The daemon stores each pull request of a turn as it is read and sends the lists once the whole turn has ended, so a window can be sent a failure before the daemon sends it to every window. In `greet`: a window that connects then has the failure in its `ready`, and the call makes that `ready` tell it once; without it the window says nothing and the program tells it after the window left. In `answerReadLists`: a window that reads the lists again then is sent the failure and raises it, and without the call the program tells it a second time once the window left. Two cases in `daemon-notices-run.test.ts` hold one of two pull requests' reads while the other is stored: "goes with the `ready` that carries it, and is not told again once that window left" and "is not told again where the window read the lists again and then left". With `this.lists()` in place of the call, the first is red at the missing notice of the `ready` and the second at the notice told twice; `agentic mutate` left no survivor.
+```
+
 ### 3. Nothing shows that the notice process takes no place in the Dock and no focus, and nothing asks the person to look
 
 ```aicd
@@ -113,6 +123,12 @@ While the notification comes: does a second Owlery icon appear in the Dock, does
 
 frame/questions.md Q1, added to the option **It does not**:
 An icon in the Dock, a window that opens by itself or a lost focus is a defect of phase 3 too.
+```
+
+```aicd
+verdict: fixed 970a3267a
+answer: The process that shows notices now sets its own policy as the first act of `showNotices`, and `main.ts` leaves a start that shows notices to it, so `OWLERY_BACKGROUND` no longer decides what the case sees. The P2 case of `notice-process-app.test.ts` asks macOS what it holds the process as (`lsappinfo`, `UIElement`) and is red without the line, with `Foreground`. The condition added to `main.ts` has no case of its own: under it alone the process sets the same policy twice, which nothing observes, and it stands so that the P2 case reads the process's own act. A probe found more than the finding says: where a person opens Owlery while the process runs, macOS gives the process a place in the Dock, and it kept it until it ended. The process now sets its policy again at each such open; `notice-process.test.ts` holds the act and its order before Electron is ready, both seen red, and the probe on a packaged app showed the icon gone after it. Q1 of `frame/questions.md` asks for the icon, a window that opens by itself and the focus since 1ee1fb3bd. The question on `activate` under *Not judged* is answered: a packaged app started as the daemon starts it was sent none at its own start in three runs, and one at an open by `open`, so 1f8f52268 says so where the process hears it, and nothing else changed for it.
+location: `apps/desktop/src/main/notice-process.ts`, `apps/desktop/src/main/main.ts`, `apps/desktop/test/notice-process.test.ts`
 ```
 
 ## Confirmations
