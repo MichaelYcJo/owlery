@@ -1,6 +1,6 @@
 // layer: logic
-// Why a work item's chain cannot start, and why a press of the way back to a
-// cleared inspection is refused, decided from what the chain's start reads
+// Why a work item's chain cannot start, and why a press of the control that
+// starts it is refused, decided from what the chain's start reads
 // (`src/daemon/chain-start-refusal.ts`). Each case gives the functions what
 // the subject reads, notes each read a function asks for, and reads what
 // they answer and which reads they took; none starts a command. The cases
@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "../src/daemon/chain/standing";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-questions";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, type PressReads, type RefusedHeld, type RefusedItem, type StartReads, pressOffered, whyNoStart } from "../src/daemon/chain-start-refusal";
+import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, PANE_STAGE_RUNS, type PressReads, type RefusedHeld, type RefusedItem, type StartReads, pressOffered, whyNoStart } from "../src/daemon/chain-start-refusal";
 import type { BaseReads } from "../src/daemon/commit-reads";
 import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withBatchQuestion, withDecision, withNoBatch, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
@@ -301,11 +301,12 @@ describe("why a work item's chain cannot start", () => {
   });
 });
 
-describe("what a press of the way back to a cleared inspection starts", () => {
+describe("what a press of the control that starts the chain starts", () => {
   /** What a press reads, with each read noted in `read`. */
-  const pressReads = (read: string[], offer: Offered, directories: string[] = [DIRECTORY]): PressReads<RefusedHeld> => ({
+  const pressReads = (read: string[], offer: Offered, directories: string[] = [DIRECTORY], paneStage: object | null = null): PressReads<RefusedHeld> => ({
     offer: () => (read.push("offer"), offer),
     directories: (worktree, branch) => (read.push(`directories ${worktree} ${String(branch)}`), directories),
+    paneStage: () => paneStage,
   });
   const held = (route: "direct" | "whole" | null): RefusedHeld => ({ item: { ...ITEM, route: route === null ? null : { route } }, repository: { folder: REPO } });
 
@@ -326,5 +327,9 @@ describe("what a press of the way back to a cleared inspection starts", () => {
     expect(pressOffered(held("whole"), pressReads(other, { offers: "new" }, []))).toEqual({ offers: "new" });
     expect(pressOffered(held(null), pressReads(other, { offers: "new" }, []))).toEqual({ offers: "new" });
     expect(other).toEqual(["offer", "offer"]);
+  });
+
+  it("refuses each start of the chain while a pane's session runs a stage of the work item's chain, so no second chain runs beside it (#927)", () => {
+    for (const offers of ["new", "first", "chain"] as const) expect(pressOffered(held("whole"), pressReads([], { offers }, [], { kind: "round" })), offers).toEqual({ refused: PANE_STAGE_RUNS });
   });
 });

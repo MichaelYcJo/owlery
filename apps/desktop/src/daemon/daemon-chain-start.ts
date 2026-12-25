@@ -234,9 +234,9 @@ export class ChainStartSubject {
    * lists carry it at the press's turn (`new-inspection.ts#inspectionOffer`),
    * and the press is refused where `chain-start-refusal.ts#pressOffered`
    * gives a sentence: where it offers nothing, so a second press after a
-   * first that started the chain is refused because the chain runs, and for a
+   * first that started the chain is refused because the chain runs; for a
    * work item on the direct route whose branch no directory of its records
-   * names. Otherwise the chain starts on the person's word (`beginChain`), and a
+   * names; and while a pane's session runs a stage of its chain there. Otherwise the chain starts on the person's word (`beginChain`), and a
    * start it refuses is answered with the start's own sentence; whichever of
    * the three was offered, the chain runs the step the records owe, with no
    * state of its own. The client is
@@ -253,7 +253,7 @@ export class ChainStartSubject {
       if (gone !== null) throw new Error(gone);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
-      const offer = pressOffered(held, { offer: (pressed) => inspectionOffer(this.workItems.workItemOf(pressed)), directories: workItemDirectories });
+      const offer = pressOffered(held, { offer: (pressed) => inspectionOffer(this.workItems.workItemOf(pressed)), directories: workItemDirectories, paneStage: ({ item }) => this.workItems.paneStageOf(item) });
       if ("refused" in offer) throw new Error(offer.refused);
       await this.beginChain(workItemId, held.item.worktree, true);
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });

@@ -237,15 +237,21 @@ export interface PressReads<H extends RefusedHeld> {
   offer: (held: H) => Offered;
   /** Every directory of the worktree's records that names the branch (`decision-record.ts#workItemDirectories`). */
   directories: (worktree: string, branch: string | null) => string[];
+  /** The stage a pane's session runs in the work item, or null (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`). */
+  paneStage: (held: H) => object | null;
 }
+
+/** Why a press is refused while a stage of a pane's chain stands in the work item (`WorkItem.paneStage`), which the reads of a start do not see: both chains would run the branch's next step. */
+export const PANE_STAGE_RUNS = "A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended.";
 
 /**
  * What a press of the control that starts the chain of a work item the
  * daemon keeps and something can run in starts, or the sentence it is
  * refused with: where the work item offers nothing as the lists carry it,
  * the offer's own sentence, so a second press after a first that started the
- * chain is refused because the chain runs; and for a work item on the direct
- * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`.
+ * chain is refused because the chain runs; for a work item on the direct
+ * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`;
+ * and while a pane's session runs a stage there, `PANE_STAGE_RUNS`.
  * The directories are read only for a work item on the direct route that
  * offers a start of its chain. A press it takes can still be refused by the start
  * (`whyNoStart`).
@@ -254,5 +260,6 @@ export function pressOffered<H extends RefusedHeld>(held: H, reads: PressReads<H
   const offer = reads.offer(held);
   if ("refused" in offer) return offer;
   if (held.item.route?.route === "direct" && reads.directories(held.item.worktree, held.item.branch).length === 0) return { refused: DIRECT_NO_INSPECTION };
+  if (reads.paneStage(held) !== null) return { refused: PANE_STAGE_RUNS };
   return offer;
 }
