@@ -42,7 +42,7 @@ Read on 2026-12-25 in the other items' worktrees.
 | #1824 | `apps/desktop/src/daemon/chain/step.ts`, `chain/standing.ts` and comments of `build-stages.ts` | #1824 | Its diff in these files is the smaller, and this work's rounds take the merge of the base anyway. |
 
 #1971, #1204 with #783, and #705 meet no file and no rule of this work: their documents' changes stand in other sections of `docs/aicd.md` and `docs/architecture.md`.
-#1981 changes two files of this work, `apps/desktop/src/daemon/daemon-chain-start.ts` and `apps/desktop/test/chain-no-request.test.ts`, and no rule of it: this work queues no step among the daemon's changes. Its merge is taken at `77ec5baf5`, with both sides' cases kept, and round 4 read it.
+#1981 changes four files of this work, `apps/desktop/src/daemon/daemon-chain-start.ts`, `apps/desktop/test/chain-no-request.test.ts`, `docs/architecture.md` and `docs/architecture.ko.md`, and no rule of it: this work queues no step among the daemon's changes. Its merge is taken at `77ec5baf5`, with both sides' cases kept, and round 4 read it.
 
 ## Operational impact
 
