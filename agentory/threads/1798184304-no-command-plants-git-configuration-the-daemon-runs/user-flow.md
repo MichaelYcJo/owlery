@@ -6,7 +6,7 @@ flowchart TD
     planted{"Does the worktree hold a repository that is new or changed since the stage began?"}
     goes["The chain goes on"]
     stops["The chain stops and names the repository, its git directory, whether it is new or changed, and the ways on"]
-    acts["Owlery refuses to stage, commit, save, push or archive, and names the repository"]
+    acts["Owlery refuses to stage, commit, push or archive, and names the repository. A saved file is written and not committed"]
     yours{"Is it yours, or is its change?"}
     new{"Is it new?"}
     delete["Delete it, and commit that where git tracks it"]
