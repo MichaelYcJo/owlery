@@ -32,4 +32,4 @@ state: open
 
 ## Not done
 
-The prose a new record of decisions opens with does not name a stage's question, though the daemon's chain now writes one. The pull request check compares that prose word for word with a list that comes with #1977, whose pull request has not merged, so a new wording left out of the list would lapse an inspection. The orchestrator has the prose, the daemon's reader of it and that list changed together once #1977 has merged (`frame/plan.md` *Judgments of the run*).
+Nothing.
