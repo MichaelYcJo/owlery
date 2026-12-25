@@ -9,4 +9,8 @@ Issue #2033: a new worktree gets a copy of the ignored files that the repository
 
 **Some repositories get more files after this.** If `.worktreeinclude` or your patterns name a folder that git ignores only in part, each new worktree now gets the ignored files in it. That can be a `node_modules/` or a build's output, which takes time and disk space. Name the files themselves, or leave a folder out with `!`, to keep them out.
 
+**A pattern with `!` that matches many files can make a new work item wait.** With a pattern such as `!*.map` or `!README.md` over a large `node_modules/`, the rest of the folder is copied part by part, and the work item can take a minute or more to appear. A pattern that names the one file by its path, such as `!config/prod.env`, or a whole folder avoids it.
+
+A folder made in the new worktree for a copied file is now as private as the same folder in your main checkout.
+
 A worktree that a work item already has keeps the files it has, also one you have since left out. A worktree kept ready that holds such a file is given to no work item, and is made again.
