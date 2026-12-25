@@ -107,7 +107,7 @@ The work changes no flow a user follows. The person reads the line's new part wh
   file: docs/design.md
   section: Components and their states
   from: The words of a spend expected past a budget give way first, before the count of the decisions, and their full words stay to a pointer and a screen reader.
-  to: The words of a spend expected past a budget give way first, then those of a file that another program runs, and the count of the decisions after both. The full words of both stay to a pointer and a screen reader.
+  to: The words of a spend expected past a budget give way first, before the count of the decisions, and those of a file that another program runs last, once the count is cut to its first number. The full words of both stay to a pointer and a screen reader.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
@@ -122,7 +122,7 @@ The work changes no flow a user follows. The person reads the line's new part wh
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 예산을 넘을 것으로 예상되는 지출의 문구는 결정의 수보다 먼저 물러나고, 그 온전한 문구는 포인터와 화면 낭독기에 남습니다.
-  to: 예산을 넘을 것으로 예상되는 지출의 문구가 가장 먼저 물러나고, 다른 프로그램이 실행하는 파일의 문구가 그다음에, 결정의 수가 맨 나중에 물러납니다. 앞의 두 문구는 온전한 채로 포인터와 화면 낭독기에 남습니다.
+  to: 예산을 넘을 것으로 예상되는 지출의 문구는 결정의 수보다 먼저 물러나고, 다른 프로그램이 실행하는 파일의 문구는 결정의 수가 첫 수만 남기고 잘린 뒤에야 물러납니다. 두 문구는 온전한 채로 포인터와 화면 낭독기에 남습니다.
 
 ## Statements of a rewritten fact
 

@@ -369,12 +369,12 @@ describe("the decisions and the questions in the built app", () => {
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
   });
 
-  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with those of a file another program runs, then with the decision mark, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
+  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, gives way first with the words of a spend expected past a budget, from their end with an ellipsis, then with the decision mark, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
     const line = `#inbox-lines button[data-work-item="1"]`;
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
-    // Lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures, each without and then with "Likely over budget"; and the screenshot scene's line whose setup failed, with two decisions and a reversal, "Likely over budget" and a badge of one figure; the issue's with the words of a file another program runs; and one with no decision, with those words and "Likely over budget". The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
-    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; over: number; overWhole: number; overEllipsis: boolean; runs: number; runsWhole: number; runsEllipsis: boolean; badge: number; markInside: boolean; markAtEnd: number };
+    // Lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures, each without and then with "Likely over budget"; and the screenshot scene's line whose setup failed, with two decisions and a reversal, "Likely over budget" and a badge of one figure; the issue's with the words of a file another program runs, and then with "Likely over budget" and a badge too, so the decision mark is cut to its first number. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    type Drawn = { says: number; saysCut: boolean; decided: number; number: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; over: number; overWhole: number; overEllipsis: boolean; runs: number; runsWhole: number; runsEllipsis: boolean; badge: number; markInside: boolean; markAtEnd: number };
     const [floor, issue, crowded, issueOver, crowdedOver, scene, issueRuns, issueBoth] = await app.evaluate<[number, Drawn, Drawn, Drawn, Drawn, Drawn, Drawn, Drawn]>(`(() => {
       const second = document.querySelector('${line} .second');
       const part = (name) => second.querySelector(name);
@@ -383,6 +383,7 @@ describe("the decisions and the questions in the built app", () => {
         copy.textContent = words;
         copy.style.position = "absolute";
         copy.style.visibility = "hidden";
+        copy.style.minWidth = "0";
         second.append(copy);
         const width = copy.getBoundingClientRect().width;
         copy.remove();
@@ -406,6 +407,7 @@ describe("the decisions and the questions in the built app", () => {
           says: width(".says"),
           saysCut: part(".says").scrollWidth > part(".says").clientWidth,
           decided: width(".decided"),
+          number: whole(part(".decided"), decided.split(" ")[0]),
           count: whole(part(".decided"), decided.split(", ")[0]),
           decidedWhole: whole(part(".decided"), decided),
           ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
@@ -430,7 +432,7 @@ describe("the decisions and the questions in the built app", () => {
         drawn("12 decided, 3 reversed, word not committed", "12 new", over),
         drawn("2 decided, 1 reversed", "1 new", over),
         drawn("2 decided, 1 reversed", "", "", ${JSON.stringify(RUN_FILES_WORDS)}),
-        drawn("", "", over, ${JSON.stringify(RUN_FILES_WORDS)}),
+        drawn("2 decided, 1 reversed", "12 new", over, ${JSON.stringify(RUN_FILES_WORDS)}),
       ];
     })()`);
     expect(floor).toBeGreaterThan(0);
@@ -456,13 +458,17 @@ describe("the decisions and the questions in the built app", () => {
       expect(drawn.over).toBeLessThan(drawn.overWhole);
       expect(drawn.decided).toBeGreaterThanOrEqual(drawn.count);
     }
-    // The words of a file that runs give way before the decision mark, and after those of the expected spend, which are gone before they lose anything.
-    expect([issueRuns.runs < issueRuns.runsWhole, issueRuns.runsEllipsis]).toEqual([true, true]);
-    expect(issueRuns.says).toBeGreaterThanOrEqual(floor);
-    expect(Math.abs(issueRuns.decided - issueRuns.decidedWhole)).toBeLessThan(0.5);
-    expect(issueBoth.over).toBeLessThan(issueBoth.overWhole);
-    expect(issueBoth.runsWhole).toBeGreaterThan(0);
-    expect(Math.abs(issueBoth.runs - issueBoth.runsWhole)).toBeLessThan(0.5);
+    // The words of a file that runs stay whole while the expected spend's go and the decision mark is cut, and lose their end once the mark holds its first number alone.
+    for (const drawn of [issueRuns, issueBoth]) {
+      expect(drawn.says).toBeGreaterThanOrEqual(floor);
+      expect(drawn.over).toBeLessThan(0.5);
+      expect(drawn.decided).toBeGreaterThan(drawn.number);
+      expect(drawn.runsEllipsis).toBe(true);
+    }
+    expect(issueRuns.runsWhole).toBeGreaterThan(0);
+    expect(Math.abs(issueRuns.runs - issueRuns.runsWhole)).toBeLessThan(0.5);
+    expect(issueRuns.decided).toBeLessThan(issueRuns.decidedWhole);
+    expect(issueBoth.runs).toBeLessThan(issueBoth.runsWhole);
     for (const drawn of [issue, crowded, issueOver, crowdedOver, scene, issueRuns, issueBoth]) {
       expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
       expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
