@@ -442,7 +442,7 @@ export const ACCOUNT_BLOCK = kind(
 /** A merge pass's answer that it made no merge: why, on one line. It is read in an answer and written to no record, so the pull request check spells none of it. */
 export const NO_MERGE_BLOCK = kind("no-merge", [["no-merge:", spec(TEXT, "one", TEXT_SAYS)]]);
 
-/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. The pull request check spells it too, in `pr-check/lib/fields.py`, to know a step the inspector left and a step marked taken. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
   ["does:", spec(TEXT, "one", TEXT_SAYS)],
