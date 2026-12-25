@@ -21,7 +21,7 @@ const REVIEW: WorkItem["route"] = { route: "review", destination: "stop" };
 const verdict = (is: "cleared" | "withheld" | "undecided"): NonNullable<NonNullable<WorkItem["recorded"]>["verdict"]> => ({ is, commit: COMMIT, says: null });
 const recorded = (is: "cleared" | "withheld" | "undecided" | null): NonNullable<WorkItem["recorded"]> => ({ framed: false, rounds: 1, gate: COMMIT, verdict: is === null ? null : verdict(is) });
 /** The sentence of a work item none of whose values gives a reason to start its chain. */
-const NONE = "The work item's chain did not stop, no inspection of its branch lapsed, no verdict withholds or stays undecided, and neither a build whose route takes an inspection nor an open pull request waits for a first one, so Owlery offers no start of the chain.";
+const NONE = "The work item's chain did not stop, no inspection of its branch lapsed, no verdict withholds or stays undecided, and neither a build whose route takes an inspection nor an open pull request waits for a first one, and the branch came to hold nothing its chain rests for, so Owlery offers no start of the chain.";
 /** The work item `LOGIN` with the values given, on a branch the daemon read that holds no build. */
 const item = (more: Partial<WorkItem>): WorkItem => ({ ...LOGIN, inspection: null, pullRequest: null, chain: null, archivedAt: null, buildCommits: 0, ...more });
 /** The sentence a press of a work item that offers nothing is refused with. */
@@ -90,7 +90,7 @@ describe("what a work item offers at its inspection's place", () => {
   });
 
   it("offers nothing on a branch whose head holds no records root, whatever else it holds, with a sentence that says to set the records up, and names the merge first where the pull request merged (W17)", () => {
-    const none = "The work item's branch holds no place for work records, so no chain runs for it. Set up the records in the repository, and bring them onto this branch.";
+    const none = "The work item's branch holds no place for work records that Owlery reads, so no chain runs for it. \"Records and check…\" in the repository's menu sets the records up, or moves the ones in the earlier form. Bring them onto this branch after that.";
     for (const more of [{ buildCommits: 1 }, { pullRequest: OPEN }, { chain: chain("stopped") }, { route: REVIEW, buildCommits: 1 }, { inspection: LAPSED }]) {
       expect("offers" in inspectionOffer(item(more)), JSON.stringify(more)).toBe(true);
       expect(refused({ ...more, noRecords: true }), JSON.stringify(more)).toBe(none);
@@ -110,6 +110,28 @@ describe("what a work item offers at its inspection's place", () => {
     expect(inspectionOffer(item({ route: DIRECT, buildCommits: 1, inspection: LAPSED }))).toEqual({ offers: "new" });
     expect(inspectionOffer(item({ route: DIRECT, buildCommits: 1, chain: chain("stopped") }))).toEqual({ offers: "chain" });
     expect(inspectionOffer(item({ route: DIRECT, buildCommits: 1, pullRequest: OPEN }))).toEqual({ offers: "first" });
+  });
+
+  it("offers to go on with a chain that rested for the person's commit once that commit stands: a build under a direct judged with nothing built, and the frame a named crafter builds to; and nothing before it, nor of a direct judged on a build, one the person chose, a frame another builds, or once a verdict stands (W19)", () => {
+    const judged = (read: string | null): WorkItem["route"] => ({ route: "direct", destination: null, left: { judged: { day: "2026-11-29", read, by: "orchestrator", grounds: "Done is the person's eye." } } });
+    const rested = chain("rested");
+    expect(inspectionOffer(item({ route: judged(null), buildCommits: 1, chain: rested }))).toEqual({ offers: "chain" });
+    expect(refused({ route: judged(null), buildCommits: 0, chain: rested })).toBe(NONE);
+    expect(refused({ route: judged(COMMIT), buildCommits: 1, chain: rested })).toBe(NONE);
+    for (const left of [null, { judged: null }]) expect(refused({ route: { route: "direct", destination: null, left }, buildCommits: 1, chain: rested })).toBe(NONE);
+    expect(refused({ route: judged(null), buildCommits: 1, recorded: recorded("cleared"), chain: rested })).toBe(NONE);
+    expect(refused({ route: judged(null), buildCommits: 1, chain: chain("running") })).toContain("is running already");
+
+    const framed = { ...recorded(null), framed: true };
+    const crafter: WorkItem["roles"] = { planning: "the session", implementation: "crafter" };
+    expect(inspectionOffer(item({ roles: crafter, recorded: framed, chain: rested }))).toEqual({ offers: "chain" });
+    expect(refused({ roles: crafter, recorded: recorded(null), chain: rested })).toBe(NONE);
+    for (const roles of [null, { ...crafter, implementation: "the session" as const }]) expect(refused({ roles, recorded: framed, chain: rested })).toBe(NONE);
+    expect(refused({ roles: crafter, recorded: { ...framed, verdict: verdict("cleared") }, chain: rested })).toBe(NONE);
+    expect(inspectionOffer(item({ route: REVIEW, reviewed: null, roles: crafter, recorded: framed, chain: rested }))).toEqual({ offers: "chain" });
+    expect(refused({ route: REVIEW, reviewed: null, roles: crafter, recorded: recorded(null), chain: rested })).toBe("The work item's route takes no inspection.");
+    // Once the build of a named crafter stands, the first inspection does.
+    expect(inspectionOffer(item({ roles: crafter, recorded: framed, buildCommits: 1, chain: rested }))).toEqual({ offers: "first" });
   });
 
   it("reads the values a daemon of an earlier build leaves out as none: no build offers no first inspection, and a chain that stopped is still gone on with (W12)", () => {

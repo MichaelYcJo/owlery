@@ -16,7 +16,7 @@ import { pullRequestRetry } from "./pull-request-retry";
 /** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the start of the chain #66's control offers beside it, null where it offers none. */
 export type PullRequestOffer = { offers: "cleared"; commit: string } | { offers: "hotfix"; prefix: string } | { offers: "refused"; says: string; wayBack: InspectionOffer | null };
 
-/** The sentence a refusal ends with where #66's control offers nothing beside it and the work item's route takes an inspection: where the way to a cleared inspection stands. */
+/** The sentence a refusal ends with where #66's control offers nothing beside it, the work item's route takes an inspection and the daemon's own chain neither runs nor waits: where the way to a cleared inspection stands. */
 const PANE_TAKES_IT = "The work item's pane takes the inspection through its chain.";
 
 /** A commit as a sentence names it: its first seven characters. */
@@ -33,11 +33,14 @@ const short = (commit: string): string => commit.slice(0, 7);
  * inspection, or the newest verdict that cleared nothing, where the records
  * at the head name one (`commitMarks`), and carries the start #66's
  * control offers for the work item (`inspectionOffer`); where it offers
- * none, the sentence ends with `NO_RECORDS` on a branch with no records root,
- * where no chain runs, says no more under a route that takes no inspection,
- * direct or the review alone, and names the pane's chain otherwise.
+ * none, the sentence says no more on the direct route, where no inspection
+ * follows a place for records either, ends with `NO_RECORDS` on a branch with
+ * no records root, where no chain runs, says no more under another route that
+ * takes no inspection, ends with the offer's own sentence while the daemon's
+ * chain runs, is parked or rests on a hold, since that chain is the way to the
+ * inspection, and names the pane's chain otherwise.
  */
-export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "buildCommits" | "noRecords" | "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
+export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "buildCommits" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): PullRequestOffer | null {
   if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
   if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
   if ("commit" in pullRequestRetry(item)) return null;
@@ -45,10 +48,18 @@ export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | 
   if (inspection?.state === "cleared") return { offers: "cleared", commit: inspection.commit };
   if (item.hotfix) return { offers: "hotfix", prefix: item.hotfix.prefix };
   const way = inspectionOffer(item);
-  const wayBack = "offers" in way ? way.offers : null;
-  const uninspected = Boolean(item.reviewed) || item.route?.route === "direct" || item.route?.route === "review";
-  const ends = item.noRecords === true ? NO_RECORDS : wayBack === null && !uninspected ? PANE_TAKES_IT : null;
-  return { offers: "refused", says: ends === null ? whyNot(item) : `${whyNot(item)} ${ends}`, wayBack };
+  if ("offers" in way) return { offers: "refused", says: whyNot(item), wayBack: way.offers };
+  const ends = wayElsewhere(item, way.refused);
+  return { offers: "refused", says: ends === null ? whyNot(item) : `${whyNot(item)} ${ends}`, wayBack: null };
+}
+
+/** What the refusal ends with where the work item offers no start of its chain, whose sentence is `refused`: where the way to an inspection stands, or null where the route takes none. */
+function wayElsewhere({ chain, noRecords, reviewed, route }: Pick<WorkItem, "chain"> & Partial<Pick<WorkItem, "noRecords" | "reviewed" | "route">>, refused: string): string | null {
+  if (route?.route === "direct") return null;
+  if (noRecords === true) return NO_RECORDS;
+  if (Boolean(reviewed) || route?.route === "review") return null;
+  const chainGoes = chain?.state === "running" || chain?.state === "parked" || (chain?.state === "rested" && chain.waits !== undefined);
+  return chainGoes ? refused : PANE_TAKES_IT;
 }
 
 /** Why the head opens no pull request, as the records at the head say it. */

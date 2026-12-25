@@ -10,7 +10,7 @@
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestRetry } from "./pull-request-retry";
 
-/** What a press of the inspection's place asks for, each a start of the work item's chain at the step its records owe: `new`, an inspection again where the newest one lapsed or cleared nothing; `chain`, the chain gone on with, where it stopped, or where the route is the review alone and its rounds do not hold a build; and `first`, the first inspection of a branch that holds a build or whose pull request is open. */
+/** What a press of the inspection's place asks for, each a start of the work item's chain at the step its records owe: `new`, an inspection again where the newest one lapsed or cleared nothing; `chain`, the chain gone on with, where it stopped, where the route is the review alone and its rounds do not hold a build, or where the branch came to hold the build or the frame its chain rests for; and `first`, the first inspection of a branch that holds a build or whose pull request is open. */
 export type InspectionOffer = "new" | "first" | "chain";
 
 /** What a work item offers: a start of its chain, or the sentence a press is refused with, which the window shows as it is. */
@@ -19,14 +19,14 @@ export type Offered = { offers: InspectionOffer } | { refused: string };
 /** Why a press is refused while the chain rests on a hold (`Chain.waits`), whatever the hold is: what ends the hold starts the chain. */
 const CHAIN_WAITS = "The work item's chain waits, and what it waits for starts it again.";
 
-/** Why nothing is offered on a branch whose head holds no records root (`WorkItem.noRecords`): neither the daemon's chain nor a pane's has a place for its records there. The pull request's section says it too (`pull-request-offer.ts`). */
-export const NO_RECORDS = "The work item's branch holds no place for work records, so no chain runs for it. Set up the records in the repository, and bring them onto this branch.";
+/** Why nothing is offered on a branch whose head holds no records root (`WorkItem.noRecords`): neither the daemon's chain nor a pane's has a place for its records there. A root in the earlier form is none too (`daemon/records-migration.ts`), so the sentence names the dialog that sets the records up and moves such a root. The pull request's section says it too (`pull-request-offer.ts`, `merge-offer.ts`). */
+export const NO_RECORDS = "The work item's branch holds no place for work records that Owlery reads, so no chain runs for it. \"Records and check…\" in the repository's menu sets the records up, or moves the ones in the earlier form. Bring them onto this branch after that.";
 
 /** Why nothing is offered at a cleared head whose chain stopped at its pull request stage: that stage alone runs again, by its own control (`pull-request-retry.ts`). */
 const STAGE_RETRIES = "The work item's chain stopped where its pull request stage failed, and \"Retry pull request\" runs that stage again.";
 
 /** Why nothing is offered where none of the reasons to start the chain holds. */
-const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of its branch lapsed, no verdict withholds or stays undecided, and neither a build whose route takes an inspection nor an open pull request waits for a first one, so Owlery offers no start of the chain.";
+const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of its branch lapsed, no verdict withholds or stays undecided, and neither a build whose route takes an inspection nor an open pull request waits for a first one, and the branch came to hold nothing its chain rests for, so Owlery offers no start of the chain.";
 
 /**
  * What a work item offers, read from its values alone, by the first of these
@@ -40,17 +40,24 @@ const NOTHING_TO_OFFER = "The work item's chain did not stop, no inspection of i
  * holds a commit, or the route is the review alone, which takes no
  * inspection at any step), `chain` where the chain stopped, or where the
  * route is the review alone, its rounds do not hold at the head and the
- * branch holds a build, and nothing otherwise. `new` where the inspection
+ * branch holds a build, or a frame with nothing built where the routing names
+ * a crafter, and nothing otherwise. `new` where the inspection
  * lapsed. Where the inspection is cleared, `chain` where the chain stopped,
  * and nothing otherwise. `new` where the newest verdict
  * block reads `withheld` or `undecided`. `chain` where the chain stopped.
  * `first` where the records hold no verdict and the pull request is open, or
- * the branch holds a build (`buildCommits`) and the route is not direct. And
+ * the branch holds a build (`buildCommits`) and the route is not direct.
+ * `chain` where the records hold no verdict and the branch holds what a chain
+ * rests for that nothing starts by itself: a build, where the orchestrator
+ * judged the route direct with nothing built, a judgment made again on the
+ * build; or a frame (`recorded.framed`), where nothing is built and the
+ * routing names a crafter (`roles`), who builds to it. And
  * nothing otherwise. A value a daemon of an earlier build does not send, an
- * absent `buildCommits`, `reviewed`, `waits` or `noRecords`, is read as none,
- * so its work items offer what the values it does send give.
+ * absent `buildCommits`, `reviewed`, `waits`, `noRecords`, `roles` or
+ * `route.left`, is read as none, so its work items offer what the values it
+ * does send give.
  */
-export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "buildCommits" | "inspection" | "noRecords" | "recorded" | "reviewed" | "route">>): Offered {
+export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "buildCommits" | "inspection" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): Offered {
   const { inspection, recorded, reviewed, archivedAt, chain, pullRequest, route } = workItem;
   if (inspection === undefined) return { refused: "Owlery has not read the work item's branch yet, so it offers no inspection." };
   if (archivedAt !== null) return { refused: "The work item is archived, so it takes no inspection." };
@@ -63,14 +70,19 @@ export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "branch"
   if ("commit" in pullRequestRetry(workItem)) return { refused: STAGE_RETRIES };
   const stopped = chain?.state === "stopped";
   const built = (workItem.buildCommits ?? 0) > 0;
+  // The frame a named crafter builds to, which its chain rests for on every route.
+  const planned = !built && recorded?.framed === true && workItem.roles?.implementation === "crafter";
   // `reviewed` holds the head only where the rounds hold, so the review alone is read from its route as well.
   const roundsHold = reviewed !== undefined && reviewed !== null;
-  if (roundsHold || route?.route === "review") return stopped || (!roundsHold && built) ? { offers: "chain" } : { refused: "The work item's route takes no inspection." };
+  if (roundsHold || route?.route === "review") return stopped || (!roundsHold && (built || planned)) ? { offers: "chain" } : { refused: "The work item's route takes no inspection." };
   if (inspection?.state === "lapsed") return { offers: "new" };
   if (inspection?.state === "cleared") return stopped ? { offers: "chain" } : { refused: "The work item's inspection is cleared at its branch's head, so there is nothing to inspect again." };
   const verdict = recorded?.verdict ?? null;
   if (verdict !== null && (verdict.is === "withheld" || verdict.is === "undecided")) return { offers: "new" };
   if (stopped) return { offers: "chain" };
   if (verdict === null && (pullRequest?.state === "open" || (built && route?.route !== "direct"))) return { offers: "first" };
+  const judged = route?.left?.judged ?? null;
+  const judgedAgain = built && route?.route === "direct" && judged !== null && judged.read === null;
+  if (verdict === null && (judgedAgain || planned)) return { offers: "chain" };
   return { refused: NOTHING_TO_OFFER };
 }

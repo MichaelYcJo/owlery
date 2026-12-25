@@ -13,16 +13,19 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
+import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
+import { routingText } from "../src/daemon/chain/routing";
+import { reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
 import { NO_RECORDS, inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { clean, fixes, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
+import { builds, clean, crafterRouting, fixes, framedForBuild, givenInspection, givenRound, judges, noted, planOf, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, NOW, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
-import { git } from "./repositories";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -208,6 +211,41 @@ describe("the press of the control that starts the chain", () => {
     await c.until(() => (c.workItem(a.id)?.branchHead === back ? true : undefined));
     expect(c.workItem(a.id)).not.toHaveProperty("noRecords");
     expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "first" });
+  });
+
+  it("goes on with a chain that rested for the person's next commit once that commit stands: a route judged direct with nothing built is judged again on the build and leaves the person's look, and a named crafter builds to the frame (W19 of #927)", async () => {
+    const judged = "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Open `feature.txt` and read the greeting.\n```\n";
+    const noting = noted(roles({ proofer: clean, crafter: builds, crafterSays: () => "The phase is built.", orchestrator: (prompt) => (prompt.startsWith("The judgment of the route") ? judged : judges(prompt)) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? true : undefined));
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    const rested = await c.chain(a.id, "rested");
+    expect(rested.says).toBe(routeJudgedSays("direct", false, false));
+    await readAt(head(a.worktree));
+    expect(await press(c, 1, a.id)).toMatchObject({ type: "error" });
+    write(a.worktree, "feature.txt", "A greeting\n");
+    await readAt(commitAll(a.worktree, "feat: greet"));
+    expect(c.workItem(a.id)?.chain).toEqual(rested);
+    expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "chain" });
+    expect((await c.chain(a.id, "rested")).says).toBe(reviewedSays(0));
+    await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
+    expect(noting.started.map(({ role }) => role?.role)).toEqual(["orchestrator", "orchestrator"]);
+
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    write(a.worktree, `${DIRECTORY}/routing.md`, crafterRouting(branchOf(a)));
+    await readAt(commitAll(a.worktree, "chore: declare the routing"));
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "rested")).says).toBe(unplannedSays());
+    expect(await press(c, 3, a.id)).toMatchObject({ type: "error" });
+    await readAt(framedForBuild(a, planOf([""])));
+    expect(await press(c, 4, a.id)).toEqual({ type: "inspectionStarted", requestId: 4, workItemId: a.id, offered: "chain" });
+    const built = await c.chain(a.id, "rested");
+    expect([built.says, built.stages.at(-1)?.kind]).toEqual([reviewedSays(1), "round"]);
+    expect(noting.started.map(({ role }) => role?.role).slice(2)).toEqual(["crafter", "proofer"]);
   });
 
   it("refuses a press while the chain rests on a hold, with the sentence that what it waits for starts it, and leaves the chain and the branch as they were (W6 of #927)", async () => {

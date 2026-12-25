@@ -12,4 +12,6 @@ state: open
 ## Not done
 
 - The control stands while a pane of the work item runs a stage of its own chain, and a press is refused (W16). Taking the control away there would add a condition to H1, which #1248 builds on.
+- A press while an agent that a pane's session runs in the background builds the branch (the *Not judged* row of rounds 1 and 2). Each tool call of such an agent sets its pane to working, and a start is refused then. From the end of the session's own turn until the agent's next tool call the pane reads finished, and a press starts the daemon's chain beside the agent. #2050 holds it, in release 0.22.0.
+- "Continue chain" after a frame reads that `frame/design.md` stands (`Recorded.framed`), and the build reads `frame/plan.md`. So a person who commits the plan alone is offered nothing, and one who commits the design alone is offered a start that rests again with the sentence that names the plan.
 - The shots of the views whose foot moved, and the drawing of the person's flow, are phase 2's.
