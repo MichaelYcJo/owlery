@@ -15,6 +15,7 @@ import { changeIndex } from "../src/daemon/index-acts";
 import { takeMergeBack } from "../src/daemon/merge-take-back";
 import { plantedIn, repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { dropsStood, endsStage, keepsStood, loadsStood, plantedNow, standsBefore, whyNoGit, whyStartStops } from "../src/daemon/planted-gitlinks-kept";
+import { fetchTip, releaseGit } from "../src/daemon/release-close-github";
 import { judgmentCommit } from "../src/daemon/release-settle-worktree";
 import { mergeBase } from "../src/daemon/take-base";
 import { readArchive } from "../src/daemon/worktree-archive";
@@ -244,4 +245,20 @@ describe("the daemon's git that can enter a repository waits for the read (B4)",
     await expect(judgmentCommit(reach, { worktree: w.repo, tip: "HEAD", version: "1.0.0", policyRoot: "docs", directories: [] })).rejects.toThrow("the session left `x` in the settle's worktree");
     expect(w.ran()).toBe(false);
   });
+});
+
+it("a fetch of the release's branch runs nothing a submodule of the repository names, where git's settings have a fetch enter each", async () => {
+  const w = world();
+  git(w.repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", w.repository().at, "lib");
+  git(w.repo, "commit", "--quiet", "-m", "lib");
+  git(w.repo, "remote", "add", "origin", w.repo);
+  git(w.repo, "config", "fetch.recurseSubmodules", "true");
+  git(join(w.repo, "lib"), "config", "core.sshCommand", w.program);
+  git(join(w.repo, "lib"), "remote", "set-url", "origin", "ssh://nowhere.invalid/lib");
+  const at = releaseGit(w.repo, { cwd: w.repo, env: process.env, limitMs: 30_000 } as unknown as Parameters<typeof releaseGit>[1]);
+  const main = git(w.repo, "branch", "--show-current").trim();
+  expect(await fetchTip(at, "origin", main)).toBe(git(w.repo, "rev-parse", "HEAD").trim());
+  expect(w.ran()).toBe(false);
+  await at(["fetch", "origin"]).catch(() => undefined);
+  expect(w.ran()).toBe(true);
 });
