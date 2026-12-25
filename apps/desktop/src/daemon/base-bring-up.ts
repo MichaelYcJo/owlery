@@ -24,7 +24,8 @@ import type { MergeTest } from "./merge-tree";
  * null where the daemon did not ask it, since one of the others already
  * answers; `hands`, whether the work item's chain hands a merge git
  * cannot make to its crafter (`daemon-merge-pass.ts#handsMergeAt`), read only
- * where the test found a conflict, and false otherwise; and `rests`, whether
+ * where the test found a conflict, and false otherwise, or `unread`, why that
+ * read gave no answer; and `rests`, whether
  * the store holds that chain resting on its account's usage limit
  * (`usage-hold.ts#restsOnLimit`).
  */
@@ -35,7 +36,7 @@ export interface TipReads {
   fetchFailed: string | null;
   lacks: boolean;
   test: MergeTest | null;
-  hands: boolean;
+  hands: boolean | { unread: string };
   rests: boolean;
 }
 
@@ -290,7 +291,9 @@ export class BaseTurns {
 /**
  * What a merge held on the base's tip owes, the first case that holds in the
  * order of H2: git cannot merge the base, with the paths in conflict, where
- * the work item's chain hands no such merge over, and otherwise the merge,
+ * the work item's chain hands no such merge over, as a wait the person ends,
+ * or, where the read of that gave no answer, the paths and why, as no wait of
+ * the person's (#1641), and otherwise the merge,
  * which the chain leaves under way for the crafter's pass on it (#920), with
  * the tip's sentence until it is made, but for a chain that rests on its
  * account's usage limit, whose merge waits for the limit with
@@ -305,6 +308,7 @@ export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
   if (test?.merges === false) {
     if (!reads.hands) return conflictHold(base, test.paths);
+    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.` };
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };

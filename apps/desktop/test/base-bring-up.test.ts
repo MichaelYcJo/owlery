@@ -28,6 +28,11 @@ describe("what a merge held on the base's tip owes", () => {
     expect(conflictSays("release/x", ["a.txt", "b c.txt"])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`, `b c.txt`, so Owlery merged nothing and the merge of the base is yours.");
     expect(conflictSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict, so Owlery merged nothing and the merge of the base is yours.");
     expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]), personHold: "base" });
+    // Where no read said whether the chain hands the merge over, nothing says that it is the person's.
+    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] }, hands: { unread: "fatal: bad object." }, rests: true }))).toEqual({
+      merges: false,
+      held: "Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: fatal: bad object.",
+    });
   });
 
   it("owes the merge of a base git cannot merge alone where the work item's chain hands it to the crafter, with the tip's sentence until it is made, as a merge git can make (#920's A1, A9)", () => {

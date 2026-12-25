@@ -38,8 +38,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { unreadSays } from "../src/daemon/merge-turns";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
-import { chainStoppedSays } from "../src/daemon/chain/says";
+import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
+import { handsMergeAt } from "../src/daemon/daemon-merge-pass";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -276,6 +277,38 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
     expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
     expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
+  });
+
+  it("leaves no merge git cannot make to the person while the read of whether the chain hands it over fails, and does once a read says that it does not (#1641)", async () => {
+    const w = await opened();
+    let fails = true;
+    const { started, onTip } = subject(() => null, () => {
+      if (fails) throw new Error("fatal: unable to read the head");
+      return false;
+    });
+    baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    const unread = await onTip(w);
+    expect([unread.merges, unread.personHold, unread.held.includes("asks again at a later read: fatal: unable to read the head.")]).toEqual([false, undefined, true]);
+    fails = false;
+    expect(await onTip(w)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]), personHold: "base" });
+    expect(started).toEqual([]);
+  });
+
+  it("reads whether the chain hands a merge over from the routing at the head: no where the head holds none or the workflow is refused, and no answer, with git's words, where git cannot read the head or the workflow (#1641)", async () => {
+    const w = await opened();
+    const item = { worktree: w.a.worktree, branch: w.a.branch };
+    const holds = () => Promise.resolve("rounds-then-inspection" as const);
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    expect(await handsMergeAt(item, main, holds)).toBe(false);
+    await expect(handsMergeAt(item, "9".repeat(40), holds)).rejects.toThrow("not a tree object");
+    const file = join(w.a.worktree, routingOf(w.a.worktree));
+    writeFileSync(file, readFileSync(file, "utf8").replace("| straight to the PR |", "| through the review chain |"));
+    git(w.a.worktree, "commit", "--quiet", "-am", "docs: a route with review rounds");
+    const rounds = head(w.a.worktree);
+    expect(await handsMergeAt(item, w.at, holds)).toBe(false);
+    expect(await handsMergeAt(item, rounds, holds)).toBe(true);
+    expect(await handsMergeAt(item, rounds, () => Promise.reject(new StageStopped("The workflow is refused.")))).toBe(false);
+    await expect(handsMergeAt(item, rounds, () => Promise.reject(new Error("fatal: bad object")))).rejects.toThrow("fatal: bad object");
   });
 
   it("hands no merge git cannot make over while the work item's chain rests on its usage limit: names the paths of the newest conflict before any other work item's turn, holds no turn, still starts the chain for a base git can merge alone, and once its start is forgotten hands the merge over at the same head and commit (#1738's A1, A4)", async () => {

@@ -35,7 +35,7 @@
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
 import type { PullRequest } from "../shared/protocol-github";
-import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictHold, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
+import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TipReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictHold, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -52,7 +52,7 @@ export interface BringUpUses {
   start: (workItemId: number, base: TakenBase) => Promise<void>;
   /** The work item as the store holds it, or undefined where it holds none, read for the turn of a base it holds and for whether its chain rests on its account's usage limit. */
   workItem: (workItemId: number) => Pick<StoredWorkItem, "title" | "archivedAt" | "chain" | "pullRequest" | "route"> | undefined;
-  /** Whether the work item's chain hands a merge of the base git cannot make to its crafter at the branch's head given (`daemon-merge-pass.ts#handsMergeAt`). */
+  /** Whether the work item's chain hands a merge of the base git cannot make to its crafter at the branch's head given (`daemon-merge-pass.ts#handsMergeAt`), or a rejection where that could not be read. */
   hands: (workItemId: number, head: string) => Promise<boolean>;
   /** The sentence of the order of the merges into `base`, as GitHub names it, of the repository whose folder is `folder`, at the base's commit `commit`, or null where it says none (`daemon-merge-leaves.ts#MergeLeavesSubject.says`). */
   listing: (folder: string, base: string, commit: string) => Promise<string | null>;
@@ -106,7 +106,9 @@ export class BringUpSubject {
    * tested in the work item's worktree. A read of git that fails gives the
    * test no answer, with git's words. Where git stops that merge in conflict,
    * whether the work item's chain hands such a merge to its crafter at the
-   * head is read (`BringUpUses.hands`), and where it does the merge is owed
+   * head is read (`BringUpUses.hands`). Where that read fails, the pull
+   * request says so with no `personHold`, since nothing then says the merge
+   * is the person's (#1641). Where the chain hands it over, the merge is owed
    * as one git can make (#920), but for a work item whose chain the store
    * then holds resting on its account's usage limit: nothing starts, and the
    * pull request carries `base-bring-up.ts#limitHoldsSays`, whether or not
@@ -153,7 +155,14 @@ export class BringUpSubject {
         test = { merges: null, why: error instanceof Error ? error.message : String(error) };
       }
     }
-    const hands = test?.merges === false && (await this.hands(item.id, head).catch(() => false));
+    let hands: TipReads["hands"] = false;
+    if (test?.merges === false) {
+      try {
+        hands = await this.hands(item.id, head);
+      } catch (error) {
+        hands = { unread: error instanceof Error ? error.message : String(error) };
+      }
+    }
     const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands, rests: restsOnLimit(this.workItem(item.id)?.chain) });
     if (commit === null) return this.leaves(item.id, owed);
     const said = await this.listing(repository.folder, base, commit);
