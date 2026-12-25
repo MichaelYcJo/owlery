@@ -3,7 +3,8 @@
 // began (`planted-gitlinks.ts#repositoriesIn`). It stands until the read after
 // that stage names nothing, or until the person starts the chain again after
 // the stop on what the read named. While it stands, each git of the daemon's
-// that can enter a repository inside the worktree asks `whyNoGit` first. With
+// that can enter a repository inside the worktree first asks `whyNoGit`, or
+// `plantedNow` where it says of the read in words of its own. With
 // no record nothing is named: no command of a stage has written in the
 // worktree since the last read, so what stands there is the person's or the
 // setup's.

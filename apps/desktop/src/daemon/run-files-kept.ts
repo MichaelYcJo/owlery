@@ -19,6 +19,9 @@ export const RUN_FILES_FOLDER = "run-files";
 /** The number of the file's form. A build takes no read from a file of another. */
 const FORM = 1;
 
+/** The names of the files that Owlery 0.20.0 looked for, whose kept file says no names. */
+const NAMES_OF_0_20_0 = [".claude", ".mcp.json", ".vscode", ".cursor", ".zed", ".idea", ".worktreesetup", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin"] as const;
+
 /** The work item the reads are kept for: its id, and when it was made and where its worktree stands, since an id a lost list of work items gave once can name another. */
 export interface ReadOf {
   id: number;
@@ -40,7 +43,7 @@ export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktr
   try {
     const file = fileOf(runDir, id);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    const ran = files === null ? {} : { head: files.head, merging: files.merging, files: [...files.files], staged: [...files.staged] };
+    const ran = files === null ? {} : { names: files.names, head: files.head, merging: files.merging, files: [...files.files], staged: [...files.staged] };
     writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }) }));
   } catch (error) {
     console.error(`the files of ${worktree} that another program runs and its .env files were read and not kept, so an end of the daemon during the stage leaves what differs in them unnamed: ${error instanceof Error ? error.message : String(error)}`);
@@ -56,7 +59,7 @@ const isPair = (value: unknown): value is [string, string] => Array.isArray(valu
 /** What is kept of a work item: none, where no file stands or the one that stands is another work item's; one that does not read, as one cut short or of another form; or the reads. */
 export type KeptReads = { is: "none" } | { is: "unread" } | ({ is: "read" } & ReadsBefore);
 
-/** The reads kept of a work item (`KeptReads`). A file an earlier build wrote holds no read of the `.env` files. A file that does not read is logged with why. */
+/** The reads kept of a work item (`KeptReads`). A file an earlier build wrote holds no read of the `.env` files, and no names its read looked for, which are then those of that build. A file that does not read is logged with why. */
 export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf): KeptReads {
   if (runDir === undefined) return { is: "none" };
   let value: unknown;
@@ -76,10 +79,10 @@ export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktr
 }
 
 /** The read of the files another program runs a kept file holds, null where it holds none of its fields, and undefined where they do not read. */
-function filesOf({ head, merging, files, staged }: Record<string, unknown>): RunFiles | null | undefined {
+function filesOf({ names = NAMES_OF_0_20_0, head, merging, files, staged }: Record<string, unknown>): RunFiles | null | undefined {
   if ([head, merging, files, staged].every((field) => field === undefined)) return null;
-  if (!isText(head) || !(merging === null || isText(merging)) || !Array.isArray(files) || !files.every(isFile) || !Array.isArray(staged) || !staged.every(isPair)) return undefined;
-  return { head, merging, files: new Map(files), staged: new Map(staged) };
+  if (!Array.isArray(names) || !names.every(isText) || !isText(head) || !(merging === null || isText(merging)) || !Array.isArray(files) || !files.every(isFile) || !Array.isArray(staged) || !staged.every(isPair)) return undefined;
+  return { names, head, merging, files: new Map(files), staged: new Map(staged) };
 }
 
 /** The read of the `.env` files a kept file holds, null where it holds none, and undefined where it does not read. */

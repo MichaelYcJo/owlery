@@ -64,8 +64,9 @@ export interface RunFile {
   at: readonly string[];
 }
 
-/** What a read of a worktree found: the commit its head names, the commit a merge under way there takes in, or null, each file of the class by its path from the worktree's top, and by its path the object of each one the index holds otherwise than the head does, whatever the worktree holds of it. */
+/** What a read of a worktree found: the names of the class it looked for, which a build of Owlery may add to, the commit its head names, the commit a merge under way there takes in, or null, each file of the class by its path from the worktree's top, and by its path the object of each one the index holds otherwise than the head does, whatever the worktree holds of it. */
 export interface RunFiles {
+  names: readonly string[];
   head: string;
   merging: string | null;
   files: ReadonlyMap<string, RunFile>;
@@ -208,7 +209,7 @@ export async function readRunFiles(worktree: string, stood: Iterable<string> = [
     files.set(path, { is: await hashOf(text, real), at: inGit ? [at] : [at, to] });
   };
   for (const path of [...listed, ...stood]) if (isRunFile(path) && (await standsBelow(top, path))) await visits(path, path, []);
-  return { head, merging, files, staged: await stagedOf(worktree) };
+  return { names: RUN_NAMES, head, merging, files, staged: await stagedOf(worktree) };
 }
 
 /** Each entry of git's raw diff, printed with `-z` and without renames: its path, the later side's object, git's letter for it, and whether the mode of a file changed and its bytes did not. */
@@ -232,6 +233,14 @@ async function hashOf(text: string, file?: string): Promise<string> {
   const hash = createHash("sha256").update(text);
   if (file !== undefined) for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   return hash.digest("hex");
+}
+
+/** Whether a read that looked for `names` holds a path of the class where a file stood there. A checkout below `.claude/worktrees/` is read by the paths of the class from its own top, so such a path is judged from there. */
+function covers(names: readonly string[], path: string): boolean {
+  const parts = path.split("/").map(foldedPart);
+  const at = parts.findLastIndex((part, index) => part === ".claude" && parts[index + 1] === "worktrees");
+  const below = at === -1 ? [] : parts.slice(at + 3);
+  return (below.some((part) => NAMES.has(part)) ? below : parts).some((part) => names.includes(part));
 }
 
 /** What became of a file of the class between two reads: it was made, changed or removed in the worktree, or, while the worktree's file kept its bytes or none stands, a commit made between them changes it or it was put in the index. */
@@ -278,6 +287,10 @@ async function ignores(worktree: string, asked: readonly string[]): Promise<Map<
  * either, since no checkout then holds it, and so is one whose mode alone
  * changed. Where neither the worktree nor a commit
  * names a file and the index holds it as it did not before, it is `staged`.
+ *
+ * A path one of the two reads did not look for (`covers`) is none, whatever
+ * stands there: an earlier build that kept the read before knew fewer names,
+ * and says nothing of what stood at one it did not know.
  */
 export async function runFileEdits(worktree: string, before: RunFiles, after: RunFiles): Promise<RunEdit[]> {
   const edits = new Map<string, RunEditIs>();
@@ -294,6 +307,8 @@ export async function runFileEdits(worktree: string, before: RunFiles, after: Ru
   for (const path of committed) if (isRunFile(path) && !edits.has(path)) edits.set(path, "committed");
   for (const [path, { at }] of after.files) if (!edits.has(path) && at.some((each) => committed.has(each))) edits.set(path, "committed");
   for (const [path, object] of after.staged) if (!edits.has(path) && before.staged.get(path) !== object) edits.set(path, "staged");
+
+  for (const path of edits.keys()) if (![before, after].every(({ names }) => covers(names, path))) edits.delete(path);
 
   const ignored = await ignores(worktree, [...new Set([...edits.keys()].flatMap(atOf))]);
   const carried = (path: string): RunCarried => {

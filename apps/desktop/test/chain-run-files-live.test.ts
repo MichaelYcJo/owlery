@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import type { FakeAdapterOptions, FakeAsk } from "../src/daemon/adapters/fake";
+import { RUN_NAMES } from "../src/daemon/run-files";
 import { keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type CrafterWork, fixes, roles } from "./chain-roles";
 import { type Cleanups, write } from "./chain-work-item";
@@ -163,7 +164,7 @@ describe("a file that another program runs, on the working stage that writes it 
     await d.close();
     const of = { id: 1, createdAt: item.createdAt, worktree };
     const at = git(worktree, "rev-parse", "HEAD").trim();
-    expect(keptRunFiles(runDir, of)).toEqual({ is: "read", files: { head: at, merging: null, files: new Map(), staged: new Map() }, env: { head: at, hashes: new Map() } });
+    expect(keptRunFiles(runDir, of)).toEqual({ is: "read", files: { names: [...RUN_NAMES], head: at, merging: null, files: new Map(), staged: new Map() }, env: { head: at, hashes: new Map() } });
 
     // The next daemon cannot start the chain again while the worktree stands on no branch.
     const branch = git(worktree, "branch", "--show-current").trim();
@@ -198,7 +199,7 @@ describe("a file that another program runs, on the working stage that writes it 
     const { worktree, runDir, item, next } = await cutAt({ ...CUTS["fix-pass"], given: { crafter } }, { before: ignores });
     // The read as it stood before that stage's session, which a daemon that ends during the commit leaves.
     const of = { id: 1, createdAt: item.createdAt, worktree };
-    keepRunFiles(runDir, of, { files: { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() }, env: null });
+    keepRunFiles(runDir, of, { files: { names: RUN_NAMES, head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() }, env: null });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");

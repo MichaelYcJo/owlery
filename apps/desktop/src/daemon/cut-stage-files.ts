@@ -25,12 +25,13 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectory } from "./decision-record";
 import { oneLine, readDecisionRecord, withDecision } from "./decision-record-text";
 import { type EnvAround, envAround, stageEnvEdits } from "./env-files";
+import { type Planted, noGitSays, noMergeSays } from "./planted-gitlinks";
+import { plantedNow } from "./planted-gitlinks-kept";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { commitRecords, firstWords } from "./stage-commit";
-import { readKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
 import { pathSaid } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -139,7 +140,7 @@ export class CutStageFilesSubject {
    */
   async beforeStage({ item }: Held): Promise<boolean> {
     if (!this.mayOwe(item)) return false;
-    const told = await this.uses.word.inWorktree(item.worktree, () => this.tells(item.id), true);
+    const told = await this.uses.word.inWorktree(item.worktree, () => this.tells(item.id, noGitSays), true);
     if (told.is === "cannot") throw new ChainStop(`Owlery did not record what a stage that the daemon's end cut left: ${told.why}`);
     if (told.is === "told" && told.refused !== null) console.error(`what a cut stage of work item ${String(item.id)} left was written into its record and not committed: ${told.refused}`);
     return told.is === "told";
@@ -151,17 +152,19 @@ export class CutStageFilesSubject {
    * why the merge is not asked now, as a sentence, or null where nothing had
    * to be told and the merge goes on. It touches nothing while the work
    * item's chain runs, whose kept read is that of the stage at work, and
-   * writes nothing where a session, a pane's stage, a stage's commit the
-   * daemon keeps or the state of the worktree holds a commit. The caller may
-   * hold the turn of the pull request's base, so it never waits for the
-   * worktree's (`merge-ask.ts`).
+   * writes nothing where a session, a pane's stage or the state of the
+   * worktree holds a commit. A stage's commit the daemon keeps holds no merge
+   * back: a run of the chain alone finishes it, and a work item whose
+   * inspection is cleared may be offered none. The caller may hold the turn
+   * of the pull request's base, so it never waits for the worktree's
+   * (`merge-ask.ts`).
    */
   async beforeMerge({ item }: Held): Promise<string | null> {
     if (this.uses.chains.has(item.id) || !this.mayOwe(item)) return null;
     const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told> => {
       if (this.uses.chains.has(item.id)) return { is: "nothing" };
-      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : readKept(this.options.runDir, item.id).is === "none" ? null : "the work item's chain has the commit of a stage to finish first");
-      return why === null ? this.tells(item.id) : { is: "cannot", why };
+      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
+      return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
     }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;
     if (told.is === "cannot") return `Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
@@ -173,8 +176,8 @@ export class CutStageFilesSubject {
     return mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
   }
 
-  /** The act itself, in the worktree's turn: it reads what is kept again, reads the worktree against it, writes the decisions that owes and commits them, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
-  private async tells(workItemId: number): Promise<Told> {
+  /** The act itself, in the worktree's turn: it reads what is kept again, runs no git that could enter one and writes nothing while a repository a stage planted stands in the worktree (`planted-gitlinks-kept.ts#plantedNow`), of which `plantedSays` gives the why, reads the worktree against it, writes the decisions that owes and commits them, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
+  private async tells(workItemId: number, plantedSays: (planted: Planted) => string): Promise<Told> {
     const closed: Told = { is: "cannot", why: "the daemon closed" };
     if (this.uses.isClosed()) return closed;
     const held = this.uses.store.workItem(workItemId);
@@ -184,6 +187,8 @@ export class CutStageFilesSubject {
     const kept = keptRunFiles(this.options.runDir, item);
     const said = cutSaid(item.chain);
     if (!mayOwe(kept, said)) return { is: "nothing" };
+    const planted = await plantedNow(worktree);
+    if (planted !== null) return { is: "cannot", why: plantedSays(planted) };
     const branch = chainBranch(item);
     const why = await whyNoCommit(worktree, branch);
     if (why !== null) return { is: "cannot", why };

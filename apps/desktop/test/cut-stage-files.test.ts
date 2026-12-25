@@ -8,7 +8,7 @@
 // chain that tells it stands in `chain-cut-files.test.ts`, the merges in
 // `cut-files-merge.test.ts`, and what differs between two reads in
 // `run-files.test.ts` and `env-files.test.ts`.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ import { WordSubject } from "../src/daemon/daemon-word";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
+import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
 import { type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
@@ -27,6 +28,7 @@ import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
+import { ready } from "./planted-repositories";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -108,7 +110,8 @@ async function cut(wrote: (repo: string) => void = (repo) => write(repo, ".mcp.j
   const chains = new Map<number, unknown>();
   // The turns alone, with no daemon around them.
   const word = Object.create(WordSubject.prototype) as WordSubject;
-  Object.assign(word, { wordCommits: new Map(), recordCommits: new Map() });
+  const recordCommits = new Map<string, Promise<void>>();
+  Object.assign(word, { wordCommits: new Map(), recordCommits });
   const uses = {
     store: { workItem: () => held, setWorkItem: (_id: number, fields: { chain: Chain }) => (Object.assign(item, fields), true) },
     chains,
@@ -128,6 +131,7 @@ async function cut(wrote: (repo: string) => void = (repo) => write(repo, ".mcp.j
     state,
     chains,
     word,
+    recordCommits,
     keeps,
     stage: () => subject.beforeStage(held),
     merge: () => subject.beforeMerge(held),
@@ -164,7 +168,6 @@ describe("telling what a cut stage left (#2031)", () => {
     ["the work item cannot run", (on) => void (on.state.gone = "the work item is archived"), "the work item is archived"],
     ["a session of it works", (on) => void (on.state.works = true), "a session of the work item works"],
     ["a pane of it runs a stage", (on) => void (on.state.pane = { kind: "round" }), "a pane of the work item runs a stage"],
-    ["a stage's commit is kept for the chain to finish", (on) => write(on.runDir, "stage-commits/1.json", "{"), "the work item's chain has the commit of a stage to finish first"],
     ["an act holds the worktree's turn", (on) => void on.word.inWorktree(on.repo, () => new Promise<void>(() => {})), "something is under way in the worktree, such as a commit"],
     ["the worktree stands on another branch", (on) => void git(on.repo, "switch", "--quiet", "--create", "other"), "the worktree is not on the branch work"],
     ["a merge is under way", (on) => writeFileSync(join(on.repo, ".git", "MERGE_HEAD"), `${on.from}\n`), "a merge is under way in the worktree"],
@@ -175,6 +178,67 @@ describe("telling what a cut stage left (#2031)", () => {
     holds(on);
     expect(await on.merge()).toBe(cannot(why));
     untouched(on);
+  });
+
+  it("tells it before a merge also while the daemon keeps a stage's commit, which only a run of the chain finishes (T7)", async () => {
+    const on = await cut();
+    write(on.runDir, "stage-commits/1.json", "{");
+    expect([await on.merge(), on.decided(), on.commits(), on.kept()]).toEqual([RECORDED, [MCP], [COMMIT], "none"]);
+  });
+
+  it("writes nothing and commits nothing while a repository a stage planted stands in the worktree, names it to the merge with what ends the wait, and tells it once that was done (#470)", async () => {
+    const on = await cut();
+    const made = ready(removes);
+    // The person's own stood before the stage, and its settings changed since.
+    made.plants(on.repo, "own");
+    keepsStood(on.runDir, on.item, await standsBefore(on.repo));
+    git(join(on.repo, "own"), "config", "core.pager", "cat");
+    made.plants(on.repo, "vendor/x");
+    made.forgets();
+    const named = "`vendor/x` did not stand in the worktree when the chain's stage began, and `own` changed in the worktree since the chain's stage began";
+    expect(await on.merge()).toBe(cannot(`${named}, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved \`own\` and \`vendor/x\` out of the worktree, or deleted what you did not make. The merge waits until then`));
+    untouched(on);
+    await expect(on.stage()).rejects.toThrow(`Owlery did not record what a stage that the daemon's end cut left: Owlery ran no git here, since ${named}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped, and continue the chain`);
+    untouched(on);
+    rmSync(join(on.repo, "vendor"), { recursive: true });
+    renameSync(join(on.repo, "own"), join(made.folder, "own"));
+    expect([await on.merge(), on.decided(), on.commits(), made.ran()]).toEqual([RECORDED, [MCP], [COMMIT], false]);
+  });
+
+  it("says to the merge where Owlery does not know what stood before the stage, and where it cannot read what stands", async () => {
+    const on = await cut();
+    ready(removes).plants(on.repo, "own");
+    keepsStood(on.runDir, on.item, "fatal: bad index");
+    expect(await on.merge()).toContain("could not now: Owlery does not know whether `own` stood in the worktree before the chain's last stage, and git runs what the settings");
+    writeFileSync(join(on.repo, ".git", "index"), "no index");
+    expect(await on.merge()).toMatch(/could not now: Owlery could not read which repositories stand inside the worktree: .+\. The merge waits until Owlery can\.$/u);
+    expect([on.decided(), on.kept()]).toEqual([[], "read"]);
+  });
+
+  it("names no file of a name that the build which kept the read did not look for", async () => {
+    const on = await cut((repo) => {
+      write(repo, ".mcp.json", "{}\n");
+      write(repo, ".codex/config.toml", "\n");
+    });
+    const file = join(on.runDir, "run-files", "1.json");
+    const { names, ...earlier } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    expect(names).toContain(".codex");
+    writeFileSync(file, JSON.stringify(earlier));
+    expect([await on.merge(), on.decided()]).toEqual([RECORDED, [MCP]]);
+  });
+
+  it("holds back a word the person writes while the act before a merge commits, until that commit ended", async () => {
+    const on = await cut();
+    const [holding, go] = ["holding", "go"].map((name) => join(on.runDir, name)) as [string, string];
+    standIn(join(on.repo, ".git", "hooks", "pre-commit"), `touch '${holding}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    const merged = on.merge();
+    await expect.poll(() => existsSync(holding), { timeout: 30_000 }).toBe(true);
+    // The word waits for the last commit asked for in this order (`daemon-word.ts#personWrote`).
+    const order = on.recordCommits.get(on.repo);
+    const over = (): Promise<unknown> => Promise.race([Promise.resolve(order).then(() => "over"), new Promise((resolve) => setImmediate(resolve, "waits"))]);
+    expect(await over()).toBe("waits");
+    writeFileSync(go, "");
+    expect([await merged, await over()]).toEqual([RECORDED, "over"]);
   });
 
   it("touches nothing while the chain runs, whose read is that of the stage at work, also where it began while the merge asked for the turn (T12)", async () => {

@@ -9,15 +9,17 @@
 // a daemon on a world of real git with a stand-in for `gh` that notes every
 // call, so none reaches GitHub or starts an agent. What the act decides is
 // `cut-stage-files.test.ts`'s.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { keepsStood } from "../src/daemon/planted-gitlinks-kept";
 import { repoView } from "./chain-delegated";
 import { PULL_REQUEST_URL, client } from "./chain-run";
 import { commitsAfterMain, head, write } from "./chain-work-item";
 import { pressing } from "./merge-pull-request-cases";
+import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
@@ -95,12 +97,12 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
 
 describe("a press of Merge after a cut stage (#2031)", () => {
   /** The cleared work item with its open pull request, cut as `cutPass` leaves it, whose stand-in for `gh` answers a press as GitHub would; `before` changes the worktree next. */
-  async function pressed(before: (worktree: string) => void = () => undefined) {
+  async function pressed(before: (worktree: string, runDir: string, item: Item) => void = () => undefined) {
     const p = await pressing();
     await p.d.close();
     const item = p.a as unknown as Item;
     cutPass(p.runDir, p.file, item);
-    before(p.a.worktree);
+    before(p.a.worktree, p.runDir, item);
     p.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: p.at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
     p.gh.answer("repo", repoView("MERGE"));
     const c = await client(await p.start(), cleanups);
@@ -116,6 +118,20 @@ describe("a press of Merge after a cut stage (#2031)", () => {
     expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item), commitsAfterMain(p.item.worktree).at(-1)?.subject]).toEqual([[], { decided: [TASKS], commits: [TOLD] }, false, TOLD]);
     const next = await p.press(2);
     expect([next.type, "message" in next && next.message === RECORDED, p.merges()]).toEqual(["error", false, []]);
+  });
+
+  it("refuses the press at the cleared head while a repository a stage planted stands in the worktree, with its name and what to do, and records at the press after it was deleted (#470)", async () => {
+    let made!: ReturnType<typeof ready>;
+    const p = await pressed((worktree, runDir, item) => {
+      made = ready(cleanups);
+      // The record of a stage before which no repository stood, as the daemon that ended left it.
+      keepsStood(runDir, item, new Map());
+      made.plants(worktree, "vendor/x");
+    });
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: "Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: `vendor/x` did not stand in the worktree when the chain's stage began, and git runs what the settings of a repository inside the worktree name. Run no git there, in a terminal or an editor, until you have moved `vendor/x` out of the worktree, or deleted what you did not make. The merge waits until then." });
+    expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item)]).toEqual([[], { decided: [], commits: [] }, true]);
+    rmSync(join(p.item.worktree, "vendor"), { recursive: true });
+    expect([await p.press(2), told(p.item, p.at), p.merges()]).toEqual([{ type: "error", requestId: 2, message: RECORDED }, { decided: [TASKS], commits: [TOLD] }, []]);
   });
 
   it("refuses the press where a hook refuses the commit, whose decision stands written, and the next press merges at the head that did not move (T10)", async () => {

@@ -77,9 +77,12 @@ describe("which paths are of the class (#469, H1)", () => {
   });
 });
 
+/** The names Owlery 0.20.0 looked for, as its `run-files.ts` states them. */
+const OF_0_20_0 = [".claude", ".mcp.json", ".vscode", ".cursor", ".zed", ".idea", ".worktreesetup", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin"];
+
 describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, H1)", () => {
   const of = { id: 7, createdAt: 5, worktree: "/w" };
-  const files = { head: "a".repeat(40), merging: null, files: new Map([[".mcp.json", { is: "x", at: [".mcp.json", "tools/servers.json"] }]]), staged: new Map([[".zshrc", "b".repeat(40)]]) };
+  const files = { names: [...RUN_NAMES], head: "a".repeat(40), merging: null, files: new Map([[".mcp.json", { is: "x", at: [".mcp.json", "tools/servers.json"] }]]), staged: new Map([[".zshrc", "b".repeat(40)]]) };
   const env = { head: "a".repeat(40), hashes: new Map([["api/.env", "c".repeat(64)]]) };
 
   it("gives back the reads as they were kept until they are let go, one git could not give left out, to that work item alone, and keeps nothing where both failed", () => {
@@ -97,20 +100,37 @@ describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, 
     expect(keptRunFiles(base, of)).toEqual({ is: "none" });
   });
 
-  it("reads a file an earlier build wrote as one with no read of the `.env` files, and one that is cut short or of another form as one that does not read (T6, T14)", () => {
+  it("reads a file an earlier build wrote as one with no read of the `.env` files and the names that build looked for, and one that is cut short or of another form as one that does not read (T6, T14)", () => {
     const { base } = repository();
     keepRunFiles(base, of, { files, env });
     const file = join(base, "run-files", "7.json");
-    const { env: held, ...earlier } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    expect(held).toEqual({ head: "a".repeat(40), hashes: [["api/.env", "c".repeat(64)]] });
+    const { env: held, names, ...earlier } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    expect([held, names]).toEqual([{ head: "a".repeat(40), hashes: [["api/.env", "c".repeat(64)]] }, [...RUN_NAMES]]);
     writeFileSync(file, JSON.stringify(earlier));
-    expect(keptRunFiles(base, of)).toEqual({ is: "read", files, env: null });
-    for (const wrong of [{ form: 2 }, { head: null }, { head: undefined }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { staged: undefined }, { staged: [[".zshrc", 1]] }, { env: null }, { env: { head: "a" } }, { env: { head: "a", hashes: [["a"]] } }, { head: undefined, merging: undefined, files: undefined, staged: undefined }]) {
+    expect(keptRunFiles(base, of)).toEqual({ is: "read", files: { ...files, names: OF_0_20_0 }, env: null });
+    for (const wrong of [{ form: 2 }, { names: null }, { names: [1] }, { head: null }, { head: undefined }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { staged: undefined }, { staged: [[".zshrc", 1]] }, { env: null }, { env: { head: "a" } }, { env: { head: "a", hashes: [["a"]] } }, { head: undefined, merging: undefined, files: undefined, staged: undefined }]) {
       writeFileSync(file, JSON.stringify({ ...earlier, ...wrong }));
       expect(keptRunFiles(base, of), JSON.stringify(wrong)).toEqual({ is: "unread" });
     }
     writeFileSync(file, "{");
     expect(keptRunFiles(base, of)).toEqual({ is: "unread" });
+  });
+});
+
+describe("a path one of the two reads did not look for (#2031)", () => {
+  it("is none, in a checkout below `.claude/worktrees/` too, and a file below a folder of a name both looked for is told", async () => {
+    const { repo } = repository();
+    writes(repo, { ".codex/config.toml": "a\n", "web/.codex/hooks.json": "{}\n", ".vscode/tasks.json": "a\n", ".claude/worktrees/a/.codex/config.toml": "a\n", ".claude/worktrees/a/.mcp.json": "a\n" });
+    git(join(repo, ".claude/worktrees/a"), "init", "--quiet");
+    const all = await readRunFiles(repo);
+    expect([...all.files.keys()].filter((path) => path.includes(".codex")).length).toBe(3);
+    const before = { ...all, names: OF_0_20_0, files: new Map([...all.files].filter(([path]) => !path.includes(".codex"))) };
+    expect(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys()))).toEqual([]);
+    writes(repo, { ".codex/config.toml": "b\n", ".vscode/.codex/a": "a\n", ".claude/worktrees/a/.mcp.json": "b\n", ".claude/.codex/a": "a\n" });
+    git(repo, "add", "--force", ".codex");
+    expect(short(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys()))).map((said) => said.split(" ").slice(0, 2).join(" "))).toEqual([".claude/.codex/a made", ".claude/worktrees/a/.mcp.json changed", ".vscode/.codex/a made"]);
+    // A build that looks for fewer names than the one that kept the read says of no such file that it was removed.
+    expect(await runFileEdits(repo, all, before)).toEqual([]);
   });
 });
 
