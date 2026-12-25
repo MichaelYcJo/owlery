@@ -20,7 +20,7 @@ The narrow runs are `pnpm --filter @owlery/desktop run typecheck`, `node scripts
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | A session's line in a work item's view says which stage the session is, and shows its whole prompt at a press. *Scope* items 1 to 4, both items of `## Rule changes`, and the statements of R1. | The narrow runs. Cases of `apps/desktop/test/view-facts.test.ts` for A1 to A3. On the real path, a case in the built app for A3 to A5, with a long prompt of several lines. For A1 and A6 on the real path, `pnpm --filter @owlery/desktop run screenshots`, whose daemon queues a review round of a real chain: the view `disk-held` waits for "Proofer, round 1" on the line. The work item commits that view's shots in Night watch's dark and light appearances, with each other shot of the run whose session's line changed. | |
+| 1 | nothing | A session's line in a work item's view says which stage the session is, and shows its whole prompt at a press. *Scope* items 1 to 4, both items of `## Rule changes`, and the statements of R1. | The narrow runs. Cases of `apps/desktop/test/view-facts.test.ts` for A1 to A3. On the real path, a case in the built app for A3 to A5, with a long prompt of several lines. For A1 and A6 on the real path, `pnpm --filter @owlery/desktop run screenshots`, whose daemon queues a review round of a real chain: the view `disk-held` waits for "Proofer, round 1" on the line. The work item commits that view's shots in Night watch's dark and light appearances, with each other shot of the run whose session's line changed. | 1c38cc966 |
 
 No run on the real path is left to the orchestrator.
 
