@@ -6,7 +6,7 @@ Run by CI on every pull request (`.github/workflows/owlery-inspection.yml`).
 It judges the `agentory/threads/<id>/routing.md` naming the pull request's branch and
 every one its own commits add or change. One that reached the branch inside
 another pull request's squash was judged at that pull request and is named,
-not judged (`carried_by`). The arms are ten:
+not judged (`carried_by`). The arms are eleven:
 
   trailer       on every pull request, a declaration or none: each
                 `AICD-Routing` trailer of the pull request's own commits,
@@ -146,6 +146,17 @@ not judged (`carried_by`). The arms are ten:
                 list that does not read fails every judged block
                 (`lib/config.py#accepted_inspectors`, `module_judged`), the
                 list read only where a newest verdict block is judged
+  first part    where git carries `pr.md` in the work item's directory and the
+                newest verdict block of `inspection.md` reads and holds no
+                `rules:` line, which Owlery's daemon writes into every one of
+                its own, so that a run under the AgenticSeal plugin wrote the
+                file: each line of `pr.md` is one its form takes
+                (`lib/first_part.py`), `frame/plan.md`, where git carries one,
+                holds a row under `## Judgments of the run` whose `Judgment`
+                cell opens with `Which prefix the pull request's title takes:`,
+                and beside a `Closes` line each open row of `gaps.md`, and what
+                of that memo does not read, is a notice at that line and
+                refuses nothing (`first_part`)
   body          where the event payload holds `pull_request.body` with one
                 inspection section, the lines between one
                 `<!-- owlery:inspection -->` line and one
@@ -202,8 +213,8 @@ named as notices at their lines in the design and refuse nothing
 proofer's judgment at review.
 
 A refusal of a line inside a block of a round record, `inspection.md` or
-`trail/gate.md`, and of an operation of `## Rule changes`, ends with the
-release of Owlery this check is and the releases the work item's records name
+`trail/gate.md`, of an operation of `## Rule changes`, and of the first-part
+arm ends with the release of Owlery this check is and the releases the work item's records name
 as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
 release writes does not read as a mistake in the record. A refusal of the
 Markdown around them, such as a fence that never closes or a comment line, and
@@ -290,14 +301,16 @@ SPEC_FILE = "frame/design.md"
 PLAN_FILE = "frame/plan.md"
 REFUSALS_FILE = "trail/refusals.md"
 PR_BODY_FILE = "pr.md"
+MEMO_FILE = "gaps.md"
 # The `pr.<lang>.md` beside it, directly in the work item's directory, matched
 # as `fnmatch.fnmatchcase` matches a name that holds no `/`.
 PR_BODY_PATTERN = "pr.*.md"
 # The closing records: the daemon's gate writes the first on a passed run,
 # and the inspector's stage the second, with the rows of the calls the
-# inspector's role was refused in the third. `pr.md` and each `pr.<lang>.md`
-# are a report of the result a run under the AgenticSeal plugin writes after
-# the verdict, which no party clears and Owlery copies into no body. They, and
+# inspector's role was refused in the third. A run under the AgenticSeal
+# plugin writes `pr.md` and each `pr.<lang>.md` after the verdict, and no party
+# clears them: this check reads the form of such a `pr.md` (`first_part`) and
+# opens no `pr.<lang>.md`, and Owlery copies neither into a body. They, and
 # the two changes of `decisions.md` `lib/left_steps.py` names, are all that may
 # follow the commit the inspection names, since the inspector audited
 # everything else on the branch.
@@ -438,6 +451,9 @@ try:
     MERGED_ROUNDS = sibling.load("lib/merged_rounds.py")
     # `lib/writer.py`, the releases a refusal of an unknown line names.
     WRITER = sibling.load("lib/writer.py")
+    # `lib/first_part.py`, the reading of a `pr.md` the AgenticSeal plugin
+    # wrote and of the records beside it.
+    FIRST_PART = sibling.load("lib/first_part.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -2752,6 +2768,57 @@ def newest_verdict(root, item):
     return rel, block, BLOCKS.gfm_lines(text)[block.line - 1 : block.end]
 
 
+NOT_THE_FORM = f"not a line of the file's form: {FIRST_PART.FORM}"
+NO_PREFIX_ROW = (
+    f"holds no row under `{FIRST_PART.JUDGMENTS}` whose "
+    f"`{FIRST_PART.JUDGMENT_CELL}` cell opens with `{FIRST_PART.PREFIX_OPEN}`: "
+    "the plan says why the pull request's title takes its prefix"
+)
+OPEN_ROW = (
+    f"row {{number}} of `{MEMO_FILE}` is open beside this `Closes`: {{item}} "
+    "(who answers: {answerer}). Whether it keeps the issue open is a judgment, "
+    "and the check refuses nothing for it"
+)
+MEMO_UNREAD = (
+    f"not read: `{MEMO_FILE}`{{where}}, so an open row of it beside this "
+    "`Closes` may be missing here: {why}"
+)
+
+
+def first_part(root, item, routing):
+    """`(problems, notices)`, each `[(path, line, why)]`, of the work item's
+    `pr.md` and of what stands beside it, ROUTING being the text of its
+    `routing.md`; both empty where git carries no `pr.md`, where no verdict
+    block reads, which the inspection arm refuses, and where the newest holds
+    a `rules:` line, since that work item ran under Owlery's daemon and its
+    `pr.md` is a person's own."""
+    rel = f"{item}/{PR_BODY_FILE}"
+    text = read_record(root, rel)
+    newest = newest_verdict(root, item) if text is not None else None
+    if newest is None or FIELDS.RULES in newest[1].fields:
+        return [], []
+    problems = [(rel, line, NOT_THE_FORM) for line in FIRST_PART.outside(text, routing)]
+    plan = read_record(root, f"{item}/{PLAN_FILE}")
+    if plan is not None and not FIRST_PART.prefix_row(plan):
+        problems.append((f"{item}/{PLAN_FILE}", 0, NO_PREFIX_ROW))
+    if problems:
+        said = releases(root, item)
+        problems = [(path, line, f"{why}. {said}") for path, line, why in problems]
+    at = FIRST_PART.closes(text)
+    memo = read_record(root, f"{item}/{MEMO_FILE}") if at is not None else None
+    if memo is None:
+        return problems, []
+    rows, unread = FIRST_PART.open_rows(memo)
+    notices = [
+        (rel, at, OPEN_ROW.format(number=number, item=what, answerer=who))
+        for number, what, who in rows
+    ] + [
+        (rel, at, MEMO_UNREAD.format(where=f" line {line}" if line else "", why=why))
+        for line, why in unread
+    ]
+    return problems, notices
+
+
 def _said(block, keys):
     """KEYS of BLOCK as a sentence names them: each `key value` line, or
     `no key line` where the block holds none."""
@@ -3460,6 +3527,9 @@ def judge(args):
             if inspecting:
                 uncleared.append(declared["inspection"] == routing.NO_INSPECTION)
             behind.extend(closing)
+        found, beside = first_part(root, item, text)
+        problems.extend(found)
+        notices.extend(beside)
         newest = newest_verdict(root, item) if behind else None
         if newest and FIELDS.verdict_word(newest[1]) == FIELDS.CLEARED:
             lapsed.append(newest[1])

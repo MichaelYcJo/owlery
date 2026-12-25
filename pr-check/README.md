@@ -10,6 +10,12 @@ The app does not ship this folder and the daemon runs none of it. On a person's 
 
 Of a design's `## Rule changes` the check reads the operations of the role bundle's form, in a code fence or out of one. It names a section that holds no operation as not read, and refuses nothing for it: AgenticSeal writes a table there, or a sentence.
 
+**The check reads the `pr.md` of a work item that ran under AgenticSeal** (`lib/first_part.py`), which that plugin writes after the verdict and copies into the pull request's body. A work item ran so where the newest verdict block of its `inspection.md` reads and holds no `rules:` line, since Owlery's daemon writes that line into every block. A `pr.md` beside such a line, or beside no verdict that reads, is not read.
+
+- It refuses each line that is none of the form's, which the refusal lists. It reads a quote's form and does not look for the quoted words in the record the quote names.
+- It refuses a `frame/plan.md` with no row under *Judgments of the run* whose `Judgment` cell opens with `Which prefix the pull request's title takes:`. A work item with no `frame/plan.md` is refused nothing for the row.
+- It prints each open row of `gaps.md` as a notice at the first `Closes` line, and says there what of that memo it could not read. Neither refuses anything.
+
 ## Where the files come from
 
 The scripts started from AgenticSeal 0.38.4 (https://github.com/MichaelYcJo/AgenticSeal, tag `v0.38.4`, commit `0eca6e7`): `chain_check.py` and the files it loads, each at the path it had there. `lib/merge_resolution.py` started from AgenticSeal 0.47.1's `lib/merge_resolution.py`. AgenticSeal is under the MIT License, and its text is `LICENSE` in this folder.
@@ -22,4 +28,4 @@ Git leaves a moved submodule out of a list of changes where a setting hides it, 
 
 ## The cases
 
-`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts`, `pr-check-merged-parts.test.ts`, `pr-check-test-runner.test.ts`, `pr-check-writer.test.ts` and `pr-check-rule-changes.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts`, `pr-check-hotfix.test.ts`, `pr-check-shared-commits.test.ts`, `pr-check-base-gained.test.ts`, `pr-check-small-change.test.ts`, `pr-check-merged-parts.test.ts`, `pr-check-test-runner.test.ts`, `pr-check-writer.test.ts`, `pr-check-rule-changes.test.ts` and `pr-check-first-part.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.

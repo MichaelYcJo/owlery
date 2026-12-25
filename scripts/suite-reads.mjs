@@ -148,6 +148,7 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-base-gained.test.ts",
     "apps/desktop/test/pr-check-body.test.ts",
     "apps/desktop/test/pr-check-body-section.test.ts",
+    "apps/desktop/test/pr-check-first-part.test.ts",
     "apps/desktop/test/pr-check-folder.test.ts",
     "apps/desktop/test/pr-check-gate.test.ts",
     "apps/desktop/test/pr-check-hotfix.test.ts",

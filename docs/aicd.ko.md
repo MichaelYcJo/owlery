@@ -121,6 +121,9 @@ check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-stand
 **`trail/merges/merge-N.md`는 작업의 crafter가 해결한 base 머지 하나를 담습니다.** 데몬의 체인은 crafter의 패스가 머지를 만든 뒤에 이 기록을 crafter의 세션을 밝히는 커밋으로 쓰고([docs/architecture.ko.md *순서는 코드가, 판단은 orchestrator가*](architecture.ko.md#순서는-코드가-판단은-orchestrator가)), 그 뒤로 고치지 않습니다. 머지를 읽는 회차를 빚지게 하는 것은 기록이 아니라 머지 커밋이고, 그 회차의 프롬프트가 이 기록을 적습니다. PR 검사는 이 폴더를 읽지 않습니다.
 check: apps/desktop/test/merge-record.test.ts apps/desktop/test/merge-pass-stages.test.ts
 
+**AgenticSeal 플러그인 아래의 실행이 쓴 `pr.md`에는 플러그인의 형식에 있는 줄만 있고, PR의 검사는 다른 줄을 거절합니다.** 이 파일은 어느 쪽도 검수하지 않으므로, 따로 적은 문장은 아무도 읽지 않은 채 PR 본문에 실립니다. 그런 작업의 `frame/plan.md`에 제목의 접두어를 고른 까닭을 말하는 행이 없을 때도 거절합니다. `Closes` 줄이 있으면 `gaps.md`의 열린 행을 하나씩 알리되 그것으로 거절하지는 않습니다. 그 행 때문에 이슈를 열어 두어야 하는지는 판단할 일이기 때문입니다(#703).
+check: apps/desktop/test/pr-check-first-part.test.ts
+
 ### 기록의 블록
 
 - **스크립트가 읽는 필드는 `aicd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `aicd`만 있는 줄이나 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. `iadd`는 방법론의 이전 이름의 철자이고, 이름을 바꾸기 전에 쓴 기록이 모두 이것을 담습니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `aicd`를 씁니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
