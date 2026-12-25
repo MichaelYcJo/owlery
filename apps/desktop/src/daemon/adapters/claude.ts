@@ -4,7 +4,7 @@
 // sessions run detached from the user's environment"). Owlery never turns a
 // permission check off (docs/roadmap.md, milestone 1).
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -17,6 +17,8 @@ import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-acc
 import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
+import { commandReads } from "./claude-login-places";
+import { homeOf } from "../credential-places";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { usageLess } from "../usage-sums";
 import { loadWorkflow, type Stage, stageFor } from "../workflow";
@@ -90,7 +92,8 @@ function firstOf(text: string): string {
  * where that sandbox lets a command write by default, never in
  * `sandbox.denyWrite`, which wins over both; they read no file of
  * `sandbox.denyRead` but in `sandbox.allowRead`, so not the port and the
- * token of the daemon that listens on the loopback; and they reach no host
+ * token of the daemon that listens on the loopback, and no file of the
+ * places where the person's credentials stand; and they reach no host
  * but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
@@ -163,9 +166,10 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
     allowUnsandboxedCommands: false,
     // A sandboxed command still reaches the adapter as a request, so the daemon's grant answers it.
     autoAllowBashIfSandboxed: false,
-    // A command reads no file of `denyRead`, which holds the daemon's run folder, whose `daemon.json` names the port and the token a client
-    // reaches the daemon with on the loopback and has it act outside the sandbox; `allowRead` gives back inside it the session's scratch
-    // folder, and the folder of shell snapshots each command starts from, where the session's config folder stands there.
+    // A command reads no file of `denyRead`: the daemon's run folder, whose `daemon.json` names the port and the token a client reaches the
+    // daemon with on the loopback and has it act outside the sandbox, and the places where the person's credentials stand. `allowRead`
+    // wins over it, and gives back the session's scratch folder, the shell snapshots each command starts from, and the session's worktree
+    // and git folder where a refused place holds them.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
     // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
     // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
@@ -616,9 +620,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * and the file are the user's alone, as the daemon's other files are. The
    * session's commands write where `commands` lets them, and are refused the
    * bundle's folder beside what `commands` refuses. They read no file of the
-   * folders `commands` names unread, but of the scratch folder and of the
-   * folder of shell snapshots that `start` adds once it knows the session's
-   * config folder.
+   * folders `commands` names unread, but of the scratch folder and of what
+   * `start` gives back once it knows the session's config folder, where it
+   * also adds Claude Code's own places to the refused ones
+   * (`claude-login-places.ts#commandReads`).
    */
   const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
@@ -648,21 +653,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const { cli, path, configDir } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
-      // Claude Code starts each command by sourcing its snapshot of the person's shell setup, kept in `shell-snapshots` of the config
-      // folder, and drops the source's error. The folder the daemon makes for an added account stands in the run folder, which `denyRead`
-      // names, so `allowRead` names that one folder of the config folder, by its real path as `denyRead` names the run folder; the rest
-      // of the config folder stays refused, its `.claude.json` among it and a `.credentials.json` where the CLI keeps one. On macOS the
-      // CLI keeps the login in the Keychain, which no read of a folder holds. In such a folder `shell-snapshots` is a link into the person's own config
-      // folder where the person's holds one (`claude-accounts.ts#LINKED_NAMES`), and the entry names the link's own path, through which
-      // Claude Code 2.1.329 and 2.1.332 each ran a command from the snapshot. For a config folder outside the run folder the entry gives
-      // back nothing a command was refused.
-      let real = folder;
-      try {
-        if (folder) real = realpathSync.native(folder);
-      } catch {
-        // A folder that does not stand yet is named as given.
-      }
-      const launch = made === "refresh" || !real ? made : { ...made, sandbox: { ...made.sandbox, allowRead: [...made.sandbox.allowRead, join(real, "shell-snapshots")] } };
+      // A role's commands are refused Claude Code's own places too, its login's among them, which no caller names.
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: claudeEnv(env, path, folder), stdio: ["pipe", "pipe", "pipe"], detached: true });
