@@ -69,7 +69,8 @@ describe("the daemon the app left, and the app that comes back to it", () => {
 
   it("tells once what happened while the app was quit: by the program what was handed on before the app came back, and by the window that comes back what was not", async () => {
     const daemon = app.daemonPid();
-    expect(existsSync(join(made.base, "pane-saw")) ? readFileSync(join(made.base, "pane-saw"), "utf8") : "the pane noted nothing").toBe("unset");
+    const noted = join(made.base, "pane-saw");
+    expect(await until(() => (existsSync(noted) ? readFileSync(noted, "utf8") || undefined : undefined), "what the pane's process noted of its environment")).toBe("unset");
     await app.evaluateMain("(setTimeout(() => electron.app.quit(), 200), true)");
     app.leaveMain();
     expect(await untilGone([app.pid], APP_END_MS)).toEqual([]);
