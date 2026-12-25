@@ -151,8 +151,8 @@ describe("headless sessions on a disk nearly full", () => {
     cleanups.push(() => end());
     const fake = fakeAdapter();
     const starts: number[] = [];
-    // The first session's start waits until the case ends it, so it holds the one place.
-    const { daemon: d, at, c, both } = await onDisk(25, { roleAdapter: { ...fake, start: async (options, listener) => (starts.push(starts.length + 1) === 1 ? await first : undefined, fake.start(options, listener)) } });
+    // The watch of the commits, which sends the lists, does not come round within the case. The first session's start waits until the case ends it, so it holds the one place.
+    const { daemon: d, at, c, both } = await onDisk(25, { commitPollMs: 600_000, roleAdapter: { ...fake, start: async (options, listener) => (starts.push(starts.length + 1) === 1 ? await first : undefined, fake.start(options, listener)) } });
     c.send({ type: "setCaps", requestId: 1, agents: 1 });
     await c.message("done", (m) => m.requestId === 1);
     await d.startRoleSession(1, "Runs", PROOFER);
