@@ -26,6 +26,8 @@ const run = (first: WorkItem, ...later: WorkItem[]) => {
 describe("the notification of a merge left to the person (#1641, M12)", () => {
   it("is raised once, with the work item's title and its line's words, where the lists before held no such merge or held the other one, and not at a later read of the same", () => {
     expect(run(OPEN, CALL, CALL, BASE, BASE, CALL)).toEqual([[CALL_SAYS], [], [BASE_SAYS], [], [CALL_SAYS]]);
+    // The same hold with another sentence, as where a required check came since, is a later read of the same.
+    expect(run(OPEN, CALL, on({ personHold: "call", held: `${REFUSED} More.` }))).toEqual([[CALL_SAYS], []]);
     // A list that adds the work item, or its first pull request, tells of it too.
     expect(mergeLeftNotifications([SEARCH], [SEARCH, BASE], undefined, new Map())).toEqual([BASE_SAYS]);
     expect(mergeLeftNotifications([{ ...LOGIN, pullRequest: null }], [CALL], undefined, new Map())).toEqual([CALL_SAYS]);
@@ -37,7 +39,7 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, CALL, OPEN, on({ personHold: "call", held: "Owlery's merge did not go through: another." }))).toEqual([[CALL_SAYS], [], [CALL_SAYS]]);
     expect(run(OPEN, CALL, OPEN, on({ personHold: "call", held: REFUSED, head: "9".repeat(40) }))).toEqual([[CALL_SAYS], [], [CALL_SAYS]]);
     // The first lists a window finds are its first `before`, so what they hold is told by none, nor is the same refusal later.
-    expect(run(CALL, CALL, OPEN, CALL)).toEqual([[], [], []]);
+    expect(run(CALL, OPEN, CALL)).toEqual([[], []]);
   });
 
   it("is not raised for a muted work item, for the one in front of a focused window, whose refusal then counts as told, nor for a pull request that is not open or that a daemon of an earlier build sent", () => {
