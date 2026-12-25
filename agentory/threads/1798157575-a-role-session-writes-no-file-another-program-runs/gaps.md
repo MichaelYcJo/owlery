@@ -21,7 +21,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `6d3abf4b
 unverified: 3
 item: The run on the real path of row 2, again over the fix pass of round 1: the adapter now reads the result of each file tool's call from the installed Claude Code's stream and takes back the name of a call that failed, and the read before and after the stage covers more places
 answerer: before the preflight: `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; it shows that a call that succeeds keeps its name on the line, and the failed call is held by cases with a stand-in alone
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `8ad9c1dc0`: passed on 2026-12-25, with real sessions on the person's login and the adapter that reads failed calls. The file tool's write was named on the working stage and in the phase's decision, and the phase that wrote no such file named nothing
 ```
 
 ## Not done
