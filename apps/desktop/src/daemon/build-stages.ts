@@ -15,14 +15,16 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
+import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, STAGE_QUESTIONS_SUBJECT, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
-import { type Standing, type Step, closingRecord, inFolder } from "./chain/step";
-import { withApplied } from "./decision-record-text";
+import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
+import { stageRulingGrounds, unruledQuestions } from "./chain/stage-questions";
+import { oneLine, readDecisionRecord, withApplied } from "./decision-record-text";
+import { closingIn } from "./left-steps";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
@@ -32,8 +34,7 @@ import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, he
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
-import { keptThen } from "./stage-commit-kept";
-import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
+import { type MergeAfter, brought, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
 import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
@@ -265,7 +266,10 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * (`forkOf`) for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
- * phase left (`commit-reads.ts#uncommittedPaths`), why the work item's
+ * phase or the person may have left (`commit-reads.ts#uncommittedPaths`), each question an earlier
+ * stage of this phase asked that has its ruling, with that ruling and what
+ * the person did with it, a reversal's words or a step taken, as the
+ * worktree's record of decisions holds them, why the work item's
  * closing memo would stop the phase's record commit, read at the head the
  * stage starts from, at the commit at which that head and the chain's
  * base went apart (`forkOf`) and at each commit on the branch's line since
@@ -286,7 +290,16 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  const { stageQuestions, decisions, steps } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
+  const ruled = stageQuestions
+    .filter(({ at }) => at.stage === "build" && at.number === step.phase)
+    .flatMap((question) => {
+      if (unruledQuestions({ stageQuestions: [question], decisions, steps }).length > 0) return [];
+      const opens = ({ grounds }: { grounds: string }): boolean => grounds.startsWith(stageRulingGrounds(question.id, ""));
+      const rulings = [...decisions.filter(opens).map(({ id, decided, state }) => `decision ${String(id)}, "${decided}"${state.is === "reversed" ? `, which the person reversed: "${state.message}"` : ""}`), ...steps.filter(opens).map(({ id, does, state }) => `step ${String(id)}, ${state === "taken" ? "which the person has taken" : "left for the person"}, "${does}"`)];
+      return [{ asks: question.asks, ruling: rulings.join(" and ") }];
+    });
+  return buildPrompt({ ruled, worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -320,9 +333,16 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * not hold it throws a `ChainStop` whose sentence says which, nothing is
  * committed, and what the stage left stays. The check of the records runs
  * first. Where it holds, the answer asks a question and the stage left no
- * phase record, nothing else is checked or committed and it gives the
- * questions, so the same phase is owed again; a stage that wrote its record
- * and asks is committed and gives them too.
+ * phase record, nothing else is checked, and the same phase is owed again.
+ * The daemon's chain, which gives the questions as the place's `left`, has
+ * them committed alone, with each step the answer left, under
+ * `chain/record-names.ts#STAGE_QUESTIONS_SUBJECT`. Where that phase's
+ * builds asked each of them before in the same words and the orchestrator
+ * ruled on it, the next build would run on the ruling this one had, so once
+ * that commit stands it throws a `ChainStop` that names them and what the
+ * person can do before the next start, whatever grounds they were asked on. A question on other grounds is then in the
+ * commit with no ruling, which the next start asks for first. It gives the
+ * questions otherwise, and those of a stage that wrote its record and asks.
  */
 export async function recordBuild(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, given: { answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
   const { worktree, directory } = place;
@@ -342,7 +362,18 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
-  if (text === null && asks.length > 0) return { asks };
+  if (text === null && asks.length > 0) {
+    if (place.left) {
+      // Each question the record holds before this commit has its ruling: the order owes that before it owes a build.
+      const { stageQuestions } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
+      const ruled = stageQuestions.filter(({ at }) => at.stage === "build" && at.number === step.phase).map((each) => each.asks);
+      const words = asks.map((each) => oneLine(each.asks));
+      const stops = words.every((each) => ruled.includes(each)) ? `it left no phase record and asked again what the orchestrator ruled on already: ${words.map((each) => `"${each}"`).join(" and ")}. The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch` : null;
+      await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, { stops }, inTurn);
+      if (stops !== null) throw new ChainStop(stops);
+    }
+    return { asks };
+  }
   if (given.builtBy === null || !isSessionId(given.builtBy)) throw new ChainStop("its session named no id a verdict block can name, and the phase's record commit names the session that built it");
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head its prompt named`);
   if (commits.length === 0) throw new ChainStop(`the phase holds no commit of the build after ${start.slice(0, 7)}, where it starts`);
@@ -353,7 +384,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
   const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, then: keptThen("build", step.phase, asks), refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 
@@ -364,7 +395,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * A round's prompt (`chain/prompts.ts#roundPrompt`): the round's target, the
  * paths the reviewed commits changed and their diff. Round 1 reads the branch
  * from where it left its base (`commit-reads.ts#diffBetween`), and a verifying round the commits after the last
- * record's target. Where a merge stands among those commits, the paths and
+ * record's target, or after the commit the branch and its base last shared
+ * where the base already holds that record (`chain/step.ts#readFrom`), which
+ * the prompt then names. Where a merge or a commit of the base stands among those commits, the paths and
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
@@ -391,11 +424,13 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   // The commits the base holds are none of the branch's own, read at the base's commit the standing was read with, and a base that names no commit leaves out none.
   const held = standing.baseHead;
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, held);
-  const { paths, text, conflicts } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : { ...(await roundChanges(worktree, step.from, standing.head, held, merges)), conflicts: [] };
+  // A base that took the last round's commits by a merge commit brings its later work with no merge of the branch's own among the commits after them.
+  const own = step.from !== null && (merges.length > 0 || (await brought(worktree, step.from, standing.head, held)));
+  const { paths, text, conflicts } = step.from === null || !own ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : { ...(await roundChanges(worktree, step.from, standing.head, held, merges)), conflicts: [] };
   // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
   const fork = step.from === null ? await branchedAt(worktree, standing.head, base.reads) : null;
   const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork.commit, standing.head, null);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), part: standing.rounds.at(-1)?.shared, decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, conflicts: [...new Set([...conflicts, ...(changed?.conflicts ?? [])])], lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
 }
 
 /**
@@ -420,14 +455,15 @@ async function droppedBy(worktree: string, merges: readonly MergeAfter[]): Promi
  * inspection at the head clears (`Standing.clearedCommit`) and the head holds
  * that commit, its run, which is that block's place in the file, the commit,
  * and each commit after it on the head's own line that changed a path other
- * than the work item's closing records (`commit-reads.ts#lineCommitsOutside`).
+ * than the work item's closing records, or changed `decisions.md` otherwise
+ * than in left steps alone (`left-steps.ts#closingIn`).
  * Null where no such verdict stands, where the head does not hold its commit,
  * and where no such commit follows it, so the inspection did not lapse.
  */
 export async function lapseOf(worktree: string, standing: Pick<Standing, "clearedCommit" | "verdicts" | "head" | "directory">): Promise<LapsedRun | null> {
   const cleared = standing.clearedCommit;
   if (cleared === null || !(await holdsCommit(worktree, standing.head, cleared))) return null;
-  const commits = await lineCommitsOutside(worktree, cleared, standing.head, (path) => closingRecord(path, standing.directory));
+  const commits = await lineCommitsOutside(worktree, cleared, standing.head, closingIn(worktree, standing.directory));
   return commits.length === 0 ? null : { run: standing.verdicts.length, commit: cleared, commits };
 }
 
@@ -450,7 +486,7 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the round, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the round read another tree than its target`);
   await noChangeOutside(worktree, directory);
-  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused, then: keptThen("round", step.round, asks) }, inTurn);
+  await commitRecords(place, [file], `chore: record review round ${String(step.round)}`, { texts: [[file, record]], refused }, inTurn);
   return asks;
 }
 
@@ -461,6 +497,12 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
 export async function fixPassCommitted(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>): Promise<string> {
   const file = join(place.directory, ROUNDS_FOLDER, roundFile(step.round));
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
+}
+
+/** The commit a fix pass's commits follow: the one the commits after the last round are read from (`chain/step.ts#readFrom`), and the head where no round stands. */
+function passFrom({ rounds, head }: Pick<Standing, "rounds" | "head">): string {
+  const last = rounds.at(-1);
+  return last === undefined ? head : readFrom(last);
 }
 
 /**
@@ -514,7 +556,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, passFrom(standing)], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -569,7 +611,7 @@ export async function recordFixPass(
 ): Promise<{ asks: Ask[]; open: number[] }> {
   const { worktree, directory } = place;
   const file = join(directory, ROUNDS_FOLDER, roundFile(step.round));
-  const target = standing.rounds.at(-1)?.target.commit ?? standing.head;
+  const target = passFrom(standing);
   const asks = asksOf(given.answer);
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head the chain read before the pass`);
@@ -578,12 +620,11 @@ export async function recordFixPass(
   await fixedCommitsHeld(worktree, closes, head, target);
   // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
   const reversed = step.reversals.length === 0 ? {} : { change: (record: string) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), record), written: given.applied };
-  const then = keptThen("fix-pass", step.round, asks, given.fails?.(open, asks) ?? null);
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, then, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

@@ -64,6 +64,11 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
     // A restore that runs no setup takes a block too.
     expect((await (await client(url)).message("ready")).workItems.find((w) => w.id === workItem.id)?.ports).toEqual(FIRST_BLOCK);
+    // The restore holds the block no longer than the work item does, so a creation takes it once an archive removed the folder again (#1981, P3).
+    plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    c.send({ type: "createWorkItem", requestId: 740, repo: made.repo, title: "Made after", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 740)).workItem.ports).toEqual(FIRST_BLOCK);
   });
 
   it("reads a work item's record from its folder again where git refused the removal and removed nothing, a block written after the refusal among it, and reads the record of the folder a restore put back after an archive that removed it (S3, S4)", async () => {

@@ -255,7 +255,7 @@ export interface WorkItem {
   unread: Unread[];
   /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. For a work item whose folder an archive removed it is the issue the archive's store gives, or null where that store gives none. For one whose folder is gone and no such store gives anything, as after a person removed it by hand, it is the issue it last named while the daemon ran, or, after a start of the daemon, the one its branch held at that start, or null where neither names one. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   issue?: WorkItemIssue | null;
-  /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`). The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item made without an issue and from a daemon of an earlier build. */
+  /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`), or one of its own that the daemon gave it. The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item no creation handed over and from a daemon of an earlier build. */
   request?: number | null;
   /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
   noBatch?: string | null;

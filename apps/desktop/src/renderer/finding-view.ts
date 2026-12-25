@@ -12,6 +12,7 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks, drawText } from "./diff-editor";
+import { tabDraws } from "./draws";
 import { held, openFileButton, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
@@ -162,26 +163,34 @@ function drawFix(under: HTMLElement, ask: FindingAsk): void {
   else lines.append(part("file-not-drawn", fileNotDrawnSays(body)));
 }
 
-/** Takes an answer of the daemon the finding's file asked for, draws the place again where it is in front, and answers whether the request was the finding's. */
-export function takeFindingAnswer(message: Extract<ServerMessage, { type: "diffFiles" | "diffFile" | "fileAt" }>): boolean {
-  if (letGoAsks.delete(message.requestId)) return true;
-  if (asked === undefined) return false;
-  if (message.type === "fileAt" && message.requestId === asked.fileRequest) asked.file = { text: message.text, binary: message.binary, tooLarge: message.tooLarge };
-  else if (message.type === "diffFiles" && message.requestId === asked.fixFilesRequest) asked.fixFiles = message.files;
-  else if (message.type === "diffFile" && message.requestId === asked.fixFileRequest) asked.fixBody = message.body;
-  else return false;
-  if (held.viewing === asked.workItemId) showView();
+/** Has `take` take the answer or the refusal of one of the finding's requests once no press is held and no menu of the tab stands open (./draws), where the finding's file still waits for it then, and draws the place again where it is in front. It answers at once whether the request was the finding's. */
+function takeHeld(requestId: number, take: (ask: FindingAsk) => void): boolean {
+  if (letGoAsks.delete(requestId)) return true;
+  const waitsFor = (ask: FindingAsk | undefined): ask is FindingAsk => ask !== undefined && [ask.fileRequest, ask.fixFilesRequest, ask.fixFileRequest].includes(requestId);
+  if (!waitsFor(asked)) return false;
+  tabDraws.draw(() => {
+    // The finding's file was let go meanwhile, as where the click opened the file in the Files tab.
+    if (letGoAsks.delete(requestId) || !waitsFor(asked)) return;
+    take(asked);
+    if (held.viewing === asked.workItemId) showView();
+  });
   return true;
 }
 
-/** Takes the daemon's refusal of one of the finding's requests, which its half then says, and answers whether the request was the finding's. */
+/** Takes an answer of the daemon the finding's file asked for, and answers whether the request was the finding's (`takeHeld`). */
+export function takeFindingAnswer(message: Extract<ServerMessage, { type: "diffFiles" | "diffFile" | "fileAt" }>): boolean {
+  return takeHeld(message.requestId, (ask) => {
+    if (message.type === "fileAt") ask.file = { text: message.text, binary: message.binary, tooLarge: message.tooLarge };
+    else if (message.type === "diffFiles") ask.fixFiles = message.files;
+    else ask.fixBody = message.body;
+  });
+}
+
+/** Takes the daemon's refusal of one of the finding's requests, which its half then says, and answers whether the request was the finding's (`takeHeld`). */
 export function takeFindingRefusal(requestId: number, said: string): boolean {
-  if (letGoAsks.delete(requestId)) return true;
-  if (asked === undefined) return false;
-  if (requestId === asked.fileRequest) asked.file = { refusal: said };
-  else if (requestId === asked.fixFilesRequest) asked.fixFiles = { refusal: said };
-  else if (requestId === asked.fixFileRequest) asked.fixBody = { refusal: said };
-  else return false;
-  if (held.viewing === asked.workItemId) showView();
-  return true;
+  return takeHeld(requestId, (ask) => {
+    if (requestId === ask.fileRequest) ask.file = { refusal: said };
+    else if (requestId === ask.fixFilesRequest) ask.fixFiles = { refusal: said };
+    else ask.fixBody = { refusal: said };
+  });
 }

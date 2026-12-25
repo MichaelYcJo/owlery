@@ -21,6 +21,7 @@
 import { posix } from "node:path";
 import { branchedAt, fileAt, pathsBetween, pathsDroppedSince, pathsOfCommits } from "./commit-reads";
 import { inspectorFileOf } from "./inspector-repository";
+import { holdsRecord, leftStepsSince, leftStepsWalked, withoutRecord } from "./left-steps";
 import { CHECK_INPUTS_KEY, type GateInput, configFrom, defaultGateInput, gateInputOf, heavyCommandsFrom } from "./records-place";
 import { BROAD_GATE_CHECK, type Check, OWL_CHAIN, type Reading, WorkflowRefusal, checksForm } from "./workflow";
 import { inspectorChoiceAt } from "./workflow-choice";
@@ -104,7 +105,7 @@ export function checkInputOf(configText: string | null, directory: string, check
   return gateInputOf(configText, directory, check.command.config);
 }
 
-/** What changed of a check's input between the commit its newest passed run names and the head: `since` and `dropped` as `chain/step.ts#Standing.sinceGate` and `#droppedSinceGate` state them for the broad gate, `between` every path that differs between the two, and the input the walk read, every path outside the work item's directory where git refused a pathspec of the declaration, with why. */
+/** What changed of a check's input between the commit its newest passed run names and the head: `since` and `dropped` as `chain/step.ts#Standing.sinceGate` and `#droppedSinceGate` state them for the broad gate, `between` every path that differs between the two but `decisions.md` where only left steps changed in it, and the input the walk read, every path outside the work item's directory where git refused a pathspec of the declaration, with why. */
 export interface InputSince {
   since: string[];
   dropped: string[];
@@ -123,6 +124,9 @@ export interface InputSince {
  * names none and no commit is left out, as the pull
  * request check's gate arm walks them; and the paths of the input at which a
  * merge of the base after `from` left the head without the base's content.
+ * `decisions.md` of the work item's directory is none of `since` and of
+ * `between` where only left steps changed in it since `from`, as that arm
+ * leaves it out (`left-steps.ts`).
  * A declaration git refuses costs a run and never skips one: the input is
  * then every path outside the work item's directory, `directory`, and
  * `entry`, the input's entry of `Check inputs`, is named in why. It throws
@@ -143,7 +147,10 @@ export async function inputSince(worktree: string, given: { from: string; head: 
   // A change of the input that a later commit took back still owes the check, as the pull request check's gate arm walks the branch's own commits first (`chain_check.py#follows`).
   const walked = await pathsOfCommits(worktree, from, head, outside, input.pathspecs);
   const dropped = await pathsDroppedSince(worktree, from, head, against, directory, input.pathspecs);
-  return { since: [...since, ...walked.filter((path) => !since.includes(path))], dropped, between, input };
+  const range = { from, to: head, outside };
+  // Where the two trees hold one text of it, only a commit the walk read can have changed it.
+  const steps = holdsRecord(between, directory) ? await leftStepsSince(worktree, directory, range) : holdsRecord(walked, directory) && (await leftStepsWalked(worktree, directory, range));
+  return { since: withoutRecord([...since, ...walked.filter((path) => !since.includes(path))], directory, steps), dropped, between: withoutRecord(between, directory, steps), input };
 }
 
 /**

@@ -185,7 +185,7 @@ function nulPaths(printed: string): string[] {
  * files git ignores are none. It throws git's words where git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
-  const printed = await git(worktree, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+  const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
   const paths: string[] = [];
   const entries = printed.split("\0");
   for (let index = 0; index < entries.length; index += 1) {
@@ -415,6 +415,9 @@ export async function lineSubjects(worktree: string, from: string, to: string): 
     });
 }
 
+/** What a walk of commits leaves out: whether the path a commit changed, both given, is none of the walk's. */
+export type LeftOut = (path: string, commit: string) => boolean | Promise<boolean>;
+
 /**
  * The commits on `to`'s own line after `from` that change a path `leftOut`
  * does not take, the oldest first, each with its subject: of the commits
@@ -422,12 +425,12 @@ export async function lineSubjects(worktree: string, from: string, to: string): 
  * differs from its first parent's at such a path, read from the worktree's
  * top. A merge on that line is named by its merge commit and read against
  * its first parent, and its parent's own commits are not walked. Every path
- * git prints is handed to `leftOut`, so a path is left out by what
- * `leftOut` answers of it alone, and never by a folder above it, as a
- * pathspec would leave it out. None where no such commit is. It throws git's
+ * git prints is handed to `leftOut` with its commit, until one is not left
+ * out, so a path is left out by what `leftOut` answers of it in that commit
+ * alone, and never by a folder above it, as a pathspec would leave it out. None where no such commit is. It throws git's
  * words where either names no commit.
  */
-export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<{ commit: string; subject: string }[]> {
+export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<{ commit: string; subject: string }[]> {
   // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens (`branch-since-base.ts#buildCommits`).
   const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
   // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
@@ -440,7 +443,7 @@ export async function lineCommitsOutside(worktree: string, from: string, to: str
     at += 2;
     let outside = false;
     while (/^\n?[A-Z]$/u.test(parts[at] ?? "")) {
-      if (!leftOut(parts[at + 1] ?? "")) outside = true;
+      outside ||= !(await leftOut(parts[at + 1] ?? "", commit));
       at += 2;
     }
     if (outside) commits.push({ commit, subject });
@@ -449,7 +452,7 @@ export async function lineCommitsOutside(worktree: string, from: string, to: str
 }
 
 /** The oldest of the commits `lineCommitsOutside` gives, or null where it gives none. */
-export async function firstCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<{ commit: string; subject: string } | null> {
+export async function firstCommitOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<{ commit: string; subject: string } | null> {
   return (await lineCommitsOutside(worktree, from, to, leftOut))[0] ?? null;
 }
 
@@ -490,7 +493,7 @@ export async function commitsOutside(worktree: string, from: string, to: string,
  * changed no path against its first parent. Null where no such commit is.
  * It throws git's words where either names no commit.
  */
-export async function newestCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<string | null> {
+export async function newestCommitOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<string | null> {
   const newest = (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
   const merge = (await git(worktree, ["rev-list", "--first-parent", "--merges", "--max-count=1", `${from}..${to}`])).trim();
   if (merge === "") return newest;
@@ -667,7 +670,8 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
  * the trees of `cleared` and `to` differ is one, `on` `head`, and in the last
  * of these each path outside `folder` that `treesSince` gives as dropped is
  * one too, `on` `base`. The closing records are
- * among the paths, and the caller leaves them out. It throws git's words
+ * among the paths, and so is `decisions.md` where only left steps changed in
+ * it (`left-steps.ts#lapsesSince`), and the caller leaves them out. It throws git's words
  * where `cleared` or `to` names no commit.
  */
 async function movedSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {

@@ -1,0 +1,649 @@
+// layer: app
+// A press in the window while the daemon's answers arrive, in the built app
+// on the daemon it starts and a repository of real git (#1971). The page
+// keeps back each answer of the kinds a case names, and the case hands it
+// over, as the daemon sent it, between a press of the mouse's button and its
+// release. So the pressed control must still stand at the release and do
+// what it says, and what the answer draws, or puts in front of the person,
+// must come after that. The app starts once, in the background. A second
+// client of the daemon makes two work items: the first one's branch holds a
+// chain's records with a finding of round 1 at `feature.txt` line 1 and the
+// commit that fixed it, and its worktree holds two hunks of `two.txt` not
+// staged; the second is another work item to open. The login shell names a
+// script CLI, so no real `claude` runs.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { MENU_ASK_MS } from "../src/renderer/press";
+import type { ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { commitClearedAfterAFix } from "./chain-roles";
+import { branchOf, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
+
+const FOUND = { title: "Find the greeting", records: "1795400733-find-the-greeting" };
+const OTHER = { title: "Another work item" };
+/** The lines of `two.txt`, with the two the worktree changes, far enough apart to stand in a hunk each. */
+const TWO = (second: string, late: string): string => Array.from({ length: 40 }, (_, at) => (at === 1 ? second : at === 37 ? late : `line ${String(at + 1)}`)).join("\n") + "\n";
+
+/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the last lists the daemon sent, the sessions and the work items of the last ones the page took and each error its code threw. */
+const LATE = `(() => {
+  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null, errors: [] };
+  // An answer drawn into a state it no longer fits throws in the page, where no part of the window says it. A notice of the engine's own watch of sizes is no error of the page's code.
+  window.addEventListener("error", (event) => { if (!event.message.startsWith("ResizeObserver")) window.__late.errors.push(event.message); });
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    window.__late.socket = this;
+    const message = JSON.parse(data);
+    window.__late.sent.push(message);
+    if (!window.__late.swallow.includes(message.type)) send.call(this, data);
+  };
+  const read = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data");
+  Object.defineProperty(MessageEvent.prototype, "data", { configurable: true, get() {
+    const text = read.get.call(this);
+    if (typeof text !== "string" || !(this.target instanceof WebSocket)) return text;
+    const message = JSON.parse(text);
+    if (this.isTrusted && window.__late.keep.includes(message.type)) {
+      window.__late.kept.push(text);
+      if (message.type === "inbox") window.__late.lists = text;
+      return '{"type":"kept"}';
+    }
+    if (message.type === "inbox") {
+      window.__late.sessions = message.sessions.map((each) => each.id);
+      window.__late.items = message.workItems.map((each) => each.id);
+      if (this.isTrusted) window.__late.lists = text;
+    }
+    return text;
+  } });
+  window.__late.hand = (text) => window.__late.socket.dispatchEvent(new MessageEvent("message", { data: text }));
+  window.__late.take = (type) => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === type); return window.__late.kept.splice(at, 1)[0]; };
+})()`;
+
+describe("a press in the window while the daemon's answers arrive, in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let bare: ReturnType<typeof temporaryRepository>;
+  let filled: ReturnType<typeof temporaryRepository>;
+  let found: WorkItem;
+  let other: WorkItem;
+  let socket: WebSocket | undefined;
+
+  const FINDING = "#changes .finding-head button";
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
+  const inFront = (place: "changes" | "files"): string => `document.querySelector("#place-tabs .tab.${place}.active") !== null`;
+  /** The Files tab with the finding's file drawn at the finding's line. */
+  const OPENED = `${inFront("files")} && [...document.querySelectorAll("#files .cm-line.diff-marked")].some((line) => line.textContent === "A greeting.")`;
+
+  const openView = async ({ id, title }: WorkItem): Promise<void> => {
+    await app.click(`#repositories button[data-work-item="${String(id)}"]`);
+    await app.until(viewOf(title), `the view of ${title}`);
+  };
+
+  /** Keeps back each answer of the kinds named from now on, and lets no other go that was kept. */
+  const keep = (...kinds: string[]): Promise<unknown> => value(`Object.assign(window.__late, { keep: ${JSON.stringify(kinds)}, kept: [] })`);
+  const keptBack = (count: number): Promise<void> => app.until(`window.__late.kept.length === ${String(count)}`, `${String(count)} answers kept back`);
+  /** Hands the page the first kept answer of each kind, in that order. */
+  const hand = (...kinds: string[]): Promise<unknown> => value(kinds.map((kind) => `window.__late.hand(window.__late.take(${JSON.stringify(kind)}))`).join("; "));
+  /** Hands the page a refusal of the request whose answer of `kind` was kept back. */
+  const refuse = (kind: string, message: string): Promise<unknown> =>
+    value(`window.__late.hand(JSON.stringify({ type: "error", requestId: JSON.parse(window.__late.take(${JSON.stringify(kind)})).requestId, message: ${JSON.stringify(message)} }))`);
+  /** The requests of a type the page sent since the count was last begun. */
+  const sent = <T = Record<string, unknown>>(type: string): Promise<T[]> => value(`window.__late.sent.filter((message) => message.type === ${JSON.stringify(type)})`);
+  const countAnew = (): Promise<unknown> => value(`window.__late.sent = []`);
+
+  /**
+   * Presses the element `selector` finds, runs `meanwhile`, and lets go,
+   * with no answer but the lists kept back any more. It gives whether the pressed element
+   * stood in the page at the release, and how often the Changes tab was drawn
+   * in between.
+   */
+  const pressWhile = async (selector: string, meanwhile: () => Promise<unknown>): Promise<{ stood: boolean; drawn: number }> => {
+    const held = await app.press(selector);
+    await value(`(() => {
+      window.__pressed = document.querySelector(${JSON.stringify(selector)});
+      window.__drawn = 0;
+      window.__watch = new MutationObserver((records) => { window.__drawn += records.length; });
+      window.__watch.observe(document.getElementById("changes"), { childList: true, characterData: true, subtree: true });
+    })()`);
+    await meanwhile();
+    await value(FRAMES_PAST);
+    // What the click asks for is answered at the daemon's own pace. Lists kept back stay so, since the daemon's next ones would take the place of those a case handed over.
+    await value(`window.__late.keep = window.__late.keep.filter((kind) => kind === "inbox")`);
+    const during = await value<{ stood: boolean; drawn: number }>(`(() => { window.__watch.disconnect(); return { stood: window.__pressed.isConnected && window.__pressed.checkVisibility(), drawn: window.__drawn }; })()`);
+    await held.release();
+    return during;
+  };
+  const UNTOUCHED = { stood: true, drawn: 0 };
+
+  /** Opens the finding's file from the inspection sheet, with the kinds named kept back. */
+  const toFinding = async (...kinds: string[]): Promise<void> => {
+    await keep();
+    await toFindingAsKept(...kinds);
+  };
+  /** Opens the finding's file with what is kept back already kept on, and from the press on with the kinds named as well. */
+  const toFindingAsKept = async (...kinds: string[]): Promise<void> => {
+    await openView(found);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet with its finding's place");
+    await value(`window.__late.keep.push(...${JSON.stringify(kinds)})`);
+    await countAnew();
+    await app.click("#back .finding .places .open");
+    await app.until(`${inFront("changes")} && document.querySelector(${JSON.stringify(FINDING)})`, "the finding in the Changes tab");
+  };
+  const READS = ["diffFiles", "diffFile", "fileAt"];
+  /** The finding with both its halves drawn, so no answer of its own is on its way. */
+  const DRAWN = `document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line.diff-added")`;
+
+  /** Shows a source of the first work item's Changes tab, as a person picks it in the bar's chooser, and waits for its two hunks. */
+  const toHunks = async (): Promise<void> => {
+    git(found.worktree, "reset", "--quiet");
+    await openView(found);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the tab's bar");
+    await value(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`document.querySelectorAll('${HUNK}').length === 2`, "the two hunks not staged");
+  };
+  /** Hands the page its last lists without the work item `id`, as an `inbox` after its delete gives them, and leaves the daemon as it is, whose own lists are kept back from now on. */
+  const withoutItem = (id: number): Promise<unknown> =>
+    value(`(() => { window.__late.keep.push("inbox"); const lists = JSON.parse(window.__late.lists); lists.workItems = lists.workItems.filter((each) => each.id !== ${String(id)}); window.__late.hand(JSON.stringify(lists)); })()`);
+  const HUNK = '#changes [data-path="two.txt"] .file-body button[data-index-act]';
+  const staged = (): string => git(found.worktree, "diff", "--cached", "--name-only");
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    bare = temporaryRepository("bare");
+    filled = temporaryRepository("filled");
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "two.txt"), TWO("line 2", "line 38"));
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records and a file of two hunks");
+    const base = git(made.repo, "rev-parse", "HEAD").trim();
+    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    socket = opened;
+    [found, other] = await new Promise<[WorkItem, WorkItem]>((resolve) => {
+      const ids: number[] = [];
+      const titles = [FOUND.title, OTHER.title];
+      const create = (): void => opened.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: made.repo, title: titles[ids.length], kind: "shell", cols: 80, rows: 24 }));
+      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
+      opened.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type === "ready") create();
+        if (message.type === "workItemCreated") {
+          opened.send(JSON.stringify({ type: "renameWorkItem", requestId: 2, id: message.workItem.id, title: message.workItem.title, branch: true }));
+          ids.push(message.workItem.id);
+          if (ids.length < titles.length) create();
+        }
+        const [first, second] = message.type === "inbox" ? ids.map((id) => message.workItems.find((each) => each.id === id && each.branch !== null)) : [];
+        if (first !== undefined && second !== undefined) resolve([first, second]);
+      });
+    });
+    writeFileSync(join(found.worktree, "feature.txt"), "A greeting\n");
+    git(found.worktree, "add", "feature.txt");
+    git(found.worktree, "commit", "--quiet", "-m", "feat: greet");
+    commitClearedAfterAFix(found.worktree, { workItem: FOUND.records, branch: branchOf(found), base });
+    writeFileSync(join(found.worktree, "two.txt"), TWO("line 2, changed", "line 38, changed"));
+    await app.evaluate(LATE);
+    await openView(found);
+    await app.until(`document.querySelector("#place-tabs .tab.back .label") && window.__late.lists !== null`, "the inspection sheet's tab, once the daemon read the records");
+  }, 180_000);
+
+  afterEach(async () => {
+    const errors = await value(`window.__late.errors.splice(0)`);
+    await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
+    expect(errors, "the errors the page's code threw").toEqual([]);
+  });
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    socket?.close();
+    await app?.stop();
+    made?.remove();
+    bare?.remove();
+    filled?.remove();
+  }, STOP_MS);
+
+  it("opens the finding's file at the finding's lines at the release, whichever of the finding's answers, all of them or a refusal of one arrive during the press, and draws and says nothing of them after (#1971, S1 and S2)", async () => {
+    const arrivals: [string, () => Promise<unknown>][] = [
+      ...READS.map((kind): [string, () => Promise<unknown>] => [kind, () => hand(kind)]),
+      ["all three", () => hand(...READS)],
+      ...READS.map((kind): [string, () => Promise<unknown>] => [`a refusal of ${kind}`, () => refuse(kind, "The daemon refused the read.")]),
+    ];
+    for (const [arrives, meanwhile] of arrivals) {
+      await toFinding(...READS);
+      await keptBack(3);
+      expect(await pressWhile(FINDING, meanwhile), arrives).toEqual(UNTOUCHED);
+      await app.until(OPENED, `the finding's file in the Files tab, after ${arrives} arrived during the press`);
+      expect(await value(`[document.getElementById("changes").childElementCount, document.getElementById("status").textContent.includes("refused")]`), arrives).toEqual([0, false]);
+    }
+  });
+
+  it("draws the finding's answers after the release where the press left the finding as it stands, a refusal among them (#1971, S3)", async () => {
+    await toFinding(...READS);
+    await keptBack(3);
+    expect(await pressWhile("#changes .finding-says", () => hand(...READS))).toEqual(UNTOUCHED);
+    await app.until(DRAWN, "both halves of the finding");
+
+    await toFinding(...READS);
+    await keptBack(3);
+    expect(await pressWhile("#changes .finding-says", () => refuse("fileAt", "The daemon refused the read."))).toEqual(UNTOUCHED);
+    await app.until(`document.querySelector("#changes .finding-refused")?.textContent === "The daemon refused the read."`, "the refusal in the file's half");
+  });
+
+  it("stages the pressed hunk where the lines of its file, the answer to another control's act, the refusal of a read of the list or that of a commit arrives during the press, and draws each after the release (#1971, S4)", async () => {
+    const second = `${HUNK}[data-second]`;
+    /** Marks the control of the second hunk, for the press. */
+    const markSecond = (): Promise<unknown> => value(`[...document.querySelectorAll('${HUNK}')].at(-1).toggleAttribute("data-second", true)`);
+    /** Presses the second hunk's control while `meanwhile` runs, and waits until git holds that hunk and no other staged. */
+    const stagesSecond = async (arrives: string, meanwhile: () => Promise<unknown>): Promise<void> => {
+      await markSecond();
+      await countAnew();
+      expect(await pressWhile(second, meanwhile), arrives).toEqual(UNTOUCHED);
+      await app.until(`window.__late.sent.some((message) => message.type === "changeIndex")`, `the act of the pressed control, after ${arrives}`);
+      expect((await sent<{ path: string; hunk: { newStart: number } }>("changeIndex")).map(({ path, hunk }) => [path, hunk.newStart > 20]), arrives).toEqual([["two.txt", true]]);
+    };
+    const back = async (): Promise<void> => {
+      await keep();
+      await until(() => staged() !== "" || undefined, "the pressed hunk staged");
+      await app.until(`document.querySelectorAll('${HUNK}').length === 1 && !document.querySelector("#changes[data-reading]")`, "the hunk that is not staged alone, once the tab read its source again");
+    };
+
+    await toHunks();
+    await keep("diffFile");
+    writeFileSync(join(found.worktree, "two.txt"), TWO("line 2, changed again", "line 38, changed"));
+    await app.click("#changes .changes-bar > button.quiet");
+    await keptBack(1);
+    await stagesSecond("the file's lines", () => hand("diffFile"));
+    await app.until(`[...document.querySelectorAll("#changes .cm-line")].some((line) => line.textContent === "line 2, changed again")`, "the lines that arrived during the press");
+    await back();
+
+    // The refusal of a read again, which would take the place of every file.
+    await toHunks();
+    await keep("diffFiles");
+    await app.click("#changes .changes-bar > button.quiet");
+    await keptBack(1);
+    await stagesSecond("a refusal of the list", () => refuse("diffFiles", "The daemon refused the list."));
+    await back();
+
+    // The act of the first hunk's control is answered while the second's is pressed: the tab reads its source again after the release.
+    await toHunks();
+    await keep("indexChanged");
+    await app.click(HUNK);
+    await keptBack(1);
+    await stagesSecond("the answer to another act", async () => {
+      await hand("indexChanged");
+      expect(await sent("readDiffFiles")).toEqual([]);
+    });
+    await keep();
+    await app.until(`window.__late.sent.some((message) => message.type === "readDiffFiles")`, "the source read again");
+    await app.until(`document.querySelectorAll('${HUNK}').length === 0`, "both hunks staged");
+    expect(staged()).toBe("two.txt\n");
+
+    // A refused commit, whose words make the bar taller, above the files.
+    await toHunks();
+    await value(`Object.assign(window.__late, { swallow: ["commitStaged"] })`);
+    await countAnew();
+    await app.click('#changes button[data-hand-act="commit"]');
+    const [commit] = await sent<{ requestId: number }>("commitStaged");
+    await stagesSecond("a refused commit", () => value(`window.__late.hand(JSON.stringify({ type: "error", requestId: ${String(commit?.requestId)}, message: "Nothing was committed: the daemon refused." }))`));
+    await app.until(`document.querySelector("#changes .hand-refused")?.textContent === "Nothing was committed: the daemon refused."`, "the refusal in the commit bar");
+    await back();
+  });
+
+  it("opens the list of the line comments at a press of their count where two answers of theirs arrive during it, and then shows what the later one says (#1971, S4)", async () => {
+    await toHunks();
+    await keep("lineComments");
+    const add = (line: number, text: string): void => socket?.send(JSON.stringify({ type: "addLineComment", requestId: 50 + line, workItemId: found.id, source: { kind: "branch" }, path: "feature.txt", start: { side: "new", line }, end: { side: "new", line }, text }));
+    add(1, "The first comment");
+    await keptBack(1);
+    add(1, "The second comment");
+    await keptBack(2);
+    const before = await value<string>(`document.querySelector("#changes .line-comments-count").textContent`);
+    expect(await pressWhile("#changes .line-comments-count", () => hand("lineComments", "lineComments"))).toEqual(UNTOUCHED);
+    await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 2`, "the open list with both comments");
+    expect(await value<string>(`document.querySelector("#changes .line-comments-count").textContent`)).not.toBe(before);
+    // The open list stands over the files of the next case.
+    await app.click("#changes .line-comments-count");
+  });
+
+  it("draws and says nothing of the answers for a source the click left, where the lines of a file, the list and the line comments arrive during the press of the file's Open file (#1971, S3)", async () => {
+    await toHunks();
+    await keep("diffFiles", "diffFile", "lineComments");
+    // One Refresh asks for the list, and each hand of a file's lines is made of the request the list then sends for them.
+    socket?.send(JSON.stringify({ type: "addLineComment", requestId: 71, workItemId: found.id, source: { kind: "branch" }, path: "feature.txt", start: { side: "new", line: 1 }, end: { side: "new", line: 1 }, text: "A comment more" }));
+    await app.click("#changes .changes-bar > button.quiet");
+    await keptBack(2);
+    await hand("diffFiles");
+    await app.until(`window.__late.kept.some((text) => JSON.parse(text).type === "diffFile")`, "the file's lines kept back");
+    await app.click("#changes .changes-bar > button.quiet");
+    await app.until(`window.__late.kept.some((text) => JSON.parse(text).type === "diffFiles")`, "the list kept back again");
+    expect(await pressWhile('#changes [data-path="two.txt"] .file-head > button.quiet:not([data-index-act])', () => hand("diffFile", "diffFiles", "lineComments"))).toEqual(UNTOUCHED);
+    await app.until(`${inFront("files")} && document.querySelector("#files .file-head .path")?.textContent === "two.txt"`, "the file in the Files tab");
+    await value(FRAMES_PAST);
+    expect(await value(`document.getElementById("changes").childElementCount`)).toBe(0);
+  });
+
+  it("draws the lines of the files a drag reaches before its release, of the tab's scroll bar and of a selection, and keeps every other press held where something scrolls under it, a press on a control among them (#1971, S4)", async () => {
+    const many = Array.from({ length: 30 }, (_, at) => `many/file-${String(at + 10)}.txt`);
+    mkdirSync(join(found.worktree, "many"));
+    for (const path of many) writeFileSync(join(found.worktree, path), Array.from({ length: 60 }, (_, at) => `line ${String(at + 1)} of ${path}`).join("\n") + "\n");
+    git(found.worktree, "add", "--intent-to-add", "many");
+    /** The paths of the files on the screen below the tab's bar, each with whether its lines are drawn. */
+    const onScreen = `(() => {
+      const tab = document.getElementById("changes").getBoundingClientRect();
+      return [...document.querySelectorAll("#changes .diff-file")].filter((file) => { const box = file.getBoundingClientRect(); return box.bottom > tab.top + 100 && box.top < tab.bottom; })
+        .map((file) => ({ path: file.dataset.path, lines: file.querySelector(".cm-line") !== null }));
+    })()`;
+    const reached = `(() => { const files = ${onScreen}; return document.getElementById("changes").scrollTop > 2000 && files.length > 0 && files.every(({ lines }) => lines); })()`;
+    const mouse = (type: string, at: { x: number; y: number }, more: Record<string, unknown> = {}): Promise<unknown> => app.rawInput("Input.dispatchMouseEvent", { type, ...at, ...more });
+    const LEFT = { button: "left", buttons: 1, clickCount: 1 };
+    /** The tab at its start again on the source, with the lists of files drawn. */
+    const atStart = async (): Promise<{ x: number; y: number }> => {
+      await openView(found);
+      await app.click("#place-tabs .tab.changes .label");
+      await value(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+      await app.until(`document.querySelectorAll('#changes .diff-file[data-path^="many/"]').length === 30 && document.querySelector('#changes [data-path="${many[0] ?? ""}"] .cm-line')`, "the files, with the first one's lines");
+      await value(`document.getElementById("changes").scrollTop = 0`);
+      await value(FRAMES_PAST);
+      return value(`(() => { const box = document.getElementById("changes").getBoundingClientRect(); return { x: box.right - 7, y: box.top + 12 }; })()`);
+    };
+    try {
+      // The scroll bar, given a width as macOS shows it where scroll bars always stand.
+      await value(`document.head.append(Object.assign(document.createElement("style"), { id: "wide-bar", textContent: "#changes::-webkit-scrollbar { width: 14px; } #changes::-webkit-scrollbar-thumb { background: grey; }" }))`);
+      const bar = await atStart();
+      await mouse("mousePressed", bar, LEFT);
+      await mouse("mouseMoved", { x: bar.x, y: bar.y + 200 }, LEFT);
+      await app.until(reached, "the lines of the files the scroll bar was dragged to, with the button held");
+      await mouse("mouseReleased", { x: bar.x, y: bar.y + 200 }, { button: "left", clickCount: 1 });
+
+      // A selection, from a line of the first file, with the wheel turned while the button is held.
+      await atStart();
+      const line = await value<{ x: number; y: number }>(`(() => { const box = document.querySelector('#changes [data-path="${many[0] ?? ""}"] .cm-line').getBoundingClientRect(); return { x: box.x + 40, y: box.y + box.height / 2 }; })()`);
+      await mouse("mousePressed", line, LEFT);
+      await mouse("mouseMoved", { x: line.x + 30, y: line.y + 40 }, LEFT);
+      await mouse("mouseWheel", { x: line.x + 30, y: line.y + 40 }, { deltaX: 0, deltaY: 5000, buttons: 1 });
+      await app.until(reached, "the lines of the files the selection reached, with the button held");
+      await mouse("mouseReleased", { x: line.x + 30, y: line.y + 40 }, { button: "left", clickCount: 1 });
+
+      // No drag of the tab: a scroll of a file's own text sideways, and a scroll of the tab under a press beside it.
+      const FIRST = `#changes [data-path="${many[0] ?? ""}"]`;
+      const byPage = `document.getElementById("changes").scrollTop += 4`;
+      for (const [pressed, scroll] of [
+        [`${FIRST} .cm-line`, `document.querySelector('${FIRST} .cm-scroller').dispatchEvent(new Event("scroll"))`],
+        ["#view-title", byPage],
+      ] as const) {
+        await atStart();
+        await keep("diffFiles");
+        await app.click("#changes .changes-bar > button.quiet");
+        await keptBack(1);
+        expect(await pressWhile(pressed, async () => {
+          await value(scroll);
+          await value(FRAMES_PAST);
+          await refuse("diffFiles", "The daemon refused the list.");
+        }), pressed).toEqual(UNTOUCHED);
+        await app.until(`document.querySelectorAll("#changes .diff-file").length === 0`, "the refusal in place of the files, after the release");
+        await keep();
+        await app.click("#changes .changes-bar > button.quiet");
+      }
+
+      // A control, under which the page itself scrolls the tab, as a draw that puts the reader's place back does.
+      await atStart();
+      await keep("diffFiles");
+      await app.click("#changes .changes-bar > button.quiet");
+      await keptBack(1);
+      expect(await pressWhile(`${FIRST} .file-head > button.quiet:not([data-index-act])`, async () => {
+        await value(byPage);
+        await value(FRAMES_PAST);
+        expect(await value(`document.getElementById("changes").scrollTop`)).toBe(4);
+        await refuse("diffFiles", "The daemon refused the list.");
+      })).toEqual(UNTOUCHED);
+      await app.until(`${inFront("files")} && document.querySelector("#files .file-head .path")?.textContent === "${many[0] ?? ""}"`, "the file in the Files tab");
+    } finally {
+      await value(`document.getElementById("wide-bar")?.remove()`);
+      git(found.worktree, "reset", "--quiet");
+      rmSync(join(found.worktree, "many"), { recursive: true });
+    }
+  });
+
+  it("keeps the open menu of the tab's source open where an answer arrives, and draws the answer once the menu closed (#1971, S5)", async () => {
+    await toFinding(...READS);
+    await keptBack(3);
+    const CHOOSER = "#changes .changes-bar select";
+    await value(`document.querySelector("${CHOOSER}").toggleAttribute("data-open-here", true)`);
+    await app.cdp("Runtime.evaluate", { expression: `document.querySelector("${CHOOSER}").showPicker()`, userGesture: true });
+    await app.until(`document.querySelector("${CHOOSER}:open")`, "the chooser's menu open");
+    await hand(...READS);
+    // A wait that measures time on purpose: an answer that did not wait for the menu is drawn within it.
+    await pause(3 * MENU_ASK_MS, "the span in which the hold asks more than once whether the menu stands open");
+    expect(await value(`[document.querySelector("${CHOOSER}[data-open-here]:open") !== null, document.querySelector("#changes .finding-reading") !== null]`)).toEqual([true, true]);
+    // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the chooser's box away.
+    await value(`document.querySelector("${CHOOSER}").style.display = "none"`);
+    await app.until(DRAWN, "both halves of the finding once the menu closed");
+  });
+
+  it("brings a pane that starts during the press in front after the click, the later of two in front of the earlier, and leaves the clicked file in front where the lists dropped the pane meanwhile (#1971, S6)", async () => {
+    const start = async (): Promise<number> => {
+      await openView(found);
+      await keep("started");
+      await app.click('#pane-buttons button[data-kind="shell"]');
+      await keptBack(1);
+      const pane = await value<number>(`JSON.parse(window.__late.kept[0]).session.id`);
+      await toFindingAsKept();
+      await app.until(DRAWN, "both halves of the finding");
+      return pane;
+    };
+    /** The finding's file asked for by the click, which the view shows only until the pane comes in front. */
+    const clicked = `window.__late.sent.some((message) => message.type === "readWorktreeFile" && message.path === "feature.txt")`;
+
+    const pane = await start();
+    expect(await pressWhile(FINDING, () => hand("started"))).toEqual(UNTOUCHED);
+    await app.until(`${clicked} && !document.getElementById("stage").hidden && document.querySelector("#tabs .tab.active")`, "the started pane in front, after the click");
+    // The pane is not let go before it came in front, so it is taken once.
+    expect((await sent<{ id: number }>("detach")).map(({ id }) => id)).not.toContain(pane);
+
+    // Of two panes the second's answer comes right after the click, before the page ran what the press kept.
+    await openView(found);
+    await keep("started");
+    await app.click('#pane-buttons button[data-kind="shell"]');
+    await keptBack(1);
+    await app.click('#pane-buttons button[data-kind="shell"]');
+    await keptBack(2);
+    const later = await value<number>(`JSON.parse(window.__late.kept[1]).session.id`);
+    await toFindingAsKept();
+    await app.until(DRAWN, "both halves of the finding");
+    expect(await pressWhile(FINDING, async () => {
+      await hand("started");
+      await value(`window.addEventListener("click", () => window.__late.hand(window.__late.take("started")), { once: true })`);
+    })).toEqual(UNTOUCHED);
+    await app.until(`document.querySelector("#tabs .tab.active")`, "a started pane in front");
+    await value(FRAMES_PAST);
+    expect(await value(`document.querySelector("#tabs .tab.active .label").dataset.keyboard`)).toBe(`pane ${String(later)}`);
+
+    const dropped = await start();
+    expect(await pressWhile(FINDING, async () => {
+      await hand("started");
+      socket?.send(JSON.stringify({ type: "close", id: dropped }));
+      await app.until(`!window.__late.sessions.includes(${String(dropped)})`, "the lists without the pane");
+    })).toEqual(UNTOUCHED);
+    await app.until(OPENED, "the finding's file in the Files tab");
+    socket?.send(JSON.stringify({ type: "close", id: pane }));
+  });
+
+  it("puts the view of a work item that was made in front after the click, and leaves the clicked file in front where the lists dropped the work item meanwhile (#1971, S7)", async () => {
+    const make = async (title: string): Promise<number> => {
+      await toFinding();
+      await app.until(DRAWN, "both halves of the finding");
+      await keep("workItemCreated");
+      await value(`window.__late.socket.send(${JSON.stringify(JSON.stringify({ type: "createWorkItem", requestId: 999_000, repo: made.repo, title, kind: "shell", cols: 80, rows: 24 }))})`);
+      await keptBack(1);
+      const id = await value<number>(`JSON.parse(window.__late.kept[0]).workItem.id`);
+      await app.until(`window.__late.items.includes(${String(id)})`, "the lists with the new work item");
+      return id;
+    };
+    await make("Made while a press is held");
+    expect(await pressWhile(FINDING, () => hand("workItemCreated"))).toEqual(UNTOUCHED);
+    await app.until(`${viewOf("Made while a press is held")} && window.__late.sent.some((message) => message.type === "readWorktreeFile" && message.path === "feature.txt")`, "the new work item's view, after the click");
+
+    const goes = await make("Made and deleted while a press is held");
+    expect(await pressWhile(FINDING, async () => {
+      await hand("workItemCreated");
+      await withoutItem(goes);
+    })).toEqual(UNTOUCHED);
+    await app.until(OPENED, "the finding's file in the Files tab");
+    await value(`window.__late.hand(window.__late.lists)`);
+  });
+
+  it("opens the archive dialog after the click where its plan arrives during the press, and none where the lists dropped the work item meanwhile (#1971, S7)", async () => {
+    const ask = async (): Promise<void> => {
+      await keep("archivePlan");
+      await app.click(`#repositories button[data-work-item="${String(other.id)}"]`, { button: "right" });
+      await app.until(`document.querySelector('[role="menu"]')`, "the work item's menu");
+      await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive").click()`);
+      await keptBack(1);
+      await toFindingAsKept();
+      await app.until(DRAWN, "both halves of the finding");
+    };
+    const DIALOG = `document.getElementById("sessions-dialog").open`;
+    // An archive asked for another work item meanwhile takes the place of the first, whose plan opens nothing.
+    await ask();
+    expect(await pressWhile(FINDING, async () => {
+      await hand("archivePlan");
+      await value(`(() => {
+        document.querySelector('#repositories button[data-work-item="${String(found.id)}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive").click();
+      })()`);
+    })).toEqual(UNTOUCHED);
+    await app.until(DIALOG, "the archive dialog of the work item asked for last");
+    expect(await value(`document.getElementById("sessions-head").textContent`)).toBe(`Archive ${found.title}`);
+    await app.click("#sessions-cancel");
+
+    await ask();
+    expect(await pressWhile(FINDING, async () => {
+      await hand("archivePlan");
+      expect(await value(DIALOG)).toBe(false);
+    })).toEqual(UNTOUCHED);
+    await app.until(`${DIALOG} && ${OPENED}`, "the archive dialog over the clicked file");
+    await app.click("#sessions-cancel");
+
+    await ask();
+    expect(await pressWhile(FINDING, async () => {
+      await hand("archivePlan");
+      await withoutItem(other.id);
+    })).toEqual(UNTOUCHED);
+    await app.until(OPENED, "the finding's file in the Files tab");
+    expect(await value(DIALOG)).toBe(false);
+    await value(`window.__late.hand(window.__late.lists)`);
+  });
+
+  it("opens the dialog of the records place after the click where the lists that hold a registered repository arrive during the press, and none where later lists say it holds the place (#1971, S7)", async () => {
+    const register = async (folder: string): Promise<void> => {
+      await app.click("#new-work-item");
+      await app.until(`document.getElementById("work-item-dialog").open`, "the form");
+      await app.click("#work-item-register-only");
+      await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(folder)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await app.click("#work-item-create");
+      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed at the registration's answer");
+    };
+    const DIALOG = `document.getElementById("records-dialog").open`;
+    /** Registers a repository with the lists kept back, and presses the finding's button while the lists that hold it arrive, then `then` runs. */
+    const pressAsListed = async (folder: string, then: () => Promise<unknown>): Promise<void> => {
+      await toFinding();
+      await app.until(DRAWN, "both halves of the finding");
+      await keep("inbox");
+      // The lists that follow a registration's answer are read as its own for one second, which the page's clock stands still for here.
+      await value(`(() => { const now = Date.now(); window.__clock = Date.now; Date.now = () => now; })()`);
+      try {
+        await register(folder);
+        await app.until(`window.__late.kept.some((text) => JSON.parse(text).repositories.some((each) => each.folder === ${JSON.stringify(folder)}))`, "the lists that hold the repository");
+        expect(await pressWhile(FINDING, async () => {
+          await value(`window.__late.hand(window.__late.kept.at(-1))`);
+          await then();
+        })).toEqual(UNTOUCHED);
+        await app.until(OPENED, "the finding's file in the Files tab");
+      } finally {
+        await value(`Date.now = window.__clock`);
+      }
+    };
+    // Later lists say that the repository holds the place by then.
+    await pressAsListed(filled.repo, () => value(`(() => {
+      const lists = JSON.parse(window.__late.kept.at(-1));
+      const records = lists.repositories.find((each) => each.folder === ${JSON.stringify(filled.repo)}).records;
+      Object.assign(records, { root: "agentory", check: ".github/workflows/owlery-inspection.yml" });
+      window.__late.hand(JSON.stringify(lists));
+    })()`));
+    await value(FRAMES_PAST);
+    expect(await value(DIALOG)).toBe(false);
+
+    await pressAsListed(bare.repo, async () => expect(await value(DIALOG)).toBe(false));
+    await app.until(DIALOG, "the dialog of the records place over the clicked file");
+    await app.click("#records-cancel");
+  });
+
+  it("keeps the view of a work item the lists dropped until the release, where another answer has the view drawn, and stays on the view the click opened, or on that view where the lists hold its work item again (#1971, S8)", async () => {
+    const toFiles = async (): Promise<void> => {
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.files .label");
+      await app.until(`document.querySelector("#files .tree-row")`, "the worktree's top");
+      await keep("folder");
+      await app.click("#files .files-bar button");
+      await keptBack(1);
+    };
+    const drops = async (): Promise<void> => {
+      await withoutItem(found.id);
+      await hand("folder");
+      expect(await value(viewOf(found.title))).toBe(true);
+    };
+    await toFiles();
+    expect((await pressWhile("#files .files-says", drops)).stood).toBe(true);
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.getElementById("work-item-view").hidden`, "the inbox after the release");
+    await value(`window.__late.hand(window.__late.lists)`);
+
+    // The lists hold the work item again by the release.
+    await toFiles();
+    expect((await pressWhile("#files .files-says", async () => {
+      await drops();
+      await value(`window.__late.hand(window.__late.lists)`);
+    })).stood).toBe(true);
+    await value(FRAMES_PAST);
+    expect(await value(viewOf(found.title))).toBe(true);
+
+    await toFiles();
+    expect((await pressWhile(`#repositories button[data-work-item="${String(other.id)}"]`, drops)).stood).toBe(true);
+    await app.until(viewOf(other.title), "the view the click opened");
+    // The draws the press kept ran in a task after the release, which these frames are past.
+    await value(FRAMES_PAST);
+    expect(await value(viewOf(other.title))).toBe(true);
+    await value(`window.__late.hand(window.__late.lists)`);
+  });
+
+  it("keeps the files where they stand under a press where a new inspection asked for from the commit bar is refused during it, and says the refusal after the release (#1971, S4)", async () => {
+    // A commit after the cleared inspection has the commit bar offer a new one.
+    git(found.worktree, "reset", "--quiet");
+    writeFileSync(join(found.worktree, "later.txt"), "a line after the inspection\n");
+    git(found.worktree, "add", "later.txt");
+    git(found.worktree, "commit", "--quiet", "-m", "feat: a line after the inspection");
+    await toHunks();
+    const OFFER = "#changes .way-back .new-inspection button";
+    await app.until(`document.querySelector("${OFFER}")?.checkVisibility()`, "the control of a new inspection in the commit bar");
+    await value(`Object.assign(window.__late, { swallow: ["startInspection"], sent: [] })`);
+    await app.click(OFFER);
+    const [asked] = await sent<{ requestId: number }>("startInspection");
+    const top = (): Promise<number> => value(`document.querySelector("#changes .changes-files").getBoundingClientRect().top`);
+    const before = await top();
+    expect(await pressWhile("#changes .changes-says", async () => {
+      await value(`window.__late.hand(JSON.stringify({ type: "error", requestId: ${String(asked?.requestId)}, message: "No inspection was started: the daemon refused it." }))`);
+      expect(await top()).toBe(before);
+    })).toEqual(UNTOUCHED);
+    await app.until(`document.querySelector("#changes .way-back .refusal").textContent.includes("the daemon refused it")`, "the refusal under the control");
+  });
+});

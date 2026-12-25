@@ -3,7 +3,7 @@
 // chain's start reads (`src/daemon/request-hold.ts`): the hold's sentence,
 // what a request's turn writes again or starts, the chain a refused start of
 // the turn stores, who leaves a request at a stop and at the daemon's start,
-// and whether a stage that builds is owed the batch first. Each case gives
+// who takes one at the read of its record, and whether a stage that builds is owed the batch first. Each case gives
 // the functions what the subject reads, notes each read a function asks for,
 // and reads what they answer; none starts a command. The cases that run a
 // request end to end through a daemon, its starts in turn, its store writes
@@ -16,7 +16,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "../src/daemon/request-hold";
+import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds, turnStopped } from "../src/daemon/request-hold";
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const REQUEST = 4;
@@ -156,6 +156,14 @@ describe("who leaves a request", () => {
 
   it("needs a word of the person's in a work item that holds no batch or an open question of it, and none in one whose batch is answered or asked nothing (#1922, Q3 and Q4)", () => {
     expect([item(2, "framing"), item(2, "open"), item(2, "answered"), { ...item(2, "framing"), noBatch: "The framer left no question." }].map(needsWord)).toEqual([true, true, false, false]);
+  });
+
+  it("gives a request of its own at the read of a record to a work item in none whose record holds an open question of the batch, and none to one that is archived or stands in a request, nor for a question that parks or an answered one (#1978, N5 and N6)", () => {
+    const open = [{ asked: "batch" as const, answer: null }];
+    expect(takesRequest({ archivedAt: null, request: null }, open)).toBe(true);
+    expect(takesRequest({ archivedAt: null, request: REQUEST }, open)).toBe(false);
+    expect(takesRequest({ archivedAt: 1, request: null }, open)).toBe(false);
+    for (const questions of [[], [{ asked: "park" as const, answer: null }], [{ asked: "batch" as const, answer: "Whole Owl Chain" }]]) expect(takesRequest({ archivedAt: null, request: null }, questions)).toBe(false);
   });
 
   it("owes a work item its batch before a stage that builds where it names a request and holds no batch, and reads its batch only where it names one", () => {

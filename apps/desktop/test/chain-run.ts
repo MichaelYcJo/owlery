@@ -423,11 +423,16 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * lists the world's command, `GATE_GIVEN`, as the one `config.json` holds. A
  * case that builds its own world gives its command as `gate`.
  *
+ * `request` is the request each work item of the world stands in, as one
+ * hand-over of issues makes, and none where it is absent. The daemon's chain
+ * then writes the questions of the batch for a work item whose head holds an
+ * `issue.md`.
+ *
  * `readyMs` bounds the wait for the daemon's `ready`, `state-bound.mjs#STATE_MS`
  * where none is given.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number } = {}) {
-  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, ...daemonOptions } = options;
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number; request?: number } = {}) {
+  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, request, ...daemonOptions } = options;
   const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
   let built: StandingWorld;
   if (from === undefined) {
@@ -446,6 +451,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     }
   }
   const { runDir, workItems, remote } = built;
+  if (request !== undefined) writeStore(runDir, built.made.repo, workItems.map((item) => ({ ...item, request })));
   const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {

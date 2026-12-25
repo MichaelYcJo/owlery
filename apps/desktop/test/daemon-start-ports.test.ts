@@ -43,6 +43,12 @@ describe("the ports of a work item at the daemon's start", () => {
     const ready = await (await client(url)).message("ready");
     expect(ready.workItems.map((w) => w.ports)).toEqual([FIRST_BLOCK, SECOND_BLOCK, { first: 41020, count: 10 }]);
     expect(storedPorts(runDir)).toEqual([FIRST_BLOCK, SECOND_BLOCK, { first: 41020, count: 10 }]);
+    // The start holds no block a work item holds no more, so a choice after the first is deleted gives its block (#1981, P3).
+    d["parts"].store.setWorkItem(1, { ports: null });
+    const claim = await d["parts"].portClaims.claim();
+    expect(claim.ports).toEqual(FIRST_BLOCK);
+    d["parts"].store.setWorkItem(1, { ports: claim.ports });
+    claim.done();
     await d.close();
     // A held block is kept at the next start, whatever the probe answers of its ports, and none is probed.
     asked.length = 0;

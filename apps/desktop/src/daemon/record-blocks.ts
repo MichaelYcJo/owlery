@@ -344,6 +344,28 @@ export const QUESTION_BLOCK = kind(
   },
 );
 
+/**
+ * A question a stage's answer asked, as the record of decisions holds it
+ * until the orchestrator rules on it and after: who asked, `at:` which stage,
+ * a build by its phase, and a round or a fix pass by its round, which is 0
+ * for a pass that ran before any round. It holds no state: its ruling is the
+ * decision or the step whose grounds name it (`chain/stage-questions.ts`).
+ * No check reads it, so the pull request check spells none of it.
+ */
+export const STAGE_QUESTION_BLOCK = kind(
+  "stage question",
+  [
+    ["ask:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+    ["asks:", spec(TEXT, "one", TEXT_SAYS)],
+    ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+    ["by:", spec("crafter|proofer", "one", "it names the role that asked, `crafter` or `proofer`")],
+    ["at:", spec(`(?:build|round) ${ID}|fix-pass (?:0|${ID})`, "one", "it names the stage that asked, `build <phase>`, `round <N>` or `fix-pass <N>`, each number whole with no leading zero, and 0 under `fix-pass` alone")],
+    ["option:", OPTION_SPEC],
+    ["default:", DEFAULT_SPEC],
+  ],
+  brokenOptions,
+);
+
 /** The block of a record whose batch held no question for the person: `batch: none`, and why. No check reads it, so the pull request check spells none of it. */
 export const BATCH_BLOCK = kind("batch", [
   ["batch:", spec("none", "one", "it reads `none`: the batch held no question for the person")],
@@ -442,7 +464,7 @@ export const ACCOUNT_BLOCK = kind(
 /** A merge pass's answer that it made no merge: why, on one line. It is read in an answer and written to no record, so the pull request check spells none of it. */
 export const NO_MERGE_BLOCK = kind("no-merge", [["no-merge:", spec(TEXT, "one", TEXT_SAYS)]]);
 
-/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. The pull request check spells it too, in `pr-check/lib/fields.py`, to know a step the inspector left and a step marked taken. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
   ["does:", spec(TEXT, "one", TEXT_SAYS)],

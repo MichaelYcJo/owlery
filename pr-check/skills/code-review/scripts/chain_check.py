@@ -49,13 +49,17 @@ not judged (`carried_by`). The arms are ten:
                 section and finding headings (`round_read`), and every
                 finding has a close block; a `fixed` commit is on the branch
                 and touches a path its finding's or its close's `location:`
-                line names; every `fixed` or `rejected` finding
-                is named by the next record's `confirms:`, `reopens:` or
-                `regression:` lines, and no `rejected` one stands in the
-                last record; a `fixed` one stands there where its own
-                `location:` names a place in the work item's own records
+                line names, or, where it is not on the branch, the record
+                the base already holds closes the finding by it at the same
+                places, as where an earlier part of the work item merged by
+                a squash (`lib/merged_rounds.py`); every `fixed` or
+                `rejected` finding is named by the next record's `confirms:`,
+                `reopens:` or `regression:` lines, and no `rejected` one
+                stands in the last record; a `fixed` one stands there where
+                its own `location:` names a place in the work item's own records
                 (`located_in_records`) and its commit touched them alone
-                (`records_only`), or where the commits of one parent after
+                (`records_only`), a close the base holds being such a fix by
+                its places alone, or where the commits of one parent after
                 the last record's `target:` are small by count by
                 `lib/small_change.py`, the `Small change` key's reader, and
                 no merge after it owes the verifying round, and the newest
@@ -71,7 +75,10 @@ not judged (`carried_by`). The arms are ten:
                 `confirms:` line; the last record's `target:` commit is
                 HEAD, or every commit after it touches only the work item's
                 own directory, or the commits of one parent after it are
-                small by count and no such merge follows them (`records`)
+                small by count and no such merge follows them; where HEAD
+                does not hold that commit and the base holds the record with
+                it, the commits after it are the branch's own that the base
+                does not hold (`records`)
   original      where git carries `agentory/parity.json` at HEAD and the pull
                 request changes a path outside the document roots
                 `lib/gate.py#touches_code` reads: the config's `Baseline
@@ -91,10 +98,11 @@ not judged (`carried_by`). The arms are ten:
                 merge (`since_run`); the input is the paths git selects by
                 the pathspecs `Check inputs` of that `config.json` names for
                 `Broad gate` (`lib/config.py#gate_input`), less the closing
-                records, and every path outside the work item's own
-                directory where it names none, where its value does not
-                read or where git refuses a pathspec of it, which is printed
-                (`gate_input_read`); a record with no run block of the
+                records, `decisions.md` among them where only left steps
+                changed in it after the run (`lib/left_steps.py`), and every
+                path outside the work item's own directory where it names
+                none, where its value does not read or where git refuses
+                a pathspec of it, which is printed (`gate_input_read`); a record with no run block of the
                 broad gate, or with a line the reader refuses, fails; a
                 block whose `check:` line names another check of the
                 inspector module is the daemon's to judge, and this arm
@@ -109,7 +117,10 @@ not judged (`carried_by`). The arms are ten:
                 HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`
-                and each `pr.<lang>.md` directly in the work item's directory)
+                and each `pr.<lang>.md` directly in the work item's directory,
+                and `decisions.md` where its changes after that commit add the
+                inspector's own steps with a verdict or mark steps taken and
+                do nothing else, `lib/left_steps.py`)
                 where a commit of the branch's own or a merge's resolution
                 changed it, or moved on the base outside the work item's
                 own directory, at no path outside the closing records that
@@ -275,9 +286,10 @@ PR_BODY_PATTERN = "pr.*.md"
 # and the inspector's stage the second, with the rows of the calls the
 # inspector's role was refused in the third. `pr.md` and each `pr.<lang>.md`
 # are a report of the result a run under the AgenticSeal plugin writes after
-# the verdict, which no party clears and Owlery copies into no body. They are
-# the only files that may follow the commit the inspection names, since the
-# inspector audited everything else on the branch.
+# the verdict, which no party clears and Owlery copies into no body. They, and
+# the two changes of `decisions.md` `lib/left_steps.py` names, are all that may
+# follow the commit the inspection names, since the inspector audited
+# everything else on the branch.
 CLOSING_RECORDS = (BROAD_GATE_FILE, INSPECTION_FILE, REFUSALS_FILE, PR_BODY_FILE)
 # A round record's fields stand in `aicd` blocks, and `lib/fields.py`
 # is the one spelling of their grammar. What this file holds is where
@@ -408,6 +420,11 @@ try:
     SHARED_STATE = sibling.load("lib/shared_state.py")
     # `lib/base_gained.py`, the reading of a lapse at work the base gained.
     BASE_GAINED = sibling.load("lib/base_gained.py")
+    # `lib/left_steps.py`, which changes of `decisions.md` count as closing.
+    LEFT_STEPS = sibling.load("lib/left_steps.py")
+    # `lib/merged_rounds.py`, the reading of the round records an earlier part
+    # of a work item left on the base.
+    MERGED_ROUNDS = sibling.load("lib/merged_rounds.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -1035,9 +1052,9 @@ def channel(rounds, read_at_head=lambda finding: False, count=""):
     verifying round, since nothing after it read the fix or the rejection,
     the refusal of a `fixed` one ending with COUNT where it is given.
     `records` passes it a `fixed` finding located in the work item's own
-    records alone whose commit touched them alone, and each `fixed` one
-    where the commits of one parent after the last record are small by
-    count and no merge after it owes the verifying round (a merge whose
+    records alone whose commit touched them alone, or whose close the base
+    holds (`lib/merged_rounds.py`), and each `fixed` one where the commits
+    of one parent after the last record are small by count and no merge after it owes the verifying round (a merge whose
     resolution changed a path outside the work item's directory, or cannot
     be read, owes it whatever the count), which the inspector reads at HEAD
     in the first case, and hands it as COUNT why those commits are not
@@ -1148,7 +1165,8 @@ def follows(root, sha, base, item, pathspecs=None, merges_only=False):
     touches only `item/`; else why not. With PATHSPECS, the broad gate's
     input (`lib/config.py#gate_input`), a commit counts where it touches a
     path git selects by them that is no closing record, in place of one
-    outside `item/`.
+    outside `item/`; a `decisions.md` in which it changes left steps alone
+    (`lib/left_steps.py#alone`) is read as one.
 
     `("unseen", sha, "")` for a commit this repository cannot resolve,
     `("off", sha, "")` for one HEAD does not descend from, `("after",
@@ -1203,6 +1221,8 @@ def follows(root, sha, base, item, pathspecs=None, merges_only=False):
                 continue
             if path in closing if pathspecs is not None else path.startswith(f"{item}/"):
                 continue
+            if path == f"{item}/{LEFT_STEPS.RECORD}" and LEFT_STEPS.alone(root, item, later):
+                continue
             return ("after", later, path)
     return None
 
@@ -1211,16 +1231,18 @@ class ClosingRecords:
     """The closing records of the work item at ITEM: `path in records` is
     true for each of `CLOSING_RECORDS` under `item/` and for each file directly
     in `item/` whose name matches `PR_BODY_PATTERN`, a path compared letter for
-    letter as git prints it from the repository's top."""
+    letter as git prints it from the repository's top; and, with STEPS, for
+    its `decisions.md`."""
 
-    def __init__(self, item):
+    def __init__(self, item, steps=False):
         self.prefix = f"{item}/"
+        self.names = (*CLOSING_RECORDS, *([LEFT_STEPS.RECORD] if steps else []))
 
     def __contains__(self, path):
         if not path.startswith(self.prefix):
             return False
         name = path[len(self.prefix):]
-        if name in CLOSING_RECORDS:
+        if name in self.names:
             return True
         return "/" not in name and fnmatch.fnmatchcase(name, PR_BODY_PATTERN)
 
@@ -1228,6 +1250,15 @@ class ClosingRecords:
 def closing_records(item):
     """The closing records of the work item at ITEM (`ClosingRecords`)."""
     return ClosingRecords(item)
+
+
+def closing_since(root, item, sha, base, differ):
+    """The closing records of the work item at ITEM over the range from `sha`
+    to HEAD, whose trees differ at the paths DIFFER: `closing_records`, with
+    `decisions.md` among them where it is one of DIFFER and every change of it
+    in the range leaves the inspection standing (`lib/left_steps.py#since`)."""
+    record = f"{item}/{LEFT_STEPS.RECORD}"
+    return ClosingRecords(item, record in differ and LEFT_STEPS.since(root, item, sha, base))
 
 
 def follows_reason(found, what, beyond="outside the work item's records"):
@@ -1321,7 +1352,8 @@ def since_cleared(root, sha, item, base, against):
 def moved_since(root, sha, item, base):
     """None where neither the content at HEAD that moved since `sha` nor the
     base's content HEAD does not hold lapses the inspection of `sha` for
-    `item/`; else which does.
+    `item/`; else which does. A closing record is one of `closing_since`,
+    `decisions.md` among them where only left steps changed in it.
 
     The inspection lapses at a merge after `sha` whose resolution cannot be
     read (`lib/merge_resolution.py`), which counts as one that changed a
@@ -1369,7 +1401,6 @@ def moved_since(root, sha, item, base):
     merge)` where HEAD's content there moved and only the resolution of
     MERGE, the oldest that did, changed it, and `("dropped", sha, path)`
     where the base's content moved."""
-    allowed = closing_records(item)
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
         return ("unseen", sha, "")
@@ -1377,6 +1408,7 @@ def moved_since(root, sha, item, base):
     if not is_ancestor(root, full, "HEAD"):
         return ("off", sha, "")
     moved = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", full, "HEAD"))
+    allowed = closing_since(root, item, full, base, moved)
     head_shares = SHARED_STATE.read(root, "HEAD", base)
     sha_shares = SHARED_STATE.read(root, full, base)
     if head_shares.state is None or sha_shares.state is None:
@@ -1896,7 +1928,9 @@ def verdict_problems(root, path, f):
     """[(path, line, problem)] for one finding's verdict: no close block, at
     its heading; a `fixed` whose commit HEAD does not descend from; a
     `fixed` whose commit changed no path the finding's or its close's
-    `location:` names or lies under, named with what it did change."""
+    `location:` names or lies under, named with what it did change.
+    `records` asks it of no close the base already holds
+    (`lib/merged_rounds.py`)."""
     kind, commit = f.verdict
     if kind == OPEN:
         return [(path, f.line, f"{f.heading} {DASH} {OPEN_SAYS}")]
@@ -1954,18 +1988,25 @@ def records(
 ):
     """[(path, line, problem)] for a work item declared through the review
     chain: no record; a record `round_of` cannot read; a finding with no
-    close block; a `fixed` naming a commit HEAD does not descend from, or
-    one that changed no path the finding's or its close's `location:` names
-    or lies under; what `channel` names between the rounds, each `fixed` or
-    `rejected` finding the next record does not name among it, a `fixed` of
-    the last record whose own `location:` names a place in the work item's
-    own records, and whose commit touched them alone, passing as read at
-    HEAD by the inspector; a last record behind HEAD, where a commit of one
-    parent after its target, or a merge's resolution
+    close block; a `fixed` naming a commit HEAD does not descend from, where
+    the base holds no such close of an earlier part, or one that changed no
+    path the finding's or its close's `location:` names or lies under; what
+    `channel` names between the rounds, each `fixed` or `rejected` finding
+    the next record does not name among it, a `fixed` of the last record
+    whose own `location:` names a place in the work item's own records, and
+    whose commit touched them alone or whose close the base holds, passing
+    as read at HEAD by the inspector; a last record behind HEAD, where a
+    commit of one parent after its target, or a merge's resolution
     (`lib/merge_resolution.py`), changed a path outside the work item's
     directory, or the resolution cannot be read. A finding is named by its
     line and its heading. Where the last record is behind HEAD, what
     `follows` answered is appended to BEHIND.
+
+    **An earlier part's rounds stand by the base's record.** Where HEAD does
+    not hold the commit of a `fixed` close, or of the last record's
+    `target:`, `lib/merged_rounds.py` says whether the record the base
+    already holds stands for it. It gives, for such a last record, the
+    commit read below in place of its `target:`.
 
     **A last pass that is small by count is the inspection's.** Each other
     `fixed` finding of the last record, and each commit after its `target:`
@@ -1996,6 +2037,20 @@ def records(
             )
         ]
     problems, rounds = [], []
+    earlier = MERGED_ROUNDS.Earlier(
+        git,
+        root,
+        base,
+        lambda text, path: round_of(reader, text, path, routing.round_number(path)),
+    )
+
+    def closed_on_base(path, f):
+        return (
+            f.verdict[0] == FIXED
+            and not is_ancestor(root, f.verdict[1], "HEAD")
+            and earlier.closes(path, f)
+        )
+
     for path in found:
         text = read_record(root, path)
         number = routing.round_number(path)
@@ -2003,20 +2058,27 @@ def records(
         rounds.append(read)
         problems.extend(errors)
         for f in read.findings:
-            problems.extend(verdict_problems(root, path, f))
+            if not closed_on_base(path, f):
+                problems.extend(verdict_problems(root, path, f))
     last = rounds[-1]
 
     def in_records(f):
-        return located_in_records(item, f) and records_only(root, item, f.verdict[1])
+        return located_in_records(item, f) and (
+            closed_on_base(last.path, f) or records_only(root, item, f.verdict[1])
+        )
 
     judged = [f for f in last.findings if f.verdict[0] == FIXED and not in_records(f)]
+    # The commit the commits after the last round are read from.
+    since = last.target
+    if since is not None and not is_ancestor(root, since, "HEAD"):
+        since = earlier.since(last.path, since) or since
     # A record naming no commit it reviewed was refused by `round_read`.
-    found = None if last.target is None else follows(root, last.target, base, item)
+    found = None if since is None else follows(root, since, base, item)
     tail, small = None, None
-    if last.target is not None and (judged or (found and found[0] == "after")):
+    if since is not None and (judged or (found and found[0] == "after")):
         small = sibling.load(SMALL_CHANGE_READER)
         home = OPTIN.home_at(root, OPTIN.git_common_dir(root))
-        tail = small.read(git, root, home, item, last.target, base)
+        tail = small.read(git, root, home, item, since, base)
         if notices is not None and tail.notices:
             at = config_at(root, home)
             notices.extend((at, 0, said) for said in tail.notices)
@@ -2025,7 +2087,7 @@ def records(
         # The tail of one-parent commits is small by count, which owes no
         # round, and a merge after them whose resolution wrote a path still
         # owes one whatever the count (`follows`).
-        found = follows(root, last.target, base, item, merges_only=True)
+        found = follows(root, since, base, item, merges_only=True)
     count = "" if tail is None or held else small.said(tail)
     if found is not None and found[0] in ("merge", "unreadable"):
         # The merge owes the verifying round whatever the count, so no
@@ -2232,23 +2294,24 @@ def blocks_of(rel, text, kinds, notices=None):
     return found.blocks, [(rel, line, why) for line, why in found.refusals]
 
 
-def since_run(root, sha, item, pathspecs, config):
+def since_run(root, sha, item, pathspecs, config, base):
     """None where no path of the broad gate's input differs between the
     tree of the commit `sha`, which the newest gate run names, and HEAD's;
     else `("moved", sha, path)` for the first such path, in git's order. The
     input is the paths git selects by PATHSPECS (`lib/config.py#gate_input`)
-    that are no closing record, or, where PATHSPECS is None, every path
-    outside `item/`, as `follows` reads None; and CONFIG, the records root's
+    that are no closing record (`closing_since`, BASE being the check's
+    baseline), or, where PATHSPECS is None, every path outside `item/`, as
+    `follows` reads None; and CONFIG, the records root's
     `config.json`, which holds the gate's command and the declaration,
     whatever they select. It reads the tree a merge of the base after the
     run left, which `follows` walks no commit of, so an inspection that
     `since_cleared` keeps across such a merge stands on a tree the broad
     gate passed at its input, as Owlery's daemon's `chain/step.ts#gateHolds`
     compares the two trees."""
-    closing = closing_records(item)
     selected = () if pathspecs is None else ("--", *pathspecs)
-    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", *selected)
-    for path in nul_paths(out):
+    differ = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", *selected))
+    closing = closing_since(root, item, sha, base, differ)
+    for path in differ:
         if path not in closing and (pathspecs is not None or not under(path, item)):
             return ("moved", sha, path)
     if nul_paths(git(root, "diff", "--name-only", "-z", sha, "HEAD", "--", f":(top,literal){config}")):
@@ -2349,7 +2412,7 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
         )
     found = follows(root, sha, base, item, specs)
     if found is None:
-        found = since_run(root, sha, item, specs, config)
+        found = since_run(root, sha, item, specs, config, base)
         if found is None:
             return []
         if found[2] == config:

@@ -10,8 +10,8 @@
 //
 // The daemon keeps no position of a chain. Before each stage it reads the
 // work item's round records as the branch's head holds them, its record of
-// decisions and questions, the branch's own commits after the last round's
-// target and the route its routing names at the head, and `stepOwed` says
+// decisions and questions, the branch's own commits after the last round
+// (`readFrom`) and the route its routing names at the head, and `stepOwed` says
 // from those values alone which stage is next. So a chain that failed, was
 // stopped or was cut by the daemon's end starts again from the records,
 // after it finished the commit of a stage's record that the end cut, where
@@ -73,7 +73,9 @@
 // those, and followed by the framer's reframe where it folds findings
 // (`gateBefore`); and what a stage's question is decided as, from the code
 // and the policy, or left to the person as a step where its answer is an
-// action that leaves the machine. An inspector's `undecided` verdict is such
+// action that leaves the machine, asked as the step `ruling` before every
+// other while the record of decisions at the head holds such a question with
+// no ruling (`stepOwed`). An inspector's `undecided` verdict is such
 // a question, which the orchestrator's ruling may also carry to the person
 // where the inspection already holds as many `undecided` verdicts as the
 // ceiling of rulings (`inspectionBefore`, `carried.ts`).
@@ -110,6 +112,7 @@ import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
 import type { Failure, FailureClose } from "../gate-failure-record";
+import type { AskingStage, StageQuestion } from "../decision-record-text";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
 import { closingRecordName } from "./record-names";
@@ -126,7 +129,12 @@ export interface RoundStanding {
   round: number;
   target: Target;
   findings: Finding[];
+  /** For the last round alone, where the head does not hold its target and the base already holds its record, as after an earlier part of the work item merged by a squash: a commit the head and the base last shared (`merged-rounds.ts#MergedRounds.since`). Absent otherwise. */
+  shared?: string;
 }
+
+/** The commit the commits after a round are read from: `shared` where the round holds one, and its target otherwise. A sentence of the daemon that speaks of the commits after the last round record's target, or of what that target holds, speaks of this commit. */
+export const readFrom = (round: RoundStanding): string => round.shared ?? round.target.commit;
 
 /** A decision the person reversed, which a fix pass takes in. */
 export interface Reversal {
@@ -174,6 +182,8 @@ export interface Standing {
   rounds: RoundStanding[];
   /** Whether the work item's record of decisions and questions holds an `open` question. */
   openQuestion: boolean;
+  /** The questions of the work item's stages that have no ruling, in the record's order, as the record of decisions the branch's head holds gives them (`stage-questions.ts#unruledQuestions`), whichever copy of the record the other members are read from: a ruling that stands in the worktree alone is still to commit. */
+  unruledQuestions: StageQuestion[];
   /** The decisions that stand `reversed`, in the record's order. */
   reversals: Reversal[];
   /** The branch's head, whole. */
@@ -196,9 +206,9 @@ export interface Standing {
   checks: readonly Check[];
   /** Each check of `checks` but the broad gate, in that order, with the commit its newest passed run names and whether that run holds at the head (`CheckStanding`). The broad gate's run is `gateCommit`, and whether it holds `gateHolds`. */
   beyond: readonly CheckStanding[];
-  /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` with no `check:` line names, the broad gate's newest run, as the branch's head holds the file. Null where the head holds no such file or the file holds no such block, and where the repository holds no commit of that name. */
+  /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` with no `check:` line names, the broad gate's newest run, as the branch's head holds the file. Null where the head holds no such file or the file holds no such block, and where the head does not hold that commit, as a run of an earlier part of the work item whose commits a squash left behind. */
   gateCommit: string | null;
-  /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs; then each such path a commit of the branch's own after the gate's commit changed, as `changed` walks them, where the head's tree no longer differs there. None where `gateCommit` is null. */
+  /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs; then each such path a commit of the branch's own after the gate's commit changed, as `changed` walks them, where the head's tree no longer differs there. The work item's `decisions.md` is none of them where only left steps changed in it (`gate-checks.ts#inputSince`). None where `gateCommit` is null. */
   sinceGate: string[];
   /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsDroppedSince`, read from the gate's commit to the head against `base` by trees alone), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
@@ -206,7 +216,7 @@ export interface Standing {
   testRunner: string | null;
   /** Why the base's `Test runner` names no check though it does not read as one that names none: the sentence of a value that does not read or of a base git cannot read (`test-runner.ts#testRunnerAt`). The broad gate then runs as where no check is named. Null otherwise. */
   testRunnerUnread: string | null;
-  /** The commit, whole, the inspection is owed on. Where the base names no check in `Test runner`: the gate's commit where no path but a closing record differs between it and the head, or the newest merge on the head's own line after it where one stands, and otherwise the newest commit on the head's own line after the gate's commit that is a merge or changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none, and null where `gateCommit` is null. Where it names one (`testRunner`): the newest such commit on the head's own line after the commit the head last shared with `base`, or the head where that line holds none or the two share no commit, whatever runs the gate's record holds. No merge follows that commit, so an inspection that clears it holds at the head. */
+  /** The commit, whole, the inspection is owed on. Where the base names no check in `Test runner`: the gate's commit where no path but a closing record differs between it and the head, or the newest merge on the head's own line after it where one stands, and otherwise the newest commit on the head's own line after the gate's commit that is a merge or changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), `decisions.md` counting as one where only left steps changed in it (`left-steps.ts#closingIn`), or the head where that line holds none, and null where `gateCommit` is null. Where it names one (`testRunner`): the newest such commit on the head's own line after the commit the head last shared with `base`, or the head where that line holds none or the two share no commit, whatever runs the gate's record holds. No merge follows that commit, so an inspection that clears it holds at the head. */
   inspected: string | null;
   /** Why the declaration of the gate's input was not read, so `sinceGate` was read with every path outside the work item's directory as the input: `records-place.ts#gateInputOf`'s sentence, read whether or not a run stands, or git's refusal of a pathspec, which git is asked of only where `gateCommit` is a commit. Null where the declaration was read and where none stands. */
   gateInputUnread: string | null;
@@ -216,7 +226,7 @@ export interface Standing {
   clearedCommit: string | null;
   /** The commit, whole, that the newest of those verdict blocks names, whatever its verdict reads. Null where no verdict stands and where the repository holds no commit of that name. */
   verdictCommit: string | null;
-  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base` and the commit of it the block names): its paths, the closing records among them, each merge after it whose resolution cannot be read, and each path the branch changed that may hold the steps of a check the base came to name in `Test runner` since that commit (`standing.ts#standingOf`), so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` and `testRunner` are both null. */
+  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`left-steps.ts#lapsesSince`, read against `base` and the commit of it the block names): its paths, the closing records among them, and `decisions.md` only where more than left steps changed in it, each merge after it whose resolution cannot be read, and each path the branch changed that may hold the steps of a check the base came to name in `Test runner` since that commit (`standing.ts#standingOf`), so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` and `testRunner` are both null. */
   sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
@@ -283,7 +293,7 @@ export interface FailureStanding extends Failure {
   passedSince: boolean;
 }
 
-/** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the repository holds no commit of that name, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
+/** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the head does not hold that commit, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
 export interface CheckStanding {
   name: string;
   commit: string | null;
@@ -294,6 +304,8 @@ export interface CheckStanding {
 
 /** The stage a chain runs next, or the state it rests in. */
 export type Step =
+  // The orchestrator's ruling on the questions of one stage, `at`, that have no ruling, in the record's order.
+  | { is: "ruling"; at: AskingStage; asks: StageQuestion[] }
   | { is: "parked" }
   // The orchestrator's judgment of a route the person left to it. `built` is `Standing.built`, so the judgment names the head it read or that nothing is built.
   | { is: "route"; built: boolean }
@@ -307,7 +319,7 @@ export type Step =
   | { is: "build"; phase: number; of: number; last: boolean }
   // The routing names a crafter, and the head holds no plan to build to and no build: the chain rests.
   | { is: "unplanned" }
-  // `from` is the last record's target in a verifying round, and null in round 1.
+  // `from` is the commit a verifying round reads the commits after (`readFrom`), and null in round 1.
   | { is: "round"; round: number; target: string; from: string | null }
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
   | { is: "fix-pass"; round: number; open: number[]; reversals: Reversal[] }
@@ -380,6 +392,9 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRu
  * The step a chain owes, from what the records and git say, and from nothing
  * else: the first of these that holds decides.
  *
+ * - The record of decisions the head holds has a question of a stage with no
+ *   ruling (`Standing.unruledQuestions`): the orchestrator's ruling on the
+ *   questions of the stage that asked the first of them, and on no other's.
  * - The record holds an `open` question: the chain is parked.
  * - The routing leaves the route to the orchestrator and its block holds no
  *   judgment: the orchestrator's judgment of the route.
@@ -482,6 +497,8 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRu
  * gate and no inspection is owed.
  */
 export function stepOwed(standing: Standing): Step {
+  const [asked] = standing.unruledQuestions;
+  if (asked !== undefined) return { is: "ruling", at: asked.at, asks: standing.unruledQuestions.filter(({ at }) => at.stage === asked.at.stage && at.number === asked.at.number) };
   if (standing.openQuestion) return { is: "parked" };
   const judged = standing.left?.judged;
   if (judged === null) return { is: "route", built: standing.built };
@@ -516,7 +533,7 @@ export function stepOwed(standing: Standing): Step {
     const inspects = standing.inspection !== "none";
     const small = inspects && standing.count?.small === true;
     const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
-    if (rejected || resolved || batches || failures || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    if (rejected || resolved || batches || failures || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${readFrom(last)}..${standing.head}`, from: readFrom(last) };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };

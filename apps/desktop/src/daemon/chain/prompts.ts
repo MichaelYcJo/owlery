@@ -113,6 +113,26 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
   ];
 }
 
+/**
+ * The lines of a build's prompt and of each fix pass's, on line comments and
+ * on a failed check among them, that name each path no commit held when the
+ * stage began (`drafts`). A start passes over such a path after a stage that
+ * left a draft (`chain-start-refusal.ts#whyNoStart`), and nothing tells an
+ * earlier stage's file from one the person changed meanwhile, so the crafter
+ * undoes only what is plainly a stage's: what no commit holds cannot be
+ * brought back. It names each path it leaves, and the stage's record is not
+ * committed over one outside the work item's directory
+ * (`stage-commit.ts#noChangeOutside`). A merge of the base says the same in
+ * words of its own (`merge-pass-stages.ts#mergePrompt`), since what is kept
+ * there goes into the merge.
+ */
+export function draftLines(drafts: readonly string[]): string[] {
+  return [
+    "These paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.",
+    ...drafts.map((path) => `- \`${path}\``),
+  ];
+}
+
 /** The line of a round's or an inspection's prompt that names the records of the batches of the person's line comments `batches` that `unread` says no party has read, and says how each comment and its close are read, `how` ending the sentence. */
 function batchesLine(unread: string, batches: readonly string[], how: string): string {
   return `- The person's line comments ${unread} read, in ${batches.map((path) => `\`${path}\``).join(", ")}: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment${how}.`;
@@ -149,6 +169,11 @@ export const MERGES_READ =
  * no file of that worktree, and names no place for the proofer's commands:
  * the daemon appends the scratch folder it makes when the session starts
  * (`daemon-role-sessions.ts#withScratch`).
+ *
+ * `part` is the commit the branch and its base last shared, given where the
+ * base already holds the last round's record, of an earlier part of the work
+ * item, and the head does not hold its target (`step.ts#RoundStanding.shared`):
+ * the prompt then says so (`earlierPartLine`). Absent gives no line.
  *
  * `lapsed` is the cleared inspection a later commit lapsed, where the head
  * holds one (`build-stages.ts#lapseOf`): its run, the commit it cleared and
@@ -188,7 +213,7 @@ export const MERGES_READ =
  * account against the merge's resolution, which the diff holds
  * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; part?: string; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
@@ -202,6 +227,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     `- Your record's heading: \`${roundHeading(given.round, workItem)}\``,
     `- Your record's target line: \`target: ${given.target}\``,
     given.earlier.length === 0 ? "- Earlier round records: none, this is the first round" : `- Earlier round records: ${given.earlier.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
+    ...earlierPartLine(given.earlier, given.part),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
@@ -265,8 +291,8 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * one `closes:` block for each finding it answers in its final message, in
  * the form `closesForm` shows, and edits no line of the round record, which
  * Owlery writes and commits, then each path no commit
- * holds that an earlier stage left (`drafts`), such as a fix pass the
- * daemon's end cut, as a draft no party has read, where one stands, then
+ * holds (`drafts`), which a fix pass the daemon's end cut or the person may
+ * have left (`draftLines`), where one stands, then
  * the read of the sentences the pass adds about the code
  * (`added-sentences.ts#addedSentencesLine`), and then the heavy runs the
  * pass owes (`heavyRunsLines`). Where the daemon's
@@ -305,7 +331,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
-    ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
     addedSentencesLine(null),
     "",
     ...heavyRunsLines(given.runs),
@@ -345,6 +371,11 @@ export function stoppedLine(stopped: string | null): string[] {
 /** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it, with what ends the stop (`stage-commit.ts#memoStops`), and none where the caller gives no stop. */
 export function memoLine(memo: MemoStop | null): string[] {
   return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo.why}. It commits the record only once ${memo.until}, so mend the memo in this stage.`];
+}
+
+/** The line of a round's and of an inspection's prompt where the base already holds the record of the last of `rounds`, from an earlier part of the work item, and the head does not hold its target: a role that opens a commit of that part may find none, and `shared` is the commit the commits after the round are read from. None where `shared` is absent. */
+export function earlierPartLine(rounds: readonly number[], shared: string | undefined): string[] {
+  return shared === undefined ? [] : [`- An earlier part of this work item merged with the record of round ${String(rounds.at(-1) ?? 0)}, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${shared}\`, which the base holds`];
 }
 
 /** The role and the stage the inspector is launched as. */
@@ -487,7 +518,8 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * aside (`inspection-records.ts#holdsNotes`): text above an older block of
  * its check gives no line, and the line names the paragraph
  * of the inspector's definition that opens `NOTE_RULE_LEAD`. `lastRound` is
- * given where a round record stands: its target commit, the findings of that
+ * given where a round record stands: its target commit, or `part`, as a
+ * round's prompt is given it, where that is given, the findings of that
  * record closed `fixed` by a fix of the work item's records alone
  * (`standing.ts#recordsOnlyFixes`), as `round-<N>#<n>`, and the commits of
  * the branch's own after that target that change a path outside the work
@@ -506,9 +538,10 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; withBase?: LapsedWithBase | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; part?: string; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; withBase?: LapsedWithBase | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; conflicts?: readonly string[]; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
+  const readsFrom = given.part === undefined ? `The last round record's target commit is \`${last?.target ?? ""}\`` : `Read from \`${given.part}\` in place of that record's target commit`;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const read = given.read ?? null;
@@ -522,6 +555,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     `- Your verdict's target line: \`target: ${given.target}\``,
     `- The routing: \`${given.directory}/routing.md\``,
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
+    ...earlierPartLine(given.rounds, given.part),
     given.testRunner == null ? `- The broad gate's record: \`${given.directory}/trail/gate.md\`` : runnerLine(given.testRunner, config, `${given.directory}/trail/gate.md`),
     ...(given.gate === null || given.testRunner != null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
     ...checkLines(given.checks ?? []),
@@ -534,8 +568,8 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...((given.batches ?? []).length === 0 ? [] : [batchesLine("no review round and no cleared inspection has", given.batches ?? [], "")]),
     ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
-    ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
-    ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
+    ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. ${readsFrom}`]),
+    ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. ${readsFrom}`]),
     ...(given.memo ? memoUnreadLines(given.memo) : []),
     "",
     owed.length === 0
@@ -777,10 +811,13 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * phase records, the closing memo where one stands, why it would stop the
  * phase's record commit where it would (`memo`, `memoLine`), and each commit of the
  * phase that an earlier stage of it made (`commits`,
- * `build-stages.ts#phaseCommits`) and each path no commit holds that an
- * earlier stage of this phase left (`drafts`), as a draft no party has
- * read, so a session that only writes the record of a phase whose code an
- * earlier stage committed closes it. It says to commit the code and tests in that
+ * `build-stages.ts#phaseCommits`), as a draft no party has read, and each
+ * path no commit holds, which an earlier stage of the phase or the person may
+ * have left (`drafts`, `draftLines`), so a session that only writes the record of a phase whose code an
+ * earlier stage committed closes it. Beside them it gives each question an
+ * earlier stage of the phase asked, with the orchestrator's ruling on it
+ * (`ruled`), since the session that builds the phase again is a new one and
+ * asked none of them. It says to commit the code and tests in that
  * worktree with `git -C` and its path quoted for a POSIX shell
  * (`hooks.ts#shellQuote`), to commit no file of the work item's
  * directory, with `TAKES_NO_UNMERGED_WORK` after that sentence, where the
@@ -797,7 +834,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -818,10 +855,11 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     "",
     `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",
+    ...((given.ruled ?? []).length === 0 ? [] : ["An earlier stage of this phase asked these questions and left no phase record, and the orchestrator ruled on each. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.", ...(given.ruled ?? []).map(({ asks, ruling }) => `- "${asks}" Ruled in ${ruling}`), ""]),
     ...(given.commits.length === 0 ? [] : ["An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.", ...given.commits.map(({ commit, subject }) => `- \`${commit.slice(0, 8)}\` ${subject}`), ""]),
     ...(given.drafts.length === 0
       ? ["The worktree holds no path an earlier stage of this phase left."]
-      : ["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``)]),
+      : draftLines(given.drafts)),
     "",
     addedSentencesLine(given.from),
     "",

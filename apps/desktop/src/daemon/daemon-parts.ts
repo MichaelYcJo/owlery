@@ -11,6 +11,7 @@
 import type { WebSocket } from "ws";
 import type { CommitBounds } from "./bounded-git";
 import type { BranchOwed } from "./branch-making";
+import type { QueueChange } from "./change-queue";
 import type { DaemonOptions } from "./daemon";
 import type { StageModelsStore } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
@@ -57,6 +58,7 @@ import type { LineCommentStore } from "./line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
+import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -102,6 +104,8 @@ export interface DaemonParts {
   comments: LineCommentStore;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
+  /** The choice of every block of ports, and the hold on each from its choice until it is stored or its making failed. */
+  portClaims: PortClaims;
   /** The ready worktrees: the switch of each repository, the worktree made ahead with its setup run at the machine's last place, its refresh, and the ones it finds again at the daemon's start. */
   ready: ReadyKeeper;
   /** When the daemon first read each block of each work item's record in its state. The record holds no clock. */
@@ -233,8 +237,10 @@ export interface Wiring {
   readonly turnWaits: (() => void)[];
   /** Whether the root has closed. */
   readonly isClosed: () => boolean;
-  /** The root's queue of what takes or gives up a folder or a branch (`daemon.ts#Daemon.queueChange`). */
-  readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a change of a folder or a branch in the order of its repository's changes (`change-queue.ts#ChangeQueue.queue`). */
+  readonly queueChange: QueueChange;
+  /** Runs a step before every change queued after it (`change-queue.ts#ChangeQueue.first`). */
+  readonly changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   readonly commitBounds: () => CommitBounds;
 }

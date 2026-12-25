@@ -2,7 +2,7 @@
 // A work item's chain near its account's usage limit, end to end through a
 // daemon on the fake adapter: the read of the values the daemon keeps before
 // each stage that runs a session, and the rest it gives the chain, the gate
-// that runs whatever they hold, the ruling that runs whatever they hold, the
+// that runs whatever they hold, the ruling that waits for the reset, the
 // first stage of a later start, an adapter
 // that hands over no values, and a stage whose session the limit ended, told
 // apart from one that failed and from one a person or the time limit
@@ -21,6 +21,8 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import { askBlock, clean, noted, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, status } from "./chain-work-item";
+import { directoryOf } from "./merge-pass-world";
+import { git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -62,15 +64,20 @@ describe("a chain near its account's usage limit", () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
   });
 
-  it("runs the ruling on round 1's question while round 1's value at 95% holds, since its question stands in memory alone, and rests before the inspection (Alternatives considered, row 1)", async () => {
+  it("rests before the ruling on round 1's question while round 1's value at 95% holds, with the question in the round's commit, and asks for the ruling in the next run, with no second round (#1969, Q7)", async () => {
     const asks = askBlock({ asks: "Does the greeting end with a full stop?", grounds: "No document names the greeting's end." });
     const { adapter, started } = noted(roles({ proofer: (given) => `${asks}\n${clean(given)}` }, { limits: (_prompt, role) => (isProofer(role) ? [NEAR] : []) }));
     const { c, workItems } = await standing(cleanups, ["Held work"], { world: heldWork, roleAdapter: adapter });
-    const { id } = workItems[0]!;
+    const { id, worktree } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
     const held = await c.chain(id, "rested");
-    expect([held.waits, held.stages.map(({ kind, state }) => [kind, state])]).toEqual(["usage", [["round", "finished"], ["ruling", "finished"], ["gate", "finished"]]]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator"]);
+    expect([held.waits, held.resumesAt, held.stages.map(({ kind, state }) => [kind, state])]).toEqual(["usage", RESETS, [["round", "finished"]]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    expect(git(worktree, "show", `HEAD:${directoryOf(worktree)}/decisions.md`)).toContain("asks: Does the greeting end with a full stop?");
+    expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
+    const ended = await c.until(() => (c.workItem(id)?.chain?.atEnd ? c.workItem(id)?.chain : undefined));
+    expect(ended?.stages.slice(0, 3).map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["ruling", "finished"], ["gate", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator", "inspector"]);
   });
 
   it("runs to its end where the role adapter hands over no limit values, whatever a session says of its account (S5)", async () => {

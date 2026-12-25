@@ -11,13 +11,13 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
+import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, StageStopped } from "../src/daemon/chain/says";
 import { failureForAgent } from "../src/daemon/chain/taken-back";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { type CutActs, finishCut } from "../src/daemon/cut-commit";
-import { addedBlocks, appliedReversals, readDecisionRecord, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
@@ -103,7 +103,6 @@ function cut(change: Partial<KeptCommit> = {}, stood: Record<string, string> = {
     chainOf: () => state.chain,
     chainSet: (_id, chain) => void (state.chain = chain),
     readsRecord: () => void (state.read += 1),
-    ruling: () => Promise.reject(new Error("no question was asked")),
   };
   const refusing = join(base, "refusing");
   standIn(join(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if [ -e '${refusing}' ] && head -n 1 "$1" | grep -qx "$(cat '${refusing}')"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
@@ -309,7 +308,7 @@ describe("a kept commit at the chain's next start", () => {
 
   it("is said to be unread where the file does not read, but only of a stage that keeps its commit and has not finished, and otherwise goes with a line of the log (S12)", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const unread = (on: On): void => writeFileSync(join(on.runDir, "stage-commits", "1.json"), JSON.stringify({ ...on.kept, form: 2 }));
+    const unread = (on: On): void => writeFileSync(join(on.runDir, "stage-commits", "1.json"), JSON.stringify({ ...on.kept, form: 3 }));
     const on = cut();
     write(on.repo, "agentory/README.md", `${MARKER}\n`);
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
@@ -340,6 +339,13 @@ const byHand = (on: On, path: string, text: string): void => {
   write(on.repo, path, text);
   git(on.repo, "add", "--", path);
   git(on.repo, "commit", "--quiet", "-m", "docs: by hand", "--", path);
+};
+/** A build of phase 1 whose commit was cut, or was refused with the words given. */
+const cutBuild = (refused: string | null): On => {
+  const [before, after] = [planOf([""]), planOf(["`01234567`"])];
+  const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, applied: [], refused, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before, after }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": before });
+  on.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
+  return on;
 };
 /** The subjects of the branch's commits, the decisions that say why a stage runs again and the steps at the head. */
 const recordedNow = (on: On) => [commits(on).map(([subject]) => subject).slice(1), on.recorded().decisions.filter(({ decided }) => decided.includes("runs again")).length, on.recorded().steps.map(({ does }) => does)];
@@ -485,12 +491,69 @@ describe("a stage whose record the branch holds in another text", () => {
     expect([await lacks.finish(), recordedNow(lacks).slice(1)]).toEqual([false, [1, []]]);
   });
 
-  it("stops the chain with the reader's words, and takes nothing back, where the branch's text of the record does not read", async () => {
+  const QUESTION: NewStageQuestion = { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
+  const asked = (on: On): string[] => on.recorded().stageQuestions.map(({ asks }) => asks);
+
+  it("of a build's questions alone is made once, is finished where a commit of the branch holds each of its blocks under another subject, and otherwise is taken back with the questions, since the build that runs again asks (#1969, H3)", async () => {
+    const text = withStageQuestion(STOOD, QUESTION);
+    const alone = (refused: string | null = null): On => {
+      const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: STAGE_QUESTIONS_SUBJECT, refused });
+      on.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
+      write(on.repo, DECISIONS, text);
+      write(on.repo, ROUND, OPEN);
+      return on;
+    };
+    const made = alone();
+    expect([await made.finish(), commits(made).slice(1), asked(made)]).toEqual([true, [[STAGE_QUESTIONS_SUBJECT, [DECISIONS]]], [QUESTION.asks]]);
+    const held = alone();
+    git(held.repo, "commit", "--quiet", "--amend", "-m", "docs: by hand", "--", DECISIONS);
+    expect([await held.finish(), commits(held).map(([subject]) => subject), asked(held)]).toEqual([true, ["docs: by hand"], [QUESTION.asks]]);
+    const gone = alone();
+    rewritten(gone);
+    expect([await gone.finish(), commits(gone).slice(1), asked(gone), gone.recorded().decisions.at(-1)?.decided]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], [], "The build of phase 1 runs again whole, since its first answer was not committed."]);
+  });
+
+  it("of a merge that stands, which an earlier build took back with a commit that holds none of its questions, has them committed alone once, and stays kept where git refuses that commit (#1969, Q13)", async () => {
+    const on = cut();
+    const base = git(on.repo, "rev-parse", "main").trim();
+    const path = at("trail/merges/merge-1.md");
+    const question = withStageQuestion("", { ...QUESTION, at: { stage: "fix-pass", number: 1 } });
+    const kept: KeptCommit = { ...on.kept, texts: [{ path, before: null, after: merge.replace(`commit: ${TARGET}`, `commit: ${base}`) }], paths: [path, DECISIONS], applied: [], blocks: addedBlocks("", question) };
+    writeKept(on.runDir, 1, kept);
+    write(on.repo, ROUND, OPEN);
+    byHand(on, DECISIONS, withDecision(STOOD, { kind: "local", decided: "The merge stands with no record.", grounds: `Its commit was to be made on ${short(on)}. The daemon ended.`, by: "owlery" }));
+    on.refuses(STAGE_QUESTIONS_SUBJECT);
+    await expect(on.finish()).rejects.toThrow(StageStopped);
+    expect(readKept(on.runDir, 1)).toMatchObject({ is: "kept", kept: { refused: "the hook refuses" } });
+    on.refuses(null);
+    on.state.chain = { stages: [STAGE] } as Chain;
+    expect([await on.finish(), commits(on).slice(1), asked(on), readKept(on.runDir, 1)]).toEqual([false, [["docs: by hand", [DECISIONS]], [STAGE_QUESTIONS_SUBJECT, [DECISIONS]]], [QUESTION.asks], { is: "none" }]);
+  });
+
+  it("stops the chain with the reader's words and the word to commit the mended record, and takes nothing back, where the branch's text of the record does not read, and goes on once a commit holds one that reads (#1982)", async () => {
     const on = cut();
     byHand(on, ROUND, "A person's text.\n");
     const last = head(on.repo);
-    await expect(on.finish()).rejects.toThrow(`the reader refuses ${ROUND}: no round block`);
+    const says = new RegExp(`^the reader refuses ${ROUND}: no round block: .*\\. Mend that record, commit it, and start the chain again$`, "u");
+    await expect(on.finish()).rejects.toThrow(says);
     expect([head(on.repo), on.loose().steps.length, readKept(on.runDir, 1)]).toEqual([last, 1, { is: "kept", kept: on.kept }]);
+    // A text mended in the worktree alone is not what the next start reads.
+    write(on.repo, ROUND, CLOSED);
+    await expect(on.finish()).rejects.toThrow(says);
+    byHand(on, ROUND, CLOSED);
+    expect([await on.finish(), again(on), on.recorded().steps.length, readKept(on.runDir, 1)]).toEqual([true, [], 1, { is: "none" }]);
+
+    // A question the stage asked is kept over the stop, and is committed once the record reads (#1969).
+    const asks = cut({ blocks: addedBlocks("", withStageQuestion("", QUESTION)) });
+    byHand(asks, ROUND, "A person's text.\n");
+    await expect(asks.finish()).rejects.toThrow(says);
+    expect([asked(asks), readKept(asks.runDir, 1)]).toEqual([[], { is: "kept", kept: asks.kept }]);
+    byHand(asks, ROUND, CLOSED);
+    expect([await asks.finish(), again(asks), asked(asks), readKept(asks.runDir, 1)]).toEqual([true, [], [QUESTION.asks], { is: "none" }]);
+
+    const build = cutBuild(null);
+    byHand(build, PLAN, "No plan.\n");
+    await expect(build.finish()).rejects.toThrow(new ChainStop(`the reader refuses ${PLAN}: the plan holds no \`## Phases\` heading. Mend that record, commit it, and start the chain again`));
   });
 });
 
@@ -518,10 +581,14 @@ describe("a kept commit that is refused", () => {
   it("stops the chain with the reader's words, with nothing written and the commit kept, where the record was left unreadable, and is made once it reads", async () => {
     const on = cut({ refused: "the hook refuses" });
     write(on.repo, ROUND, "No record.\n");
-    await expect(on.finish()).rejects.toThrow(`the reader refuses ${ROUND}: no round block`);
+    await expect(on.finish()).rejects.toThrow(new RegExp(`^the reader refuses ${ROUND}: no round block: .*\\. Mend that record, and start the chain again$`, "u"));
     expect([head(on.repo), on.text(ROUND), readKept(on.runDir, 1)]).toEqual([on.from, "No record.\n", { is: "kept", kept: on.kept }]);
     write(on.repo, ROUND, `${CLOSED}\n`);
     expect([await on.finish(), on.recorded().steps.length]).toEqual([true, 1]);
+
+    const build = cutBuild("the hook refuses");
+    write(build.repo, PLAN, "No plan.\n");
+    await expect(build.finish()).rejects.toThrow(new ChainStop(`the reader refuses ${PLAN}: the plan holds no \`## Phases\` heading. Mend that record, and start the chain again`));
   });
 
   it("is made with a build's plan as the person left it and the phase's Status cell naming the head it is made on, and where git refuses it again, or it was cut and not refused, the chain stops with the plan's path and nothing is taken back (S6, S8)", async () => {

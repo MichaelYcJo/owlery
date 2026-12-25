@@ -44,7 +44,7 @@ import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen } from "./menu";
 import { chooseNotifier, type Kept } from "./notifier";
-import { draws } from "./draws";
+import { draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
 import { byId, connected, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
@@ -559,7 +559,8 @@ const HANDLERS: Handlers = {
       return;
     }
     takeStarted(message.session);
-    detachUnshown(message.session.id);
+    // After the pane came in front, which waits for the end of a press: until then no screen shows it, and it is asked for no detach.
+    frontDraws.draw(() => detachUnshown(message.session.id));
     // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
     answered(message.requestId, null);
   },
@@ -574,7 +575,10 @@ const HANDLERS: Handlers = {
     // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
     const setupPane = message.workItem.setup?.paneId ?? null;
     if (setupPane !== null) detachUnshown(setupPane);
-    openView(message.workItem.id);
+    // The view comes in front once no press is held, where the lists still hold the work item then.
+    frontDraws.draw(() => {
+      if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
+    });
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.

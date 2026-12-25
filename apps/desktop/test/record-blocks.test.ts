@@ -3,14 +3,15 @@
 // which reads the same blocks in Python (`pr-check/lib/fields.py`): the first
 // case hands one set of fixtures to both readers and compares what they
 // return, and the others do the same for a verdict's `confirms:` lines, the
-// four kinds of a round record and a gate record's run block. The reader's
+// four kinds of a round record, a gate record's run block and a step left for
+// the person. The reader's
 // and the writer's cases on text alone stand in `record-blocks-text.test.ts`.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
-import { ROUND_RECORD, RUN_BLOCK, VERDICT_BLOCK, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ROUND_RECORD, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, read, type BlocksRead } from "../src/daemon/record-blocks";
 import { ownPath } from "./own-repository";
 
 const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
@@ -254,7 +255,7 @@ interface Compared {
 }
 
 /** The Python reader's answer for each text, for the kinds its module holds under that name. `-B` keeps Python from writing its bytecode into `pr-check/`. */
-function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_RECORD"): Compared[] {
+function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_RECORD" | "STEPS"): Compared[] {
   const script = [
     "import json, sys",
     "sys.path.insert(0, sys.argv[1])",
@@ -352,6 +353,25 @@ describe("the reader of an iadd block", () => {
       });
       if (fixture.why !== undefined) expect(own.refusals.map(([, why]) => why), fixture.name).toEqual(fixture.why);
     }
+  });
+
+  it("returns, for a step left for the person, what the pull request check's reader returns, for every fixture", () => {
+    const step = (...lines: string[]): string => fenced("step: 5", "does: File it.", "how: In the tracker.", "grounds: No run opens an issue.", ...lines);
+    const texts: [string, number][] = [
+      [step("by: inspector", "state: left"), 1],
+      [step("state: taken"), 1],
+      [step("by: inspector", "state: done"), 0],
+      [step("by: inspector", "state: left", "state: taken"), 0],
+      [step("by: a", "by: b", "state: left"), 0],
+      [step("by: inspector"), 0],
+      [step("by: \u00a0inspector", "state: left"), 0],
+      [step("state: left").replace("step: 5", "step: 05"), 0],
+      [fenced("step: 5", "does: File it.", "state: left"), 0],
+      [fenced("decision: 1 local", "decided: Short.", "grounds: The issue.", "state: decided"), 0],
+    ];
+    const own = texts.map(([text]) => compared(read(text, [STEP_BLOCK])));
+    expect(own).toEqual(pythonRead(texts.map(([text]) => text), "STEPS"));
+    expect(own.map(({ blocks }) => blocks.length)).toEqual(texts.map(([, blocks]) => blocks));
   });
 
   it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run and, inside it, what earlier runs left, as the pull request check's reader does, and below that sentence as an older build wrote it, with nothing of what earlier runs left (A9, A12)", () => {

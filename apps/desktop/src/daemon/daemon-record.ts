@@ -1,7 +1,8 @@
 // The record, one subject of the daemon: the decisions, the questions and
 // the steps of a work item's record, the decisions and the steps a stage
 // writes into it, its read for the lists with what the work item's records
-// say of its chain and its issue, and the times the daemon first read each
+// say of its chain and its issue, the request that read gives a work item
+// that stands in none, and the times the daemon first read each
 // of its blocks. A work item's records are read in its worktree, or, while a
 // store of an archive that removed its folder stands, in that store's copy of
 // them, where nothing is written. Where the folder is gone and no such store
@@ -32,6 +33,7 @@ import { type RecordPlace, directoryFromTop, recordPlace } from "./record-source
 import type { RecordTimes } from "./record-times";
 import { recordSent, timedBlocks } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
+import { takesRequest } from "./request-hold";
 import type { StoredRecord } from "./worktree-archive";
 
 /** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it (`records-sent.ts#recordSent`). */
@@ -327,12 +329,24 @@ export class RecordSubject {
     return this.keep(id, recordSent({ record, issue, routeUnread, recorded, since }));
   }
 
-  /** Holds what was read of a work item's records for the lists, and answers whether it is another than was held. */
+  /** Holds what was read of a work item's records for the lists, with the request that reading gives the work item (`givesRequest`), so no list carries an open question of the batch without the request that takes its answer, and answers whether the lists read otherwise than before. */
   private keep(id: number, read: RecordRead): boolean {
     const before = this.recordsRead.get(id) ?? NO_RECORD;
     this.recordsRead.set(id, read);
     if (read.issue !== null) this.lastNamed.set(id, read.issue);
-    return JSON.stringify(read) !== JSON.stringify(before);
+    return this.givesRequest(id, read) || JSON.stringify(read) !== JSON.stringify(before);
+  }
+
+  /** Gives the work item a request of its own where `request-hold.ts#takesRequest` says that what was read of its record owes it one, and answers whether it did. The store holds the request whether or not its file was written, and the log then says so. */
+  private givesRequest(id: number, { questions }: RecordRead): boolean {
+    const held = this.store.workItem(id);
+    if (held === undefined || !takesRequest(held.item, questions)) return false;
+    try {
+      this.store.setWorkItem(id, { request: this.store.newRequest() });
+    } catch (error) {
+      console.error(`the request of work item ${String(id)} was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return true;
   }
 
   /** What an archive that removes the folder writes into its store of the work item's records: the path of its directory from the worktree's top, null where no directory is the work item's, and the issue the `issue.md` there names, committed or not, null where it is missing or does not read. */

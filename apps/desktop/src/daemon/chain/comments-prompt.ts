@@ -14,7 +14,7 @@ import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
 import type { MemoStop } from "../memo-hold";
 import { addedSentencesLine } from "./added-sentences";
-import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
+import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, draftLines, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
 
@@ -96,9 +96,9 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * `prompts.ts#closesForm` shows, `fixed <commit>`, or `rejected` with an
  * `answer:` where the crafter does not make the change asked; and that it
  * edits no line of the record, which Owlery writes and commits only where
- * every comment holds a close block. Then each path no commit holds that an
- * earlier stage left (`drafts`), as a draft no party has read, where one
- * stands, the read of the sentences the pass adds about the code
+ * every comment holds a close block. Then each path no commit holds
+ * (`drafts`), which an earlier stage or the person may have left
+ * (`prompts.ts#draftLines`), where one stands, the read of the sentences the pass adds about the code
  * (`added-sentences.ts#addedSentencesLine`), and the heavy runs the pass
  * owes (`prompts.ts#heavyRunsLines`).
  * Where the daemon's chain gives the sentence the chain's last pass stopped
@@ -164,7 +164,7 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     ...(kept.length === 0 ? [] : [FAILURES_FOLLOW, ""]),
     "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
     "",
-    ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
     addedSentencesLine(null),
     "",
     ...heavyRunsLines(given.runs),

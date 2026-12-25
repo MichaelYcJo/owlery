@@ -22,6 +22,7 @@ import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
 import { recordedBase, takenWorkSays } from "./chain/standing";
+import type { QueueChange } from "./change-queue";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -112,8 +113,8 @@ export interface ReadsUses {
   broadcastInbox: () => void;
   /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
   startRequest: (request: number) => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
   workflowOf: WorkflowReader;
 }
@@ -402,8 +403,8 @@ export class ReadsSubject {
 
   /**
    * Gives a work item with no branch yet the branch its worktree holds for
-   * one (`worktrees.ts#headStands`), on `daemon.ts#Daemon.changing`, behind the
-   * creations, the renames of a branch and the deletes, so a rename and a
+   * one (`worktrees.ts#headStands`), in the queue of its repository's
+   * changes, behind the creations, the renames of a branch and the deletes, so a rename and a
    * read never both make one: the branch the worktree's `HEAD` names, taken
    * up as one Owlery did not make, and otherwise a branch Owlery makes at the
    * commit made there (`branch-making.ts#makeBranch`), named from the work item's
@@ -452,7 +453,7 @@ export class ReadsSubject {
         console.error(`the branch of work item ${String(workItemId)} was not made: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
-    void this.queueChange(up);
+    void this.queueChange({ workItem: workItemId }, up);
   }
 
   /** The inspection a head of the work item's branch holds (`inspectionOf`), with what is read by it at that head: the commits its records name (`marksOf`) and what came back on its way back (`cameBackOf`). */

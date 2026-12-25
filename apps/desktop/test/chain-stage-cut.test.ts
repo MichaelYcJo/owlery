@@ -18,13 +18,16 @@
 // `chain-stage-refused.test.ts`, and one that cannot be finished in
 // `cut-commit.test.ts`. Every session runs on the fake adapter, and no case
 // starts an agent.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { askBlock, clean, closesBlock, commitFix, linedRecord, noted, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, status } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
-import { CUTS, type Cut, DECISIONS, STEP, cutStages, ended, keptAt, readsHead, readsKept, recorded, refusedCalls, steps, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, LEAVES, STEP, cutStages, ended, keptAt, readsHead, readsKept, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
 import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 
@@ -39,7 +42,7 @@ describe("a stage cut between its session and its commit", () => {
   it.each(Object.values(CUTS))("is committed once by the next run, with its record, its step, its subject and its trailers, listed finished, with no second session, for the stage $is (S1, S13)", async (cut) => {
     const { worktree, runDir, next, from } = await cutAt(cut, { refusing: true });
     const kept = readsKept(runDir);
-    expect(kept).toMatchObject({ form: 1, directory: DIRECTORY, head: from, cell: null, subject: cut.subject, refused: null, then: { asks: null, stops: null } });
+    expect(kept).toMatchObject({ form: 2, directory: DIRECTORY, head: from, cell: null, subject: cut.subject, refused: null, then: { asks: null, stops: null } });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     const chain = await ended(c);
@@ -113,12 +116,16 @@ describe("a stage cut between its session and its commit", () => {
     const question = askBlock({ asks: "May the pass change the protocol?", grounds: "The frame names no such change." });
     const asks: Cut = { ...CUTS["fix-pass"], given: { crafterSays: () => ((asked += 1) === 1 ? `The pass met a question.\n\n${question}` : "The pass is done.") } };
     const on = await cutAt(asks);
-    expect(readsKept(on.runDir).then).toMatchObject({ asks: { asked: "fix-pass", round: 1, questions: [{ asks: "May the pass change the protocol?" }] }, stops: null });
+    expect(readsKept(on.runDir)).toMatchObject({ blocks: [{ is: "ask", text: expect.stringContaining("asks: May the pass change the protocol?") as string }], then: { asks: null, stops: null } });
     const { c, started } = await on.next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect(started()).toEqual(["orchestrator", "proofer", "inspector"]);
-    expect(recorded(on.worktree).decisions.map(({ decided }) => decided)).toEqual(["The frame answers question 1."]);
+    const { stageQuestions, decisions } = recorded(on.worktree);
+    expect(stageQuestions.map(({ id, asks: asking, by, at }) => [id, asking, by, at])).toEqual([[1, "May the pass change the protocol?", "crafter", { stage: "fix-pass", number: 1 }]]);
+    expect(decisions.map(({ decided, grounds }) => [decided, grounds])).toEqual([["The frame answers question 1.", "On question 1: Read in `frame/design.md`."]]);
+    // The finished commit holds the question, so the ruling's own commit is the next.
+    expect(readsHead(on.worktree, DECISIONS, under(on.worktree, asks.subject)[0])).toContain("ask: 1\n");
 
     const open: Cut = { ...CUTS["fix-pass"], given: { proofer: (given) => (given.round === 1 ? linedRecord(given.heading, given.target, [1, 2]) : clean(given)), crafter: (cwd) => closesBlock(1, `fixed ${commitFix(cwd)}`) } };
     const left = await cutAt(open);
@@ -129,5 +136,32 @@ describe("a stage cut between its session and its commit", () => {
     expect(chain).toMatchObject({ state: "stopped", says: expect.stringContaining(String(stops)) as string });
     expect(chain.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", failure: stops });
     expect([stopped.started(), under(left.worktree, open.subject).length, existsSync(keptAt(left.runDir))]).toEqual([[], 1, false]);
+  });
+
+  it("gets one ruling on each question an earlier build kept beside its blocks, which its commit then holds, or, where that commit stood, a commit of the questions alone (#1969, Q13)", async () => {
+    const question = askBlock({ asks: "May the pass change the protocol?", grounds: "The frame names no such change." });
+    const cut: Cut = { ...CUTS["fix-pass"], given: { crafter: (cwd) => `${closesBlock(1, `fixed ${commitFix(cwd)}`)}\n${LEAVES}\n${question}` } };
+    for (const stood of [false, true]) {
+      const { worktree, runDir, next } = await cutAt(cut, {
+        then: (at, folder) => {
+          // An earlier build wrote the step into the record and no question, and kept the question under `then`.
+          const { form: _form, blocks, then: _then, ...rest } = readsKept(folder);
+          writeFileSync(keptAt(folder), JSON.stringify({ ...rest, form: 1, blocks: blocks.slice(0, 1), then: { asks: { asked: "fix-pass", round: 1, questions: [{ asks: "May the pass change the protocol?", grounds: "The frame names no such change.", options: [], default: null }] }, stops: null } }));
+          rewrites((text) => text.slice(0, text.indexOf("```aicd\nask: ")).trimEnd() + "\n")(at);
+          expect([readDecisionRecord(readFileSync(join(at, DECISIONS), "utf8")).steps.length, readFileSync(join(at, DECISIONS), "utf8").includes("ask: ")]).toEqual([1, false]);
+          if (!stood) return;
+          git(at, "add", "--", ...rest.paths);
+          git(at, "commit", "--quiet", "-m", cut.subject, "-m", (rest.trailers as string[]).join("\n"), "--", ...rest.paths);
+        },
+      });
+      const { c, started } = await next();
+      expect(await c.startChain(1)).toBe("done");
+      expect((await ended(c)).state).toBe("rested");
+      expect(started(), String(stood)).toEqual(["orchestrator", "proofer", "inspector"]);
+      expect([under(worktree, cut.subject).length, under(worktree, STAGE_QUESTIONS_SUBJECT).length, steps(worktree)], String(stood)).toEqual([1, stood ? 1 : 0, STEP()]);
+      const { stageQuestions, decisions } = recorded(worktree);
+      expect([stageQuestions.map(({ asks }) => asks), decisions.map(({ grounds }) => grounds)], String(stood)).toEqual([["May the pass change the protocol?"], ["On question 2: Read in `frame/design.md`."]]);
+      expect([existsSync(keptAt(runDir)), status(worktree)], String(stood)).toEqual([false, []]);
+    }
   });
 });

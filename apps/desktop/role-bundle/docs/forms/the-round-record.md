@@ -102,8 +102,10 @@ work item's directory, which the settle after its release removes.
 **`target:` names a commit, not a content anchor, because a round records a
 moment.** The record's one `target:` line names the reviewed commit, with
 the base a round that read the branch read it against, or the fix range a
-verifying round read. A squash orphans the commit after the merge, and the
-check reads it only while the branch that holds it is open.
+verifying round read. A squash or a rebase leaves the commit on the merged
+branch alone. Where the work item goes on in a later pull request, the check
+reads the record the base already holds in place of that commit, and in place
+of the commit of each `fixed` close that record holds unchanged.
 
 **Each finding's close block has one writer, and the blocks written at one step reach the branch in a single commit.** A finding a fix pass answers is the pass's to close: it writes the close block in its answer last, after
 its fix commits and the corrections its sweep made, because a `fixed`
