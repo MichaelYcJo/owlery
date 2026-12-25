@@ -64,9 +64,15 @@ const CUT_WAIT_MS = 10_000;
 /** How often the daemon asks whether a cut stage's process group has ended. */
 const CUT_POLL_MS = 50;
 
-/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it was allowed to write: one whose process has ended, or is another's. */
+/** A stage without its process id and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it was allowed to write, which no decision names yet (`run-files-kept.ts`). */
+function withoutProcess(stage: ChainStage): ChainStage {
+  const { pid: _pid, session: _session, ...rest } = stage;
+  return rest;
+}
+
+/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it was allowed to write: one that ended. */
 export function withoutLive(stage: ChainStage): ChainStage {
-  const { pid: _pid, session: _session, runFiles: _runFiles, ...rest } = stage;
+  const { runFiles: _runFiles, ...rest } = withoutProcess(stage);
   return rest;
 }
 
@@ -644,7 +650,7 @@ export class ChainStartSubject {
       const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, held.item.createdAt).entries, ended, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
       if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
       // The stage's process is ended or is another's, so its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
-      const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutLive);
+      const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutProcess);
       if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
     }
     if (this.closed || this.workItems.whyNoRun(workItemId) !== null) return;

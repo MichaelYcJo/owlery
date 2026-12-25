@@ -37,6 +37,7 @@ import { writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
+import { dropRunFiles } from "./run-files-kept";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, markRefused, readKept, writeKept } from "./stage-commit-kept";
 import { type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
@@ -150,6 +151,8 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     return { is: "moved", why, merges, copies: await takesBack(held, directory, left, againDecision(kept.stage, kept, why, merges), merges, acts) };
   });
   if (acts.closed()) throw new ChainStop("the daemon closed");
+  // The decision on the files another program runs stands in the commit, in the kept one or in the record (`withoutKept`), so the read before the session of a stage that writes has done its part.
+  if (kind !== "round" && kind !== "inspection") dropRunFiles(acts.runDir, item.id);
   const lists = (failure: string | null): void => {
     const chain = acts.chainOf(item.id);
     const listed = chain?.stages.at(-1);

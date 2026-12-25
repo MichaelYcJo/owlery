@@ -61,7 +61,7 @@ export const READ_BOUND = { entries: 50_000, bytes: 512 * 1024 * 1024 };
 const REPOSITORY = "repository";
 
 /** A file of the class as a read found it: what stands there, as a value that differs where it does, and the paths git knows it by, its own and, through a link, the one its bytes stand at. */
-interface RunFile {
+export interface RunFile {
   is: string;
   at: readonly string[];
 }

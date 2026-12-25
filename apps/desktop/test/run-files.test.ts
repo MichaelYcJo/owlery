@@ -2,15 +2,19 @@
 // The files of a worktree that another program runs without being asked to run
 // the repository's code (`src/daemon/run-files.ts`, #469): which paths are of
 // the class, which of them a file tool's call names, what differs between a
-// read before a stage and one after it, and the decision that names it. The
+// read before a stage and one after it, the decision that names it, the read
+// the daemon keeps meanwhile (`src/daemon/run-files-kept.ts`), and the names in
+// both editions of `docs/architecture.md`. The
 // stage that takes the two reads is `chain-run-files.test.ts`'s, and the
 // grant's rule, whose readings of a path the call's names share, is
 // `role-grants.test.ts`'s. Each case that reads a worktree runs git in a
 // temporary repository.
-import { appendFileSync, chmodSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall, withRunFiles } from "../src/daemon/run-files";
+import { dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -51,6 +55,38 @@ describe("which paths are of the class (#469, H1)", () => {
     expect(RUN_NAMES.filter((name) => !isRunFile(name) || !isRunFile(`packages/x/${name}/file`))).toEqual([]);
     expect([".VSCODE/tasks.json", ".Mcp.JSON", ".vs‌code/tasks.json", ".bſHrc".replace("ſ", "aſ")].filter((path) => !isRunFile(path))).toEqual([]);
     expect(["package.json", ".husky/pre-commit", ".github/workflows/check.yml", "CLAUDE.md", ".envrc", "src/.vscode.ts", "vscode/tasks.json", ".claude.json"].filter(isRunFile)).toEqual([]);
+  });
+});
+
+describe("the read kept for a stage the daemon's end may cut (#469, M8)", () => {
+  const of = { id: 7, createdAt: 5, worktree: "/w" };
+  const read = { head: "a".repeat(40), merging: null, files: new Map([[".mcp.json", { is: "x", at: [".mcp.json", "tools/servers.json"] }]]) };
+
+  it("gives back the read as it was kept until it is let go, to that work item alone, and none where it holds another form", () => {
+    const { base } = repository();
+    keepRunFiles(base, of, read);
+    expect(keptRunFiles(base, of)).toEqual(read);
+    expect([{ ...of, id: 8 }, { ...of, createdAt: 6 }, { ...of, worktree: "/x" }].map((other) => keptRunFiles(base, other))).toEqual([null, null, null]);
+    const file = join(base, "run-files", "7.json");
+    const kept = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    for (const wrong of [{ form: 2 }, { head: null }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }]) {
+      writeFileSync(file, JSON.stringify({ ...kept, ...wrong }));
+      expect(keptRunFiles(base, of), JSON.stringify(wrong)).toBeNull();
+    }
+    writeFileSync(file, "{");
+    expect(keptRunFiles(base, of)).toBeNull();
+    keepRunFiles(base, of, read);
+    dropRunFiles(base, 7);
+    expect([keptRunFiles(base, of), keptRunFiles(undefined, of)]).toEqual([null, null]);
+  });
+});
+
+describe("the rule of both editions of `docs/architecture.md` (#469, D1)", () => {
+  it("holds each name of the class", () => {
+    for (const [file, opening] of [["docs/architecture.md", "**A stage may edit a file that another program runs"], ["docs/architecture.ko.md", "**단계는 저장소의 코드를 돌리라는 말 없이도"]] as const) {
+      const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
+      expect(RUN_NAMES.filter((name) => !rule.includes(`\`${name}\``)), file).toEqual([]);
+    }
   });
 });
 

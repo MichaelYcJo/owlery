@@ -10,9 +10,9 @@ import { stageName } from "./says";
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
 
-/** A chain's stages with `stage` listed as its newest, after the stages it holds, the newest `CHAIN_STAGES_KEPT` of them kept, so a stage listed on a chain that holds that many takes the oldest one's place. The stages given are left as they are. */
+/** A chain's stages with `stage` listed as its newest, after the stages it holds, the newest `CHAIN_STAGES_KEPT` of them kept, so a stage listed on a chain that holds that many takes the oldest one's place. A stage before it keeps no files another program runs (`ChainStage.runFiles`), which one the daemon's end cut held until now. The stages given are left as they are. */
 export function withNewestStage(stages: readonly ChainStage[], stage: ChainStage): ChainStage[] {
-  return [...stages, stage].slice(-CHAIN_STAGES_KEPT);
+  return [...stages.map(({ runFiles: _runFiles, ...rest }) => rest), stage].slice(-CHAIN_STAGES_KEPT);
 }
 
 /** A chain's stages with the listed stage `was`, that object itself and not a stage of the same fields, replaced by `by`, and every other stage in its place; the stages as they are where `was` is no longer listed. */
