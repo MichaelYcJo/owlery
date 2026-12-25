@@ -28,7 +28,7 @@ WHY = "why"
 NOTHING_WRITTEN = f"the block `- {NOTHING}` with `  {WHY}: <reason>`"
 # A first line that opens like the block and is not it: `none` or `nothing`
 # in any case, behind any list marker. The old `none — <why>` line is one.
-# Such a line is no block, and where the section holds an item its reader
+# Such a line is no block, and where the section holds an operation its reader
 # names it (`unread_block`).
 NEAR_NOTHING = re.compile(r"[-*+\s]*(?:none|nothing)\b", re.IGNORECASE)
 UNREAD_BLOCK = (
@@ -92,8 +92,8 @@ def unread_block(body):
     not it (`NEAR_NOTHING`, `UNREAD_BLOCK`); else None. The line decides
     nothing: `nothing_block` passes it on as any other line, and `items`
     refuses it as it refuses any line that is no item. Its reader asks here
-    only of a section that holds an item, `- none` among them, and names a
-    section that holds none as a whole
+    only of a section that holds an operation, as its reader tells one, and
+    names a section that holds none as a whole
     (`skills/settle/scripts/rule_changes.py#parse`). Whether the line meant
     the block is the judgment of the agent that reads the record."""
     first_no, first = body[0]

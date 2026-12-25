@@ -89,11 +89,16 @@ an example, and is no part of the form.
   writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`,
   or one sentence that no rule changes. The pull request check names the
   section as one it did not read, and the settler reads its rows as its
-  definition states. One line that opens an operation, a `- ` and one word,
-  makes the section this form's, and each line is then held to it.
+  definition states. A section is this form's where a line of it, in a code
+  fence or out of one, opens with a list marker and an operation's word, with
+  `- ` and a word alone, or with a field's name such as `file:`. Each of its
+  lines is then held to the form, so an operation that is misspelt is refused
+  and not lost.
 - **Operations written in a code fence are read as the same operations
   without it**, by the check and by the settler, where the fence opens at the
-  start of a line and its first line of text opens an operation.
+  start of a line and its first line of text opens an operation. A heading in
+  such a fence does not end the section: it is a line outside the form, and is
+  refused.
 - A block that does not match whole is refused at its line, and its design
   joins no group: the settle reads it whole.
 - The section's heading is `## Rule changes`, spelt exactly so, and no

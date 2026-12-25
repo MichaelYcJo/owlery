@@ -59,6 +59,16 @@ describe("a `## Rule changes` that holds no operation", () => {
     for (const [index, found] of parsed(none).entries()) expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
   });
 
+  it("is told from one whose operation is misspelt, which is refused at its first line: a word beside the operation, another list marker, a space too many, an indent, a field with no operation, a number, and operations in a fence no item stands before (F3)", () => {
+    const fields = ["  file: docs/a.md", "  section: A", "  from: The old rule.", "  to: The new one."];
+    const wrong = [["- change docs/a.md", ...fields], ["- change docs/a.md"], ["* change", ...fields], ["-  change", ...fields], ["  - change", ...fields], fields, ["1. change"], ["- the operations", "", "  ```", "  - change", ...fields, "  ```"], ["The rule moves.", "", "```", "The change:", "* change", "```"]];
+    for (const [index, found] of parsed(wrong).entries()) {
+      expect(found.errors, String(wrong[index])).toEqual([[FIRST, "a line outside an item"]]);
+      expect(found.ops).toEqual([]);
+      expect(found.unread).toEqual([]);
+    }
+  });
+
   it("is refused for nothing by the whole check, which names it as not read, and a cleared work item passes (F1)", async () => {
     const made = await tabled.copy(cleanups);
     const ran = check(made, "ready");
@@ -135,6 +145,12 @@ describe("operations in a code fence", () => {
       ...Array.from({ length: 7 }, () => [[], 1]),
       [[], 1],
     ]);
+  });
+
+  it("end at no heading the fence holds, which is refused at its line, and lose no operation below it (F6)", () => {
+    const group = (heading: string): string[] => ["```", "- add", "  file: docs/a.md", "  to: A rule.", "", heading, "", "- ad", "  file: docs/b.md", "```"];
+    const read = parsed(["## docs/b.md", "# B", "### B", "## Rule changes"].map(group));
+    for (const found of read) expect(found).toEqual({ ops: [], errors: [[FIRST + 5, "a line that is not a field of the item above"]], unread: [], markdown: [false] });
   });
 
   it("pass the whole check in the section a framer of a real run wrote, `- nothing` in a fence, on a cleared work item, with no line said of the design (F6, #1994)", async () => {

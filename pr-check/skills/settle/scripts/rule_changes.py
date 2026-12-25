@@ -163,38 +163,25 @@ def of_the_markdown(reason):
     return reason in (f.COMMENT_LINE, f.UNCLOSED, INSIDE_SPAN, SECOND_SECTION)
 
 
-def section_span(lines):
-    """`(start, end)`: the index of the one `## Rule changes` heading of LINES
-    and that of the line after its section, or None where LINES hold no such
-    heading or more than one."""
-    marks = headings(lines, comments=False)
-    found = [n for n, lv, t in marks if lv == 2 and t == HEADING]
-    if len(found) != 1:
-        return None
-    end = next((n for n, lv, _ in marks if n > found[0] and lv <= 2), len(lines))
-    return found[0], end
-
-
-def without_fences(lines):
-    """`[(line number, line)]` for LINES with the two lines of each fence of
-    the section that holds operations taken out, the numbers the lines' own.
+def without_fences(numbered):
+    """NUMBERED, the section's `[(line number, line)]`, with the two lines of
+    each fence that holds operations taken out.
 
     Such a fence opens at the start of its line, closes, and its first line of
     text opens an item. The form shows its examples in fences, and a framer
     that copies one with its fence wrote operations. One fence is taken at a
     time and the rest read again, so what is left reads as a section that
-    never held the fences."""
+    never held the fences. Where the section ends was read with them in place,
+    so a heading a fence holds ends nothing: it is a line of the section, which
+    the items refuse."""
     r, item = reader(), grammar().ITEM_RE
-    numbered = list(enumerate(lines, 1))
     while True:
         lines = [line for _, line in numbered]
-        start, end = section_span(lines) or (0, 0)
         fence = next(
             (
                 (first, last)
                 for first, last in r.fence_spans(lines)
-                if start < first < end
-                and last is not None
+                if last is not None
                 and lines[first][:1] in "`~"
                 and item.match(
                     next((s for s in lines[first + 1 : last] if s.strip()), "")
@@ -222,20 +209,20 @@ def parse(text, policy_root):
     the items refuse a line outside them, and is not named.
 
     Operations in a code fence are read as with none (`without_fences`), each
-    at its own line of TEXT. A section in which no line opens an item, `- <word>`
-    alone on the line, in a fence or out of one, holds no operation: it goes to
+    at its own line of TEXT. A section holds no operation where no line of it,
+    in a fence or out of one, opens as one does: with a list marker and an
+    operation's word or a word alone, or with the name of a field. It goes to
     `unread` at its heading (`NO_OPERATION`) and nothing is refused for it, an
-    empty section among them. A section with a comment line, or with a fence
+    empty section among them. Any other section is held to the form whole, so
+    an operation whose line is misspelt is refused and not lost. A section with a comment line, or with a fence
     that never closes, is refused whatever else it holds, since either hides
-    lines from the reader. In a section that holds an item, a first line that
+    lines from the reader. In a section that holds an operation, a first line that
     opens like the no-change block and is not it goes to `unread` too
     (`lib/items.py#unread_block`), beside the refusal the items give it.
     Whether any of these meant the form is the judgment of the agent that
     reads the design."""
     r, g = reader(), grammar()
-    numbered = without_fences(blocks().gfm_lines(text))
-    at = [no for no, _ in numbered]
-    lines = [line for _, line in numbered]
+    lines = blocks().gfm_lines(text)
     marks = headings(lines, comments=False)
     found = [(n, lv) for n, lv, t in marks if lv == 2 and t == HEADING]
     # A section runs to the next heading of level 2 or higher, so a heading
@@ -246,7 +233,7 @@ def parse(text, policy_root):
         end = next((n for n, lv, _ in marks if n > start and lv <= 2), len(lines))
         inside.update(range(start + 1, end))
     unread = [
-        (at[n], NEAR_HEADING.format(written=lines[n].strip(), heading=HEADING))
+        (n + 1, NEAR_HEADING.format(written=lines[n].strip(), heading=HEADING))
         for n, lv, t in marks
         if letters(t) == letters(HEADING) and (n, lv) not in found and n not in inside
     ]
@@ -257,32 +244,43 @@ def parse(text, policy_root):
     if not found:
         return done(None, [])
     if len(found) > 1:
-        return done([], [(at[found[1][0]], SECOND_SECTION)])
+        return done([], [(found[1][0] + 1, SECOND_SECTION)])
     start = found[0][0]
     end = next((n for n, lv, _ in marks if n > start and lv <= 2), len(lines))
+    # From here on LINES are the section's, below its heading, and `at` gives
+    # the line of TEXT each one is.
+    numbered = without_fences(list(enumerate(lines, 1))[start + 1 : end])
+    at = [no for no, _ in numbered]
+    lines = [line for _, line in numbered]
     live = [flag for _, flag in r.live_lines(lines, comments=False)]
     # `live_lines` ANDs two readings, here with no comment state, since a
     # design carries no comment. In this one a code span never leaves
     # its line, so a line dead here is in a fence and is skipped. A fence's
     # opener is live, so a fence `without_fences` left in a section that holds
-    # an item is refused at that line, as the items refuse any line that is
+    # an operation is refused at that line, as the items refuse any line that is
     # none of theirs. A line live here and dead in `live` begins inside a code
     # span an earlier line opened, and is refused, before a line
     # beginning with `<!--` is, since an opener inside a span is text.
     literal = r.liveness(lines, spans_cross_lines=False, comments=False)
     commented = set(r.comment_lines(r.blank_fences(lines)))
-    section = range(start + 1, end)
-    unclosed = [n for n, last in r.fence_spans(lines) if last is None and n in section]
+    unclosed = [n for n, last in r.fence_spans(lines) if last is None]
+    kinds = "|".join([*GRAMMAR, g.NOTHING])
+    names = "|".join({name for need, may in GRAMMAR.values() for name in need + may})
+    opens = re.compile(
+        rf"\s*(?:[-*+]|\d+[.)])\s+(?:{kinds})\b"
+        rf"|\s*(?:[-*+]\s+)?(?:{names}|{g.WHY}):(?:\s|$)",
+        re.IGNORECASE,
+    )
     if (
         not unclosed
-        and not commented.intersection(section)
-        and not any(g.ITEM_RE.match(lines[n]) for n in section)
+        and not commented
+        and not any(g.ITEM_RE.match(line) or opens.match(line) for line in lines)
     ):
-        unread.append((at[start], NO_OPERATION))
+        unread.append((start + 1, NO_OPERATION))
         return done([], [])
 
     body = []
-    for n in section:
+    for n in range(len(lines)):
         if literal[n] and not live[n]:
             return done([], [(at[n], INSIDE_SPAN)])
         if n in commented:
