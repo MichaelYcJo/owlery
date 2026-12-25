@@ -185,6 +185,20 @@ describe("a release opened from a milestone's issues", () => {
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
   });
 
+  it("runs nothing a submodule of the repository names as it fetches the branch it cuts from, where git's settings have a fetch enter each (#470)", async () => {
+    const { repo, base, remote, c } = await releasing();
+    const [lib, ran] = [join(repo, "lib"), join(base, "ran")];
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", remote, "lib");
+    git(repo, "commit", "--quiet", "-m", "chore: a library");
+    git(repo, "push", "--quiet", "origin", "main");
+    git(repo, "config", "fetch.recurseSubmodules", "true");
+    git(lib, "remote", "set-url", "origin", "ssh://nowhere.invalid/lib");
+    git(lib, "config", "core.sshCommand", standIn(join(base, "ssh"), `: > '${ran}'; exit 1`));
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    expect(existsSync(ran)).toBe(false);
+  });
+
   it("reads the milestone of a release at once when its opening ends with it open, in a daemon that follows the open releases' milestones, and the lists carry what it read (S5 of #1238)", async () => {
     const { repo, gh, c } = await releasing({ releaseMilestones: true });
     gh.write("milestone-issues.json", [{ number: 7, title: "Open a release", html_url: "https://github.com/owner/project/issues/7", state: "open" }]);

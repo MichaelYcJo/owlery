@@ -6,10 +6,10 @@
 // repositories a read names is `planted-gitlinks.test.ts`'s. Each case runs a
 // fix pass of a crafter on the fake adapter in a temporary repository with
 // real git, and none starts an agent.
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { loadsStood } from "../src/daemon/planted-gitlinks-kept";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadsStood, whyNoGit } from "../src/daemon/planted-gitlinks-kept";
 import { fixes, type CrafterWork } from "./chain-roles";
 import type { Cleanups } from "./chain-work-item";
 import { CUTS, type Cut, cutStages, ended, readsKept, under } from "./cut-stages";
@@ -19,14 +19,25 @@ import { git } from "./repositories";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
+  beforeRead = (): void => {};
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 const { upTo } = cutStages(cleanups, []);
 const SUBJECT = CUTS["fix-pass"].subject;
 const passes = (crafter: CrafterWork): Cut => ({ ...CUTS["fix-pass"], given: { crafter } });
-/** The record of the first work item. */
-const standsIn = (runDir: string): boolean => existsSync(join(runDir, "inner-repositories", "1.json"));
+const recordIn = (runDir: string, id: number): string => join(runDir, "inner-repositories", `${String(id)}.json`);
+/** Whether the record of the first work item stands. */
+const standsIn = (runDir: string): boolean => existsSync(recordIn(runDir, 1));
+/** The sentence that record says the chain stopped with, null where none stands or the chain did not stop. */
+const stoppedIn = (runDir: string): string | null => (standsIn(runDir) ? (JSON.parse(readFileSync(recordIn(runDir, 1), "utf8")) as { stopped: string | null }).stopped : null);
+
+/** What a case does right before each read a git of the daemon's asks for. */
+let beforeRead = (): void => {};
+vi.mock("../src/daemon/planted-gitlinks-kept", async (original) => {
+  const kept = await original<typeof import("../src/daemon/planted-gitlinks-kept")>();
+  return { ...kept, whyNoGit: (worktree: string) => (beforeRead(), kept.whyNoGit(worktree)) };
+});
 
 /** The crafter of a fix pass that commits its fix and, in its first session alone, leaves something in the worktree. */
 const once = (leaves: (cwd: string) => void): Cut => {
@@ -81,6 +92,34 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     expect(await c.startChain(1)).toBe("done");
     expect(passesOf(await ended(c))).toEqual(["rested", 1]);
     expect(under(worktree, SUBJECT)).toHaveLength(1);
+  });
+
+  it("stops the chain on one that is gone again when the stage's commit asks, and that commit is made (#470)", async () => {
+    const made = ready(cleanups);
+    const { c, worktree, starts, runDir } = await upTo(once(commits(made, "vendor/x")));
+    // The read after the stage has named it, and it goes before the commit's own read.
+    beforeRead = (): void => {
+      if (stoppedIn(runDir) !== null) rmSync(join(worktree, "vendor"), { recursive: true, force: true });
+    };
+    await starts();
+    const chain = await ended(c);
+    expect([chain.state, chain.says?.startsWith(NAMED), under(worktree, SUBJECT).length, stoppedIn(runDir)]).toEqual(["stopped", true, 1, chain.says]);
+  });
+
+  it("lets go of the record with the work item that is deleted, and of one an earlier work item left under the id of a new one (#470)", async () => {
+    const made = ready(cleanups);
+    const { c, worktree, starts, runDir } = await upTo(once(commits(made, "vendor/x")));
+    await starts();
+    await ended(c);
+    expect([standsIn(runDir), await whyNoGit(worktree)]).toEqual([true, expect.stringContaining("vendor/x")]);
+    writeFileSync(recordIn(runDir, 2), "left by an earlier work item");
+    c.send({ type: "createWorkItem", requestId: 80, repo: c.workItem(1)!.repo, title: "Another" });
+    expect((await c.message("workItemCreated")).workItem.id).toBe(2);
+    expect(existsSync(recordIn(runDir, 2))).toBe(false);
+    const loss = await c.asked({ type: "readLoss", requestId: 81, id: 1 });
+    const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
+    expect((await c.asked({ type: "deleteWorkItem", requestId: 82, id: 1, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
+    expect([standsIn(runDir), await whyNoGit(worktree)]).toEqual([false, null]);
   });
 
   it("names one that is a link, where git's own read of the worktree fails over it", async () => {
