@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chainStoppedSays } from "../src/daemon/chain/says";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { copyText } from "../src/daemon/copy-source";
 import { SKELETONS } from "../src/shared/protocol-skeletons";
@@ -253,7 +254,7 @@ export const FRAMING_RECORDS = "1795396359-frame-the-import-of-the-history";
 export const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORDS}/frame/plan.md`;
 /**
  * The work item whose routing names a framer and a crafter, whose chain
- * stopped where the build of its second phase failed: the run commits its
+ * stopped where the daemon's end cut the build of its second phase: the run commits its
  * routing, its frame and the first phase's build and record in its
  * worktree, in the folder of the records this name gives, and stores the
  * chain. The first phase's record holds `BUILDING_STEP`, and once the look
@@ -263,8 +264,10 @@ export const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING
  */
 export const BUILDING = "Build the export of the archive";
 export const BUILDING_RECORDS = "1795396361-build-the-export-of-the-archive";
-/** Why the build of its second phase failed, as the daemon words it. */
-export const BUILD_FAILURE = `the build left no agentory/threads/${BUILDING_RECORDS}/trail/phases/phase-2.md`;
+/** Why the build of its second phase failed: the daemon's end cut it, as the daemon words it, so the stage still names the file below. */
+export const BUILD_FAILURE = DAEMON_ENDED;
+/** The file that another program runs which that build was allowed to write, so the line says `RUN_FILES_WORDS` and names it to a pointer. */
+export const BUILDING_WROTE = ".vscode/tasks.json";
 /** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
 export const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
 /** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken, so the line counts it as one the person has not seen. */

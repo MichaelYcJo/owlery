@@ -89,6 +89,12 @@ describe("a chain as the store reads it", () => {
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
   });
 
+  it("keeps the files the stage the daemon's end cut was allowed to write, and reads a value of another form as none (#469, H4)", () => {
+    const read = (held: unknown): ChainStage | undefined => chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [{ ...stage({ state: "working", endedAt: null }), runFiles: held } as unknown as ChainStage] }), 9)?.stages[0];
+    expect(read([".vscode/tasks.json", ".mcp.json"])).toMatchObject({ state: "failed", runFiles: [".vscode/tasks.json", ".mcp.json"] });
+    for (const held of [undefined, null, "a", {}, [], [1], [".mcp.json", null]]) expect(read(held), JSON.stringify(held)).not.toHaveProperty("runFiles");
+  });
+
   it("keeps the session and the account of the stage the daemon's end cut, a session launched under no account among them, with those fields alone, and reads one of another form as none (S15, S16 of #141)", () => {
     const session = { id: "s-1", account: { id: 0, name: "System default" } };
     const read = (held: unknown): ChainStage | undefined => chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [{ ...stage({ state: "working", endedAt: null }), session: held } as unknown as ChainStage] }), 9)?.stages[0];

@@ -96,13 +96,33 @@ The work changes no flow a user follows. The person reads the line's new part wh
 - change
   file: docs/design.md
   section: Components and their states
-  from: Its second row holds, in this order, the line's text, the count of the decisions made without asking, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room.
-  to: Its second row holds, in this order, the line's text, the count of the decisions made without asking, the words of a file its working stage wrote that another program runs, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room. Where the stage a chain runs was allowed to write, with a file tool, a file that another program runs ([Agent adapters](architecture.md#agent-adapters)), those words read "Wrote a file that runs" in `--ink-muted`, and to a pointer and a screen reader they name each path.
+  from: the count of the decisions made without asking, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room.
+  to: the count of the decisions made without asking, the words of a file that another program runs, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room. Where the stage a chain runs, or the one the daemon's end cut, was allowed to write, with a file tool, a file that another program runs, those words read "Wrote a file that runs" in `--ink-muted`, and to a pointer and a screen reader they name each path.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: The count of the decisions, the setup's words, the words of a spend expected past a budget and the badge are set in the line's own face,
+  to: The count of the decisions, the words of a file that another program runs, the setup's words, the words of a spend expected past a budget and the badge are set in the line's own face,
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: The words of a spend expected past a budget give way first, before the count of the decisions, and their full words stay to a pointer and a screen reader.
+  to: The words of a spend expected past a budget give way first, then those of a file that another program runs, and the count of the decisions after both. The full words of both stay to a pointer and a screen reader.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
-  from: 두 번째 행에는 줄의 글, 묻지 않고 내린 결정의 수, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다.
-  to: 두 번째 행에는 줄의 글, 묻지 않고 내린 결정의 수, 돌고 있는 단계가 쓴 파일 가운데 다른 프로그램이 실행하는 파일의 문구, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다. 체인이 돌리는 단계가 다른 프로그램이 실행하는 파일을 파일 도구로 쓰도록 허락받았으면([에이전트 어댑터](architecture.ko.md#에이전트-어댑터)), 그 문구는 `--ink-muted`로 "Wrote a file that runs"라고 쓰고, 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
+  from: 묻지 않고 내린 결정의 수, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다.
+  to: 묻지 않고 내린 결정의 수, 다른 프로그램이 실행하는 파일의 문구, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다. 체인이 돌리는 단계나 데몬이 끝나면서 끊긴 단계가 다른 프로그램이 실행하는 파일을 파일 도구로 쓰도록 허락받았으면, 그 문구는 `--ink-muted`로 "Wrote a file that runs"라고 쓰고, 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 결정의 수, 작업 트리 준비의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 배지는 줄의 글꼴인
+  to: 결정의 수, 다른 프로그램이 실행하는 파일의 문구, 작업 트리 준비의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 배지는 줄의 글꼴인
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 예산을 넘을 것으로 예상되는 지출의 문구는 결정의 수보다 먼저 물러나고, 그 온전한 문구는 포인터와 화면 낭독기에 남습니다.
+  to: 예산을 넘을 것으로 예상되는 지출의 문구가 가장 먼저 물러나고, 다른 프로그램이 실행하는 파일의 문구가 그다음에, 결정의 수가 맨 나중에 물러납니다. 앞의 두 문구는 온전한 채로 포인터와 화면 낭독기에 남습니다.
 
 ## Statements of a rewritten fact
 

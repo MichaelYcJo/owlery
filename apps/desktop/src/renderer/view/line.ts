@@ -23,6 +23,21 @@ export function setupMark(workItem: WorkItem): string {
   return state === "running" ? "Setting up" : state === "failed" ? "Setup failed" : "";
 }
 
+/** What a line says where the newest stage of its chain was allowed to write a file that another program runs. */
+export const RUN_FILES_WORDS = "Wrote a file that runs";
+
+/**
+ * What a work item's line says of the files that another program runs and
+ * that the newest stage of its chain was allowed to write with a file tool
+ * (`ChainStage.runFiles`): `text` in the second row, and `says`, which names
+ * each path, to a pointer and a screen reader. Both are empty where the stage
+ * holds none, as every stage that ended and one of an earlier build does.
+ */
+export function runFilesMark(workItem: WorkItem): { text: string; says: string } {
+  const files = chainOf(workItem)?.stages.at(-1)?.runFiles ?? [];
+  return files.length === 0 ? { text: "", says: "" } : { text: RUN_FILES_WORDS, says: `${RUN_FILES_WORDS}: ${files.join(", ")}` };
+}
+
 /** What the place of a work item's branch says, and a line's last fact, where the work item has no branch yet. */
 const NO_BRANCH = "No branch yet";
 

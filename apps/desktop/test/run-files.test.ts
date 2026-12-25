@@ -10,7 +10,7 @@
 import { appendFileSync, chmodSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall } from "../src/daemon/run-files";
+import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall, withRunFiles } from "../src/daemon/run-files";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -55,6 +55,10 @@ describe("which paths are of the class (#469, H1)", () => {
 });
 
 describe("the files of the class a file tool's call names (#469, L2)", () => {
+  it("adds to the files named already each other one, once, and none that differs from one of them in letter case alone", () => {
+    expect(withRunFiles([".mcp.json"], [".vscode/tasks.json", ".MCP.json", ".VSCODE/tasks.json", ".vscode/launch.json"])).toEqual([".mcp.json", ".vscode/tasks.json", ".vscode/launch.json"]);
+  });
+
   it("names the path from the worktree's top by its text and by where it lands, once for one file: an absolute path, one with white space around it, one whose `..` its text settles, one through a link to a folder of the class and one through a link of the class", () => {
     const { repo } = repository();
     writes(repo, { ".vscode/settings.json": "{}\n", "tools/servers.json": "{}\n", "src/a.ts": "a\n" });

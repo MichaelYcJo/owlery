@@ -31,6 +31,9 @@ export function isRunFile(path: string): boolean {
   return path.split("/").some((part) => NAMES.has(foldedPart(part)));
 }
 
+const folded = (path: string): string => path.split("/").map(foldedPart).join("/");
+const sameFile = (one: string, other: string): boolean => folded(one) === folded(other);
+
 /**
  * The paths of the class a file tool's call names, from the worktree's top,
  * with `/` between their parts, and none where the call names none: each
@@ -40,14 +43,15 @@ export function isRunFile(path: string): boolean {
  * judges no grant: a call the daemon refuses is not asked of here.
  */
 export function runFilesOfCall(path: string, worktree: string): string[] {
-  const named = new Map<string, string>();
-  for (const place of placesOf(path, worktree, worktree)) {
-    const from = place.split(sep).join("/");
-    if (!isRunFile(from) || from === ".." || from.startsWith("../") || isAbsolute(place)) continue;
-    const key = from.split("/").map(foldedPart).join("/");
-    if (!named.has(key)) named.set(key, from);
-  }
-  return [...named.values()];
+  const inside = placesOf(path, worktree, worktree).filter((place) => !isAbsolute(place)).map((place) => place.split(sep).join("/"));
+  return withRunFiles([], inside.filter((from) => isRunFile(from) && from !== ".." && !from.startsWith("../")));
+}
+
+/** The paths `named`, with each of `more` after them that names none of them yet, letter case and ignorable code points apart. */
+export function withRunFiles(named: readonly string[], more: readonly string[]): string[] {
+  const all = [...named];
+  for (const path of more) if (!all.some((each) => sameFile(each, path))) all.push(path);
+  return all;
 }
 
 /** The most entries, and the most bytes, one read of the class takes in. A worktree past either is not read, and the decision then says so. */

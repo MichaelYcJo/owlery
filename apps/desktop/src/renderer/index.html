@@ -354,7 +354,7 @@
       .lines h2 .word { color: var(--ink-muted); }
       .lines h2 .count { font-weight: 500; }
       .lines ul { display: flex; flex-direction: column; padding: 0 var(--space-4); }
-      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the count of the decisions, the setup's words, the words of a spend expected past a budget, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
+      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the count of the decisions, the words of a file a stage wrote that another program runs, the setup's words, the words of a spend expected past a budget, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
       .line { display: flex; flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; width: 100%; height: var(--line-height); padding: 0 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
       /* The pointer over a line gives it a ground and selects nothing. */
       .line:hover { background: var(--hover); transition: background-color var(--motion); }
@@ -417,14 +417,17 @@
       .line .issue { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
       .line .issue:hover { text-decoration: underline; }
       .line.selected .issue { color: var(--ink-muted); }
-      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the words of a spend expected past a budget, then from the decision mark. */
+      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the words of a spend expected past a budget, then from those of a file that runs, then from the decision mark. */
       .line .says { flex: 1 1 0; min-width: var(--line-says-least); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       .line .says.branch { font-size: var(--size-caption); }
+      /* "Wrote a file that runs" after the count of the decisions, where a stage wrote a file that another program runs. Its shrink stands between that of the words of an expected spend, which give way before it, and the decision mark's, which gives way after it. The paths stand in the part's title and its name to a screen reader. */
+      .line .runs { flex: 0 300 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
+      .line .runs:empty { display: none; }
       /* The setup's words after the text, in the failure's colour where it failed. */
       .line .setup { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       .line .setup.failed { color: var(--state-failed); }
       .line .setup:empty { display: none; }
-      /* After the setup's words, "Likely over budget" where the daemon expects the work item to spend past a budget the person set. Once the line's text is at its floor these words give way first, cut from their end: their shrink stands so far above the decision mark's that the mark keeps its width, to a small fraction of a pixel, until they are gone. Their whole words stand in the part's title and its name to a screen reader. */
+      /* After the setup's words, "Likely over budget" where the daemon expects the work item to spend past a budget the person set. Once the line's text is at its floor these words give way first, cut from their end: their shrink stands so far above that of the words of a file that runs and of the decision mark that both keep their width, to a fraction of a pixel, until they are gone. Their whole words stand in the part's title and its name to a screen reader. */
       .line .expected { flex: 0 100000 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
       .line .expected:empty { display: none; }
       .list-empty { padding: 18px; color: var(--ink-muted); }

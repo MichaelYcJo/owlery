@@ -15,7 +15,8 @@
 // whose routing and step for the person's look the run commits,
 // one whose routing names a framer and whose chain stopped where its frame
 // stage failed, one whose routing names a crafter and whose chain stopped
-// where the build of its second phase failed, whose record holds the step
+// where the daemon's end cut the build of its second phase, whose line says
+// that the build wrote a file that another program runs, whose record holds the step
 // its first phase's build left and, once the look is taken, a heavy
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work,

@@ -286,7 +286,7 @@ const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, fa
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone } = {
   state: true,
   says: true,
-  stages: { kind: true, round: true, state: true, failure: true, startedAt: true, endedAt: true, headlessId: true, refusals: true, gate: { command: true, check: true, exitCode: true, output: true, waits: true }, pid: true, session: { id: true, account: { id: true, name: true } }, reached: true },
+  stages: { kind: true, round: true, state: true, failure: true, startedAt: true, endedAt: true, headlessId: true, refusals: true, gate: { command: true, check: true, exitCode: true, output: true, waits: true }, pid: true, session: { id: true, account: { id: true, name: true } }, runFiles: true, reached: true },
   since: true,
   atEnd: true,
   waits: true,

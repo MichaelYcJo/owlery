@@ -48,7 +48,7 @@ import type { Lists } from "./build-stages";
 import { type CommitKeeper, commitKeeper } from "./stage-commit-kept";
 import { type BaseReads, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
-import { runFilesAfter, runFilesBefore, runFilesDecision } from "./run-files";
+import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
@@ -274,7 +274,7 @@ export class ChainStageSubject {
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
     // Once the session's process has started, the stage holds its id, and once the session has named itself, its session, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session">): void => {
+    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session"> | Pick<ChainStage, "runFiles">): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       if (!chain?.stages.includes(was)) return;
@@ -283,6 +283,10 @@ export class ChainStageSubject {
     };
     const holdsPid = (run: { pid?: number } | undefined): void => {
       if (run?.pid !== undefined) holds({ pid: run.pid });
+    };
+    const names = (paths: readonly string[]): void => {
+      const named = withRunFiles(working.runFiles ?? [], paths);
+      if (named.length > (working.runFiles ?? []).length) holds({ runFiles: named });
     };
     let session: HeadlessSession;
     try {
@@ -300,6 +304,8 @@ export class ChainStageSubject {
     }
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
+    // A file that another program runs is named on the working stage before the daemon answers the call that writes it, so a window shows it before the file stands. The adapter starts after this turn, so no call comes before this stands.
+    session.allowsWrite = (path) => names(runFilesOfCall(path, worktree));
     void session.started.then(holdsPid);
     void session.naming.then((id) => holds({ session: { id, account: session.account } }));
     await Promise.race([session.ended, this.closes]);

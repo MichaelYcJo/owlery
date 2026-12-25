@@ -109,7 +109,8 @@ export function isChain(value: unknown): value is WrittenChain {
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
  * where they are `usage` and a finite number, a stage's `pid` where it is a
- * whole number above 0, its `session` where it names one (`sessionOf`), and a stage's `reached` where it is `usage` on a
+ * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
+ * they are texts, none left out, and a stage's `reached` where it is `usage` on a
  * failed stage, and any other value of each is read as none. A chain an
  * earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
@@ -125,7 +126,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, runFiles, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(Array.isArray(runFiles) && runFiles.length > 0 && runFiles.every((path) => typeof path === "string") ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
