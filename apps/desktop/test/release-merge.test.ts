@@ -59,6 +59,7 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * the name `base` holds, `main` where it is absent, or a failure with the
  * words `base-fails` holds; the merge, refused with the words `refuse` holds,
  * or noted as made in `merged`, taken with nothing made where `took` stands,
+ * not answered while `merge-held` stands,
  * and made though the call fails where `cut` stands; and the pull request, at
  * `HEAD` into `main`, merged where `merged` stands, closed where `closed`
  * does, and not read while `view-fails` does. Where `runs-held` stands, the read of the
@@ -88,7 +89,7 @@ function mergeGh() {
       '    elif [ -e "$d/view-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1',
       `    elif [ -e "$d/closed" ]; then echo '${viewed("CLOSED", "null")}'`,
       `    elif [ -e "$d/merged" ]; then echo '${viewed("MERGED", `{"oid":"${MERGE_COMMIT}"}`)}'; else echo '${viewed("OPEN", "null")}'; fi ;;`,
-      '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; [ -e "$d/took" ] || touch "$d/merged"; if [ -e "$d/cut" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
+      '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; while [ -e "$d/merge-held" ] && [ -e "$0" ]; do sleep 0.02; done; [ -e "$d/took" ] || touch "$d/merged"; if [ -e "$d/cut" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
@@ -218,6 +219,16 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(await merge()).toMatchObject({ asked: true, after: { state: "merged", mergeCommit: MERGE_COMMIT } });
     w.set("closed");
     expect(await merge()).toEqual({ asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it." });
+  });
+
+  it("says nothing of a merge the daemon's close ended, and reads the pull request no more after it (#1641, M15)", async () => {
+    const w = mergeGh();
+    w.set("merge-held");
+    const merge = delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, calls: w.kept, pullRequest, judge: owedOnReads });
+    await until(() => (w.calls().includes(MERGE) ? true : undefined), "the call of the merge");
+    w.ended.abort();
+    expect(await merge).toEqual({ asked: false, says: null });
+    expect([w.calls().at(-1), w.kept.unread(URL)]).toEqual([MERGE, null]);
   });
 
   it("asks no second merge of a pull request GitHub took a merge of and still reads open, at the same head and checks, and asks it once the checks changed (#1641, M7, M8)", async () => {
