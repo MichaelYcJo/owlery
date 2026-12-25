@@ -132,6 +132,7 @@ describe("what a work item offers at its inspection's place", () => {
     expect(refused({ route: REVIEW, reviewed: null, roles: crafter, recorded: recorded(null), chain: rested })).toBe("The work item's route takes no inspection.");
     // Once the build of a named crafter stands, the first inspection does.
     expect(inspectionOffer(item({ roles: crafter, recorded: framed, buildCommits: 1, chain: rested }))).toEqual({ offers: "first" });
+    expect(refused({ roles: crafter, recorded: framed, buildCommits: 1, route: { route: "direct", destination: null }, chain: rested })).toBe(NONE);
   });
 
   it("reads the values a daemon of an earlier build leaves out as none: no build offers no first inspection, and a chain that stopped is still gone on with (W12)", () => {
