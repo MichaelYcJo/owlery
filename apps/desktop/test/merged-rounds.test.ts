@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
+import { stageRulingGrounds, withStageQuestions } from "../src/daemon/chain/stage-questions";
+import { type NewStageQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { CLOSED_SINCE_LINE } from "../src/daemon/memo-unread";
 import { mergedRounds } from "../src/daemon/merged-rounds";
 import { readRoundRecord } from "../src/daemon/round-record";
@@ -149,6 +151,29 @@ describe("a later part of a work item merged in parts, through the chain command
     expect(await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "head")).toMatchObject({ gateCommit: null, beyond: [{ name: "lint", commit: null, holds: false }] });
     const { step } = await chain(made);
     await step("gate");
+  });
+
+  it("owes no ruling again on a question a stage of the earlier part asked, holds it once where that stage asks it again, and owes the ruling the earlier part merged without (#1969, #1824)", async () => {
+    const made = await unmerged.copy(cleanups);
+    const [ruled, unruled] = ["Which store holds the drafts?", "Is the old flag still read?"].map((asks): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "fix-pass", number: 2 }, options: [], default: null })) as [NewStageQuestion, NewStageQuestion];
+    const rules = (text: string, id: number): string => withDecision(text, { kind: "chosen", decided: "The kept file.", grounds: stageRulingGrounds(id, "It is there."), by: "orchestrator" });
+    const record = rules(withStageQuestions("", [ruled]), 1);
+    const path = `${DIRECTORY}/decisions.md`;
+    commit(made.repo, { [path]: record });
+    merged(made.repo, "a squash");
+    laterPart(made.repo);
+    await (await chain(elsewhere(made))).step("gate");
+    expect(withStageQuestions(record, [ruled])).toBe(record);
+    // The base takes a question with no ruling, as a merge made by hand on GitHub's page brings one.
+    const { repo } = made;
+    const open = withStageQuestions(record, [unruled]);
+    git(repo, "checkout", "--quiet", "main");
+    commit(repo, { [path]: open });
+    laterPart(repo, "feature-3");
+    const later = await chain(made);
+    expect(await later.on.said(["owed"])).toMatchObject({ step: "ruling" });
+    commit(repo, { [path]: rules(open, 3) });
+    await later.step("gate");
   });
 
   it("prompts a round with none of the base's other work after a rebase, and after a merge commit, which leaves the earlier commits on the branch (S3, S4, S11, #1824)", async () => {

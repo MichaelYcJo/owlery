@@ -170,7 +170,7 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would owe the inspection again. */
+/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would move the head for nothing. */
 export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps. It does not wait for a step that files follow-up issues.";
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
