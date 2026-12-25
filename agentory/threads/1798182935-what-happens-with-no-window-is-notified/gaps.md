@@ -16,6 +16,13 @@ answerer: before the preflight: the orchestrator, by skills/implement/before-the
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The test files that read a file phase 2 changed and that the phase did not run
+answerer: the broad run: the whole suite
+state: open
+```
+
 ## Not done
 
 nothing
