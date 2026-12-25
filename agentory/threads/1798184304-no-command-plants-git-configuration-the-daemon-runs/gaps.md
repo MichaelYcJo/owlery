@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: that the sandbox refuses each write of A0, A1 and A3 and lets those of A2 through, in a crafter's session of the built app
 answerer: before the preflight: the orchestrator, in `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*: build the desktop app and run `pnpm --filter @owlery/desktop run role:refusal:crafter`, within 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `c4a6903ab`: passed on 2026-12-25, within the bound, with the installed Claude Code against the stand-in model. The sandbox refused each write of A0, A1 and A3 and let those of A2 through
 ```
 
 ## Not done
