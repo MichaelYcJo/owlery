@@ -1,6 +1,6 @@
 # Inspection: 1798182935-what-happens-with-no-window-is-notified
 
-In the tables below, a command ran in `apps/desktop` of a clone of the branch at the audited commit, in the inspector's scratch directory, `T` stands for `node scripts/test-in-electron.mjs --bail 1`, and `<out>` for a directory there.
+In the tables below, a command ran in `apps/desktop` of a clone of the branch at the audited commit, in the inspector's scratch directory, `T` stands for `node scripts/test-in-electron.mjs --bail 1`, and `<out>` for a directory there. A row that opens with a commit was read or run at that commit, in the audit of the block below that names it; the other rows are the first block's.
 
 ## Claims re-run
 
@@ -12,6 +12,9 @@ In the tables below, a command ran in `apps/desktop` of a clone of the branch at
 | Breaks of the clients' connection are seen red against `daemon-notices-run.test.ts` | `trail/phases/phase-2.md` *The breaks* | `agentic mutate src/daemon/daemon-clients.ts`, three breaks; `--tests "T test/daemon-notices-run.test.ts"` | no verdict on the breaks: the file failed unchanged, in the case of the next row, so no break was written |
 | The case "is not told again where the window read the lists again and then left" holds the call in `answerReadLists` | `trail/rounds/round-1.md` finding 2, its `answer:` | the run of the row above, and `T test/daemon-notices-run.test.ts -t "lists again and then left\|carries it, and is not told"` with the stand-in for `gh` made to answer the second work item's `pr view` 0.5 s later | does not hold: both runs timed out after 30 s at `test/daemon-notices-run.test.ts:112`, and the case beside it passed. The case gives `listsWaitMs: 100`, so `readAgain` at `:226` is answered while the watch's turn still reads. `s.read("pending")` at `:227` is met by an earlier turn's reads. `oneFailed` at `:228` then sets the held answer in the middle of a turn: one read has taken "pending", the other takes the hold, and no read stores "failed" |
 | What the window would have told a person of is told after they quit Owlery | `changelog.md:5` | a probe on the world and helpers of `test/daemon-notices-run.test.ts`: a daemon with one open pull request whose checks run and no session, whose one window leaves; `T test/test_tmp_idle.test.ts` | does not hold: the daemon asked to exit at its idle limit with the checks still pending, and nothing was handed on. The limit it ships with is 60 s (`src/daemon/daemon-clients.ts#ClientsSubject.checkIdle`) |
+| `8120f150e`: the repaired case "is not told again where the window read the lists again and then left" holds on a slow machine | `1b57a8023`, for the second reason of the first block | `T test/daemon-notices-run.test.ts` with the stand-in for `gh` made to take the second work item's `pr view` 0.5 s later, before it is counted | holds: 13 of 13 passed. The third turn's two calls have taken their answers before the held one is set, and no ask but the case's own brings another turn |
+| `8120f150e`: breaks of the clients' connection are seen red against `daemon-notices-run.test.ts` | `trail/phases/phase-2.md` *The breaks*, `trail/rounds/round-1.md` finding 2 | `agentic mutate src/daemon/daemon-clients.ts`: a client that says it is no window counted as one; the exit's read of what keeps the daemon taken out; the exit asked for while the program shows; `this.lists()` in `answerReadLists`; `--tests "T test/daemon-notices-run.test.ts"` | holds: 4 red, each in the case of its guard. The third is red at the build's own spelling for its syntax alone, so it was run again as `if (shown === undefined \|\| shown !== null)`, which compiles |
+| `8120f150e`: "is handed to the program once while no window is connected, and named as told to a window that connects later, though its hold goes and comes again meanwhile" holds that the daemon tells a merge left to the person | `trail/rounds/round-2.md`, *What matched* on a merge left to the person | `T test/daemon-notices-merge.test.ts` with each of the stand-in's first four `pr view` made to take 4 s, and the same with `listsWaitMs: 60_000` beside `prPollMs` at `test/daemon-notices-merge.test.ts:38` | does not hold on a slow machine: the first run timed out after 30 s at the wait for the program's run (`:72`), and the second passed. `readAgain` at `:40` is to end the daemon's first whole read, and is answered at the product's bound of 5 s whether or not it ended. The window then leaves at `:70` and the refusal comes at `:71` within that read, which is told by none |
 
 ## The change against the issue
 
@@ -22,14 +25,19 @@ In the tables below, a command ran in `apps/desktop` of a clone of the branch at
 | A click opens the app at the work item's view | `apps/desktop/src/main/notice-click.ts`, `apps/desktop/src/renderer/view/notice-opens.ts` | holds in the tree. macOS's own hand of the click is Q1's |
 | A person who muted the work item's notifications gets none | `apps/desktop/src/shared/notices.ts`, each kind of a work item | holds |
 | `## Removes`: the window's own module of the notifications, and its call for each kind | `git grep` for `view/notifications`, `view/came-back` and `view/inspection-apart` in `apps/desktop`, `docs` and `scripts`, and `apps/desktop/src/renderer/renderer.ts#takeLists` | holds: none stands |
+| `8120f150e`: `changelog.md:3`, `:5` and `:14`, the sentences that changed | `apps/desktop/src/daemon/daemon-clients.ts`, `busy` and `checkIdle`, and `apps/desktop/src/daemon/pull-request-watch.ts`, `watches` and `owesMerge` | holds: a session that works or waits, a pane alive and a chain that goes on keep the daemon, checks and an owed merge do not, and the next daemon's watch reads both from its start |
+| `8120f150e`: the merge of the base | `git merge-tree --write-tree` of its two parents | holds: the merge's tree is git's own |
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `user-flow.md:12` | "You quit it" leads to "Its background work goes on" alone. The daemon ends a minute after the quit where no pane, no agent and no chain keeps it, and nothing is told from then on |
+No note.
 
 ```aicd
 target: 8b0f375c73dbdc49c4efc440c30e557200c04163 against 05e52483c4434a0b04386fdc361f7d1ae0b7daf3
 Verdict: withheld reason: (1) the release note, `changelog.md:5`, says that what the window would have told a person of is told after they quit Owlery, a merge GitHub did not make among it, and `changelog.md:3` names a failed check and a merged pull request; at HEAD the daemon ends 60 s after the quit where no pane, no agent and no chain keeps it (`apps/desktop/src/daemon/daemon-clients.ts#ClientsSubject.busy` and `checkIdle`), also while a pull request's checks run or a delegated merge waits, so none of these is told then, and it reads no draft release while no client is connected (`apps/desktop/src/daemon/daemon-drafts.ts`), and the note names neither limit; (2) the crafter's claim in round 1 finding 2 that the case "is not told again where the window read the lists again and then left" holds the call does not hold, since the case acts before the watch's turn has ended (`apps/desktop/test/daemon-notices-run.test.ts:226` to `:228`): it failed on the unchanged file under load, and again with a `gh` that answers one pull request 0.5 s later
+```
+
+```aicd
+target: 8120f150e44ea9099c016005353985a75883bfdb against fc2890d8a1d418f678ae67f723b1e73880e5a4b0
+Verdict: withheld reason: round 2's claim that a case holds that a merge left to the person is told by the daemon does not hold on a slow machine: the first case of `apps/desktop/test/daemon-notices-merge.test.ts` acts before the daemon's first whole read has ended, since `readAgain` at `:40` is answered at the product's bound of 5 s (`listsWaitMs`), under the suite's own 30 s, and the window leaves at `:70`; with the first four reads of `gh` at 4 s each it timed out at `:72`, and with `listsWaitMs: 60_000` at `:38` it passed at the same speed
 ```
