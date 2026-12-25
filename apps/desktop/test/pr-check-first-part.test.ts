@@ -119,7 +119,7 @@ describe("the reason for the title's prefix in the plan", () => {
     expect(without.exit, without.output).toBe(0);
     const other = `| 2026-12-25 | The title's prefix: \`fix:\` | ${PREFIX} | the roadmap |`;
     const fenced = ["```", ROW, "```"].join("\n");
-    for (const text of [plan(other), plan(other, "", fenced), `${plan(other)}\n## Later\n\n| Judgment |\n|---|\n| ${PREFIX} |\n`, "# Plan: x\n"]) {
+    for (const text of [plan(other), plan(other, "", fenced), `${plan(other)}\n## Later\n\n| Date | Judgment |\n|---|---|\n| 2026-12-25 | ${PREFIX} |\n`, "# Plan: x\n"]) {
       const ran = checked(made, { "frame/plan.md": text });
       expect(ran.said("frame/plan.md"), text).toEqual([expect.stringContaining(`holds no row under \`## Judgments of the run\` whose \`Judgment\` cell opens with \`${PREFIX}\``)]);
       expect(ran.said("frame/plan.md")[0]).toMatch(RELEASES);
