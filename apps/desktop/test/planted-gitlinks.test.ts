@@ -162,7 +162,9 @@ describe("the record of what stood before a stage", () => {
     w.plants("own");
     const of = await keeps(w.repo, run);
     w.plants("x");
-    dropsStood(undefined, 1);
+    // Another process holds none of this one's records: a run folder that holds none has this one forget them.
+    loadsStood(runFolder(), [of]);
+    expect(await whyNoGit(w.repo)).toBeNull();
     loadsStood(run, [of]);
     const says = await whyStartStops(run, of, true);
     expect(says).toContain("The stage that Owlery's end cut ended with `x` in the worktree");

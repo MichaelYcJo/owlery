@@ -9,9 +9,10 @@
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadsStood } from "../src/daemon/planted-gitlinks-kept";
 import { fixes, type CrafterWork } from "./chain-roles";
 import type { Cleanups } from "./chain-work-item";
-import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
+import { CUTS, type Cut, cutStages, ended, readsKept, under } from "./cut-stages";
 import { changed } from "./hand-git-cases";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
@@ -58,7 +59,8 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
       "stopped",
       `${NAMED}\`${join(realpathSync(worktree), "vendor", "x", ".git")}\`. Git run in the worktree runs what its settings name, so run no git there, in a terminal or an editor, until it is gone. Delete it, and then commit that where git tracks it; or, where you made it, commit it or have git ignore it. Then continue the chain, and Owlery asks about it no second time.`,
     ]);
-    expect([under(worktree, SUBJECT), made.ran(), standsIn(runDir)]).toEqual([[], false, true]);
+    // The commit waits, and counts as refused by nobody, so a hook that refuses it later has its first refusal.
+    expect([under(worktree, SUBJECT), readsKept(runDir).refused, made.ran(), standsIn(runDir)]).toEqual([[], null, false, true]);
     rmSync(join(worktree, "vendor"), { recursive: true });
     git(worktree, "update-index", "--force-remove", "vendor/x");
     git(worktree, "commit", "--quiet", "-m", "chore: no library");
@@ -121,6 +123,8 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     await expect.poll(() => closes !== undefined).toBe(true);
     await closes;
     expect(standsIn(on.runDir)).toBe(true);
+    // The next daemon is another process, which holds none of this one's records: a run folder that holds none has this one forget them.
+    loadsStood(join(on.made.base, "no-run-folder"), [on.item]);
     const next = await on.next();
     const chain = await next.c.until(() => {
       const now = next.c.workItem(1)?.chain;
