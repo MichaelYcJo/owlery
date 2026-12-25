@@ -6,7 +6,8 @@
 unverified: 1
 item: T2 and the issue's Done when up to the merge, with a real session: `pnpm --filter @owlery/desktop run role:run:run-files`, whose second case closes the daemon while a real build works after it wrote `.vscode/tasks.json`, finishes the phases by a commit, starts a second daemon and reads that the decision's commit stands when round 1 is listed; its first case holds that a stage nothing cut is marked as before
 answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; the run's bound is 45 minutes, as `frame/plan.md` *Phases* states it
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `e9ea6c35346b23e50445dda4a23bd4a16e68d8a5`: exit 0, both cases passed in 209 s with real sessions. In the second the daemon closed while the build worked after it wrote `.vscode/tasks.json`, and the commit of the decision that names it stood when the next daemon listed round 1
 ```
 
 ```aicd
