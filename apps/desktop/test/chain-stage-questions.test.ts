@@ -166,6 +166,38 @@ describe("the questions a stage's answer asks", () => {
     expect(status(worktree)).toEqual([]);
   });
 
+  it("reach the next build of the phase with their rulings, and stop the chain with a sentence that names them where that build leaves no phase record and asks them alone again, whose question on other grounds is ruled on first at the next start (Q21)", async () => {
+    const said = [ASKS, askBlock({ asks: STORE, grounds: "The frame names none." }), askBlock({ asks: STORE, grounds: "The ruling names no path." }), `${askBlock({ asks: STORE, grounds: "The frame names none." })}\n${askBlock({ asks: TITLE, grounds: "None." })}`];
+    let built = 0;
+    const orchestrator = (prompt: string): string => (given(prompt).includes(FLAG) ? `${rulingBlock(1, "chosen", "The kept file.", "It is there.")}\n${rulingBlock(2, "step", null, "The flag is a service's.", { does: "Read the flag's page.", how: "Open it." })}` : judges(prompt));
+    const { adapter, started } = noted(roles({ proofer: clean, orchestrator, crafter: (cwd, prompt) => said[(built += 1) - 1] ?? builds(cwd, prompt) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id, worktree } = workItems[0]!;
+    framedForBuild(workItems[0]!, planOf([""]));
+    const says = `The build of phase 1 failed: it left no phase record and asked again what the orchestrator ruled on already: "${STORE}". The rulings stand in ${directoryOf(worktree)}/decisions.md.`;
+    const stopped = async (stages: number) => {
+      expect(await c.startChain(id)).toBe("done");
+      const chain = await c.until(() => {
+        const now = c.workItem(id)?.chain;
+        return now && now.state !== "running" && now.stages.length >= stages ? now : undefined;
+      });
+      return [chain.says, stagesOf(chain).slice(-3).map(([kind, , state]) => `${String(kind)} ${String(state)}`)];
+    };
+    expect(await stopped(3)).toEqual([says, ["build finished", "ruling finished", "build failed"]]);
+    const prompts = (): string[] => started.filter(({ role }) => role?.role === "crafter").map(({ prompt }) => prompt);
+    expect(prompts()[0]).not.toContain("asked these questions");
+    expect(prompts()[1]).toContain(`\n- "${STORE}" Ruled in decision 3, "The kept file."\n- "${FLAG}" Ruled in step 4, left for the person, "Read the flag's page."\n`);
+    expect(questionsAt(worktree)).toHaveLength(2);
+    // On other grounds the repeat is another question, which the stop leaves in the record with no ruling.
+    expect((await stopped(4))[0]).toBe(says);
+    expect([questionsAt(worktree).length, ruled(worktree).length, status(worktree)]).toEqual([3, 2, []]);
+    // A question in other words beside a repeated one is no repeat, so the chain goes on to its end.
+    expect(await c.startChain(id)).toBe("done");
+    const chain = await ended(c);
+    expect(stagesOf(chain).slice(4, 9).map(([kind, , state]) => `${String(kind)} ${String(state)}`), chain.says).toEqual(["ruling finished", "build finished", "ruling finished", "build finished", "round finished"]);
+    expect(questionsAt(worktree).map(([, words]) => words)).toEqual([STORE, FLAG, STORE, TITLE]);
+  });
+
   it("get their ruling at the chain's next run where the stage failed after its commit stood, as a second pass that left a finding open, and no second pass of it runs before (Q10)", async () => {
     let passes = 0;
     const crafter = (): string => ((passes += 1) === 1 ? askBlock({ asks: STORE, grounds: "None." }) : askBlock({ asks: FLAG, grounds: "None." }));

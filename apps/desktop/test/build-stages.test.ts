@@ -20,7 +20,8 @@ import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
-import { withDecision } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, withDecision, withReversal, withStageQuestion } from "../src/daemon/decision-record-text";
+import { stageRulingGrounds } from "../src/daemon/chain/stage-questions";
 import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
@@ -89,6 +90,17 @@ describe("the build stage (#54)", () => {
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "chore: record phase 1 of the build"]);
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${part.slice(0, 8)}\``]));
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("gives the next build of a phase each question an earlier build of it asked that has its ruling, with what the person said where they reversed it, and none that has no ruling or that another phase asked (Q21 of #1969)", async () => {
+    const { a, place, given, step, base } = await codedBeforeItsRecord();
+    const ask = (asks: string, number: number): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number }, options: [], default: null });
+    const rules = (text: string, id: number, decided: string): string => withDecision(text, { kind: "chosen", decided, grounds: stageRulingGrounds(id, "It is the easiest to undo."), by: "orchestrator" });
+    const asked = [ask("Which greeting?", 1), ask("Which end?", 1), ask("Which file?", 2), ask("Which page?", 1)].reduce(withStageQuestion, "");
+    write(a.worktree, `${DIRECTORY}/decisions.md`, withReversal(rules(rules(rules(asked, 1, "Hello."), 2, "A full stop."), 3, "The kept one."), 6, "End it with a mark."));
+    const next: Standing = { ...given, head: commitAll(a.worktree, "chore: record the orchestrator's judgment during the build of phase 1") };
+    const { shown } = await buildStage(place, next, step, baseAt(base), NO_LISTING);
+    expect(shown.split("\n").filter((line) => line.includes(" Ruled in "))).toEqual(['- "Which greeting?" Ruled in decision 5, "Hello."', '- "Which end?" Ruled in decision 6, "A full stop.", which the person reversed: "End it with a mark."']);
   });
 
   it("reads the commit of the person's change of the route in the work item's view, made between two stages of one phase, as Owlery's: the next stage is let through, its prompt names the earlier stage's commit among the phase's and not that one, and the phase's record follows that commit (row 14 of #393's User scenarios)", async () => {

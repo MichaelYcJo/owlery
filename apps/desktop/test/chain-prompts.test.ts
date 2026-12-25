@@ -272,6 +272,8 @@ describe("a stage's prompt", () => {
       ...NO_RUNS_LINES,
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
+    const ruled = buildPrompt({ ...given, ruled: [{ asks: "Which greeting?", ruling: 'decision 2, "Hello."' }] }).shown;
+    expect(ruled).toContain('\n\nAn earlier stage of this phase asked these questions and left no phase record, and the orchestrator ruled on each. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.\n- "Which greeting?" Ruled in decision 2, "Hello."\n\nAn earlier stage of this phase made these commits');
     const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], commits: [], drafts: [] }).shown;
     for (const said of ["- The phase: 1 of 1, the plan's last\n", "- The phase starts after: `main`\n", "- Earlier phase records: none, this is the first phase\n", "The worktree holds no path an earlier stage of this phase left.\n"]) expect(bare, said).toContain(said);
     for (const unsaid of ["decisions.md", "issue.md", "gaps.md", "made these commits"]) expect(bare, unsaid).not.toContain(unsaid);
