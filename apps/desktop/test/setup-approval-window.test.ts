@@ -1,17 +1,22 @@
 // layer: app
-// The person's approval of a repository's setup command (#1094) in the built
-// app, on a temporary repository whose main checkout holds a
+// A repository's setup in its settings and the "New work item" form (#1094)
+// in the built app: the person's approval of its command, and a setup of
+// their own, on a temporary repository whose main checkout holds a
 // `.worktreesetup`: the "New work item" form asks with its box clear, and a
 // creation by Return runs no command; the approval of a command the file no
 // longer holds is refused, with the new command shown and its box clear; a
 // creation with the box ticked runs the command in its worktree; and the
 // repository's settings take the approval back, give it, and refuse a
 // command that moved on, after which "Run setup again" runs the command for
-// the work item made without it. The app's login shell is `/bin/sh`, and the
+// the work item made without it. Then the settings show both files of the
+// repository and take a command and patterns of the person's own, which a new
+// worktree gets with nothing written in the main checkout. The app's login shell is `/bin/sh`, and the
 // commands write one file in the worktree, whose lines the cases read. What
-// the daemon runs on each path stands in `daemon-setup-approval.test.ts`, and
-// what the window says and sends in `view-setup-approval.test.ts`.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// the daemon runs on each path stands in `daemon-setup-approval.test.ts` and
+// `daemon-person-setup.test.ts`, and what the window says and sends in
+// `view-setup-approval.test.ts` and `view-repository-setup.test.ts`.
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { APPROVAL_MOVED } from "../src/daemon/setup-command";
@@ -23,8 +28,9 @@ import { until } from "./waits";
 
 const FIRST = "echo first >> setup-ran.txt";
 const SECOND = "echo second >> setup-ran.txt";
+const OWN = "echo own >> setup-ran.txt\necho lines >> setup-ran.txt";
 
-describe("the approval of a repository's setup command in the built app", () => {
+describe("a repository's setup in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The worktree of the work item made without the command. */
@@ -110,7 +116,7 @@ describe("the approval of a repository's setup command in the built app", () => 
     await closed("work-item-dialog");
     await until(() => (ran(worktree) === "second\n" ? true : undefined), "the command's line in the new worktree", { read: () => ran(worktree) });
     await openForm();
-    await app.until(`document.getElementById("work-item-setup").textContent === ${JSON.stringify(`Then runs: ${SECOND}`)}`, "the approved command in the form");
+    await app.until(`document.getElementById("work-item-setup").textContent === ${JSON.stringify(`Then runs the repository's setup command: ${SECOND}`)}`, "the approved command in the form");
     expect((await value<unknown[]>(ASKED))[0]).toBe(false);
     await app.click("#work-item-cancel");
     await closed("work-item-dialog");
@@ -136,5 +142,45 @@ describe("the approval of a repository's setup command in the built app", () => 
     await app.until(`${SETUP_SAYS} === ${JSON.stringify(UNAPPROVED_SAYS)}`, "the view of the work item made without the command");
     await app.click("#view-detail section.setup button");
     await until(() => (ran(without) === "first\n" ? true : undefined), "the command's line in the first worktree", { read: () => ran(without) });
+  });
+
+  it("shows both files in the settings, takes a command and patterns of the person's own there, runs that command and copies what either text names in a new worktree, and writes nothing in the main checkout (S1, S2, S3, S4)", async () => {
+    const status = (): string => execFileSync("git", ["-C", made.repo, "status", "--porcelain"], { encoding: "utf8" });
+    appendFileSync(join(made.repo, ".git", "info", "exclude"), ".env\nlocal.key\nother.key\n");
+    writeFileSync(join(made.repo, ".worktreeinclude"), ".env\n");
+    for (const name of [".env", "local.key", "other.key"]) writeFileSync(join(made.repo, name), `${name}\n`);
+    const before = status();
+    const type = (field: string, text: string): Promise<void> => value(`(() => { const field = document.getElementById(${JSON.stringify(field)}); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const FIELDS = `[document.getElementById("settings-own-command").value, document.getElementById("settings-own-patterns").value]`;
+    await openSettings();
+    await says(SHOWN, [true, FIRST, true], "the repository's command, approved");
+    expect(await value<unknown[]>(`[document.getElementById("settings-patterns-part").hidden, document.getElementById("settings-patterns-text").textContent, ...${FIELDS}]`)).toEqual([false, ".env", "", ""]);
+    await type("settings-own-command", OWN);
+    await type("settings-own-patterns", "local.key");
+    await says(SHOWN, [true, FIRST, false], "the repository's command, its box clear");
+    expect(await value<boolean>(`document.getElementById("settings-command").disabled`)).toBe(true);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    expect(status()).toBe(before);
+    const worktree = await openForm();
+    await app.until(`document.getElementById("work-item-setup").textContent === ${JSON.stringify(`Copies the ignored files the setup names from the main checkout. Then runs your setup command: ${OWN}`)}`, "the person's command in the form");
+    expect((await value<unknown[]>(ASKED))[0]).toBe(false);
+    await app.click("#work-item-create");
+    await closed("work-item-dialog");
+    await until(() => (ran(worktree) === "own\nlines\n" ? true : undefined), "both lines of the person's command in the new worktree", { read: () => ran(worktree) });
+    expect([".env", "local.key", "other.key"].map((name) => existsSync(join(worktree, name)))).toEqual([true, true, false]);
+    expect(status()).toBe(before);
+    // Once cleared, the repository's command stands again under the approval it had.
+    await openSettings();
+    await says(SHOWN, [true, FIRST, false], "the repository's command, not run");
+    expect(await value<string[]>(FIELDS)).toEqual([OWN, "local.key"]);
+    await type("settings-own-command", "");
+    await says(SHOWN, [true, FIRST, true], "the repository's command, its approval standing");
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    await openForm();
+    await app.until(`document.getElementById("work-item-setup").textContent.endsWith(${JSON.stringify(`Then runs the repository's setup command: ${FIRST}`)})`, "the repository's command in the form");
+    await app.click("#work-item-cancel");
+    await closed("work-item-dialog");
   });
 });

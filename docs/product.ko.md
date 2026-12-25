@@ -43,6 +43,9 @@ check: apps/desktop/test/daemon-panes-setup.test.ts apps/desktop/test/view-line.
 **저장소의 설정 명령은 사람이 승인한 뒤에만 돌고, 사람은 작업을 만드는 자리에서 질문을 받습니다.** `.worktreesetup`이 담은 명령이 사람이 그 저장소에 승인한 것이 아니고 사람이 거기에 자기 명령을 정하지도 않은 동안, "New work item" 양식은 그 명령을 사람이 켜기 전에는 꺼져 있는 선택지와 함께 보여 줍니다. 저장소 설정에도 같은 선택지가 있고, 사람은 거기서 승인을 거둘 수도 있습니다. 선택지를 켜고 만들면 명령을 승인하고 돌립니다. 꺼 둔 채 만들면 작업은 만들어지고 명령은 돌지 않습니다. 릴리스 대화 상자와 복원 대화 상자는 누르기 전에 그런 명령이 돌지 않는다고, 작업 화면은 그 뒤에 명령이 돌지 않았다고 말하며, 모두 저장소 설정에서 승인한다는 것을 알립니다. 승인한 뒤에 바뀐 명령은 다시 묻습니다. 파일이 더는 담고 있지 않은 명령의 승인은 거절되고, 파일이 지금 다른 명령을 담고 있으면 양식과 설정은 그 명령을 보여 줍니다.
 check: apps/desktop/test/view-setup-approval.test.ts apps/desktop/test/setup-approval-window.test.ts apps/desktop/test/daemon-setup-approval.test.ts apps/desktop/test/view-restore.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/view-facts.test.ts apps/desktop/test/daemon-person-setup.test.ts
 
+**사람은 저장소 설정에서 저장소의 것 옆에 자기 설정 명령과 복사할 파일을 정합니다.** 설정은 `.worktreesetup`이 담은 명령과 `.worktreeinclude`가 담은 패턴을 보여 주고, 두 입력 칸이 사람의 것을 담습니다. 사람의 명령은 묻지 않고 저장소의 명령 대신 돌고, 사람의 패턴은 저장소의 패턴에 더해집니다. 사람의 명령이 정해져 있는 동안 저장소의 명령은 어디에서도 돌지 않고, 바뀌어도 묻지 않으며 설정이 실패하지 않습니다. 저장소가 지금 적은 명령은 저장소 설정이 보여 줍니다. Owlery는 둘을 이 Mac에 두고 저장소에는 쓰지 않습니다.
+check: apps/desktop/test/setup-approval-window.test.ts apps/desktop/test/view-repository-setup.test.ts apps/desktop/test/daemon-person-setup.test.ts apps/desktop/test/person-setup.test.ts
+
 **에이전트가 질문하는 작업의 줄에는 그 질문과 에이전트가 내놓은 선택지가 보이고, 창은 답을 받지 않습니다.** 미리보기와 작업 화면에는 선택지마다 그것을 고르면 어떻게 되는지 에이전트가 적은 말이 함께 나옵니다. 사람은 CLI가 묻고 있는 에이전트의 칸에서 답합니다. 창은 알려 줄 뿐 대화하지 않기 때문입니다([원칙](design.ko.md#원칙)). 질문과 선택지는 에이전트의 이벤트에서 읽고, 터미널에서는 읽지 않습니다([전체 구성](architecture.ko.md#전체-구성)).
 check: apps/desktop/test/view-line.test.ts apps/desktop/test/daemon-panes-agent-state.test.ts apps/desktop/test/agent-state.test.ts
 

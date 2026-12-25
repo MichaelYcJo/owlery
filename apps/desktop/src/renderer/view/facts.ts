@@ -13,6 +13,7 @@ import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/pro
 import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Ahead, checksPassedSays, type Entry, machineWaits } from "./line";
+import { shownText } from "./shown-command";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
@@ -496,7 +497,7 @@ export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], 
 export interface SetupSection {
   /** How the command ended, or that it runs and for how long. */
   says: string;
-  /** The command the setup's record holds, without the white space at its ends, which "Run setup again" carries, or nothing where it names none. */
+  /** The command the setup's record holds, as the window shows one (`shown-command.ts#shownText`), or nothing where it names none. */
   command: string;
   /** The paths copied from the main checkout, as the daemon listed them. */
   copied: string[];
@@ -527,12 +528,12 @@ export function setupSection(workItem: WorkItem, now: number): SetupSection | nu
   const setup = workItem.setup ?? null;
   if (setup === null) return null;
   const running = setup.state === "running";
-  const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
+  const ended = setup.command === null ? "No command runs: the setup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
   const how = setup.failure ?? (setup.unapproved === true ? UNAPPROVED_SAYS : ended);
   const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
-  return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
+  return { says, command: setup.command === null ? "" : shownText(setup.command), copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }
 
 /** The tooltip of "Run setup again", which runs the command the section names and no other. */
-export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane, where you have approved it in the repository's settings. Where .worktreesetup holds another command now, none runs, and the section names the new one.";
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane, where it is your own or you have approved it in the repository's settings. Where a new worktree runs another command now, none runs, and the section names the new one.";

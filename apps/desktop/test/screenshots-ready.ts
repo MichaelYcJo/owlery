@@ -43,7 +43,7 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await pressRefresh(app);
   await open();
   // A base in the menu besides the default branch comes with the plan alone. The rest is what the lists already say at the first frame.
-  await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(SETUP_FILES[".worktreesetup"].trim())} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
+  await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(`The repository's setup command: ${SETUP_FILES[".worktreesetup"].trim()}`)} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
 }
 
 /** The leave of the view `machine`, after its own: keeping turned off for the scene's repository and the approval of its command taken back, once the daemon lists no heavy command at the place `ready`. */

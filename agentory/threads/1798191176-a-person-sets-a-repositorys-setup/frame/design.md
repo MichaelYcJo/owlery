@@ -15,6 +15,7 @@ In:
 3. What a new worktree's setup is, from the two files and the person's setup, is a subject of its own and stands in `apps/desktop/src/daemon/person-setup.ts`. Whether a command may run stays the subject of `apps/desktop/src/daemon/setup-command.ts`.
 4. The keeper of a ready worktree follows the person's setup: a Save that changes it makes the ready worktree again, and a repository whose setup is the person's alone can keep one. Row S6.
 5. The repository's settings show the repository's command and patterns and edit the person's. What that part says and sends is a subject of its own and stands in `apps/desktop/src/renderer/view/repository-setup.ts`. While the person's command stands, the box that approves the repository's command takes no press. Rows S3 and S4.
+6. Wherever the window shows a setup's command, for an approval or as one that runs, and wherever it shows the patterns of a setup, each character that a person cannot see, or that turns the order of the text, stands as a visible sign of its code. A line break and a tab stay as they are, so a command of several lines reads as several. The places are the "New work item" form, a repository's settings, the release dialog, the restore dialog and a work item's "Setup" section. What the window sends, and what an approval keeps, is still the text as the file or the person has it. The two fields that edit the person's setup hold their text as it stands, and the settings show the signs under them. How a setup's text is shown is a subject of its own and stands in `apps/desktop/src/renderer/view/shown-command.ts`. Row S11.
 
 Out:
 
@@ -43,6 +44,7 @@ Out:
 | S8 earlier builds | A `repositories.json` an earlier build wrote reads as no person's setup. A daemon of an earlier build keeps the field and runs nothing of it, so the repository's command stands there under that build's own rule. Against a daemon that sends no `setupOwn`, the window draws no part of *Scope* item 5 and leaves the rest of the settings as it is. A window of an earlier build shows the person's command as one that runs and can create with it | cases of the layers `logic` and `daemon` |
 | S9 two clients, and a daemon that stops | A Save of the person's setup reaches every client with the daemon's lists, and is written to the store before it is answered, so the next daemon runs it | a case of the layer `daemon` with two clients and a restart |
 | S10 the repository is removed | A repository that is removed and added again holds no person's setup | a case of the layer `daemon` |
+| S11 a character a person cannot see | Given a setup's command that holds a control character other than a line break or a tab, a mark that turns the text's order, a character of no width, a space other than the plain one, or another character a page draws as nothing. Each place of *Scope* item 6 shows the sign of its code in its place, at the ends of the text too, and shows every other character as it is, its line breaks and tabs among them. An approval, a creation and each other message carry the text itself. Under a field of the person's setup whose text holds such a character, the settings show that text with its signs | cases of the layer `logic` |
 
 ## User flow
 
@@ -181,12 +183,12 @@ Each name below that this work does not add, such as `setupCommandFrom`, `setupA
   file: docs/design.md
   section: Components and their states
   from: Under it stands the command `.worktreesetup` holds, as the daemon's plan read it, in the fixed-width face at `--size-caption` in `--ink-muted`, as the "New work item" form shows a setup's command, and nothing where it holds none.
-  to: Under it stands the command a new worktree runs, as the daemon's plan read it, in the fixed-width face at `--size-caption` in `--ink-muted`, as the "New work item" form shows a setup's command, and nothing where there is none.
+  to: Under it stands the command a new worktree runs, as the daemon's plan read it, after whether it is the person's or the repository's, in the fixed-width face at `--size-caption` in `--ink-muted`, as the "New work item" form shows a setup's command, and nothing where there is none.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 그 아래 데몬의 계획이 읽은 `.worktreesetup`의 명령이, "New work item" 양식이
-  to: 그 아래 데몬의 계획이 읽은, 새 worktree가 돌릴 명령이, "New work item" 양식이
+  to: 그 아래 데몬의 계획이 읽은, 새 worktree가 돌릴 명령이, 그것이 사람의 것인지 저장소의 것인지를 앞에 두고, "New work item" 양식이
 - change
   file: docs/design.md
   section: Components and their states
@@ -240,11 +242,29 @@ Each name below that this work does not add, such as `setupCommandFrom`, `setupA
 - add
   file: docs/design.md
   section: Components and their states
-  to: | The setup of your own of a repository's settings | After the repository's setup command, or in its place where none is drawn: the patterns `.worktreeinclude` holds, in the fixed-width face at `--size-caption` in `--ink-muted`, where it holds any; then two fields of several lines in the form of a field, "Your setup command", holding the person's command, and "Your files to copy", holding the person's patterns, one a line. Under each, in the place and the form of a field's hint, one sentence says what it does: that the command runs in new worktrees in place of the repository's, and that the patterns, in the syntax of `.gitignore`, add to the repository's; the second also says that Owlery keeps both on this Mac and writes neither into the repository. The part is not drawn against a daemon of an earlier build. | — | — | — | The ring. | — |
+  to: | The setup of your own of a repository's settings | After the repository's setup command, or in its place where none is drawn: the caption "Files the repository names to copy" over the patterns `.worktreeinclude` holds, in the fixed-width face at `--size-caption` in `--ink-muted`, where it holds any; then two fields of several lines in the form of a field, "Your setup command", holding the person's command, and "Your files to copy", holding the person's patterns, one a line. Under each, in the place and the form of a field's hint, one sentence says what it does: that the command runs in new worktrees in place of the repository's, and that the patterns, in the syntax of `.gitignore`, add to the repository's; the second also says that Owlery keeps both on this Mac and writes neither into the repository. Where a field holds a character that *A setup's text* below shows as a sign, the field's text stands again under its sentence, with the signs. The part is not drawn against a daemon of an earlier build. | — | — | — | The ring. | — |
 - add
   file: docs/design.ko.md
   section: 부분과 그 상태
-  to: | 저장소 설정의 내 설정 | 저장소 설정 명령 다음에, 그것이 그려지지 않으면 그 자리에 섭니다. `.worktreeinclude`가 패턴을 담고 있으면 그 패턴이 고정폭 글꼴, `--size-caption`, `--ink-muted`로 서고, 이어서 입력 칸 형태의 여러 줄 입력 칸 둘이 섭니다. "Your setup command"는 사람의 명령을, "Your files to copy"는 사람의 패턴을 한 줄에 하나씩 담습니다. 각 칸 아래, 입력 칸 힌트의 자리와 형태로, 한 문장이 그 칸이 하는 일을 말합니다. 명령은 새 worktree에서 저장소의 명령 대신 돌고, 패턴은 `.gitignore` 문법으로 적어 저장소의 패턴에 더해집니다. 둘째 문장은 Owlery가 둘을 이 Mac에 두고 저장소에는 쓰지 않는다는 것도 말합니다. 이전 빌드의 데몬 앞에서는 이 부분이 그려지지 않습니다. | — | — | — | 고리입니다. | — |
+  to: | 저장소 설정의 내 설정 | 저장소 설정 명령 다음에, 그것이 그려지지 않으면 그 자리에 섭니다. `.worktreeinclude`가 패턴을 담고 있으면 "Files the repository names to copy"라는 글 아래 그 패턴이 고정폭 글꼴, `--size-caption`, `--ink-muted`로 서고, 이어서 입력 칸 형태의 여러 줄 입력 칸 둘이 섭니다. "Your setup command"는 사람의 명령을, "Your files to copy"는 사람의 패턴을 한 줄에 하나씩 담습니다. 각 칸 아래, 입력 칸 힌트의 자리와 형태로, 한 문장이 그 칸이 하는 일을 말합니다. 명령은 새 worktree에서 저장소의 명령 대신 돌고, 패턴은 `.gitignore` 문법으로 적어 저장소의 패턴에 더해집니다. 둘째 문장은 Owlery가 둘을 이 Mac에 두고 저장소에는 쓰지 않는다는 것도 말합니다. 칸이 아래의 "설정의 글"이 기호로 보여 주는 문자를 담고 있으면, 칸의 글이 기호와 함께 그 문장 아래에 다시 섭니다. 이전 빌드의 데몬 앞에서는 이 부분이 그려지지 않습니다. | — | — | — | 고리입니다. | — |
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: and where a command stands, "Then runs:" follows it, or,
+  to: and where a command stands, "Then runs your setup command:" or "Then runs the repository's setup command:" follows it, as the command is the person's or the repository's, or,
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 명령이 있으면 그 뒤에 "Then runs:"가 따릅니다.
+  to: 명령이 있으면 그것이 사람의 것인지 저장소의 것인지에 따라 "Then runs your setup command:"나 "Then runs the repository's setup command:"가 그 뒤에 따릅니다.
+- add
+  file: docs/design.md
+  section: Components and their states
+  to: | A setup's text | A setup's command, and the patterns a repository names, wherever the window shows them: whole, without the spaces, tabs and line breaks at their ends, with their line breaks and tabs as they are. Each other character that a person cannot see, or that turns the order of the text, stands as its code between angle brackets, as `⟨U+202E⟩`. What the window sends, and what an approval keeps, is the text itself. | — | — | — | — | — |
+- add
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  to: | 설정의 글 | 창이 설정의 명령과 저장소가 적은 패턴을 보여 주는 모든 자리의 형태입니다. 글 전체가 양 끝의 빈칸과 탭과 줄바꿈 없이 서고, 글 안의 줄바꿈과 탭은 그대로 섭니다. 그 밖에 사람이 볼 수 없거나 글의 순서를 뒤집는 문자는 `⟨U+202E⟩`처럼 꺾쇠 안의 코드로 섭니다. 창이 보내는 것과 승인이 담는 것은 글 그 자체입니다. | — | — | — | — | — |
 
 ## Statements of a rewritten fact
 

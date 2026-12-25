@@ -205,7 +205,7 @@ describe("the menus in the built app", () => {
     await dialogClosed("settings-dialog");
   });
 
-  it("keeps a worktree ready from a repository's settings: the row shows the command .worktreesetup holds, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, a Save with the box cleared turns keeping off and removes the ready worktree, and the dialog opened where keeping is on stands ticked, whatever the box was left at", async () => {
+  it("keeps a worktree ready from a repository's settings: the row shows the command a new worktree runs and whose it is, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, a Save with the box cleared turns keeping off and removes the ready worktree, and the dialog opened where keeping is on stands ticked, whatever the box was left at", async () => {
     // The receiver is the app's login shell here and never ends, so the ready worktree's setup runs while the case reads it.
     writeFileSync(join(second.repo, ".worktreesetup"), "make setup\n");
     // The keeper keeps a worktree ready only for a command the person approved.
@@ -214,7 +214,7 @@ describe("the menus in the built app", () => {
     const state = (checked: boolean): string => `document.getElementById("settings-ready").checked === ${String(checked)} && /^(Waiting to be set up|Being set up), for /.test(document.getElementById("settings-ready-says").textContent)`;
     try {
       await openSettings();
-      await app.until(`document.getElementById("settings-ready-command").textContent === "make setup"`, "the command under the box");
+      await app.until(`document.getElementById("settings-ready-command").textContent === "The repository's setup command: make setup"`, "the command under the box");
       expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
       await app.click("#settings-ready");
       await app.click("#settings-submit");

@@ -476,7 +476,7 @@ describe("setupSection", () => {
     // A command the file held in place of the one shown did not run, and is the one the section names now.
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: "The setup's command changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup's command changed after the setup was shown, so no command ran.", command: "make" });
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ command: "" });
-    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane, where you have approved it in the repository's settings. Where .worktreesetup holds another command now, none runs, and the section names the new one.");
+    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane, where it is your own or you have approved it in the repository's settings. Where a new worktree runs another command now, none runs, and the section names the new one.");
   });
 
   it("says how the command ended, and offers to run the setup again", () => {
@@ -484,7 +484,7 @@ describe("setupSection", () => {
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ says: "The command ended with code 3.", runAgain: true });
     // Where the daemon says why, that sentence stands in place of the code.
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 0, failure: "The setup pane ended before its command did.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup pane ended before its command did.", runAgain: true });
-    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: .worktreesetup names none.", runAgain: true });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: the setup names none.", runAgain: true });
   });
 
   it("says of a command the person had not approved that it did not run and how it runs later, names it, and offers to run the setup again", () => {
