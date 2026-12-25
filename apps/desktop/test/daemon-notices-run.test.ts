@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { CASE_MS } from "../scripts/state-bound.mjs";
 import { ROUTING_TRAILER, commentsPassSubject, commentsSubject } from "../src/daemon/chain/record-names";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import type { DaemonOptions } from "../src/daemon/daemon";
@@ -92,7 +93,8 @@ async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}
   cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
   const program = noticeStandIn(folder, then);
   // The stand-in for `gh` lists no check until the case sets one, so the daemon's first turn finds none that failed.
-  const s = await standing(cleanups, titles, { world: from, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: GATHER, noticeApartMs: 0, notifier: program.notifier, ...options });
+  // A `readLists` is answered once the turn it asked for has ended, and never at its bound, which is past the case's own wait for the answer.
+  const s = await standing(cleanups, titles, { world: from, listsWaitMs: CASE_MS, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: GATHER, noticeApartMs: 0, notifier: program.notifier, ...options });
   const at = head(s.workItems[0]!.worktree);
   /** The checks GitHub lists from now on, whichever pull request is asked for. */
   const checks = (...list: Check[]): void => answer(list);
@@ -105,14 +107,16 @@ async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}
   /** The state of each work item's checks, as the store holds it after the watch's last read. */
   const stored = (): (PullRequest["checks"] | undefined)[] => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest?.checks);
   const read = (state: PullRequest["checks"]) => until(() => (stored().every((each) => each === state) ? true : undefined), `the daemon's read of the checks as ${state}`);
-  /** Has a check fail on the pull requests of `TWO` with GitHub's answer for one of them held, and gives the title of the one the daemon stored so and that of the other. The hello of a client that is no window has the daemon read both in one turn, and it sends no list of either before the release. */
-  const oneFailed = async (): Promise<[failed: string, other: string]> => {
+  /** Has a check fail on the pull requests of `TWO` with GitHub's answer for one of them held, and gives the title of the one the daemon stored so and that of the other. The hello of a client that is no window has the daemon read both in one turn, and it sends no list of either before the release. No turn of the daemon at `url` may be about to call `gh` as the case asks this: a turn with one call before the answer and one after it would read no failure, and hold. */
+  const oneFailed = async (url = s.url): Promise<[failed: string, other: string]> => {
     answer([["build", "FAILURE"]], true);
-    await noWindow(s.url);
+    await noWindow(url);
     const at = await until(() => (stored().includes("failed") ? { failed: stored().indexOf("failed") } : undefined), "the read of the pull request that is not held");
     return [TWO[at.failed]!, TWO[1 - at.failed]!];
   };
-  return { ...s, folder, program, checks, read, oneFailed };
+  /** How many reads of a pull request the stand-in for `gh` has counted. */
+  const views = (): number => s.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+  return { ...s, folder, program, checks, read, views, oneFailed };
 }
 
 /** Has the window read the lists again, so the daemon's first whole read has ended. */
@@ -221,14 +225,24 @@ describe("what happens while no window is connected (#1266)", () => {
     });
 
     it("is not told again where the window read the lists again and then left", async () => {
-      const s = await stood(twoWorks, { ...ASKED, listsWaitMs: 100 }, undefined, TWO);
+      const s = await stood(twoWorks, ASKED, undefined, TWO);
       s.checks(["build", null]);
-      await readAgain(s.c);
-      await s.read("pending");
-      const [failed, other] = await s.oneFailed();
-      await readAgain(s.c, 2);
-      expect(s.c.workItem(TWO.indexOf(failed) + 1)?.pullRequest?.checks).toBe("failed");
       await leaves(s.c);
+      await s.d.close();
+      const before = s.views();
+      /** Waits until the turn of this number has asked for both pull requests, so what the case sets then is for the turns after it. */
+      const turn = (number: number) => until(() => (s.views() >= before + 2 * number ? true : undefined), `both calls of the daemon's turn ${String(number)}`);
+      // A daemon that answers a `readLists` while a read is held, so its answer says nothing of a turn's end. Each ask below comes once the turn before it has begun, so it brings one turn more, and none follows the third.
+      const { url } = await s.start({ listsWaitMs: 100 });
+      await turn(1);
+      const window = await client(url, cleanups);
+      await turn(2);
+      await readAgain(window);
+      await turn(3);
+      const [failed, other] = await s.oneFailed(url);
+      await readAgain(window, 2);
+      expect(window.workItem(TWO.indexOf(failed) + 1)?.pullRequest?.checks).toBe("failed");
+      await leaves(window);
       s.gh.release("view");
       await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
       expect(s.program.said()).toEqual([[{ ...FAILED("build"), title: other }]]);
