@@ -14,7 +14,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `e9ea6c35
 unverified: 2
 item: that no shot changes: `pnpm --filter @owlery/desktop run screenshots`, owed because the change touches paths of its entry in `Check inputs`
 answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; no shot is expected to change, and none is committed
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run screenshots` at `72b4326d97e482dc410574a126d39235ce92b0d6`: exit 0, 210 shots of the theme `night-watch`. Each was compared by its pixels with the shot of the same view at the base `fc2890d8a`; the largest differences were opened, and they are commit hashes and the random name of a new work item's folder. No shot is committed
 ```
 
 ```aicd
@@ -28,7 +29,8 @@ state: open
 unverified: 4
 item: T2 once more, since the act that tells what a cut stage left changed after the run row 1 records: `pnpm --filter @owlery/desktop run role:run:run-files`, whose second case has a real session cut and the next daemon record the decision before round 1
 answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; the run's bound is 45 minutes, as `frame/plan.md` *Phases* states it
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `72b4326d97e482dc410574a126d39235ce92b0d6`: exit 0, both cases passed in 200 s with real sessions
 ```
 
 ## Not done
