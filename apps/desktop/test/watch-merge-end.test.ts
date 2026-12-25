@@ -81,6 +81,7 @@ describe("the end of the watch's merge (#1641)", () => {
   it("drops the hold at a person's press whose own read finds the pull request at another head, which that press refuses to merge (M16)", async () => {
     const w = await alone(["refuse-1", REFUSAL]);
     await heldAs(w, `${DID_NOT} ${WATCH_ASKS_AGAIN}`);
+    await readAgain(w, 7);
     w.gh.set("head-1", "b".repeat(40));
     const answer = await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
     expect(answer).toMatchObject({ type: "error", message: expect.stringContaining("The head of pull request #1 on GitHub is bbbbbbb") as string });

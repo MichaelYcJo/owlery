@@ -602,9 +602,9 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.chain(w.first.id, "rested");
     // The first's failed check frees the turn, which the second takes with its bring-up and keeps while its own check runs.
     w.gh.set("failing-1");
-    w.gh.set("pending-2");
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.until(() => w.merged(w.second));
+    w.gh.set("pending-2");
     await w.c.chain(w.second.id, "rested");
     const brought = head(w.second.worktree);
     w.c.send({ type: "readLists", requestId: 8 });
