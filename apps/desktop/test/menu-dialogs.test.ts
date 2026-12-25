@@ -69,6 +69,7 @@ import {
   typeOver,
   value,
 } from "./menus-app";
+import { approveInApp } from "./approve-in-app";
 import { commitFile, git } from "./repositories";
 import { CASE_MS, until } from "./waits";
 
@@ -207,6 +208,8 @@ describe("the menus in the built app", () => {
   it("keeps a worktree ready from a repository's settings: the row shows the command .worktreesetup holds, a Save with the box ticked turns keeping on and the dialog opened again says the ready worktree's state, the open dialog follows the daemon's lists and keeps the box as the person left it, a Save with the box cleared turns keeping off and removes the ready worktree, and the dialog opened where keeping is on stands ticked, whatever the box was left at", async () => {
     // The receiver is the app's login shell here and never ends, so the ready worktree's setup runs while the case reads it.
     writeFileSync(join(second.repo, ".worktreesetup"), "make setup\n");
+    // The keeper keeps a worktree ready only for a command the person approved.
+    await approveInApp(app.userData, 2, "make setup\n");
     const box = `[document.getElementById("settings-ready-field").hidden, document.getElementById("settings-ready").checked, document.getElementById("settings-ready").disabled, document.getElementById("settings-ready-says").textContent]`;
     const state = (checked: boolean): string => `document.getElementById("settings-ready").checked === ${String(checked)} && /^(Waiting to be set up|Being set up), for /.test(document.getElementById("settings-ready-says").textContent)`;
     try {

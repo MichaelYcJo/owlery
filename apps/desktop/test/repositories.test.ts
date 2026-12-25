@@ -112,6 +112,15 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, setup: null });
   });
 
+  it("reads back a setup that ran no command for want of an approval, its mark kept (#1094)", () => {
+    const dir = runDir();
+    const setup: WorktreeSetup = { ...SETUP, failedCopies: [], paneId: null, state: "succeeded", exitCode: null, unapproved: true };
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    store.setWorkItem(item.id, { setup });
+    expect(new RepositoryStore(dir).workItems()[0]?.item.setup).toEqual(setup);
+  });
+
   it("keeps the size of a work item's worktree in kilobytes with the time it was measured, writes it, and reads a work item written before sizes were kept with none (scenario 13)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
@@ -501,6 +510,23 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repository(1)?.personMerges).toBeNull();
     for (const wrong of [[], ["main", ""], ["main", 3], "main"]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, personMerges: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
+  it("keeps the setup command the person approved for a repository, whole and with that repository alone, writes no field once it is taken back, reads a repository written before approvals as holding none, and refuses a file whose approval is no text (#1094)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    store.addRepository("/r/docs");
+    expect([store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install" })]).toEqual([true, false, true]);
+    // A field that is not given leaves the approval as it is.
+    store.setRepository(1, { name: "The project" });
+    expect(new RepositoryStore(dir).repositories().map(({ setupApproved }) => setupApproved)).toEqual(["pnpm install", undefined]);
+    expect([store.setRepository(1, { setupApproved: null }), store.setRepository(1, { setupApproved: null })]).toEqual([true, false]);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("setupApproved");
+    for (const wrong of [7, true, null, ["pnpm install"]]) {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupApproved: wrong }] }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
   });

@@ -24,6 +24,8 @@ describe("the restore dialog", () => {
     expect(restoreDialog({ ...PLAN, includes: true, setupCommand: null })).toMatchObject({ setupSays: "Copies the ignored files .worktreeinclude names from the main checkout.", setupCommand: null });
     expect(restoreDialog({ ...PLAN, includes: true })).toMatchObject({ setupSays: "Copies the ignored files .worktreeinclude names from the main checkout. Then runs:", setupCommand: "pnpm install" });
     expect(restoreDialog({ ...PLAN, setupCommand: null })).toMatchObject({ setupSays: null, setupCommand: null });
+    expect(restoreDialog({ ...PLAN, setupCommandFrom: "unapproved" })).toMatchObject({ setupSays: "This command does not run, since you have not approved it. The repository's settings approve it:", setupCommand: "pnpm install", enabled: true });
+    expect(restoreDialog({ ...PLAN, setupCommandFrom: "approved" })).toMatchObject({ setupSays: "Then runs:" });
     expect(restoreDialog({ ...PLAN, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 } }).puts).toBe("Puts back no file: the archive kept none, and the branch holds the work.");
   });
 

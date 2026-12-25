@@ -687,7 +687,7 @@ describe("the new work item form in the built app", () => {
       const SAYS = `document.querySelector("#view-detail .setup .setup-says")?.textContent`;
       const COMMAND = `document.querySelector("#view-detail .setup .setup-command")?.textContent`;
       const RUN_AGAIN = `(document.querySelector("#view-detail .setup button")?.textContent ?? null)`;
-      const SETUP_LINE = `document.getElementById("work-item-setup").textContent === "Copies the ignored files .worktreeinclude names from the main checkout. Then runs: make setup"`;
+      const SETUP_LINE = `document.getElementById("work-item-setup").textContent === "Copies the ignored files .worktreeinclude names from the main checkout." && !document.getElementById("work-item-approve-field").hidden && document.getElementById("work-item-approve-command").textContent === "make setup"`;
       const { name } = await openForm();
       await app.until(SETUP_LINE, "the setup under the name");
       // Create pressed at once after a key in the folder field, before the plan of the field's new text answers, creates nothing. The folder is set back in the same call, within the form's wait before it asks a plan, so the form asks no plan of the text with the slash, whose answer would clear the plan of the folder while Create is pressed below.
@@ -702,6 +702,8 @@ describe("the new work item form in the built app", () => {
       })()`);
       expect(pressed).toEqual(["Wait until the form shows what this folder's work item gets, its setup among it.", true]);
       await app.until(SETUP_LINE, "the setup under the name again");
+      // The command runs only as the person approves it.
+      await app.click("#work-item-approve");
       await create(name);
       await app.until(`${TABS} === "Setup, Shell"`, "the setup pane's tab before the shell's");
       await app.until(`${SAYS} === "The command has run for less than a minute." && ${COMMAND} === "Command: make setup"`, "the setup's section, naming the command");
