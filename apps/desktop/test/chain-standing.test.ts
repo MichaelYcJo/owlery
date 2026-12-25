@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, buildOwedAt, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
@@ -82,6 +82,22 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     expect(stepOwed(await read())).toEqual(owed);
     expect(owed.is).not.toBe("build");
     expect(git(worktree, "status", "--porcelain")).toBe("");
+  });
+
+  it("owes a build by `buildOwedAt` where the order owes one: with an open phase, and neither with no plan, with every phase closed nor once a round record stands (#927)", async () => {
+    const { worktree, base, read } = crafted();
+    const owes = async () => [await buildOwedAt(worktree, join(worktree, DIRECTORY), head(worktree)), stepOwed(await read()).is === "build"];
+    const planned = async (status: string) => {
+      write(worktree, `${DIRECTORY}/frame/plan.md`, planOf([status]));
+      commitAll(worktree, "chore: record the plan");
+      return owes();
+    };
+    const none = await owes();
+    const closed = await planned("`456b0af7`");
+    const open = await planned("");
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against ${base}`));
+    commitAll(worktree, "chore: record review round 1");
+    expect({ none, closed, open, rounded: await owes() }).toEqual({ none: [false, false], closed: [false, false], open: [true, true], rounded: [false, false] });
   });
 });
 
