@@ -40,7 +40,7 @@ export interface FailingCasesOptions {
   failingCases?: boolean;
   /** How long the daemon waits between two listings of the kept folders, while a client is connected; `KEPT_RUNS_EVERY_MS` of `daemon-failing-cases.ts` when absent. */
   keptRunsPollMs?: number;
-  /** The folder written `~` in a failing case's message; the home folder of the daemon's user when absent. */
+  /** The person's home: the folder written `~` in a failing case's message, and the one whose credential places a role session's commands read nothing of (`credential-places.ts`); the home folder of the daemon's user when absent. */
   homeFolder?: string;
 }
 

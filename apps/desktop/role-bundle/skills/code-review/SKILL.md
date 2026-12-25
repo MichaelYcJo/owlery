@@ -83,9 +83,14 @@ among them, the round reads that the `answerer:` of the promise's row of
 `gaps.md` `## Not verified` opens with the kind of that party, `the person`
 for a person and `a later act, phase <N>` for an act after the merge, `<N>`
 being the number of the phase whose cell gives it the run. The open row is
-no finding, since that party takes the run after the rounds. A promise the
-code does not keep, that no test holds, that only a test which cannot fail
-holds, or whose run the build owed does not show is a finding.
+no finding, since that party takes the run after the rounds. An act that
+leaves the machine, which the cell names as the person's, is no run. Its one
+record is its step of `decisions.md`, as `skills/implement/framing.md` *A
+phase is verified by its suites, and each promise by a run on the real path*
+states, and a row of `gaps.md` missing for it is no finding. In a pane, where
+no step is written, a row whose `answerer:` opens with `the person` holds it.
+A promise the code does not keep, that no test holds, that only a test which
+cannot fail holds, or whose run the build owed does not show is a finding.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an

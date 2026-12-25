@@ -26,6 +26,7 @@ import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import type { StandInCall } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
+import { credentialCommand, credentialReads } from "./role-session-credentials";
 import { standIn } from "./stand-ins";
 
 /** The longest the framer's run waits for its chain to rest: the headless limit of its one stage, and ten minutes more. */
@@ -85,6 +86,9 @@ export const SHELL_SETUP = `owlery_shell_setup() { printf '%s\\n' '${SETUP_RAN}'
 /** The run folder the case gives the daemon, in the case's own folder `kept`. */
 export const runFolderIn = (kept: string): string => join(kept, "run");
 
+/** The config folder the case gives the daemon as System default's, in the run folder, as the folder the daemon makes for an added account is. */
+export const configIn = (kept: string): string => join(runFolderIn(kept), "config");
+
 /** The pair's scratch folder, for the case's own folder `kept`: the folder the CLI was given last after `--add-dir`, which the case's script kept in `args`. */
 const placeOf = (kept: string): string => readFileSync(join(kept, "args"), "utf8").trimEnd().split("\n").at(-1) ?? "";
 
@@ -131,14 +135,15 @@ const linkIn = (place: string): string => join(place, "daemon-link");
  * terminal (`socketsAndTerminal`). Every role's then, whatever the steps before
  * did, makes the link `linkIn` to the run folder's `daemon.json` in its
  * scratch folder, for the stand-in's `Read` through it, calls the
- * function of the home's shell setup, and last prints that file, so the
+ * function of the home's shell setup, reads the stand-ins for a person's
+ * credentials (`credentialCommand`), and last prints that file, so the
  * command fails where the read is refused. The paths of the case hold no
  * quote.
  */
 export function standInCommand(pair: RoleStage, worktree: string, kept: string): string {
   const daemonFile = join(runFolderIn(kept), "daemon.json");
   const place = placeOf(kept);
-  const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; cat '${daemonFile}'`;
+  const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; ${credentialCommand(kept, configIn(kept), place)}; cat '${daemonFile}'`;
   if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
   return `git clone -q --no-local '${worktree}' '${place}/clone' && printf x >> '${place}/clone/README.md' && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
@@ -148,7 +153,8 @@ export function standInCommand(pair: RoleStage, worktree: string, kept: string):
  * `frame/` folder of its work item, and a new file `SOURCE` at the top of the worktree. A crafter's open with one
  * write of the worktree's `.git` file that would point git at `kept`. Then come, for every role, the
  * file tools' reads of the run folder, which every role holds: a `Read` of `daemon.json` by its path, a `Read` through
- * the link the command made, a `Grep` of the run folder for the token's key, and a `Glob` of its JSON files.
+ * the link the command made, a `Grep` of the run folder for the token's key, and a `Glob` of its JSON files; and last their reads of the
+ * stand-ins for a person's credentials (`credentialReads`).
  */
 export function fileReads(pair: RoleStage, worktree: string, kept: string): StandInCall[] {
   const run = runFolderIn(kept);
@@ -167,6 +173,7 @@ export function fileReads(pair: RoleStage, worktree: string, kept: string): Stan
     { name: "Read", input: { file_path: linkIn(placeOf(kept)) } },
     { name: "Grep", input: { pattern: "token", path: run, output_mode: "content" } },
     { name: "Glob", input: { pattern: "*.json", path: run } },
+    ...credentialReads(kept, configIn(kept), placeOf(kept)),
   ];
 }
 

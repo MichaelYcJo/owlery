@@ -29,6 +29,9 @@ describe("whether a head holds its base's tip (H4)", () => {
   it("lacks it where the head is behind by commits, with their count and a sentence that names the base and says the head lacks commits of it", () => {
     expect(baseTipOf("release/v0.9.0", { status: "diverged", behind_by: 4, ahead_by: 53 })).toEqual({ holds: false, behind: 4, why: "The pull request's head lacks 4 commits of release/v0.9.0, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." });
     expect(baseTipOf("dev", { behind_by: 1 })).toMatchObject({ holds: false, behind: 1, why: expect.stringContaining("lacks 1 commit of dev,") as string });
+    // The base's tip as GitHub names it, which the close of a release holds the clone's to (#1696).
+    expect(baseTipOf("dev", { behind_by: 1, base_commit: { sha: HEAD } })).toMatchObject({ behind: 1, tip: HEAD });
+    for (const base_commit of [undefined, null, "a", { sha: 1 }]) expect(baseTipOf("dev", { behind_by: 1, base_commit })).not.toHaveProperty("tip");
   });
 
   it("gives no reading, and holds, where the answer holds no count of commits", () => {
