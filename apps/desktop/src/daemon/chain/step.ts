@@ -73,7 +73,9 @@
 // those, and followed by the framer's reframe where it folds findings
 // (`gateBefore`); and what a stage's question is decided as, from the code
 // and the policy, or left to the person as a step where its answer is an
-// action that leaves the machine. An inspector's `undecided` verdict is such
+// action that leaves the machine, asked as the step `ruling` before every
+// other while the record of decisions at the head holds such a question with
+// no ruling (`stepOwed`). An inspector's `undecided` verdict is such
 // a question, which the orchestrator's ruling may also carry to the person
 // where the inspection already holds as many `undecided` verdicts as the
 // ceiling of rulings (`inspectionBefore`, `carried.ts`).
@@ -110,6 +112,7 @@ import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
 import type { Failure, FailureClose } from "../gate-failure-record";
+import type { AskingStage, StageQuestion } from "../decision-record-text";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
 import { closingRecordName } from "./record-names";
@@ -179,6 +182,8 @@ export interface Standing {
   rounds: RoundStanding[];
   /** Whether the work item's record of decisions and questions holds an `open` question. */
   openQuestion: boolean;
+  /** The questions of the work item's stages that have no ruling, in the record's order, as the record of decisions the branch's head holds gives them (`stage-questions.ts#unruledQuestions`), whichever copy of the record the other members are read from: a ruling that stands in the worktree alone is still to commit. */
+  unruledQuestions: StageQuestion[];
   /** The decisions that stand `reversed`, in the record's order. */
   reversals: Reversal[];
   /** The branch's head, whole. */
@@ -299,6 +304,8 @@ export interface CheckStanding {
 
 /** The stage a chain runs next, or the state it rests in. */
 export type Step =
+  // The orchestrator's ruling on the questions of one stage, `at`, that have no ruling, in the record's order.
+  | { is: "ruling"; at: AskingStage; asks: StageQuestion[] }
   | { is: "parked" }
   // The orchestrator's judgment of a route the person left to it. `built` is `Standing.built`, so the judgment names the head it read or that nothing is built.
   | { is: "route"; built: boolean }
@@ -385,6 +392,9 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRu
  * The step a chain owes, from what the records and git say, and from nothing
  * else: the first of these that holds decides.
  *
+ * - The record of decisions the head holds has a question of a stage with no
+ *   ruling (`Standing.unruledQuestions`): the orchestrator's ruling on the
+ *   questions of the stage that asked the first of them, and on no other's.
  * - The record holds an `open` question: the chain is parked.
  * - The routing leaves the route to the orchestrator and its block holds no
  *   judgment: the orchestrator's judgment of the route.
@@ -487,6 +497,8 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRu
  * gate and no inspection is owed.
  */
 export function stepOwed(standing: Standing): Step {
+  const [asked] = standing.unruledQuestions;
+  if (asked !== undefined) return { is: "ruling", at: asked.at, asks: standing.unruledQuestions.filter(({ at }) => at.stage === asked.at.stage && at.number === asked.at.number) };
   if (standing.openQuestion) return { is: "parked" };
   const judged = standing.left?.judged;
   if (judged === null) return { is: "route", built: standing.built };

@@ -37,9 +37,11 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
 import { cleanups, client, daemon } from "./daemon-run";
+import { hangingProgram } from "./hanging-hook";
 import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
 import { TITLE, milestone, releaseGh, viewed } from "./release-gh";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 /** The 2026-12-15 09:00 of the machine's clock the cases' daemons read. */
@@ -50,15 +52,9 @@ function environment(): Record<string, string> {
   return Object.fromEntries(Object.entries({ PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
-/**
- * A temporary repository whose `main` holds the records place with a broad gate, pushed to a
- * bare remote `origin` beside it, the stand-in for `gh` with issues 7 and 8
- * to read, and a daemon on a run folder of the case's own that keeps the
- * repository, with a client that was told what it holds. The run folder's
- * `releases.json` holds the releases `kept` gives, where it gives any.
- */
-async function releasing(more: Partial<DaemonOptions> = {}, kept: readonly Release[] = []) {
-  const made = temporaryRepository();
+/** A temporary repository whose `main` holds the records place with a broad gate, pushed to a bare remote `origin` beside it. */
+function released(name?: string) {
+  const made = temporaryRepository(name);
   cleanups.push(made.remove);
   mkdirSync(join(made.repo, "agentory"));
   writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -71,6 +67,18 @@ async function releasing(more: Partial<DaemonOptions> = {}, kept: readonly Relea
   git(made.repo, "remote", "add", "origin", remote);
   git(made.repo, "push", "--quiet", "origin", "main");
   git(made.repo, "fetch", "--quiet", "origin");
+  return { ...made, remote };
+}
+
+/**
+ * A repository as `released` makes it, the stand-in for `gh` with issues 7 and 8
+ * to read, and a daemon on a run folder of the case's own that keeps the
+ * repository, with a client that was told what it holds. The run folder's
+ * `releases.json` holds the releases `kept` gives, where it gives any.
+ */
+async function releasing(more: Partial<DaemonOptions> = {}, kept: readonly Release[] = []) {
+  const made = released();
+  const { remote } = made;
   const gh = releaseGh(made.base);
   gh.write("view-7.json", viewed(7, "Open a release"));
   gh.write("view-8.json", viewed(8, "Start a work item when a place frees"));
@@ -433,6 +441,50 @@ describe("a release opened from a milestone's issues", () => {
     expect((await c.message("inbox", (m) => m.workItems.length === 2)).releases).toHaveLength(1);
   });
 
+  it("answers the presses of a repository that open a release, continue one and take an issue on while a hook hangs in the hand-over of another's, whose own next press waits, and is taken once the hook ended (#1981)", async () => {
+    const { base, repo, gh, c } = await releasing();
+    const other = released("other");
+    c.send({ type: "addRepository", requestId: 901, folder: other.repo });
+    await c.message("done", (m) => m.requestId === 901);
+    gh.write("view-9.json", viewed(9, "Hand an issue over"));
+    gh.write("in-9", "");
+    const hook = hangingProgram(cleanups, join(repo, ".git", "hooks", "post-checkout"), join(base, "hung.txt"));
+    c.send(press(repo, 1, { issues: [7], versionMove: 7 }));
+    await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that hangs in the hand-over");
+    // A second run of the opening's steps would read issue 7's milestone again.
+    const reads = () => gh.calls().filter((call) => call === "issue view 7 --json milestone").length;
+    const before = reads();
+    c.send({ type: "continueRelease", requestId: 2, release: 1 });
+    gh.fail("milestone", 1, "gh: Service Unavailable (HTTP 503)");
+    c.send(press(other.repo, 3, { issues: [8] }));
+    await c.message("error", (m) => m.requestId === 3);
+    c.send({ type: "continueRelease", requestId: 4, release: 2 });
+    await c.message("releaseOpened", (m) => m.requestId === 4);
+    c.send({ type: "takeOnIssues", requestId: 5, release: 2, issues: [9] });
+    await c.message("done", (m) => m.requestId === 5);
+    expect([reads(), hook.hung().length, c.messages.some((m) => "requestId" in m && (m.requestId === 1 || m.requestId === 2))]).toEqual([before, 1, false]);
+    rmSync(join(repo, ".git", "hooks", "post-checkout"));
+    process.kill(hook.hung()[0]!, "SIGKILL");
+    // The hand-over the hook refused is taken back, and the press behind it runs what is left.
+    await c.message("error", (m) => m.requestId === 1);
+    await c.message("releaseOpened", (m) => m.requestId === 2);
+  });
+
+  it("refuses a press from a folder whose repository git did not say as it arrived, though git would say it at the press's turn, and opens nothing (#1981)", async () => {
+    const { base, repo, c } = await releasing();
+    const [inside, bin, refused] = [join(repo, "src"), join(base, "bin"), join(base, "refused.txt")];
+    for (const folder of [inside, bin]) mkdirSync(folder);
+    const path = process.env.PATH ?? "";
+    cleanups.push(() => void (process.env.PATH = path));
+    // The turn asks git twice for the folder's repository, and git answers from the third time on.
+    standIn(join(bin, "git"), `case "$PWD" in */src) echo . >> '${refused}'; if [ "$(wc -l < '${refused}')" -le 2 ]; then exit 128; fi ;; esac\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    c.send(press(inside, 1));
+    const answer = await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "releaseOpened") && m.requestId === 1));
+    expect(answer).toMatchObject({ type: "error", message: expect.stringMatching(/src is not inside a git repository$/u) });
+    expect(c.messages.some((m) => m.type === "inbox" && (m.releases ?? []).length > 0)).toBe(false);
+  });
+
   it("refuses, while a release of the repository on release/next is opening or open, the plan and the press of another version with the sentence that names it, before anything is pushed, written or kept, and takes the plan of the stopped opening's own version, which names that branch (#1672's O4 to O6)", async () => {
     const { repo, remote, gh, c, runDir } = await releasing();
     gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
@@ -676,7 +728,7 @@ describe("issues an open release takes on (#1238)", () => {
     const runDir = mkdtempSync(join(tmpdir(), "owlery-releases-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     const [sent, read]: [unknown[], number[]] = [[], []];
-    const uses = { store: { repositories: () => [], workItems: () => [] }, send: (_socket: WebSocket, message: unknown) => sent.push(message), readMilestoneNow: (id: number) => read.push(id) };
+    const uses = { store: { repositories: () => [], repository: () => undefined, workItems: () => [] }, send: (_socket: WebSocket, message: unknown) => sent.push(message), readMilestoneNow: (id: number) => read.push(id) };
     const subject = new ReleasesSubject({ runDir, now: () => NOW, releaseClose: true }, uses as unknown as ReleasesUses);
     const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
     subject.releases.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers, proposal: null });
@@ -751,6 +803,9 @@ describe("issues an open release takes on (#1238)", () => {
     await subject.close();
     subject.takeOnIssues({} as WebSocket, takeOn(3, [9]) as Parameters<ReleasesSubject["takeOnIssues"]>[1]);
     expect(await until(() => (sent.length === 1 ? sent : undefined), "the answer of a press after the close")).toEqual([{ type: "error", requestId: 3, message: "The daemon is closing, so the issues were not handed over" }]);
+    // Its place among the presses would be read from the store and from git, and this subject holds no store.
+    subject.openRelease({} as WebSocket, press("/none", 4) as unknown as Parameters<ReleasesSubject["openRelease"]>[1]);
+    expect(await until(() => sent[1], "the answer of an opening after the close")).toEqual({ type: "error", requestId: 4, message: "The daemon is closing, so the release was not opened" });
   });
 
   it("reads the release's milestone at once when a take-on ends, whether it handed over or was refused, in a daemon that follows the open releases' milestones (S5)", async () => {

@@ -10,13 +10,14 @@
 // commits in their order stands in `chain-handover.test.ts` and
 // `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
-import { readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
 import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
 import type { ChainStage } from "../src/shared/protocol-chain";
 
 const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 const LOCAL = { kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
 const STEP = { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." };
+const ASKED: NewStageQuestion = { asks: "Which store?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
 
 describe("what a chain's stage decides", () => {
   it("ranks a stage's session behind the stages of chains that already ran one where its own chain started none in its run, and among them where it did", () => {
@@ -57,14 +58,14 @@ describe("what a chain's stage decides", () => {
     ).toBe("The build of phase 1 made `.env`, removed `.env.local`, changed `a/.env` and made `b/.env` on the machine; a commit of the branch carries `.env`, and Owlery sends no such file; no commit carries `.env.local`; git ignores `a/.env` and `b/.env`, so no commit carries them.");
   });
 
-  it("changes the record of decisions the stage's commit carries with a step left for each action the answer leaves, by the role, then the `local` decision, notes that the decision was taken in only once the change writes it, and owes no change where the stage left neither", () => {
+  it("changes the record of decisions the stage's commit carries with a step left for each action the answer leaves, by the role, then a block for each question it asks, then the `local` decision, notes that the decision was taken in only once the change writes it, and owes no change where the stage left none of them", () => {
     let taken = 0;
     const note = (): void => {
       taken += 1;
     };
-    expect(stageChange([], "crafter", null, note)).toBeNull();
+    expect(stageChange([], [], "crafter", null, note)).toBeNull();
 
-    const both = stageChange([STEP, { ...STEP, does: "Tell the team." }], "crafter", LOCAL, note);
+    const both = stageChange([STEP, { ...STEP, does: "Tell the team." }], [ASKED, { ...ASKED, asks: "Which\nfile?" }], "crafter", LOCAL, note);
     expect(taken).toBe(0);
     const record = readDecisionRecord(both?.("") ?? "");
     expect(taken).toBe(1);
@@ -72,20 +73,21 @@ describe("what a chain's stage decides", () => {
       { id: 1, ...STEP, by: "crafter", state: "left" },
       { id: 2, ...STEP, does: "Tell the team.", by: "crafter", state: "left" },
     ]);
-    expect(record.decisions).toEqual([expect.objectContaining({ id: 3, ...LOCAL, state: { is: "decided" } })]);
+    expect(record.stageQuestions.map(({ id, asks, by, at }) => [id, asks, by, at])).toEqual([[3, "Which store?", "crafter", ASKED.at], [4, "Which file?", "crafter", ASKED.at]]);
+    expect(record.decisions).toEqual([expect.objectContaining({ id: 5, ...LOCAL, state: { is: "decided" } })]);
 
     // A stage that left only steps takes no decision in.
-    expect(readDecisionRecord(stageChange([STEP], "proofer", null, note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
+    expect(readDecisionRecord(stageChange([STEP], [], "proofer", null, note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
     expect(taken).toBe(1);
-    const alone = readDecisionRecord(stageChange([], "crafter", LOCAL, note)?.("") ?? "");
+    const alone = readDecisionRecord(stageChange([], [], "crafter", LOCAL, note)?.("") ?? "");
     expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);
   });
 
   it("leaves no step that already stands `left` in the same words, whoever left it, and leaves anew one the person marked taken, one that says otherwise what it does and one that says otherwise how", () => {
-    const left = (text: string, does: string, how = STEP.how): string => stageChange([{ ...STEP, does, how, grounds: "Another reason." }], "proofer", null, () => undefined)?.(text) ?? "";
+    const left = (text: string, does: string, how = STEP.how): string => stageChange([{ ...STEP, does, how, grounds: "Another reason." }], [], "proofer", null, () => undefined)?.(text) ?? "";
     const stood = left("", `${STEP.does}`);
     const states = (text: string): string[][] => readDecisionRecord(text).steps.map(({ does, how, state }) => [does, how, state]);
-    expect(stageChange([STEP], "crafter", null, () => undefined)?.(stood)).toBe(stood);
+    expect(stageChange([STEP], [], "crafter", null, () => undefined)?.(stood)).toBe(stood);
     // The words are compared as the record holds them, on one line.
     expect(left(stood, ` ${STEP.does.replace(" the", "\nthe")} `)).toBe(stood);
     const first = [STEP.does, STEP.how];
