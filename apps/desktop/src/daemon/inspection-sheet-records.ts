@@ -30,7 +30,7 @@ import { type Finding, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, readBaseWord, readInspection } from "./inspection-records";
 import { carriesTrailer, commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit, lineSubjects } from "./commit-reads";
 import { handedBetween } from "./came-back";
-import { closingRecord } from "./chain/step";
+import { closingIn } from "./left-steps";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record, no round and no stage, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -97,7 +97,9 @@ async function recordOf(worktree: string, place: string, head: string, folder: s
 /**
  * The commit that lapsed a lapsed inspection: the oldest commit on the
  * branch's own line after the cleared commit that changes a path that is no
- * closing record of the directory, with its subject. Null where the
+ * closing record of the directory, `decisions.md` counting as one where the
+ * commit changes left steps alone in it (`left-steps.ts#closingIn`), with
+ * its subject. Null where the
  * inspection did not lapse, where the repository holds no commit of the name
  * the inspection gives, where the head does not hold the cleared commit, and
  * where only closing records follow it.
@@ -106,7 +108,7 @@ async function lapsedByOf(worktree: string, place: string, head: string, inspect
   if (inspection?.state !== "lapsed") return null;
   const cleared = await commitNamed(worktree, inspection.commit);
   if (cleared === null || !(await holdsCommit(worktree, head, cleared))) return null;
-  return firstCommitOutside(worktree, cleared, head, (path) => closingRecord(path, place));
+  return firstCommitOutside(worktree, cleared, head, closingIn(worktree, place));
 }
 
 /**
@@ -128,7 +130,7 @@ async function earlierOf(worktree: string, place: string, head: string, text: st
   const inspection = text === null ? null : readInspection(text);
   if (inspection === null || inspection.refusals.length > 0) return [];
   const named = await commitsNamed(worktree, inspection.verdicts.map(({ commit }) => commit));
-  const closing = (path: string): boolean => closingRecord(path, place);
+  const closing = closingIn(worktree, place);
   // Each block that clears a commit the repository holds, the newest among them, with the commit that lapsed it where the head holds the cleared commit.
   const cleared: { run: number; commit: string; held: boolean; lapse: { commit: string; subject: string } | null }[] = [];
   for (const [at, verdict] of inspection.verdicts.entries()) {
@@ -152,7 +154,7 @@ async function earlierOf(worktree: string, place: string, head: string, text: st
     const next = cleared.slice(at + 1).map((later) => (later.lapse === null ? -1 : line.indexOf(later.lapse.commit))).find((index) => index > from);
     const outsideChain = !(await carriesTrailer(worktree, lapse.commit, ROUTING_TRAILERS_READ));
     const wayBack = line.slice(from, next);
-    // The commits before the lapse change closing records alone, so the batches the way back's last commit holds and the cleared commit does not are the ones its commits added.
+    // The commits before the lapse change closing records and left steps alone, so the batches the way back's last commit holds and the cleared commit does not are the ones its commits added.
     const last = wayBack.at(-1);
     const cameBack = last === undefined ? [] : await handedBetween(worktree, place, commit, last, head);
     earlier.push({ run, commit, lapsedBy: { ...lapse, outsideChain }, wayBack, cameBack });

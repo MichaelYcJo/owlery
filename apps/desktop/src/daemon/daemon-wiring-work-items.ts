@@ -89,8 +89,9 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     ending: root.ending,
     queueChange: root.queueChange,
+    changeFirst: root.changeFirst,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    readyPorts: () => parts.ready.readyPorts(),
+    portClaims: parts.portClaims,
     letGoUnsavedEdit: (workItemId) => parts.unsavedEdits.letGo([workItemId]),
   });
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
@@ -135,6 +136,7 @@ export function wireWorkItems(root: Wiring): void {
     machine: parts.machine,
     panes: parts.panes,
     record: parts.record,
+    portClaims: parts.portClaims,
     ready: parts.ready,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),

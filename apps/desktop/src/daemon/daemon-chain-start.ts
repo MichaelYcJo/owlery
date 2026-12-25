@@ -28,6 +28,7 @@ import { READING_SAYS, chainStoppedSays } from "./chain/says";
 import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
 import { pressOffered, whyNoStart } from "./chain-start-refusal";
+import type { QueueChange } from "./change-queue";
 import { type BatchRecord, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds, turnStopped } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
@@ -99,8 +100,8 @@ export interface ChainStartUses {
   broadcastInbox: () => void;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
   /** Has the bring-up of a branch to its base forget the start it made of the work item's chain for a merge of the base (`daemon-bring-up.ts#BringUpSubject.forgetsStart`). */
@@ -202,12 +203,12 @@ export class ChainStartSubject {
   /** Starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
   resumeCuts(): void {
     // Each chain the daemon's end cut goes on from its records, after it finished the commit of a stage's record that the end cut, through the queue of changes, so nothing starts after a close.
-    for (const id of this.cut) void this.queueChange(() => this.resumeCut(id));
+    for (const id of this.cut) void this.queueChange({ workItem: id }, () => this.resumeCut(id));
   }
 
   /** Starts a work item's chain (`daemon.ts#Daemon.startChain`). */
   startChain(workItemId: number, byPerson: boolean): Promise<void> {
-    return this.queueChange(async () => {
+    return this.queueChange({ workItem: workItemId }, async () => {
       // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted, nor in one whose repository is being removed.
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
@@ -237,7 +238,7 @@ export class ChainStartSubject {
    */
   startInspection(socket: WebSocket, message: Extract<ClientMessage, { type: "startInspection" }>): void {
     const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
-    this.queueChange(async () => {
+    this.queueChange({ workItem: workItemId }, async () => {
       if (typeof workItemId !== "number") throw new Error("The press names no work item.");
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
@@ -269,7 +270,7 @@ export class ChainStartSubject {
    */
   startPullRequestStage(socket: WebSocket, message: Extract<ClientMessage, { type: "startPullRequestStage" }>): void {
     const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
-    this.queueChange(async () => {
+    this.queueChange({ workItem: workItemId }, async () => {
       if (typeof workItemId !== "number") throw new Error("The press names no work item.");
       const gone = this.workItems.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
@@ -419,7 +420,7 @@ export class ChainStartSubject {
 
   /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`daemon-chain-run.ts#ChainRunSubject.runChain` with `alone` `route`). */
   private startAfterCreation(workItemId: number, routeOnly: boolean): void {
-    void this.queueChange(async () => {
+    void this.queueChange({ workItem: workItemId }, async () => {
       try {
         const gone = this.workItems.whyNoRun(workItemId);
         if (gone !== null) throw new Error(gone);
@@ -553,12 +554,15 @@ export class ChainStartSubject {
    * hold (`daemon-reads.ts#ReadsSubject.readCommits`), which meets a folder that came back and a batch a branch gives.
    * A call while a turn of the request waits in the queue queues no other,
    * since that turn reads everything after the call.
-   * Nothing starts after the daemon's close (`daemon.ts#Daemon.queueChange`).
+   * Nothing starts after the daemon's close (`change-queue.ts#ChangeQueue.queue`).
    */
   startRequest(request: number): void {
     if (this.turnsQueued.has(request)) return;
+    // The work items of a request are of one repository, since one hand-over makes them from one folder and a request given later is one work item's own, so its turn waits for that one's changes. A request no work item bears has nothing to start.
+    const one = this.store.workItems().find(({ item }) => item.request === request);
+    if (one === undefined) return;
     this.turnsQueued.add(request);
-    void this.queueChange(async () => {
+    void this.queueChange({ repository: one.repository.id }, async () => {
       // Before the first read, so a call made from here on queues a turn of its own.
       this.turnsQueued.delete(request);
       const batch = requestBatch(

@@ -502,6 +502,13 @@ export interface StoredRecord {
 /** What the store `store` gives of its work item's records, by its manifest. */
 export const storedRecord = (store: string, { issue, record }: Pick<Manifest, "issue" | "record">): StoredRecord => ({ issue: issue ?? null, copy: typeof record === "string" ? { path: record, folder: join(store, STORE_RECORD, record) } : record });
 
+/** A removal the daemon's start leaves for later: the id of the work item the store stands under, the main checkout its manifest names, or null where the store holds none, and the removal. */
+export interface StoreEnd {
+  id: number;
+  repo: string | null;
+  end: () => Promise<void>;
+}
+
 /**
  * What a daemon finds at its start in the stores of `archives`, each step
  * of an archive or a restore the daemon before it cut ending in one of two
@@ -510,18 +517,18 @@ export const storedRecord = (store: string, { issue, record }: Pick<Manifest, "i
  * still lists is removed, the folder whole; a removal that had begun and not
  * ended, which is not a restore's, is ended by removing what is left of the
  * folder. The read removes nothing itself: `ends` gives each of those
- * removals as a step, which the daemon runs once it listens, in its queue of
- * changes, since a removal of a folder that holds its dependencies can last
- * minutes. `stores` gives the manifest of each store that stands after the
+ * removals as a step, which the daemon runs once it listens, each in the queue
+ * of its repository's changes, since a removal of a folder that holds its
+ * dependencies can last minutes. `stores` gives the manifest of each store that stands after the
  * steps, each an archive whose folder is removed or a restore that was cut,
  * and `unread` each store whose manifest does not read as this build's,
  * which is left as it is. A store whose removal ended gives no step, so a
  * worktree git lists at its folder, as one a person made there, stays.
  */
-export async function recoverStores(archives: string): Promise<{ stores: Manifest[]; unread: string[]; ends: (() => Promise<void>)[] }> {
+export async function recoverStores(archives: string): Promise<{ stores: Manifest[]; unread: string[]; ends: StoreEnd[] }> {
   const stores: Manifest[] = [];
   const unread: string[] = [];
-  const ends: (() => Promise<void>)[] = [];
+  const ends: StoreEnd[] = [];
   let names: string[];
   try {
     names = readdirSync(archives);
@@ -531,7 +538,7 @@ export async function recoverStores(archives: string): Promise<{ stores: Manifes
   for (const name of names.sort()) {
     const store = join(archives, name);
     if (!existsSync(join(store, MANIFEST))) {
-      ends.push(() => rm(store, { recursive: true, force: true }));
+      ends.push({ id: Number(name), repo: null, end: () => rm(store, { recursive: true, force: true }) });
       continue;
     }
     const manifest = readManifest(store);
@@ -544,11 +551,11 @@ export async function recoverStores(archives: string): Promise<{ stores: Manifes
     if (!restoring && !removing) {
       const listed = await git(manifest.repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES).catch(() => "");
       if (existsSync(manifest.worktree) && linkedAt(listed, manifest.worktree) !== undefined) {
-        ends.push(() => removeStore(store));
+        ends.push({ id: manifest.id, repo: manifest.repo, end: () => removeStore(store) });
         continue;
       }
     }
-    if (removing && !restoring && !existsSync(join(store, REMOVED))) ends.push(() => removeWorktree(manifest.repo, manifest.worktree, true).catch(() => undefined));
+    if (removing && !restoring && !existsSync(join(store, REMOVED))) ends.push({ id: manifest.id, repo: manifest.repo, end: () => removeWorktree(manifest.repo, manifest.worktree, true).catch(() => undefined) });
     stores.push(manifest);
   }
   return { stores, unread, ends };

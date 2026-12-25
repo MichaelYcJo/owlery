@@ -24,6 +24,9 @@ import { pause, until } from "./waits";
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
 
+/** The end of the last change of the daemon's one repository (`src/daemon/change-queue.ts`), another promise once a change was queued behind it, and undefined where none runs. */
+const lastChange = (d: Awaited<ReturnType<typeof daemon>>["daemon"]) => [...d["changes"]["orders"].values()].at(-1);
+
 describe("what a person sets on a work item", () => {
   it("pins and mutes a work item at a `setWorkItem`, answers before the inbox that carries it, and keeps both after the daemon starts again", async () => {
     const made = repository();
@@ -227,9 +230,9 @@ describe("what a person sets on a work item", () => {
     c.send({ type: "renameWorkItem", requestId: 1, id: 1, title: "Fix the login bug", branch: true });
     await c.until(() => (held.waiting() ? true : undefined));
     // The rename waits in git's switch. A commit made now is one the reads find, and their turn to give the work item a branch waits behind the rename's.
-    const renames = d["changing"];
+    const renames = lastChange(d);
     commitFile(worktree, "first.txt");
-    await until(() => (d["changing"] === renames ? undefined : true), "a read's turn behind the rename");
+    await until(() => (lastChange(d) === renames ? undefined : true), "a read's turn behind the rename");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     // A wait that measures time on purpose: the reads' turns that waited behind the rename end within it.
@@ -246,9 +249,9 @@ describe("what a person sets on a work item", () => {
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Beside it", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
-    const creates = d["changing"];
+    const creates = lastChange(d);
     commitFile(worktree, "first.txt");
-    await until(() => (d["changing"] === creates ? undefined : true), "a read's turn behind the creation");
+    await until(() => (lastChange(d) === creates ? undefined : true), "a read's turn behind the creation");
     c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     held.release();

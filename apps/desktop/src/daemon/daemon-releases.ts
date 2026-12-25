@@ -26,9 +26,10 @@
 // (`release-take-on.ts#describedWithTakeOn`), then hands the issues over from
 // the release branch through the same hand-over, and keeps them with the
 // release. No timer and no start of the daemon runs a step: each is the
-// person's own act at a press, through their git and their `gh`. Two presses
-// run one after the other, whichever repository they name, a take-on's among
-// them.
+// person's own act at a press, through their git and their `gh`. The presses
+// of one repository run one after the other, a take-on's among them, and wait
+// for none of another repository, whose hand-over can last as long as a hook
+// of it does (#1981).
 //
 // The daemon's close ends each git and `gh` of a press under way and waits
 // for it, and a press or a step whose turn comes after the close starts
@@ -38,6 +39,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { INTEGRATION_BRANCH, type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
+import { type Changed, ChangeQueue } from "./change-queue";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
@@ -102,7 +104,7 @@ export interface ReleasesOptions {
 /** The state of the daemon the releases read, and the acts of other subjects they call, each by name. */
 export interface ReleasesUses {
   /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "repositories" | "workItems">;
+  store: Pick<RepositoryStore, "repositories" | "repository" | "workItem" | "workItems">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, which carry the releases. */
@@ -139,8 +141,8 @@ export class ReleasesSubject {
   private readonly closing = new AbortController();
   // Every request under way, which the close waits for.
   private readonly underWay = new Set<Promise<void>>();
-  // The tail of the presses that open or continue a release or take issues on, which run one after the other.
-  private openings: Promise<void> = Promise.resolve();
+  // The presses that open or continue a release or take issues on, in an order of each repository's as the changes of its folders have one, and apart from those, which a press's hand-over waits among. A press after the close is run here too, since it is refused and not passed over (`inTurn`).
+  private readonly presses = new ChangeQueue({ store: () => this.uses.store, repositoryOf, isClosed: () => false });
 
   constructor(
     private readonly options: ReleasesOptions,
@@ -235,8 +237,8 @@ export class ReleasesSubject {
   }
 
   /**
-   * Opens a release at a client's `openRelease`, after the presses before
-   * it. It refuses, before anything is pushed, written or kept, what
+   * Opens a release at a client's `openRelease`, after the presses of its
+   * repository before it. It refuses, before anything is pushed, written or kept, what
    * `release-opening.ts#inputRefusal` refuses, a folder of no repository the
    * daemon keeps, a repository with no remote to push to, a `gh` that is
    * missing or not logged in, a remote whose default branch cannot be read,
@@ -254,7 +256,7 @@ export class ReleasesSubject {
    * (`run`).
    */
   openRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "openRelease" }>): void {
-    this.inTurn(socket, message.requestId, async () => {
+    this.inTurn(socket, message.requestId, { folder: message.repo }, async () => {
       const folder = await this.checkout(message.repo);
       const repository = this.repositoryAt(folder);
       const { version } = message as { version?: unknown };
@@ -287,9 +289,9 @@ export class ReleasesSubject {
     });
   }
 
-  /** Continues, at a client's `continueRelease`, the opening of the release it names, after the presses before it: it runs the steps that do not hold yet (`run`). A release that is open, one a later build kept in another state, and an id the daemon keeps none under are refused. */
+  /** Continues, at a client's `continueRelease`, the opening of the release it names, after the presses of its repository before it: it runs the steps that do not hold yet (`run`). A release that is open, one a later build kept in another state, and an id the daemon keeps none under are refused. */
   continueRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "continueRelease" }>): void {
-    this.inTurn(socket, message.requestId, async () => {
+    this.inTurn(socket, message.requestId, { repository: this.releases.release((message as { release?: unknown }).release as number)?.repositoryId }, async () => {
       const { release: id } = message as { release?: unknown };
       const release = typeof id === "number" ? this.releases.release(id) : undefined;
       if (release === undefined) throw new Error(`Owlery keeps no release ${JSON.stringify(id) ?? "of no id"}`);
@@ -322,7 +324,7 @@ export class ReleasesSubject {
   /**
    * Hands over, at a client's `takeOnIssues`, issues of the milestone of the
    * open release it names (#1238, `frame/design.md` T1 to T9), after the
-   * presses before it. Before anything is written it refuses what
+   * presses of its repository before it. Before anything is written it refuses what
    * `release-take-on.ts#takeOnRefusal` refuses, the release's work items read
    * as the opening's hand-over reads them (`workItemsOf`),
    * and then, with each issue's milestone read from GitHub in the press's
@@ -341,6 +343,7 @@ export class ReleasesSubject {
     this.inTurn(
       socket,
       message.requestId,
+      { repository: this.releases.release((message as { release?: unknown }).release as number)?.repositoryId },
       async () => {
         const { release: id, issues } = message as { release?: unknown; issues?: unknown };
         const release = typeof id === "number" ? this.releases.release(id) : undefined;
@@ -495,11 +498,15 @@ export class ReleasesSubject {
     return made;
   }
 
-  /** Runs a press in the turn of the presses, and answers the request with an `error` where it throws. The close waits for it, and a press whose turn comes after the close is answered with the sentence that the daemon is closing, so `stopped`. */
-  private inTurn(socket: WebSocket, requestId: number, work: () => Promise<void>, stopped = "the release was not opened"): void {
-    const turn = this.openings.then(() => (this.closing.signal.aborted ? Promise.reject(new Error(`The daemon is closing, so ${stopped}`)) : work()));
-    this.openings = turn.catch(() => undefined);
-    this.watch(socket, requestId, turn);
+  /** Runs a press in the turn of its repository's presses, and answers the request with an `error` where it throws. A press waits for none where it names no release the daemon keeps, which its own reads refuse, and where its folder's repository could not be read, which is why it is refused. The close waits for it, and a press whose turn comes after the close is answered with the sentence that the daemon is closing, so `stopped`. */
+  private inTurn(socket: WebSocket, requestId: number, changed: Changed, work: () => Promise<void>, stopped = "the release was not opened"): void {
+    const press = async (unread: Error | null): Promise<void> => {
+      if (this.closing.signal.aborted) throw new Error(`The daemon is closing, so ${stopped}`);
+      if (unread !== null) throw unread;
+      return work();
+    };
+    // A press that arrives after the close reads nothing to find its place.
+    this.watch(socket, requestId, this.closing.signal.aborted ? press(null) : this.presses.queue(changed, press));
   }
 
   /** Runs `work`, and answers the request with an `error` where it throws. The close waits for it. */

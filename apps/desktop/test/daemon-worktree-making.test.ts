@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { create, picking } from "./creation-issues-cases";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
-import { cleanups, client, clone, daemon } from "./daemon-run";
+import { FIRST_BLOCK, cleanups, client, clone, daemon } from "./daemon-run";
 import { repository, withWorkItem } from "./daemon-work-items-cases";
 import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git } from "./repositories";
@@ -114,6 +114,8 @@ describe("a worktree's making under way at the daemon's close", () => {
     await d.close();
     expect([linked(repo), existsSync(join(root, "project", "held")), branches(repo), await hook.ended()]).toEqual([[], false, ["main"], 1]);
     expect(await storedIn(runDir, root)).toEqual([]);
+    // The creation let its block of ports go as the close ended it (#1981, P3).
+    expect((await d["parts"].portClaims.claim()).ports).toEqual(FIRST_BLOCK);
   });
 
   it("is ended in a hand-over of two issues and in a restore too: nothing made for the first issue stands, and the restored work item stays archived with its store (E1)", async () => {
@@ -124,6 +126,7 @@ describe("a worktree's making under way at the daemon's close", () => {
     await until(() => (second.hung().length === 1 ? true : undefined), "the hook of the second worktree");
     await handed.d.close();
     expect([linked(handed.repo), branches(handed.repo), await second.ended()]).toEqual([[], ["main"], 1]);
+    expect((await handed.d["parts"].portClaims.claim()).ports).toEqual(FIRST_BLOCK);
 
     const made = repository();
     const { c, daemon: d, workItem, runDir } = await withWorkItem(made, { commitCloseWaitMs: 100 }, null);
