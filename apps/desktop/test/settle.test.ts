@@ -30,6 +30,11 @@ const REVERSED = [
   "reversal: Frame it first: the change reaches the protocol.",
 ];
 const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
+/** A stage's question, which holds no state: a ruling of the orchestrator that names its id is the mark. */
+const ASKED = ["ask: 1", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: crafter", "at: fix-pass 1"];
+const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?" };
+/** The orchestrator's ruling on it, a decision in the state given. */
+const ruledBy = (...state: string[]): string[] => ["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: orchestrator", ...state];
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -109,6 +114,26 @@ describe("the directories a settle keeps", () => {
     const got = run(repo);
     expect(got.code).toBe(1);
     expect(got.out).toContain("kept agentory/threads/1-a/\n  agentory/threads/1-a/decisions.md:3: question 2 is open; asks: May the run push the branch to `origin`?\n");
+  });
+
+  it("keeps a directory whose record holds a stage's question with no ruling, and names the question's id, that it has none and what it asks, whatever a decision that is no ruling on it says; a question that has its ruling keeps nothing, a decision the person took up again or a step they took among the rulings (#2009, S9, S10)", () => {
+    const repo = repository();
+    const file = "agentory/threads/1-a/decisions.md";
+    const kept = [{ directory: "agentory/threads/1-a", rows: [ASKED_ROW] }];
+    for (const other of [[], [["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: crafter", "state: decided"]], [["decision: 3 chosen", "decided: Another.", "grounds: On question 11: It is there.", "by: orchestrator", "state: decided"]]]) {
+      write(repo, file, record(ASKED, ...other));
+      expect(readSettle(repo).kept).toEqual(kept);
+      const got = run(repo);
+      expect([got.code, got.out.includes(`kept agentory/threads/1-a/\n  ${file}:3: ${ASKED_ROW.why}\n`)]).toEqual([1, true]);
+    }
+    const step = ["step: 2", "does: Read the flag's page.", "how: Open it.", "grounds: On question 1: The flag is a service's.", "by: orchestrator", "state: taken"];
+    for (const ruling of [ruledBy("state: decided"), ruledBy("state: applied 0123abc", "reversal: Another file."), step]) {
+      write(repo, file, record(ASKED, ruling));
+      expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+    }
+    // A ruling the person reversed keeps the directory as any reversed decision does, and the question adds no row.
+    write(repo, file, record(ASKED, ruledBy("state: reversed", "reversal: Another file.")));
+    expect(readSettle(repo).kept.map(({ rows }) => rows.map(({ decision }) => decision))).toEqual([[2]]);
   });
 
   it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {
@@ -483,14 +508,18 @@ describe("a release's branch read as settled at a commit", () => {
     expect((await readSettledAt(repo, head)).since).toBeNull();
   });
 
-  it("lets a directory a settle keeps stand, a reversed decision or an open question among them, and holds on one whose record holds no row, whatever else the record says", async () => {
+  it("lets a directory a settle keeps stand, a reversed decision, an open question or a stage's question with no ruling among them, and holds on one whose record holds no row, whatever else the record says", async () => {
     const { repo, head } = unsettled();
     write(repo, "agentory/threads/2-a/decisions.md", record(REVERSED));
     write(repo, "agentory/threads/3-b/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"]));
     write(repo, "agentory/threads/4-c/routing.md", "# Routing: 4-c\n");
     write(repo, "agentory/threads/4-c/decisions.md", record(OPEN));
+    write(repo, "agentory/threads/5-d/routing.md", "# Routing: 5-d\n");
+    write(repo, "agentory/threads/5-d/decisions.md", record(ASKED));
+    write(repo, "agentory/threads/6-e/routing.md", "# Routing: 6-e\n");
+    write(repo, "agentory/threads/6-e/decisions.md", record(ASKED, ruledBy("state: decided")));
     commit(repo, "chore: record the decisions");
-    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads/3-b", why: null }]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads/3-b", why: null }, { directory: "agentory/threads/6-e", why: null }]);
     expect((await readSettledAt(repo, head)).unsettled).toHaveLength(2);
   });
 

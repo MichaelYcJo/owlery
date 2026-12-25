@@ -70,13 +70,13 @@ The work has no handover: it has one phase, and it changes no form of the record
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: A block that carries a person's word stays, and so do a step, a question or a decision the head holds and the decision on an edit of a `.env` file: a take-back removes only what no commit of the branch holds, but for the block of a batch that held no question, which the frame writes again.
-  to: A block that carries a person's word stays, and so do a step, a question or a decision the head holds, each question the stage asked, which gets its ruling before the stage runs again, and the decision on an edit of a `.env` file: a take-back removes only what no commit of the branch holds, but for the block of a batch that held no question, which the frame writes again.
+  from: A block that carries a person's word stays, and so do a step, a question or a decision the head holds and the decision on an edit of a `.env` file or of a file another program runs: a take-back removes only what no commit of the branch holds, but for the block of a batch that held no question, which the frame writes again.
+  to: A block that carries a person's word stays, and so do a step, a question or a decision the head holds, each question the stage asked, which gets its ruling before the stage runs again, and the decision on an edit of a `.env` file or of a file another program runs: a take-back removes only what no commit of the branch holds, but for the block of a batch that held no question, which the frame writes again.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 사람의 말이 있는 블록은 남고, head에 있는 단계 블록과 질문과 결정, `.env` 파일을 고친 일을 적은 결정도 남습니다.
-  to: 사람의 말이 있는 블록은 남고, head에 있는 단계 블록과 질문과 결정, `.env` 파일을 고친 일을 적은 결정도 남습니다. 그 단계가 물은 질문도 남아, 단계가 다시 돌기 전에 판단을 받습니다.
+  from: 사람의 말이 있는 블록은 남고, head에 있는 단계 블록과 질문과 결정, `.env` 파일이나 다른 프로그램이 실행하는 파일을 고친 일을 적은 결정도 남습니다.
+  to: 사람의 말이 있는 블록은 남고, head에 있는 단계 블록과 질문과 결정, `.env` 파일이나 다른 프로그램이 실행하는 파일을 고친 일을 적은 결정도 남습니다. 그 단계가 물은 질문도 남아, 단계가 다시 돌기 전에 판단을 받습니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository

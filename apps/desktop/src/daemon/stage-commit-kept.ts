@@ -5,7 +5,9 @@
 // daemon writes here, before its first write into the worktree, what the
 // commit holds, the head it is made on and what follows it
 // (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
-// commit from it (`cut-commit.ts#finishCut`). This module holds the file's
+// commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
+// failed stage asked the same way
+// (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). This module holds the file's
 // form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
