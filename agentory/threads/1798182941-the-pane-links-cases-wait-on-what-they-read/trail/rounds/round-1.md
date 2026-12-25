@@ -45,6 +45,11 @@ Both lines below were tried in the clone: the messages then ended "at 10 ms a pr
     });
 ```
 
+```aicd
+verdict: fixed 7cb5dd9cb
+answer: The notes watch `keydown` and `mousedown`, the two events at which the app hides a card or cancels one that waits (`initLinks`), and the module's opening names them. The class is every caller of `hideCard` and `cardLeaves` in `apps/desktop/src/renderer/links.ts`: the key and the press are now noted, a press of the card's own row is a press of the mouse, and the pointer's leaving of the link or of the card was noted already. The cases "names a press of a key, on a link and on a row with none" and "names a press of the mouse" stand in the new `apps/desktop/test/pointer-notes.test.ts`, since `apps/desktop/test/pane-links.test.ts` would pass 800 lines with them. Each was red with its listener taken out (`agentic mutate`, 3 mutants, 3 red, for this finding and the next). H1, Q1's first option and `changelog.md` name both events. The Verified by cell of phase 2 does not name the new file, which the same launcher runs: `node scripts/test-in-electron.mjs test/pointer-notes.test.ts`.
+```
+
 ### 2. A move the harness did not send reads "which the harness sent" where it lands at the place the pointer last rested
 
 ```aicd
@@ -76,6 +81,11 @@ export async function beginNotes(app: Noted, leaving: boolean): Promise<void> {
 ```
 
 `trail/phases/phase-2.md` states the old rule, "or at the last point before". No later step acts on that sentence.
+
+```aicd
+verdict: fixed 7cb5dd9cb
+answer: The count starts after the last point sent, as proposed, so no point sent before the notes began is credited. The case "names a move of another to the place the harness's pointer rested at before" in `apps/desktop/test/pointer-notes.test.ts` brings the pointer onto the link through the harness and sends the move from the main process; it was red with the count as it stood. `trail/phases/phase-2.md` says "or at the last point before", which was its commit's rule; HEAD counts only the points sent since the notes began.
+```
 
 ## Confirmations
 
