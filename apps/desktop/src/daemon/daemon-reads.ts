@@ -21,7 +21,7 @@ import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
-import { recordedBase, takenWorkSays } from "./chain/standing";
+import { buildAt, recordedBase, roundBase, takenWorkSays } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
@@ -287,13 +287,13 @@ export class ReadsSubject {
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
+   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`buildCommitsOf`) and whether it holds a build (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, or where the place of the work
    * item's records (`daemon-record.ts#RecordSubject.placeOf`) names another
    * directory than the one that read was made by, or names one where that read
    * was made by none, as after the branch of a work item whose folder is gone
    * by hand was read, or a folder that was gone stands again, and so is the base's hotfix prefix
-   * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
+   * (`hotfix-prefix.ts#basePrefix`); the changed files, that prefix and whether a build stands are read again too where the
    * distance from the base changed while the head stayed (`changesOf`), and an
    * inspection that stands there, with the marks and what came back, where the
    * count ahead did, since the base gained commits of the branch then and the
@@ -358,16 +358,16 @@ export class ReadsSubject {
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read. An inspection can lapse at such a move too (`base-gained.ts`), so where the count ahead changed it is read again with what is read by it.
     if (change.head.kind === "same" || change.head.kind === "count") {
       const inspected = held !== undefined && place !== null && held.inspection !== null && distance?.ahead !== this.aheadCounts.get(item.id)?.ahead ? this.inspectedOf(item, held.head, place) : null;
-      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected]) : null;
-      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], ...based[2] }) && (change.distance || change.head.kind === "count");
+      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, place === null && held.directory !== null ? held.built : this.builtOf(item, repo, baseCommit, held.head, place)]) : null;
+      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], built: based[3], ...based[2] }) && (change.distance || change.head.kind === "count");
     }
     // A branch that is gone takes what was read of it with it.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, built, prefix, rootless] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.builtOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved)]);
+    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, place)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
-    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, buildCommits: built, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, buildCommits: committed, built, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
     if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);
     return true;
   }
@@ -389,11 +389,26 @@ export class ReadsSubject {
    * head, where there is no place, and so for a work item
    * with no branch yet. Null where git could not say, which the log then says.
    */
-  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, count: number | null, place: RecordPlace | null): Promise<number | null> {
+  private async buildCommitsOf(item: Held["item"], repo: string, baseCommit: string, head: string, count: number | null, place: RecordPlace | null): Promise<number | null> {
     try {
       return place === null ? count : await buildCommits(repo, baseCommit, head, placePath(place));
     } catch (error) {
       console.error(`the build's commits of work item ${String(item.id)} were not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Whether a head of the work item's branch holds a build, by the reading
+   * the chain's order stands on (`chain/standing.ts#buildAt`), in the work
+   * item's own directory, the one `place` names, and at any path where there
+   * is no place. Null where git could not say, which the log then says.
+   */
+  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, place: RecordPlace | null): Promise<boolean | null> {
+    try {
+      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, roundBase(item.baseBranch, baseCommit, head));
+    } catch (error) {
+      console.error(`whether work item ${String(item.id)} holds a build was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }

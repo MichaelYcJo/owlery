@@ -17,8 +17,8 @@ import { LOGIN } from "./view-fixtures";
 const COMMIT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
 const LAPSED: Inspection = { state: "lapsed", commit: COMMIT, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
 const OPEN: PullRequest = { number: 7, url: "https://github.com/owner/project/pull/7", state: "open", head: COMMIT, pushed: COMMIT, checks: "none", list: [], listCount: 0, readAt: 1, failure: null };
-const lapsed: WorkItem = { ...LOGIN, inspection: LAPSED, chain: null, pullRequest: null, archivedAt: null, buildCommits: 0 };
-const first: WorkItem = { ...LOGIN, inspection: null, chain: null, pullRequest: OPEN, archivedAt: null, buildCommits: 0 };
+const lapsed: WorkItem = { ...LOGIN, inspection: LAPSED, chain: null, pullRequest: null, archivedAt: null, built: false };
+const first: WorkItem = { ...LOGIN, inspection: null, chain: null, pullRequest: OPEN, archivedAt: null, built: false };
 const stopped: WorkItem = { ...first, pullRequest: null, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } };
 
 describe("the control that starts a work item's chain", () => {

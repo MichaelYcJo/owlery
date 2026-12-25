@@ -80,6 +80,33 @@ export async function recordedBase(worktree: string, directory: string, head: st
 }
 
 /**
+ * Whether the branch holds a build at `head`: whether the head's tree
+ * differs from the state it last shared with the base's commit `baseHead`
+ * at a path outside the work item's directory `directory`, from the
+ * worktree's top, or at any path where `directory` is null. So a merge of
+ * the base, and the base's own commits, are no build. A base that names no
+ * commit, a null `baseHead`, leaves it unknown, which is read as built. It
+ * throws git's words, as `commit-reads.ts#pathsSinceFork` does.
+ */
+async function buildStands(worktree: string, baseHead: string | null, head: string, directory: string | null): Promise<boolean> {
+  if (baseHead === null) return true;
+  const { paths } = await pathsSinceFork(worktree, baseHead, head);
+  return directory === null ? paths.length > 0 : paths.some((path) => !inFolder(path, directory));
+}
+
+/**
+ * Whether the branch holds a build at `head` as the chain reads it there
+ * (`buildStands`, which `standingOf` reads `Standing.built` by), whatever
+ * the routing names: against the base round 1's record names at `head`, and
+ * otherwise against `base`. `directory` is the work item's, a folder of
+ * `worktree`, or null where none is found, so every path counts.
+ */
+export async function buildAt(worktree: string, directory: string | null, head: string, base: string): Promise<boolean> {
+  const recorded = directory === null ? null : await recordedBase(worktree, directory, head);
+  return buildStands(worktree, await commitNamed(worktree, recorded ?? base), head, directory === null ? null : relative(worktree, directory));
+}
+
+/**
  * The base a chain reads the branch against at the commit `head`: the base
  * round 1's record names (`recorded`), where the head holds that record and
  * the name still names a commit, and otherwise `stated`, the base the
@@ -346,7 +373,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).paths.some((path) => !inFolder(path, from(directory))));
+  const built = reads && (await buildStands(worktree, baseHead, head, from(directory)));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;
   // The rounds a reframe followed, by the lines the pull request check reads under the mark.

@@ -42,7 +42,7 @@ const short = (commit: string): string => commit.slice(0, 7);
  * holds no build, which a pane's chain does not hand to one, and names the
  * pane's chain otherwise.
  */
-export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "buildCommits" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): PullRequestOffer | null {
+export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "built" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): PullRequestOffer | null {
   if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
   if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
   if ("commit" in pullRequestRetry(item)) return null;
@@ -56,13 +56,13 @@ export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | 
 }
 
 /** What the refusal ends with where the work item offers no start of its chain, whose sentence is `refused`: where the way to an inspection stands, or null where the route takes none, or where a crafter's build is owed, which the pane's chain does not hand out. */
-function wayElsewhere({ buildCommits, chain, noRecords, reviewed, roles, route }: Pick<WorkItem, "chain"> & Partial<Pick<WorkItem, "buildCommits" | "noRecords" | "reviewed" | "roles" | "route">>, refused: string): string | null {
+function wayElsewhere({ built, chain, noRecords, reviewed, roles, route }: Pick<WorkItem, "chain"> & Partial<Pick<WorkItem, "built" | "noRecords" | "reviewed" | "roles" | "route">>, refused: string): string | null {
   if (route?.route === "direct") return null;
   if (noRecords === true) return NO_RECORDS;
   if (Boolean(reviewed) || route?.route === "review") return null;
   const chainGoes = chain?.state === "running" || chain?.state === "parked" || (chain?.state === "rested" && chain.waits !== undefined);
   if (chainGoes) return refused;
-  return roles?.implementation === "crafter" && (buildCommits ?? 0) === 0 ? null : PANE_TAKES_IT;
+  return roles?.implementation === "crafter" && built !== true ? null : PANE_TAKES_IT;
 }
 
 /** Why the head opens no pull request, as the records at the head say it. */

@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { routingText } from "../src/daemon/chain/routing";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
@@ -187,7 +187,7 @@ describe("the press of the control that starts the chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
     const a = workItems[0]!;
     await c.until(() => (c.workItem(a.id)?.inspection === null ? true : undefined));
-    expect([c.workItem(a.id)?.pullRequest, c.workItem(a.id)?.buildCommits]).toEqual([null, 1]);
+    expect([c.workItem(a.id)?.pullRequest, c.workItem(a.id)?.built]).toEqual([null, true]);
     expect(await press(c, 1, a.id)).toEqual({ type: "inspectionStarted", requestId: 1, workItemId: a.id, offered: "first" });
     expect(stagesOf(await restedOpen(c, a.id))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
@@ -253,6 +253,57 @@ describe("the press of the control that starts the chain", () => {
     const built = await restedPast(unplanned);
     expect([built.says, built.stages.at(-1)?.kind]).toEqual([reviewedSays(1), "round"]);
     expect(noting.started.map(({ role }) => role?.role).slice(2)).toEqual(["crafter", "proofer"]);
+  });
+
+  it("reads a merge of the base as no build: with nothing built a press starts nothing, on a route with an inspection and on a direct one, and a named crafter's frame still brings its button; a build beside the merged base brings the one its route offers, and once the base took that build nothing (W20 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    const offered = async (commit: string) => {
+      const listed = await c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? c.workItem(a.id) : undefined));
+      // The count of commits holds the merge and the base's own, whatever stands on the branch.
+      expect(listed.buildCommits).toBeGreaterThan(1);
+      return inspectionOffer(listed);
+    };
+    let moves = 0;
+    /** The branch from its base with the records given, then a base that moved, merged in. */
+    const mergedBase = (records: () => void): string => {
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+      records();
+      moves += 1;
+      write(a.repo, `base-${String(moves)}.txt`, "The base's own\n");
+      commitAll(a.repo, "feat: the base moves");
+      git(a.worktree, "merge", "--quiet", "--no-edit", "main");
+      return head(a.worktree);
+    };
+    const routed = (routing: string) => (): void => {
+      write(a.worktree, `${DIRECTORY}/routing.md`, routing);
+      commitAll(a.worktree, "chore: declare the work item's routing");
+    };
+    const whole = routed(routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const direct = routed(judgedRoutingText(left, { route: "direct", grounds: "Done is the person's eye.", look: "Read the greeting." }, null, TODAY));
+
+    for (const records of [whole, direct]) {
+      expect(await offered(mergedBase(records))).toHaveProperty("refused");
+      expect(await press(c, moves, a.id)).toMatchObject({ type: "error" });
+    }
+    expect([c.workItem(a.id)?.chain ?? null, started]).toEqual([null, []]);
+    expect(await offered(mergedBase(() => framedForBuild(a, planOf([""]))))).toEqual({ offers: "chain" });
+
+    /** A build beside the merged base. */
+    const builds = (): string => {
+      write(a.worktree, "feature.txt", "A greeting\n");
+      return commitAll(a.worktree, "feat: greet");
+    };
+    mergedBase(direct);
+    expect(await offered(builds())).toEqual({ offers: "chain" });
+    mergedBase(whole);
+    expect(await offered(builds())).toEqual({ offers: "first" });
+    // The base takes the branch while its head stays.
+    git(a.repo, "merge", "--quiet", "--no-edit", branchOf(a));
+    await c.until(() => (c.workItem(a.id)?.built === false ? true : undefined));
+    expect(await offered(head(a.worktree))).toHaveProperty("refused");
   });
 
   it("refuses a press while the chain rests on a hold, with the sentence that what it waits for starts it, and leaves the chain and the branch as they were (W6 of #927)", async () => {

@@ -26,8 +26,8 @@ import { standIn } from "./stand-ins";
 /** What the lists carry of the facts at the head of a work item's branch. */
 const factsOf = (item: WorkItem | undefined) => {
   if (item === undefined) throw new Error("the lists carry no such work item");
-  const { branchHead, newCommits, buildCommits, commits, changes, inspection, commitMarks, cameBack, route, reviewed, roles, skeleton, workflow, took } = item;
-  return { branchHead, newCommits, buildCommits, commits, changes, inspection, commitMarks, cameBack, route, reviewed, roles, skeleton, workflow, took };
+  const { branchHead, newCommits, buildCommits, built, commits, changes, inspection, commitMarks, cameBack, route, reviewed, roles, skeleton, workflow, took } = item;
+  return { branchHead, newCommits, buildCommits, built, commits, changes, inspection, commitMarks, cameBack, route, reviewed, roles, skeleton, workflow, took };
 };
 /** Has the daemon read the branches now, and gives the facts its newest lists then carry. */
 const factsNow = async (c: Client, id: number) => {
@@ -44,7 +44,7 @@ async function cleared() {
   writeFileSync(join(s.worktree, "feature.txt"), "A greeting\n");
   const gate = commitInspection(s.worktree, { workItem: "1-item", branch: s.branch, base });
   const stood = await factsNow(s.c, s.id);
-  expect(stood).toMatchObject({ inspection: { state: "cleared", commit: gate }, roles: { planning: expect.anything() as unknown }, newCommits: 5, buildCommits: 2 });
+  expect(stood).toMatchObject({ inspection: { state: "cleared", commit: gate }, roles: { planning: expect.anything() as unknown }, newCommits: 5, buildCommits: 2, built: true });
   expect(stood.commitMarks?.length).toBeGreaterThan(0);
   return { ...s, gate, stood, remove: () => rmSync(s.worktree, { recursive: true }) };
 }

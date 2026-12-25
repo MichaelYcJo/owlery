@@ -23,7 +23,7 @@ const refused = (says: string, wayBack: "new" | "first" | "chain" | null = null)
 const recorded = (is: "withheld" | "undecided"): NonNullable<WorkItem["recorded"]> => ({ framed: false, rounds: 1, gate: CLEARED, verdict: { is, commit: CLEARED, says: null } });
 
 /** LOGIN with its head read, a branch that holds no build and the fields given. */
-const item = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, inspection: null, hotfix: null, commitMarks: [], pullRequest: null, archivedAt: null, buildCommits: 0, ...fields });
+const item = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, inspection: null, hotfix: null, commitMarks: [], pullRequest: null, archivedAt: null, built: false, ...fields });
 
 describe("what the press offers for a work item's pull request", () => {
   it("offers the cleared head where the head holds a cleared inspection, on a hotfix branch too (acceptance rows 1 and 4)", () => {
@@ -69,23 +69,23 @@ describe("what the press offers for a work item's pull request", () => {
 
   it("names the first inspection beside the refusal on a branch that holds a build and no verdict, and the chain gone on with beside it where that stopped, and leaves the pane's chain out of the sentence then (W1, W3, W13 of #927)", () => {
     const why = "The head commit holds no inspection, so the pull request does not open.";
-    expect(pullRequestOffer(item({ buildCommits: 2 }))).toEqual(refused(why, "first"));
-    expect(pullRequestOffer(item({ buildCommits: 2, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } }))).toEqual(refused(why, "chain"));
+    expect(pullRequestOffer(item({ built: true }))).toEqual(refused(why, "first"));
+    expect(pullRequestOffer(item({ built: true, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } }))).toEqual(refused(why, "chain"));
   });
 
   it("ends the refusal with the sentence that says to set up the records on a branch whose head holds none, where no pane's chain runs either, the chain stopped or not, and says nothing of them on the direct route, where no inspection follows (W17 of #927)", () => {
     const says = `The head commit holds no inspection, so the pull request does not open. ${NO_RECORDS}`;
     expect(pullRequestOffer(item({ noRecords: true }))).toEqual(refused(says));
-    expect(pullRequestOffer(item({ noRecords: true, buildCommits: 2, chain: { state: "stopped", says: "", stages: [], since: 1 } }))).toEqual(refused(says));
+    expect(pullRequestOffer(item({ noRecords: true, built: true, chain: { state: "stopped", says: "", stages: [], since: 1 } }))).toEqual(refused(says));
     expect(pullRequestOffer(item({ noRecords: true, route: { route: "review", destination: "stop" } }))).toEqual(refused(says));
-    expect(pullRequestOffer(item({ noRecords: true, buildCommits: 2, route: { route: "direct", destination: null } }))).toEqual(refused("The head commit holds no inspection, so the pull request does not open."));
+    expect(pullRequestOffer(item({ noRecords: true, built: true, route: { route: "direct", destination: null } }))).toEqual(refused("The head commit holds no inspection, so the pull request does not open."));
   });
 
   it("names no pane's chain where the route takes no inspection, direct or the review alone, and names it where a route that takes one offers nothing (W18 of #927)", () => {
     const why = "The head commit holds no inspection, so the pull request does not open.";
-    expect(pullRequestOffer(item({ buildCommits: 2, route: { route: "direct", destination: null } }))).toEqual(refused(why));
+    expect(pullRequestOffer(item({ built: true, route: { route: "direct", destination: null } }))).toEqual(refused(why));
     expect(pullRequestOffer(item({ route: { route: "review", destination: "stop" } }))).toEqual(refused(why));
-    expect(pullRequestOffer(item({ buildCommits: 2, reviewed: CLEARED }))).toEqual(refused(why));
+    expect(pullRequestOffer(item({ built: true, reviewed: CLEARED }))).toEqual(refused(why));
     for (const route of ["direct", "review"] as const) expect(pullRequestOffer(item({ route: { route, destination: route === "direct" ? null : "stop" }, chain: { state: "running", says: "", stages: [], since: 1 } })), route).toEqual(refused(why));
     for (const route of ["whole", "inspection", "left"] as const) expect(pullRequestOffer(item({ route: { route, destination: "stop" } })), route).toEqual(refused(`${why} ${PANE}`));
   });
@@ -97,9 +97,11 @@ describe("what the press offers for a work item's pull request", () => {
     expect(pullRequestOffer(item({ roles: crafter, chain: rested }))).toEqual(refused(why));
     expect(pullRequestOffer(item({ roles: crafter, chain: { ...rested, state: "running" } }))).toEqual(refused(`${why} The work item's chain is running already.`));
     expect(pullRequestOffer(item({ roles: { ...crafter, implementation: "the session" }, chain: rested }))).toEqual(refused(`${why} ${PANE}`));
+    // A merge of the base is no build, whatever it counts, and a build git could not read is none a pane is known to go on from.
+    for (const built of [false, null]) expect(pullRequestOffer(item({ roles: crafter, built, buildCommits: 2, chain: rested })), String(built)).toEqual(refused(why));
     // A build whose records hold a cleared verdict at another commit offers no start, and what is left of its chain a pane runs.
     const cleared = { framed: true, rounds: 1, gate: CLEARED, verdict: { is: "cleared" as const, commit: CLEARED, says: null } };
-    expect(pullRequestOffer(item({ roles: crafter, recorded: cleared, buildCommits: 2, chain: rested }))).toEqual(refused(`${why} ${PANE}`));
+    expect(pullRequestOffer(item({ roles: crafter, recorded: cleared, built: true, chain: rested }))).toEqual(refused(`${why} ${PANE}`));
   });
 
   it("offers nothing for an archived work item, one with no branch, one whose stored pull request is open or merged, and one whose branch the daemon has not read; and offers again where it was closed (H5)", () => {
