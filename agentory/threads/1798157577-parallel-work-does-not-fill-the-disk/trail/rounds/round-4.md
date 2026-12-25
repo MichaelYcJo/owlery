@@ -34,6 +34,11 @@ becomes
   세션을 붙드는 것은 명령이 쓸 작업 폴더를 받는 세션이 그 폴더에 저장소를 복제할 수 있기 때문입니다.
 ```
 
+```aicd
+verdict: fixed 151b94f56
+answer: Both editions and the frame's two `to:` texts say that sessions are held because each whose commands have a scratch folder may clone the repository there, the words the finding gives.
+```
+
 ### 2. The comment on the screenshot run's views gives the new view the Claude Code pane of the view after it
 
 ```aicd
@@ -53,6 +58,11 @@ in the comment over VIEWS:
   the view of the work item whose chain's stage waits for the machine, the view of the work item whose chain's stage waits for disk space, whose Claude Code pane an earlier daemon ran
 becomes
   the view of the work item whose chain's stage waits for disk space, the view of the work item whose chain's stage waits for the machine, whose Claude Code pane an earlier daemon ran
+```
+
+```aicd
+verdict: fixed 151b94f56
+answer: The clause of the view `disk-held` stands before the one of the machine's wait, whose words on the Claude Code pane follow it again, as the finding gives it.
 ```
 
 ## Confirmations
