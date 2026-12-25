@@ -12,6 +12,7 @@ import { ResumeSubject } from "./daemon-resume";
 import { ConversationsSubject } from "./daemon-conversations";
 import { PaneRecords } from "./pane-records";
 import { RoleSessionsSubject } from "./daemon-role-sessions";
+import { PortClaims } from "./port-claims";
 import { ReadyKeeper } from "./ready-worktree";
 import { TurnBounds } from "./turn-bounds";
 import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
@@ -38,7 +39,8 @@ export function wireSessions(root: Wiring): void {
     readyWorktrees: () => parts.ready.readyWorktrees(),
     leftWorktrees: () => parts.ready.leftWorktrees(),
   });
-  parts.ready = new ReadyKeeper(options, { store: parts.store, turnGiver: () => parts.machine.turnGiver(), planDisk: (repo) => parts.machine.planDisk(repo), measureFolder: (folder, keep) => parts.machine.measureFolder(folder, keep), worktreesCounted: () => parts.machine.worktreesCounted(), chosenBase: (repo) => parts.repositories.chosenBase(repo), ending: root.ending, queueChange: root.queueChange, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.portClaims = new PortClaims(options, { stored: () => [...parts.store.workItems().map(({ item }) => item.ports), ...parts.ready.readyPorts()] });
+  parts.ready = new ReadyKeeper(options, { store: parts.store, portClaims: parts.portClaims, turnGiver: () => parts.machine.turnGiver(), planDisk: (repo) => parts.machine.planDisk(repo), measureFolder: (folder, keep) => parts.machine.measureFolder(folder, keep), worktreesCounted: () => parts.machine.worktreesCounted(), chosenBase: (repo) => parts.repositories.chosenBase(repo), ending: root.ending, queueChange: root.queueChange, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.times = new RecordTimes(options.runDir, options.now);
   parts.turns = new TurnBounds({ snapshot: (worktree, ended) => snapshotWorktree(worktree, snapshotFolder(options.runDir), ended), boundMs: options.snapshotBoundMs, nameOf: (id) => parts.panes.paneName(id), now: options.now });
   parts.panes = new PanesSubject(options, {

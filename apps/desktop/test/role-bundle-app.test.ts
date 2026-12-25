@@ -19,6 +19,7 @@ import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/a
 import { STATUS_LINE_MARK } from "../src/daemon/adapters/claude-status-line";
 import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
+import { CREDENTIAL_PLACES } from "../src/daemon/credential-places";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
@@ -177,7 +178,9 @@ describe("the built app's role bundle", () => {
     expect(dirname(scratch)).toBe(join(realpathSync(runDir), "scratch"));
     expect(basename(scratch)).toMatch(new RegExp(`^${String(headless.id)}-[A-Za-z0-9]{6}$`, "u"));
     // The round's stage names the shipped model, and the run folder holds no person's default, so the launch names opus.
-    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
+    // The built daemon's home is the case's own, and its login shell names no config folder.
+    const home = realpathSync(made.base);
+    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir), ...[...CREDENTIAL_PLACES, ".claude.json", ".claude"].map((place) => join(home, place))], allowRead: [scratch, join(home, ".claude", "shell-snapshots")] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");

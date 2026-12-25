@@ -20,6 +20,7 @@ import type { AdoptionPlan, CopyState, ListedCopy, SharedKind, StatedSource } fr
 import { acceptedAt, acceptedNote } from "./accepted-inspectors";
 import { type PlannedFile, copyStateOf, holdingsOf, linkAbove, linkSays, listingOf, planBlocked, planOf, stampOf, subjectOf } from "./adoption";
 import { commitRunner } from "./bounded-git";
+import type { QueueChange } from "./change-queue";
 import { addressOf, ownerOf, publishedAddressOf } from "./copy-source";
 import { git } from "./records-place";
 import type { RepositoryStore } from "./repositories";
@@ -41,7 +42,7 @@ export interface AdoptionsUses {
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Queues a step behind the creations, the renames of a branch and the deletes, which commit in the main checkout too. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  queueChange: QueueChange;
 }
 
 /** The sentence an adoption whose plan changed since the person read it is refused with. */
@@ -133,7 +134,7 @@ export class AdoptionsSubject {
         this.uses.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
     };
-    void this.uses.queueChange(adopting);
+    void this.uses.queueChange({ repository: message.id }, adopting);
   }
 
   /** Runs `work`, and answers the request with an `error` where it throws. A read writes nothing, so it is answered while a creation or a delete is under way. */

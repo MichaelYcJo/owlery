@@ -1,8 +1,9 @@
 // The text of a work item's record of the decisions made for it without
 // asking the person, of the questions of its batch, of the questions it was
-// parked with and of the steps left for the person: the file `decisions.md`
+// parked with, of the questions its stages asked and of the steps left for the
+// person: the file `decisions.md`
 // of the work item's directory, beside `routing.md`. Each decision, each
-// question and each step is one `aicd` block, and so is the one block that
+// question, each stage's question and each step is one `aicd` block, and so is the one block that
 // says a batch held no question, each read and built through
 // `record-blocks.ts`, and a line outside every block is prose.
 //
@@ -20,10 +21,10 @@ import type { QuestionSets } from "../shared/protocol-roles";
 import { CHAIN_STAGES } from "../shared/protocol-roles";
 import { isChainStageName } from "../shared/stage-models";
 import { gfmLines, stripped } from "./markdown-walk";
-import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
+import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
 
 /** The kinds of block a record holds. */
-export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];
+export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK];
 const KINDS = RECORD_KINDS;
 
 export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
@@ -64,12 +65,37 @@ export interface QuestionBlock {
   line: number;
 }
 
-/** What a record holds: its decisions, its questions and its steps left for the person, each in the file's order, the grounds of its `batch: none` block, each refusal of the reader at its line, and each thing named as not read. */
+/** The stage whose answer asked a question: a build with its phase as the number, or a round or a fix pass with its round, 0 for a pass before any round. */
+export interface AskingStage {
+  stage: "build" | "round" | "fix-pass";
+  number: number;
+}
+
+/** What a stage's question is written from. */
+export interface NewStageQuestion {
+  asks: string;
+  grounds: string;
+  /** The role that asked. */
+  by: "crafter" | "proofer";
+  at: AskingStage;
+  options: { label: string; implies: string }[];
+  default: string | null;
+}
+
+/** One question a stage asked. The record gives it no state, and whether it has its ruling is `chain/stage-questions.ts`'s to read. `line` is the 1-based line of its block's opener. */
+export interface StageQuestion extends NewStageQuestion {
+  id: number;
+  line: number;
+}
+
+/** What a record holds: its decisions, its questions, the questions its stages asked and its steps left for the person, each in the file's order, the grounds of its `batch: none` block, each refusal of the reader at its line, and each thing named as not read. */
 export interface DecisionRecord {
   decisions: DecisionBlock[];
   questions: QuestionBlock[];
   /** The grounds of the record's one `batch: none` block, which says the batch held no question for the person, or null where none reads. */
   noBatch: string | null;
+  /** The questions the work item's stages asked, apart from `questions`: none waits for the person, and none is parked on. */
+  stageQuestions: StageQuestion[];
   steps: LeftStep[];
   refusals: { line: number; why: string }[];
   notices: { line: number; why: string }[];
@@ -102,7 +128,7 @@ export interface NewBatchQuestion extends NewQuestion {
 // ---------------------------------------------------------------------------
 // The reader.
 
-/** The id a decision block, a question block or a step block holds. */
+/** The id a block holds, of every kind but the block of a batch that held no question. */
 function idOf(block: Block): number {
   return Number(field(block, block.kind.opener)?.groups.id);
 }
@@ -117,15 +143,19 @@ const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this 
 
 /**
  * The record's blocks as the block reader returns them, without each one it
- * refuses at its opener: a block whose id a block above it holds, a
+ * refuses at its opener: a block whose id a block above it holds, where both
+ * or neither is a stage's question, a
  * `batch: none` block after the first, and a `batch: none` block in a record
  * that holds a question of the batch, above it or below it; and, at its
  * `sets:` line, a question that sets the model of a stage that is none of
- * `CHAIN_STAGES`.
+ * `CHAIN_STAGES`. A stage's question and another block may hold one id: a
+ * build of Owlery that does not read a stage's question gives its id again,
+ * and what that build wrote, a step left for the person among it, still reads.
  */
 function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
   const got = read(text, KINDS);
   const seen = new Set<number>();
+  const asked = new Set<number>();
   const blocks: Block[] = [];
   const refusals = [...got.refusals];
   const batched = got.blocks.some(inBatch);
@@ -147,9 +177,10 @@ function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; wh
       continue;
     }
     const id = idOf(block);
-    if (seen.has(id)) refusals.push({ line: block.line, why: `a block above holds the id ${id}: an id is given once over the record, so this block is not read`, block: block.line });
+    const taken = block.kind === STAGE_QUESTION_BLOCK ? asked : seen;
+    if (taken.has(id)) refusals.push({ line: block.line, why: `a block above holds the id ${id}: an id is given once over the record, so this block is not read`, block: block.line });
     else {
-      seen.add(id);
+      taken.add(id);
       blocks.push(block);
     }
   }
@@ -191,11 +222,24 @@ function questionOf(block: Block): QuestionBlock {
     by: field(block, "by:")?.value ?? null,
     asked: inBatch(block) ? "batch" : "park",
     sets: (field(block, "sets:")?.value ?? null) as QuestionSets | null,
-    options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
-    default: field(block, "default:")?.groups.label ?? null,
+    ...optionsOf(block),
     state: answer === undefined ? { is: "open" } : { is: "answered", answer: answer.value },
     line: block.line,
   };
+}
+
+/** The options a question offers and the one it names as its default. */
+function optionsOf(block: Block): Pick<StageQuestion, "options" | "default"> {
+  return {
+    options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
+    default: field(block, "default:")?.groups.label ?? null,
+  };
+}
+
+function stageQuestionOf(block: Block): StageQuestion {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  const [stage, number] = value("at:").split(" ");
+  return { id: idOf(block), asks: value("asks:"), grounds: value("grounds:"), by: value("by:") as StageQuestion["by"], at: { stage: stage as AskingStage["stage"], number: Number(number) }, ...optionsOf(block), line: block.line };
 }
 
 function stepOf(block: Block): LeftStep {
@@ -214,6 +258,7 @@ export function readDecisionRecord(text: string): DecisionRecord {
     decisions: got.blocks.filter((block) => block.kind === DECISION_BLOCK).map(decisionOf),
     questions: got.blocks.filter((block) => block.kind === QUESTION_BLOCK).map(questionOf),
     noBatch: noBatchOf(got.blocks),
+    stageQuestions: got.blocks.filter((block) => block.kind === STAGE_QUESTION_BLOCK).map(stageQuestionOf),
     steps: got.blocks.filter((block) => block.kind === STEP_BLOCK).map(stepOf),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
@@ -290,7 +335,7 @@ function idsOf(text: string): number[] {
   const ids = got.blocks.filter((block) => block.kind !== BATCH_BLOCK).map(idOf);
   for (const refusal of got.refusals) {
     if (refusal.block === null) continue;
-    const named = /^(?:decision|question|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
+    const named = /^(?:decision|question|ask|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
     if (named !== undefined) ids.push(Number(named));
   }
   return ids;
@@ -361,16 +406,23 @@ export function withDecision(text: string, decision: NewDecision): string {
 /** The pairs of a new question's block, written `open`, with the lines given after `by:`. */
 function questionPairs(id: number, question: NewQuestion, asked: [string, string][] = []): [string, string][] {
   const by = question.by ?? null;
-  const fallback = question.default ?? null;
   return [
     ["question:", `${id}`],
     ["asks:", oneLine(question.asks)],
     ["grounds:", oneLine(question.grounds)],
     ...(by === null ? [] : ([["by:", oneLine(by)]] as [string, string][])),
     ...asked,
+    ...optionPairs(question),
+    ["state:", "open"],
+  ];
+}
+
+/** The pairs of the options a question offers and of its default, where it names one. */
+function optionPairs(question: Pick<NewQuestion, "options" | "default">): [string, string][] {
+  const fallback = question.default ?? null;
+  return [
     ...(question.options ?? []).map(({ label, implies }): [string, string] => ["option:", `\`${oneLine(label)}\`${oneLine(implies) === "" ? "" : ` ${oneLine(implies)}`}`]),
     ...(fallback === null ? [] : ([["default:", `\`${oneLine(fallback)}\``]] as [string, string][])),
-    ["state:", "open"],
   ];
 }
 
@@ -436,6 +488,24 @@ export function withAnswer(text: string, id: number, answer: string): string {
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
 }
 
+/** The pairs of the block of a question a stage asked. */
+function stageQuestionPairs(id: number, question: NewStageQuestion): [string, string][] {
+  return [
+    ["ask:", `${id}`],
+    ["asks:", oneLine(question.asks)],
+    ["grounds:", oneLine(question.grounds)],
+    ["by:", question.by],
+    ["at:", `${question.at.stage} ${String(question.at.number)}`],
+    ...optionPairs(question),
+  ];
+}
+
+/** The text with a question a stage asked at its end, under the next id, which its ruling's grounds then name. */
+export function withStageQuestion(text: string, question: NewStageQuestion): string {
+  const id = nextId(text);
+  return appended(text, id, stageQuestionPairs(id, question));
+}
+
 /** The text with a new step left for the person at its end, written `left`. */
 export function withStep(text: string, step: Omit<LeftStep, "id" | "state">): string {
   const id = nextId(text);
@@ -473,14 +543,19 @@ export function withStepTaken(text: string, id: number): string {
 // The blocks one change of the record added, as a kept commit carries them
 // (`stage-commit-kept.ts`).
 
-/** What a block of the record is, as a kept commit names it: a step, a decision, a question, or the block of a batch that held none. */
-export type BlockIs = "step" | "decision" | "question" | "batch";
+/** What a block of the record is, as a kept commit names it: a step, a decision, a question, a question a stage asked, or the block of a batch that held none. */
+export type BlockIs = "step" | "decision" | "question" | "ask" | "batch";
 
 /** One block a change of the record added: what it is, its id, null for the block of a batch, and its lines as the record held them. */
 export interface AddedBlock {
   is: BlockIs;
   id: number | null;
   text: string;
+}
+
+/** The block of a stage's question under that id, for a commit an earlier build kept with the question beside its blocks (`stage-commit-kept.ts#keptCommitOf`). */
+export function addedStageQuestion(id: number, question: NewStageQuestion): AddedBlock {
+  return { is: "ask", id, text: assemble(stageQuestionPairs(id, question), KINDS) };
 }
 
 /** A decision a change of the record wrote `applied`, with the commit it names. */
@@ -493,7 +568,7 @@ export interface AppliedReversal {
 const WORD_KEYS: readonly string[] = ["state:", "reversal:", "answer:"];
 
 function isOf({ kind }: Block): BlockIs {
-  return kind === STEP_BLOCK ? "step" : kind === DECISION_BLOCK ? "decision" : kind === QUESTION_BLOCK ? "question" : "batch";
+  return kind === STEP_BLOCK ? "step" : kind === DECISION_BLOCK ? "decision" : kind === QUESTION_BLOCK ? "question" : kind === STAGE_QUESTION_BLOCK ? "ask" : "batch";
 }
 
 /** Whether two blocks are one: the same kind and the same lines but for `WORD_KEYS`, the id among them. */

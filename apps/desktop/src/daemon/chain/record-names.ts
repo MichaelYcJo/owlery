@@ -163,6 +163,9 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
 /** The subject of the commit of the decision that says why a stage runs again whose first answer was not committed (`cut-commit.ts#finishCut`). */
 export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
 
+/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
+export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage asked";
+
 /**
  * Whether a commit's subject is one that Owlery's commits of a work item's
  * records carry: the subjects above, and those the modules that commit a
@@ -182,7 +185,7 @@ export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
  * that commit where it changed a record the build does not write.
  */
 export function isRecordSubject(subject: string): boolean {
-  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, CUT_STAGE_SUBJECT].includes(subject)) return true;
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT].includes(subject)) return true;
   return [
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,

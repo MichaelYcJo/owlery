@@ -17,6 +17,7 @@ import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import type { BatchItem } from "../shared/batch";
 import { dayOf } from "./chain/routing";
 import type { CommitBounds } from "./bounded-git";
+import type { QueueChange } from "./change-queue";
 import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText } from "./daemon-text";
@@ -33,7 +34,7 @@ import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, fo
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 
-/** How long the daemon's close waits for the acts under way in the worktrees' turns and for the step of the queue of changes under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
+/** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
 
 /** How often the pass over the person's words and the branches' new names that no commit holds turns while a work item owes one, where the options name no time. */
@@ -120,8 +121,8 @@ export interface WordUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
-  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
-  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
   /** Starts again a chain that rests in the state given, `parked` where none is given. */
   resumeChain: (workItemId: number, from?: "parked" | "rested") => Promise<void>;
   /** Starts the chains a request's batch held, once the batch no longer holds them. */
@@ -181,7 +182,7 @@ export class WordSubject {
   private readonly isClosed: () => boolean;
   private readonly send: (socket: WebSocket, message: ServerMessage) => void;
   private readonly broadcastInbox: () => void;
-  private readonly queueChange: (step: () => Promise<void>) => Promise<void>;
+  private readonly queueChange: QueueChange;
   private readonly resumeChain: WordUses["resumeChain"];
   private readonly startRequest: (request: number) => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
@@ -291,7 +292,7 @@ export class WordSubject {
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
         // The answers left the record with no open question outside its batch, so a chain they parked runs the step it owes, or stays parked where the batch still asks. Its start waits where `daemon.ts#Daemon.startChain`'s does.
-        if (this.store.workItem(workItemId)?.item.chain?.state === "parked") void this.queueChange(() => this.resumeChain(workItemId));
+        if (this.store.workItem(workItemId)?.item.chain?.state === "parked") void this.queueChange({ workItem: workItemId }, () => this.resumeChain(workItemId));
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -729,7 +730,7 @@ export class WordSubject {
     });
     if (this.ending.signal.aborted) return;
     // A step taken is a commit the pull request does not hold yet: where the person chose the merge, a chain that rests at the end of its route runs again for the pull request stage, whose push the merge then reads, and for the inspection first where the commit holds more than marks (`left-steps.ts`) (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
-    if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
+    if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange({ workItem: workItemId }, () => this.resumeChain(workItemId, "rested"));
     await this.readOwed(held, true);
     told();
   }

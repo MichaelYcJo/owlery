@@ -1,8 +1,7 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, held before it lists the
-// stage where its account is near its usage limit, but for a ruling and a
-// stage of a run a person's "Start now" has read no hold, and told apart where the
-// limit ended it (`usage-hold.ts`), with what it changed on
+// stage where its account is near its usage limit, but for a stage of a run
+// a person's "Start now" has read no hold, and told apart where the limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
 // the gate's step and the inspection's under an inspector module that
@@ -23,6 +22,7 @@ import { skeletonOf } from "./chain/skeletons";
 import { ChainStop, StageStopped, runningSays, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
+import { questionsOfStage } from "./chain/stage-questions";
 import type { CommitBounds } from "./bounded-git";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
@@ -180,7 +180,8 @@ export class ChainStageSubject {
    * record of decisions the stage's commit carries (`stage-commit.ts#Place.left`),
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
-   * role, and, for a role whose grant writes, a decision of the kind `local`,
+   * role, each question a build, a round or a fix pass asked
+   * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, a decision of the kind `local`,
    * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
    * changed or removed between the session's start and its end, or a commit
@@ -190,7 +191,7 @@ export class ChainStageSubject {
    * (`stage-commit-kept.ts#commitKeeper`), which a stage whose commit the
    * chain's next run can finish hands to it (`stage-commit.ts#Place.keep`). It
    * takes and commits what the stage left, and what it gives is what this
-   * gives. An answer whose `leaves:` block the reader refuses fails the stage,
+   * gives. An answer whose `leaves:` or `asks:` block the reader refuses fails the stage,
    * as `after` throwing does. The stage is `finished` where it
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
@@ -217,10 +218,9 @@ export class ChainStageSubject {
    * hold on the usage limit of the account the session would run under
    * (`usageHoldOf`): where a value holds, it lists no stage,
    * starts no session and throws a `UsageHeld` with the chain's sentence
-   * and the time every such value has reset, so the chain rests on it. A
-   * ruling reads no hold, since the questions it rules on stand in memory
-   * alone, and neither does any stage of a run a person's "Start now"
-   * lets past it (`pastHold`). Last, the session's launch reads the budgets:
+   * and the time every such value has reset, so the chain rests on it. No
+   * stage of a run a person's "Start now" lets past it reads the hold
+   * (`pastHold`). Last, the session's launch reads the budgets:
    * where the work item has nothing left of its budget, it starts no session
    * and lists no stage, and throws a `StageStopped` whose sentence names the
    * stage, the work item's budget and what the work item spent
@@ -259,8 +259,8 @@ export class ChainStageSubject {
     // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
-    // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" lets past it is read past it too (`pastHold`).
-    const hold = kind === "ruling" || this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
+    // A run that "Start now" lets past it is read past it (`pastHold`).
+    const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
     if (hold !== null) throw new UsageHeld(hold.says, hold.resumesAt);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
     const rank = stageRank(this.chainStaged.has(workItemId));
@@ -317,7 +317,7 @@ export class ChainStageSubject {
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
     if (failure === null) {
       try {
-        const change = stageChange(leftStepsOf(session.info.answer), role.role, local, () => {
+        const change = stageChange(leftStepsOf(session.info.answer), questionsOfStage(kind, round, session.info.answer), role.role, local, () => {
           marked = true;
         });
         const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);

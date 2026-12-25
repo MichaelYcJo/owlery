@@ -15,6 +15,7 @@ import type { ChainStage } from "../shared/protocol-chain";
 import type { RoleAdapter } from "./adapters/adapter";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "./chain/standing";
 import { DAEMON_ENDED } from "./chain/store";
+import { unruledQuestions } from "./chain/stage-questions";
 import { failureAlone } from "./chain/taken-back";
 import { inFolder } from "./chain/step";
 import type { BaseReads } from "./commit-reads";
@@ -91,7 +92,9 @@ export interface StartReads<H extends RefusedHeld> {
   /** The adapter the daemon starts role sessions through. */
   adapter: Pick<RoleAdapter, "name" | "features">;
   /** The work item's record in its directory, as its worktree holds it, or null where none stands; it throws where the record stands and cannot be read (`repository-file.ts#repositoryFileText`, `decision-record-text.ts#readDecisionRecord`). */
-  record: (directory: string) => Pick<DecisionRecord, "noBatch" | "questions"> | null;
+  record: (directory: string) => Pick<DecisionRecord, "noBatch" | "questions" | "stageQuestions" | "decisions" | "steps"> | null;
+  /** Whether the plan in the work item's directory, as its worktree holds it, reads and holds the phase open (`plan-record.ts#readPhases`). */
+  phaseOpen: (directory: string, phase: number) => boolean;
   /** Why a start of the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
   batchHeld: (id: number) => string | null;
 }
@@ -118,13 +121,16 @@ export interface StartReads<H extends RefusedHeld> {
  * holds a change no commit holds, or an untracked file, outside the work
  * item's directory, and anywhere where the work item has no directory yet,
  * unless the newest stage of its stored chain is a build stage that did not
- * finish, a ruling during the build, a stage of kind `ruling` and round 0,
+ * finish, one that finished with its phase open and a question of it that has
+ * no ruling, since it asked and left no phase record, a ruling during the build, a stage of kind `ruling` and round 0,
  * which follows a build that asked, or a fix pass the daemon's end cut
  * (`chain/store.ts#DAEMON_ENDED`), a clause that names a copy after it or
  * none (`chain/taken-back.ts#failureAlone`), or that ended at the usage limit
  * (`ChainStage.reached`): the next build of the phase, or the next
- * fix pass, is given what it left as its draft, and a finished build stage
- * is refused, so the round after the last phase starts on a clean tree; the
+ * fix pass, is given what it left as its draft, and any other finished build
+ * stage is refused, one that asked and closed its phase among them: its
+ * record was committed over a clean tree, so the change is a person's, and
+ * the round after the last phase starts on a clean tree; the
  * branch left the base its chain reads it against
  * (`chain/standing.ts#whyNoBase`), which is the base round 1's record names
  * where one stands and the work item's stored base otherwise; the branch
@@ -171,7 +177,14 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut or the usage limit ended: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
   const newest = held.item.chain?.stages.at(-1);
   const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && (failureAlone(newest.failure) === DAEMON_ENDED || newest.reached === "usage")));
-  if (loose.length > 0 && !drafted) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
+  // Nothing here tells a build's draft from a file the person changed after it, so the next build's prompt says that either may have left a path and that it undoes none it cannot tell is a stage's (`chain/prompts.ts#draftLines`).
+  // A build that asked and left no phase record left its draft as well, and its ruling, which the order owes first, is not listed yet where the daemon ended or a hold came before it.
+  const asked = (): boolean => {
+    if (directory === undefined || newest?.kind !== "build" || !reads.phaseOpen(directory, newest.round)) return false;
+    const { stageQuestions, decisions, steps } = reads.record(directory) ?? { stageQuestions: [], decisions: [], steps: [] };
+    return unruledQuestions({ stageQuestions, decisions, steps }).some(({ at }) => at.stage === "build" && at.number === newest.round);
+  };
+  if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
   const head = stands?.head ?? (await reads.head(worktree));
   const baseReads = reads.baseReads(held, stands);
   const recorded = directory === undefined ? null : await reads.recordedBase(worktree, directory, head);

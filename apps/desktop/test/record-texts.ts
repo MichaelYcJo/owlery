@@ -14,7 +14,7 @@ export const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, "
 export const HEAD = [
   "# Decisions and questions: 1-x",
   "",
-  "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
+  "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one question a stage of its chain asked, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
   "",
   "",
 ].join("\n");
