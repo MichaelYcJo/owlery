@@ -20,11 +20,18 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `6d3abf4b
 ```aicd
 unverified: 3
 item: The run on the real path of row 2, again over the fix pass of round 1: the adapter now reads the result of each file tool's call from the installed Claude Code's stream and takes back the name of a call that failed, and the read before and after the stage covers more places
-answerer: before the preflight: `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; it shows that a call that succeeds keeps its name on the line, and the failed call is held by cases with a stand-in alone
+answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, with `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; it shows that a call that succeeds keeps its name on the line, and the failed call is held by cases with a stand-in alone
 state: closed
 closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `8ad9c1dc0`: passed on 2026-12-25, with real sessions on the person's login and the adapter that reads failed calls. The file tool's write was named on the working stage and in the phase's decision, and the phase that wrote no such file named nothing
 ```
 
+```aicd
+unverified: 4
+item: The run on the real path of row 2, again over the fix pass of round 2: the read before and after a stage hashes each file in parts and reads a checkout below .claude/worktrees/ by git's list
+answerer: before the preflight: the orchestrator, with `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; the run makes no checkout below .claude/worktrees/, which cases on real git repositories hold
+state: open
+```
+
 ## Not done
 
-nothing
+Whether the installed Claude Code can say that a call failed after the call wrote its file was not read: the name then leaves the line, and the decision at the stage's end still names the file.

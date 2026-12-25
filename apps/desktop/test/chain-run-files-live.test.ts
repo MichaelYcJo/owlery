@@ -196,6 +196,36 @@ describe("a file that another program runs, on the working stage that writes it 
     expect(existsSync(join(runDir, "run-files", "1.json"))).toBe(false);
   });
 
+  it("holds neither the files that changed nor those it was allowed to write once a stage that followed a cut one failed (H4, L7)", async () => {
+    let wrote = (): void => {};
+    const written = new Promise<void>((resolve) => (wrote = resolve));
+    const cut = asking([writing(".vscode/tasks.json")], async (cwd) => {
+      write(cwd, ".vscode/tasks.json", "{}\n");
+      wrote();
+      await new Promise(() => {});
+    });
+    const { d, runDir, starts, start } = await upTo(CUTS["fix-pass"], { before: ignores, options: { roleAdapter: cut.adapter } });
+    cut.at(runDir);
+    cut.release();
+    await starts();
+    await written;
+    await d.close();
+    let go = (): void => {};
+    const goes = new Promise<void>((resolve) => (go = resolve));
+    const again: CrafterWork = async () => {
+      await goes;
+      return "The pass is done.";
+    };
+    let sessions = 0;
+    const n = await client(await start({ roleAdapter: roles({ crafter: again }, { session: () => ({ id: `next-${String((sessions += 1))}`, model: "fake" }) }) }), cleanups);
+    await n.until(() => (n.workItem(1)?.chain?.stages.at(-1)?.runFilesChanged?.length === 1 ? true : undefined));
+    go();
+    const chain = await ended(n);
+    expect([chain.state, chain.stages.at(-1)?.state]).toEqual(["stopped", "failed"]);
+    expect(chain.stages.at(-1)).not.toHaveProperty("runFilesChanged");
+    expect(chain.stages.at(-1)).not.toHaveProperty("runFiles");
+  });
+
   it("leaves the kept read of a cut stage to the next stage whose grant writes, over a round and an inspection, which write nothing (M8)", async () => {
     const { c, worktree, runDir, item, starts } = await upTo(CUTS.round);
     const of = { id: 1, createdAt: item.createdAt, worktree };
