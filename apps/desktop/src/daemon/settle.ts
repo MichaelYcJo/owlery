@@ -8,7 +8,9 @@
 // `readCommit` below.
 //
 // A directory is kept while its record holds a `reversed` decision, an `open`
-// question or a block the reader refuses: a record that cannot be read is not
+// question, a stage's question with no ruling
+// (`chain/stage-rulings.ts#unruledQuestions`) or a block the reader
+// refuses: a record that cannot be read is not
 // a record with nothing open, and a `decisions.md` that stands and cannot be
 // opened stops the reading. So does a link where a work item's directory
 // stands, a `decisions.md` or a `threads/` that links to nothing, and a
@@ -35,13 +37,14 @@ import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { CLOSING_MEMO_FILE, type MemoReading, memoKeeps, readClosingMemo } from "./closing-memo";
+import { unruledQuestions } from "./chain/stage-rulings";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. */
+/** One row of a record that keeps its directory: a reversed decision, an open question, a stage's question with no ruling, or a refusal of the reader, at its 1-based line. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. */
 export interface KeptRow {
   line: number;
   why: string;
@@ -183,6 +186,7 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   for (const question of got.questions) {
     if (question.state.is === "open") rows.push({ line: question.line, why: `question ${question.id} is open; asks: ${question.asks}` });
   }
+  for (const question of unruledQuestions(got)) rows.push({ line: question.line, why: `question ${question.id}, which a stage asked, has no ruling; asks: ${question.asks}` });
   for (const refusal of got.refusals) rows.push({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` });
   return rows.sort((a, b) => a.line - b.line);
 }

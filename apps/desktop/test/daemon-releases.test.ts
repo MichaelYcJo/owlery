@@ -714,7 +714,7 @@ describe("issues an open release takes on (#1238)", () => {
     expect(after?.workItems.find((item) => item.issue?.number === 11)?.setup).toMatchObject({ command: null, failure: null });
   });
 
-  it("runs the setup command at an opening's hand-over and at a take-on's only where the person approved it for the repository, makes each work item all the same, and says in the plan whether they did (#1094)", async () => {
+  it("runs the setup command at an opening's hand-over and at a take-on's only where the person approved it for the repository or set it themselves, makes each work item all the same, and says in the plan whether they did (#1094)", async () => {
     const asked: string[] = [];
     const setupCommandFor = (command: string): never => {
       asked.push(command);
@@ -736,7 +736,7 @@ describe("issues an open release takes on (#1238)", () => {
     // An approval no opening carries is not read from one.
     c.send(press(repo, 1, { setupCommand: "pnpm install\n", approvesSetup: true }));
     expect(await setups(1, "releaseOpened", [7, 8])).toMatchObject([{ state: "succeeded", unapproved: true }, { state: "succeeded", unapproved: true }]);
-    for (const number of [9, 10, 11]) {
+    for (const number of [9, 10, 11, 12]) {
       gh.write(`view-${String(number)}.json`, viewed(number, `Issue ${String(number)}`));
       gh.write(`in-${String(number)}`, "");
     }
@@ -752,6 +752,13 @@ describe("issues an open release takes on (#1238)", () => {
     c.send(takeOn(4, [11], { setupCommand: "pnpm install" }));
     expect(await setups(4, "done", [11])).toMatchObject([{ state: "failed", failure: COMMAND_CHANGED_SINCE_APPROVED }]);
     expect(asked).toEqual(["pnpm install\n"]);
+    // A command of the person's own runs in its place with no approval, whatever the file holds (S1).
+    c.send({ type: "setRepository", requestId: 30, id: 1, setupOwn: { command: "make mine\n" } });
+    await c.message("done", (m) => m.requestId === 30);
+    expect(await from(22)).toBe("person");
+    c.send(takeOn(5, [12], { setupCommand: "make mine\n" }));
+    expect((await setups(5, "done", [12]))[0]).toMatchObject({ command: "make mine\n" });
+    expect(asked).toEqual(["pnpm install\n", "make mine\n"]);
   });
 
   it("answers the plan of the open release's own version, which the dialog asks for the setup a hand-over runs, on release/next, though that release holds the branch (#1238's W1 with #1672's O5)", async () => {

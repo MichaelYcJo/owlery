@@ -57,6 +57,7 @@ import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
+import { mergeLeftNotifications } from "../shared/merge-left";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
@@ -388,7 +389,7 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request, of each delegated merge left to the person and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
@@ -406,9 +407,9 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
     if (!notification) continue;
     notifier.raise(notification.title, notification.body).onclick = () => onNotificationClick(session);
   }
-  // A work item whose view is in front of a focused window is one the person is looking at. A click on a park's notification, on a stopped chain's, on a lapsed inspection's or on a pull request's brings the window forward and opens the work item's view, where its questions are answered and its chain is started again, where the lists still hold it.
+  // A work item whose view is in front of a focused window is one the person is looking at. A click on a park's notification, on a stopped chain's, on a lapsed inspection's, on a pull request's or on a merge's left to the person brings the window forward and opens the work item's view, where its questions are answered and its chain is started again, where the lists still hold it.
   const looking = front === "view" && document.hasFocus() ? held.viewing : undefined;
-  for (const told of [...parkNotifications(heldBefore, held.workItems, looking), ...chainNotifications(heldBefore, held.workItems, looking), ...lapseNotifications(heldBefore, held.workItems, looking), ...pullRequestNotifications(heldBefore, held.workItems, held.sessions, held.paneKinds, looking, held.wayBacksTold)]) {
+  for (const told of [...parkNotifications(heldBefore, held.workItems, looking), ...chainNotifications(heldBefore, held.workItems, looking), ...lapseNotifications(heldBefore, held.workItems, looking), ...pullRequestNotifications(heldBefore, held.workItems, held.sessions, held.paneKinds, looking, held.wayBacksTold), ...mergeLeftNotifications(heldBefore, held.workItems, looking, held.mergesLeftTold)]) {
     notifier.raise(told.title, told.body).onclick = () => {
       void window.owlery.comeForward();
       if (held.workItems.some((workItem) => workItem.id === told.workItemId)) openView(told.workItemId);
@@ -582,7 +583,7 @@ const HANDLERS: Handlers = {
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
-    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
+    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, repositorySetup: message.repositorySetup, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
     if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
   },
   issues: takeIssues,

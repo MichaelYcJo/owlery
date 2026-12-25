@@ -10,10 +10,9 @@
 // release's opening and its take-on run stands in `daemon-releases.test.ts`,
 // a setup that runs in its pane in `daemon-panes-setup.test.ts`, and the
 // judgment itself in `setup-command.test.ts` and `worktree-setup.test.ts`.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { DaemonOptions } from "../src/daemon/daemon";
 import type { MachineReader } from "../src/daemon/machine";
 import { UNAPPROVED_READY } from "../src/daemon/ready-worktree";
 import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED } from "../src/daemon/setup-command";
@@ -21,61 +20,13 @@ import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { VIEWED, create, picking } from "./creation-issues-cases";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { READING } from "./daemon-machine-cases";
-import { approveSetup, cleanups, client, daemon } from "./daemon-run";
-import { git, temporaryRepository } from "./repositories";
+import { approveSetup, client } from "./daemon-run";
+import { COMMAND, CUT, made, noted, repositoryWithCommand, running } from "./daemon-setup-cases";
 
-const COMMAND = "pnpm install\n";
-/** The same command less its last character. */
-const CUT = "pnpm install";
-
-/** A stand-in for the command of a setup's pane, which notes each command it is asked for, does what `at` does then, and starts nothing. */
-function noted(at: () => void = () => {}) {
-  const asked: string[] = [];
-  const setupCommandFor = (command: string): never => {
-    asked.push(command);
-    at();
-    throw new Error("no pane in this case");
-  };
-  return { asked, setupCommandFor };
-}
-
-/** A repository whose main checkout holds the ignored `.env`, a `.worktreeinclude` that names it and a `.worktreesetup` that holds `COMMAND`, none of which git tracks, with a run folder beside it. */
-function repositoryWithCommand(name?: string) {
-  const made = temporaryRepository(name);
-  cleanups.push(made.remove);
-  writeFileSync(join(made.repo, ".gitignore"), ".env\n");
-  git(made.repo, "add", ".gitignore");
-  git(made.repo, "commit", "--quiet", "-m", "ignore");
-  writeFileSync(join(made.repo, ".env"), "KEY=main\n");
-  writeFileSync(join(made.repo, ".worktreeinclude"), ".env\n");
-  writeFileSync(join(made.repo, ".worktreesetup"), COMMAND);
-  const runDir = join(made.base, "run");
-  mkdirSync(runDir);
-  return { ...made, runDir };
-}
-
-type Made = ReturnType<typeof repositoryWithCommand>;
-
-/** A daemon on the repository's run folder whose setups' commands are noted, with a client that was told what it holds. */
-async function running(made: Made, at?: () => void, more: Partial<DaemonOptions> = {}) {
-  const { asked, setupCommandFor } = noted(at);
-  const { daemon: d, url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root, setupCommandFor, now: () => 1234, ...more });
-  const c = await client(url);
-  await c.message("ready");
-  return { d, url, c, asked };
-}
-
-let creations = 100;
-/** Creates a work item with no pane in the repository, whose form showed `COMMAND` unless `more` says otherwise, and gives it as the answer carries it. */
-async function made(c: Awaited<ReturnType<typeof client>>, repo: string, more: Record<string, unknown> = {}) {
-  const requestId = creations++;
-  c.send({ type: "createWorkItem", requestId, repo, title: `Work ${String(requestId)}`, cols: 80, rows: 24, setupCommand: COMMAND, ...more });
-  return (await c.message("workItemCreated", (m) => m.requestId === requestId)).workItem;
-}
-
+let plans = 5000;
 /** What the daemon's plan of a work item says of the repository's command. */
 async function planned(c: Awaited<ReturnType<typeof client>>, repo: string) {
-  const requestId = creations++;
+  const requestId = plans++;
   c.send({ type: "planWorkItem", requestId, repo, title: "Planned" });
   const { setupCommand, setupCommandFrom } = await c.message("workItemPlan", (m) => m.requestId === requestId);
   return [setupCommand, setupCommandFrom];

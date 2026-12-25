@@ -1,7 +1,8 @@
 // The settings a person sets on a repository, decided from a client's
 // `setRepository`: its name, its icon, its base, whether it is hidden, its
 // account, the branches the person merges, whether Owlery settles its
-// releases and the setup command the person approves, or the first refusal. The
+// releases, the setup command the person approves and the setup of their own,
+// or the first refusal. The
 // repositories' subject (`daemon-repositories.ts#RepositoriesSubject`) calls
 // `repositorySettings` where it checked before the decision stood here, hands
 // it the read of the account as a function it calls at the point the subject
@@ -9,6 +10,7 @@
 // order. Each refusal is thrown as an error whose message is the sentence the
 // client is sent, and nothing here reads git, a file or the store.
 import { unreadPattern } from "../shared/protocol-route";
+import type { PersonSetupChange } from "./person-setup";
 
 /**
  * The patterns of the branches the person merges as a `setRepository` sets
@@ -49,6 +51,7 @@ export interface SettingMessage {
   personMerges?: unknown;
   settlesReleases?: unknown;
   setupApproved?: unknown;
+  setupOwn?: unknown;
 }
 
 /** The sentence a `setRepository` whose `settlesReleases` is no boolean is refused with. */
@@ -62,6 +65,18 @@ function setupApprovedSetting(value: unknown): string | null | undefined {
   if (value === undefined || value === null) return value;
   if (typeof value !== "string" || value.trim() === "") throw new Error(SETUP_APPROVED_REFUSED);
   return value;
+}
+
+/** The sentence a `setRepository` whose `setupOwn` holds anything but texts and nulls is refused with. */
+export const SETUP_OWN_REFUSED = "A setup of your own is a command and patterns, each a text, or null for none.";
+
+/** What a `setRepository` sets of the person's own setup: each of its two texts whole, null to clear it, a text of white space alone among it, and an absent one left as it is; absent leaves both. Anything else is refused. */
+function setupOwnSetting(value: unknown): PersonSetupChange | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(SETUP_OWN_REFUSED);
+  const { command, patterns } = value as { command?: unknown; patterns?: unknown };
+  if ((command !== undefined && !isTextOrNull(command)) || (patterns !== undefined && !isTextOrNull(patterns))) throw new Error(SETUP_OWN_REFUSED);
+  return { command, patterns };
 }
 
 /** What the settings read besides the message, each where `repositorySettings` asks for it. */
@@ -82,6 +97,8 @@ export interface RepositorySettings {
   settlesReleases: boolean | undefined;
   /** The setup command the person approved for the repository, whole, or null where they took the approval back (`setup-command.ts`). */
   setupApproved: string | null | undefined;
+  /** What the person sets of a setup of their own (`person-setup.ts`). */
+  setupOwn: PersonSetupChange | undefined;
 }
 
 /**
@@ -89,7 +106,8 @@ export interface RepositorySettings {
  * a name, an icon or a base that is no text or null, and a hidden that is no
  * boolean; a `settlesReleases` that is no boolean
  * (`SETTLES_RELEASES_REFUSED`); a `setupApproved` that is no command and no
- * null (`SETUP_APPROVED_REFUSED`); an icon of more than one character once
+ * null (`SETUP_APPROVED_REFUSED`); a `setupOwn` that holds anything but
+ * texts and nulls (`SETUP_OWN_REFUSED`); an icon of more than one character once
  * trimmed; the account,
  * which `reads.accountSetting` reads and may refuse, and which a refused icon
  * leaves unread; and the patterns of the branches the person merges
@@ -104,9 +122,10 @@ export function repositorySettings(message: SettingMessage, reads: SettingReads)
   const { settlesReleases } = message;
   if (settlesReleases !== undefined && typeof settlesReleases !== "boolean") throw new Error(SETTLES_RELEASES_REFUSED);
   const setupApproved = setupApprovedSetting(message.setupApproved);
+  const setupOwn = setupOwnSetting(message.setupOwn);
   const character = trimmed(icon as string | null | undefined);
   if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
   const accountId = reads.accountSetting(message.accountId);
   const personMerges = personMergesSetting(message.personMerges);
-  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges, settlesReleases: settlesReleases as boolean | undefined, setupApproved };
+  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges, settlesReleases: settlesReleases as boolean | undefined, setupApproved, setupOwn };
 }

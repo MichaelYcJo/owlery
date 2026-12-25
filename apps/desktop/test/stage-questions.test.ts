@@ -1,14 +1,16 @@
 // layer: logic
 // The questions a work item's stages asked, in its record of decisions: how the
 // record writes and reads one (`src/daemon/decision-record-text.ts`), how
-// those of a stage's answer are added, which of them have their ruling
-// (`src/daemon/chain/stage-questions.ts`), and what the
+// those of a stage's answer are added
+// (`src/daemon/chain/stage-questions.ts`), which of them have their ruling
+// (`src/daemon/chain/stage-rulings.ts`), and what the
 // readers of the person's own questions make of a stage's. Each case hands a
 // function a record's text built with the record's writers; none starts a
 // process or reads a file.
 import { describe, expect, it } from "vitest";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
-import { questionsOfStage, stageRulingGrounds, unruledQuestions, withStageQuestions } from "../src/daemon/chain/stage-questions";
+import { questionsOfStage, withStageQuestions } from "../src/daemon/chain/stage-questions";
+import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
 import { type NewStageQuestion, holdsWords, owedWords, readDecisionRecord, withApplied, withDecision, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { recordSent } from "../src/daemon/records-sent";
 import { askBlock } from "./chain-roles";

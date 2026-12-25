@@ -26,7 +26,7 @@ import { paneOffer } from "../src/renderer/view/pane";
 import { RUN_FILES_WORDS } from "../src/renderer/view/line";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, place, QUEUED_ID, SHOWN_ID, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied, lineInSight, openLine } from "./screenshots-app";
 import { FINISHED_SAYS, OFFERED, UNREWRITTEN, UNREWRITTEN_PULL_REQUEST_NUMBER, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER , FAILING } from "./screenshots-scene";
 import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
@@ -36,9 +36,10 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, readySettings } from "./screenshots-ready";
+import { keepNoneReady, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { HeldView } from "./screenshots-held";
+import type { MergeLeftView } from "./screenshots-merge-left";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { commentViews } from "./screenshots-comments";
@@ -120,7 +121,6 @@ const DRAFTS_SHOWN = "The run of package failed, and no draft stands|v0.3.1|proj
 const FAILING_ROWS = `[...document.querySelectorAll("#inbox-lines .failing-case")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".file").textContent, row.querySelector(".repo").textContent, String(row.querySelectorAll(".branch").length), [...row.querySelectorAll("button")].map((button) => button.textContent).join("+")].join("|")).join()`;
 /** What the scene's kept runs give the group (`FAILING`): one case, failed on two branches, with "Copy issue" alone. */
 const FAILING_SHOWN = `${FAILING.name}|${FAILING.file}|project|2|Copy issue`;
-const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 /** The count of the panes' tabs the view draws. */
 const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
 const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
@@ -169,8 +169,8 @@ const pressMenuItem = async (label: string): Promise<void> => {
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
-const openMenu = async (line: string): Promise<void> => {
-  await rightPress(line, "middle");
+const openMenu = async (id: number): Promise<void> => {
+  await rightPress(await lineInSight(id), "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
 
@@ -220,7 +220,7 @@ const publishDraft = publishDraftViews(() => show.drafts());
 const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | MergeLeftView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.
@@ -249,7 +249,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`!document.getElementById("questions-screen").hidden && document.getElementById("questions-sentence").textContent === ${JSON.stringify(`${String(HANDED_QUESTIONS)} questions for ${String(HANDED_OVER.length)} work items`)} && [...document.querySelectorAll("#questions-screen .work-item-title")].map((title) => title.textContent).join("|") === ${JSON.stringify(HANDED_OVER.map(({ issue }) => `${issue.title}#${String(issue.number)}`).join("|"))} && document.querySelectorAll('#questions-screen fieldset.question input[type="radio"]:checked').length === ${String(HANDED_QUESTIONS)}`, "the question screen at the request, with each question's default chosen");
   },
   view: async () => {
-    await app.click(SIDEBAR_LINE);
+    await openLine(SHOWN_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup .setup-says")?.textContent.startsWith(${JSON.stringify(TAKEN_READY_SAYS)}) && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup taken ready, its issue among its facts, its approval line, whose framer's place is skipped, whose crafter's place counts the two commits of code and not the two of its records and whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
     // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
     await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
@@ -267,7 +267,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
   },
   parked: async () => {
-    await app.click(PARKED_LINE);
+    await openLine(1);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(PARKED)} && !document.getElementById("questions").hidden && document.querySelectorAll("#questions fieldset[data-question]").length === ${ASKED_OF_PARKED.length} && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("inspector")} .state-icon.waiting') && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.finished") && document.querySelector("#view-chain li.gate .command")?.textContent === ${JSON.stringify(GATE)} && [...document.querySelectorAll("#view-chain li.gate button")].map((button) => button.textContent).join() === "Show output" && document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(PARKED_OWED)}`, "the parked work item's view with its questions, its approval line, whose crafter's place counts its one commit of code and none of its records, the line of its broad gate, which passed, and the sentence of the reversal whose commit the hook refused");
     // The sentence of the word not committed stands above the decisions, past the column's first screen, which the questions fill, so the column is scrolled until the decisions are the last thing in it.
     await app.evaluate(`document.querySelector("#view-detail section.decisions").scrollIntoView({ block: "end" })`);
@@ -275,13 +275,13 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   batch: async () => {
     // The request's first work item, whose route question and question of a model wait: its view lists the batch without fields, under the head that says it waits, with the button that opens the screen. Its routing names the framer and its frame has not started, so its approval line holds the framer's place first, not started and no button (#558). Its branch holds the hand-over's commit and the judgment's, each of its records alone, so the crafter's place has not started either (#570).
     const [first] = HANDED_OVER;
-    await app.click(`#repositories button[data-work-item="${String(HANDED_IDS[0])}"]`);
+    await openLine(HANDED_IDS[0]!);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(first?.issue.title)} && !document.getElementById("batch").hidden && document.getElementById("batch-head").textContent === "Waiting for your answers" && document.querySelectorAll("#batch-list .asks").length === ${String(1 + (first?.recommends.length ?? 0))} && !document.getElementById("batch-open").hidden && [...document.querySelectorAll("#view-detail section.approval .place")].map((each) => each.dataset.role).join() === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Not started" && !document.querySelector('${place("framer")} button') && ${CRAFTER_NOTE} === "Not started" && !document.querySelector('${place("crafter")} button')`, "the view of the request's first work item, with its batch waiting and its approval line, whose framer's place stands first, not started, and whose crafter's place has not started either");
     // The right column keeps the scroll the view before left it at. The batch stands first in it, under the work item's head, so asking for the batch's end at the column's foot scrolls the column back to its top, and the head shows above the batch.
     await app.evaluate(`document.getElementById("batch").scrollIntoView({ block: "end" })`);
   },
   finished: async () => {
-    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await openLine(FINISHED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && ${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer" && ${CRAFTER_NOTE} === "2 commits" && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.querySelector(".converted")).length === 3 && [...document.querySelectorAll("#back .stage .cost .guessed")].map((words) => words.closest(".stage").querySelector(".name").textContent).join() === "Round 2" && document.querySelector("#back .back-foot .guessed-says") && [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".cost").textContent === "No cost reported" && [...document.querySelectorAll("#back .stages .columns")].every((columns) => [...columns.children].slice(0, 3).map((caption) => caption.textContent).join() === "Stage,Model,Ended") && ${JSON.stringify(MODEL_CELLS)}.every(([name, model]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".model").textContent === model)) && ${JSON.stringify(LIMIT_CELLS)}.every(([name, used]) => [...document.querySelectorAll("#back .stage")].some((line) => line.querySelector(".name").textContent === name && line.querySelector(".limit-used").textContent === used)) && document.querySelector("#back .back-foot .limit-used-says") && ![...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Fix pass on round 1").querySelector(".second .facts")?.textContent.includes("Session")`, "the finished work item's view with the inspection sheet in front, a column of models after the stage's name that holds the agents' models and leaves the gate's cell empty, a column of the limit used after the cost with one rise under 1%, the fix pass's and the gate's cells empty and the sentence on the limit used, the fix pass that ran in a pane with its model, no cost reported and no session's sentence, its finding fixed and its three headless turns' converted costs, round 2's a guess with the sentence that says what one is, its pull request with its number, its state and each check under the lit inspection's place, its framer's place skipped, its crafter's place counting its commit of code and the commit that fixed the finding, and its inspector's place cleared");
     // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
@@ -368,7 +368,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   ...wayBackViews.show,
   ...adoptions.show,
   lapsed: async () => {
-    await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
+    await openLine(LAPSED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent).join() === "New inspection" && [...document.querySelectorAll("#back .stage")].length > 0 && [...document.querySelectorAll("#back .stage")].every((line) => line.querySelector(".model")?.textContent === "") && ${CRAFTER_NOTE} === "1 commit" && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon")) && !document.getElementById("pull-request-offer").hidden && document.querySelector("[data-pull-request-says]")?.textContent.startsWith(${JSON.stringify(`The inspection cleared at \`${lapsedClearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\``)}) && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, each line's cell of the model column empty, its crafter's place counting that commit alone, the lapsed inspection and its sentence at its foot, with the control New inspection after them, and its pull request section's refusal with New inspection beside it");
     // The approval line stands under what the work item says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
@@ -408,85 +408,73 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
-    // The scene's twenty-seven work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
+    await openLine(CLEARED_AGAIN_ID);
     const earlier = `document.querySelector("#back .earlier-run")`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(CLEARED_AGAIN)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".run").textContent === ${JSON.stringify(`Run 1 cleared ${againClearedAt.slice(0, 7)}`)} && ${earlier}.querySelector(".lapse").textContent === ${JSON.stringify(`Lapsed by ${againLapsedBy.slice(0, 7)} add ${RESIZED} Made outside the chain`)} && ${earlier}.querySelector(".cost").textContent === ${JSON.stringify(`The stages from ${againLapsedBy.slice(0, 7)} on cost $0.56 converted.`)} && document.querySelector("#back .back-record")`, `the view of ${CLEARED_AGAIN} with its sheet in front, the earlier inspection above the record, its commit by hand made outside the chain and what its way back cost`);
   },
   "pull-request-offered": async () => {
-    // The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${OFFERED_ID}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${OFFERED_ID}"]`);
+    await openLine(OFFERED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled && /^The head commit \`[0-9a-f]{7}\` holds a cleared inspection, so the pull request opens with the inspection in its body\.$/u.test(document.querySelector("[data-pull-request-says]")?.textContent ?? "") && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${OFFERED}, whose head holds a cleared inspection and which stores no pull request, with the inspection sheet read in front, its pull request section offering "Open pull request" with the sentence that names the cleared commit`);
   },
   "pull-request-retry": async () => {
-    // The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(RETRYABLE_ID)}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${String(RETRYABLE_ID)}"]`);
+    await openLine(RETRYABLE_ID);
     const says = `The pull request stage stopped where it failed (${RETRYABLE_FAILURE}), and a press runs it again at the cleared commit`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(RETRYABLE)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-retry").hidden && document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-retry-act").textContent === "Retry pull request" && !document.getElementById("pull-request-retry-act").disabled && document.querySelector("[data-retry-says]")?.textContent.startsWith(${JSON.stringify(says)}) && document.querySelector("[data-retry-refused]")?.textContent === "" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${RETRYABLE}, whose chain stopped where its pull request stage failed, its pull request section offering "Retry pull request" with the sentence that names the failure and the cleared commit, and no "Open pull request"`);
   },
   "pull-request-hotfix": async () => {
-    // The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${HOTFIXED_ID}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${HOTFIXED_ID}"]`);
+    await openLine(HOTFIXED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(HOTFIXED)} && !document.getElementById("pull-request-offer").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && document.querySelector("[data-pull-request-says]")?.textContent === ${JSON.stringify(HOTFIX_SAYS)}`, `the view of ${HOTFIXED}, on the branch ${HOTFIX_BRANCH}, its pull request section offering "Open pull request" with the sentence that names the hotfix prefix and how many pull requests opened that way`);
   },
   reviewed: async () => {
-    await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+    await openLine(REVIEWED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(REVIEWED)} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer,inspector" && ${CRAFTER_NOTE} === "Your session" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Review only" && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEWED_LINE)}`, `the view of ${REVIEWED}, its approval line holding the four places after the words "Review only", the framer's and the inspector's skipped, the crafter's place saying "Your session" over a branch of its records alone, and its foot saying that its route took no inspection`);
     // The approval line stands above the commits and the changes, and the column is scrolled to the line's end, which moves nothing while the column holds all of it.
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   "inspection-only": async () => {
-    await app.click(`#repositories button[data-work-item="${INSPECTED_ID}"]`);
+    await openLine(INSPECTED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(INSPECTED)} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer,proofer" && ${CRAFTER_NOTE} === "Your session" && document.querySelector('${place("inspector")} .mark') && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Inspection only"`, `the view of ${INSPECTED}, its approval line holding the four places after the words "Inspection only", the framer's and the proofer's skipped, the crafter's place saying "Your session" over a branch of its routing's commit alone`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   "inspection-alone": async () => {
-    await app.click(`#repositories button[data-work-item="${ALONE_ID}"]`);
+    await openLine(ALONE_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(ALONE)} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer,proofer" && ${CRAFTER_NOTE} === "1 commit" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Whole Owl Chain" && document.body.textContent.includes(${JSON.stringify(ALONE_SAYS)})`, `the view of ${ALONE}, whose workflow runs the skeleton inspection-alone and whose routing names the whole Owl Chain: its approval line holding the four places after the words "Whole Owl Chain", the framer's and the proofer's skipped, the crafter's place counting the one commit of its workflow's file and routing, and the sentence of its stopped chain`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   direct: async () => {
-    await app.click(`#repositories button[data-work-item="${DIRECT_ID}"]`);
+    await openLine(DIRECT_ID);
     // The commits stand in the column the approval line would stand in, so the column is drawn for the work item when the section is looked for.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(DIRECT)} && document.querySelectorAll("#view-detail section.commits .commit").length === 1 && !document.querySelector("#view-detail section.approval") && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, `the view of ${DIRECT}, with its one commit, no approval line, and its foot saying that its route takes no inspection`);
   },
   "judged-direct": async () => {
-    // The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]`);
+    await openLine(JUDGED_DIRECT_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(JUDGED_DIRECT)} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "framer,proofer,inspector" && ${CRAFTER_NOTE} === "1 commit" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === ${JSON.stringify(JUDGED_LABEL.direct)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_LINE)} && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(JUDGED_DIRECT_LOOK)} && document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, `the view of ${JUDGED_DIRECT}, its approval line holding the four places after the words "${JUDGED_LABEL.direct}", the framer's, the proofer's and the inspector's skipped and the crafter's counting the commit of its build and not the judgment's, its foot saying that the person's look decides it is done, and its step left with "Mark taken"`);
     // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole; at the window's size they already do, so the column stays at its top with the commits and the changes under the steps.
     await app.evaluate(`document.querySelector("#view-detail section.steps").scrollIntoView({ block: "end" })`);
   },
   frame: async () => {
-    await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
+    await openLine(FRAMING_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${FOUR_PLACES} && ${SKIPPED_DRAWN} === "" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && ${CRAFTER_NOTE} === "Your session" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line skipping no place and marking the framer's place failed with the frame stage's failure under it, and its crafter's place saying "Your session" over a branch of its routing's commit alone`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   build: async () => {
-    await app.click(`#repositories button[data-work-item="${BUILDING_ID}"]`);
+    await openLine(BUILDING_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   took: async () => {
-    await app.click(`#repositories button[data-work-item="${TOOK_ID}"]`);
+    await openLine(TOOK_ID);
     // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval") && ${CRAFTER_NOTE} === "2 commits"`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line, whose crafter's place counts the commit it took and the merge, read against its first parent, and not its routing's commit`);
   },
   "setup-failed": async () => {
-    await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
+    await openLine(UPLOADS_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UPLOADS)} && document.querySelector("#view-detail section.setup .setup-says")?.textContent === ${JSON.stringify(`The command ended with code ${String(SETUP_ENDS_WITH)}.`)} && [...document.querySelectorAll("#view-detail section.setup .not-copied .path")].map((path) => path.textContent).join() === ${JSON.stringify(uploadsNotCopied)} && [...document.querySelectorAll("#view-detail section.setup .not-copied")].every((path) => (path.querySelector(".why")?.textContent ?? "") !== "") && [...document.querySelectorAll("#view-detail section.setup button")].some((button) => button.textContent === "Run setup again") && document.querySelectorAll("#view-detail section.decisions .decision").length === ${DECIDED_FOR_UPLOADS.length} && ${CRAFTER_NOTE} === "1 commit"`, `the view of ${UPLOADS} with its setup that failed, each path its copy could not copy with its error, "Run setup again", its decisions, and its crafter's place counting its one commit of code and none of its records`);
     // The setup stands last in the right column, under the decisions, the commits and the changes, so the column is scrolled until the setup is the last thing in it.
     await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
   },
   resume: async () => {
-    // The sidebar's list stands scrolled to the work items the views before this one opened, past the queued work item's line, which the caption of the repositories then covers.
-    await app.evaluate(`document.querySelector(${JSON.stringify(QUEUED_LINE)}).scrollIntoView({ block: "nearest" })`);
-    await app.click(QUEUED_LINE);
+    await openLine(QUEUED_ID);
     // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
     await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
@@ -495,7 +483,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   conversations: async () => {
     // The queued work item's view's head opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
-    await app.click(QUEUED_LINE);
+    await openLine(QUEUED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
     await app.click("#pane-buttons button[data-list]");
     await dialogOpen("conversations-dialog");
@@ -506,19 +494,19 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   menu: async () => {
     await show.inbox();
-    await openMenu(SIDEBAR_LINE);
+    await openMenu(SHOWN_ID);
   },
   route: async () => {
     // "Route…" of the menu of the work item made on "Review only" opens its route dialog on that route, with its fields once the plan of the repository answered.
     await show.inbox();
-    await openMenu(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+    await openMenu(REVIEWED_ID);
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Route…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
     await dialogOpen("route-dialog");
     await app.until(`!document.getElementById("route-fields").hidden && document.getElementById("route-head").textContent === ${JSON.stringify(`Route ${REVIEWED}`)} && document.getElementById("route-route").value === "review" && document.getElementById("route-destination").value === "stop" && document.activeElement === document.getElementById("route-why")`, `the route dialog of ${REVIEWED} on Review only and Stop at the branch, with the keyboard in Why`);
   },
   tabs: async () => {
-    await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
+    await openLine(AT_REVIEW_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
     // The places' tabs stand still and the four panes' tabs stand in a part of their own, which holds them whole at the window's size (#1207), so the three marks are in sight with no scroll. The tabs are laid out in fractions of a pixel, so a tab can stand a fraction of one past the strip's edge.
     await app.until(`(() => { const strip = document.getElementById("tab-strip").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
@@ -537,7 +525,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   "tabs-more": async () => {
     // The work item at review with shells opened from the head's button, as a person opens them, until its panes' tabs are wider than their part of the strip and "More tabs" is drawn. The part is scrolled to its start, so its first tabs stand beside the places' tabs and the later ones are cut at the strip's edge, and "More tabs" is pressed.
-    await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
+    await openLine(AT_REVIEW_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COUNT} === ${String(1 + TAB_COLOURS.length)}`, `the view of ${AT_REVIEW} with its ${String(1 + TAB_COLOURS.length)} tabs`);
     for (let opened = 0; opened < 8 && (await app.evaluate<boolean>(`document.getElementById("tabs-more").hidden`)); opened += 1) {
       const before = await app.evaluate<number>(TAB_COUNT);
@@ -599,6 +587,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
   settings: () => readySettings(show.inbox, openSettings),
+  "settings-setup": () => ownSettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -637,7 +626,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   delete: async () => {
     await show.inbox();
-    await openMenu(QUEUED_LINE);
+    await openMenu(QUEUED_ID);
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
     const queued = (await listed()).workItems.find((item) => item.title === QUEUED);
@@ -652,7 +641,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   archive: async () => {
     // "Archive" of the shown work item's menu opens the archive dialog on "Remove the folder", once the plan of the archive answered: what it keeps, the ignored folders the setup copied from the main checkout, which it leaves out with their sizes, what it frees, and its running pane.
     await show.inbox();
-    await openMenu(SIDEBAR_LINE);
+    await openMenu(SHOWN_ID);
     await pressMenuItem("Archive");
     await app.until(`document.getElementById("sessions-dialog").open && document.getElementById("archive-remove").checked && document.getElementById("archive-keeps").textContent.startsWith("Keeps ") && [...document.querySelectorAll("#archive-left-out .path")].some((path) => path.textContent === "node_modules/") && document.getElementById("archive-frees").textContent.startsWith("Frees about ") && document.querySelectorAll("#sessions-list li").length > 0`, `the archive dialog of ${SHOWN} on "Remove the folder", with what it keeps, node_modules/ left out with its size, what it frees and its running pane`);
   },
@@ -712,7 +701,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it. The view waits for the daemon's own look at git: a press of the refresh would have it read the pull request again too, and the stand-in for gh would then give the new commit as GitHub's head, which takes the sentence away.
     finishedCleared = await finishedHead();
     const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
-    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await openLine(FINISHED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)}) && ${lapseDrawn(lapsing)}`, "the merge button disabled, with the sentence of the lapse, and the column and the sheet reading the inspection lapsed by that commit");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -728,7 +717,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     git(made.repo, "add", CONFIG);
     git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
-    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await openLine(FINISHED_ID);
     // The stand-in for gh gives the worktree's head as GitHub's, and the refresh of the sidebar's head has the daemon read the pull request again, so GitHub's head is the branch's head and the offer does not refuse the unpushed branch.
     await pressRefresh(app);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)} && ${lapseDrawn(lapsing)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count, and the column and the sheet reading the inspection lapsed");
@@ -736,16 +725,14 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   "merge-stopped": async () => {
     // The view of the work item whose pull request stage failed after its pull request opened, whose inspection is cleared at its head: "Retry pull request" stands above "Merge", which stands disabled with the sentence that the stage stopped. The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(STOPPED_ID)}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${String(STOPPED_ID)}"]`);
+    await openLine(STOPPED_ID);
     const retries = `The pull request stage stopped where it failed (${STOPPED_FAILURE}), and a press runs it again at the cleared commit`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(STOPPED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-retry").hidden && document.getElementById("pull-request-retry-act").textContent === "Retry pull request" && !document.getElementById("pull-request-retry-act").disabled && document.querySelector("[data-retry-says]")?.textContent.startsWith(${JSON.stringify(retries)}) && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|true|${STAGE_STOPPED_SAYS}`)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${STOPPED}, whose chain stopped where its pull request stage failed after pull request #${String(STOPPED_PULL_REQUEST_NUMBER)} opened, with the inspection sheet read in front, "Retry pull request" above "Merge" disabled and the sentence that the stage stopped`);
     await app.evaluate(`document.getElementById("pull-request-retry").scrollIntoView({ block: "start" })`);
   },
   "rewrite-failed": async () => {
     // The view of the work item whose pull request's body the watch did not rewrite for its head on GitHub, a commit a person pushed and the cleared inspection stands at: the stand-in for `gh` lists no open pull request of the branch, so the daemon's first read of the pull request stores why under it, and the sentence stands under the pull request's facts, above "Merge" standing disabled with the sentence that the body does not carry the inspection. Both sentences name the head, which the run's worktree decides, so each is read as its words before and after the seven characters of the head, the first with the name of the branch the run made. The work item stands under the status line, which the sidebar's list scrolls it out from.
-    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(UNREWRITTEN_ID)}"]').scrollIntoView({ block: "nearest" })`);
-    await app.click(`#repositories button[data-work-item="${String(UNREWRITTEN_ID)}"]`);
+    await openLine(UNREWRITTEN_ID);
     const [failedBefore = "", failedAfter = ""] = rewriteFailureSays("0123456", { listed: 0, branch: unrewrittenBranch }).split("`0123456`");
     const [staleBefore = "", staleAfter = ""] = bodyStaleSays("0123456").split("0123456");
     const failure = `document.getElementById("pull-request-rewrite-failure").textContent`;
@@ -754,7 +741,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   },
   merged: async () => {
     // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged. The right column is scrolled to the end of the row of the decision whose reversal the merged commit does not hold, which says who reads it and offers its carry.
-    await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
+    await openLine(MERGED_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0 && document.querySelector("#view-detail .decision .late + button") !== null`, "the view of the merged work item with its inspection sheet drawn, offering Archive and the carry of its late reversal");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
     await app.evaluate(`void (window.__scrolledFrom = document.getElementById("view-scroll").scrollTop)`);
@@ -865,6 +852,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   settings: async () => {
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
+  },
+  // The setup typed is saved nowhere, so every other view draws the scene's own.
+  "settings-setup": async () => {
+    await leave.settings?.();
   },
   accounts: async () => {
     await app.click("#accounts-close");

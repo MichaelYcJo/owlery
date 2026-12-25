@@ -195,7 +195,7 @@ describe("the press of Merge", () => {
     await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
     // The watch reads while the merge is asked, and its merge read stores why the merge is held.
     p.c.send({ type: "readLists", requestId: 10 });
-    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.held ? true : undefined));
+    await p.c.message("done", (m) => m.requestId === 10);
     const before = p.c.workItem(p.a.id)?.pullRequest;
     expect(before).toHaveProperty("held");
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
