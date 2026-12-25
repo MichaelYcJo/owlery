@@ -33,21 +33,25 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Has the store of a world hold an open pull request, whose checks run, for its first work item. */
-function withPullRequest(built: StandingWorld): StandingWorld {
+/** Has the store of a world hold an open pull request, whose checks run, for each of its first `count` work items. */
+function withPullRequest(built: StandingWorld, count = 1): StandingWorld {
   writeStore(built.runDir, built.made.repo, built.workItems);
   const file = join(built.runDir, "repositories.json");
   const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { worktree: string; pullRequest: PullRequest | null }[] }[] };
-  const item = stored.repositories[0]!.workItems[0]!;
-  const at = head(item.worktree);
-  item.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "pending", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+  for (const item of stored.repositories[0]!.workItems.slice(0, count)) {
+    const at = head(item.worktree);
+    item.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "pending", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+  }
   writeFileSync(file, JSON.stringify(stored));
   return built;
 }
 
 /** The work item `Cleared work` as built, with its open pull request. */
 const openWork = world(async () => withPullRequest(await stageWorld("built")));
-/** The same work item with no pull request. */
+const TWO = ["First work", "Second work"];
+/** Two work items as built, each with an open pull request. */
+const twoWorks = world(async () => withPullRequest(await stageWorld("built", TWO), 2));
+/** The work item `Cleared work` with no pull request. */
 const builtWork = world(() => stageWorld("built"));
 /** The work item cleared, handed back for its failed check `records`, fixed, and cleared again, with its open pull request: the state in which its line comes from the checks while they run, and from the cleared inspection otherwise. */
 const backWork = world(async () => {
@@ -83,22 +87,32 @@ const HELD = `while [ ! -e "$(dirname "$0")/shown" ] && [ -e "$0" ]; do sleep 0.
 const FAILED = (name: string) => ({ title: "Cleared work", body: `Check failed: ${name}` });
 
 /** A daemon on a copy of a world, whose pull request's checks run, with the stand-in for the program that shows notices, and a window that was sent what the daemon first read. */
-async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}, then?: string) {
+async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}, then?: string, titles = ["Cleared work"]) {
   const folder = mkdtempSync(join(tmpdir(), "owlery-notices-run-"));
   cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
   const program = noticeStandIn(folder, then);
   // The stand-in for `gh` lists no check until the case sets one, so the daemon's first turn finds none that failed.
-  const s = await standing(cleanups, ["Cleared work"], { world: from, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: GATHER, noticeApartMs: 0, notifier: program.notifier, ...options });
+  const s = await standing(cleanups, titles, { world: from, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: GATHER, noticeApartMs: 0, notifier: program.notifier, ...options });
   const at = head(s.workItems[0]!.worktree);
   /** The checks GitHub lists at the pull request's head from now on. */
-  const checks = (...list: Check[]): void =>
+  const checks = (...list: Check[]): void => answer(list);
+  /** The same, with the next read of a pull request held until the case's release (`GhAnswer.held`). */
+  const answer = (list: readonly Check[], held = false): void =>
     s.gh.answer("view", {
+      ...(held ? { held } : {}),
       out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: list.map(([name, conclusion]) => ({ __typename: "CheckRun", name, status: conclusion === null ? "IN_PROGRESS" : "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check" })) }),
     });
   /** The state of the pull request's checks, as the store holds it after the watch's last read. */
-  const stored = (): PullRequest["checks"] | undefined => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]?.workItems[0]?.pullRequest?.checks;
-  const read = (state: PullRequest["checks"]) => until(() => (stored() === state ? true : undefined), `the daemon's read of the checks as ${state}`);
-  return { ...s, folder, program, checks, read };
+  const stored = (): (PullRequest["checks"] | undefined)[] => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest?.checks);
+  const read = (state: PullRequest["checks"]) => until(() => (stored().every((each) => each === state) ? true : undefined), `the daemon's read of the checks as ${state}`);
+  /** Has a check fail on the pull requests of `TWO` with GitHub's answer for one of them held, and gives the title of the one the daemon stored so and that of the other. The hello of a client that is no window has the daemon read both in one turn, and it sends no list of either before the release. */
+  const oneFailed = async (): Promise<[failed: string, other: string]> => {
+    answer([["build", "FAILURE"]], true);
+    await noWindow(s.url);
+    const at = await until(() => (stored().includes("failed") ? { failed: stored().indexOf("failed") } : undefined), "the read of the pull request that is not held");
+    return [TWO[at.failed]!, TWO[1 - at.failed]!];
+  };
+  return { ...s, folder, program, checks, read, oneFailed };
 }
 
 /** Has the window read the lists again, so the daemon's first whole read has ended. */
@@ -185,6 +199,40 @@ describe("what happens while no window is connected (#1266)", () => {
     const third = await client(s.url, cleanups);
     expect((await third.message("ready")).notices).toBeUndefined();
     expect(s.program.runs()).toEqual([]);
+  });
+
+  // The daemon sends the lists once every pull request of a turn is read, and a window that asks for them meanwhile is sent what is stored by then.
+  // No pull request is read but at a client's ask, so both are read in one turn.
+  const ASKED = { prPollMs: 600_000, prRestPollMs: 600_000 };
+  describe("a check whose failure a window is sent before the daemon sends every window the lists", () => {
+    it("goes with the `ready` that carries it, and is not told again once that window left", async () => {
+      const s = await stood(twoWorks, ASKED, undefined, TWO);
+      s.checks(["build", null]);
+      await readAgain(s.c);
+      await s.read("pending");
+      await leaves(s.c);
+      const [failed, other] = await s.oneFailed();
+      const window = await client(s.url, cleanups);
+      expect((await window.message("ready")).notices?.map(({ title, body }) => ({ title, body }))).toEqual([{ ...FAILED("build"), title: failed }]);
+      await leaves(window);
+      s.gh.release("view");
+      await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
+      expect(s.program.said()).toEqual([[{ ...FAILED("build"), title: other }]]);
+    });
+
+    it("is not told again where the window read the lists again and then left", async () => {
+      const s = await stood(twoWorks, { ...ASKED, listsWaitMs: 100 }, undefined, TWO);
+      s.checks(["build", null]);
+      await readAgain(s.c);
+      await s.read("pending");
+      const [failed, other] = await s.oneFailed();
+      await readAgain(s.c, 2);
+      expect(s.c.workItem(TWO.indexOf(failed) + 1)?.pullRequest?.checks).toBe("failed");
+      await leaves(s.c);
+      s.gh.release("view");
+      await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
+      expect(s.program.said()).toEqual([[{ ...FAILED("build"), title: other }]]);
+    });
   });
 
   it("is told of none that a daemon finds at its start, however much changed while none ran", async () => {
