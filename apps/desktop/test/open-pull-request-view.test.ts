@@ -121,8 +121,9 @@ describe("the control that opens a work item's pull request in the built app", (
 
   it("keeps the control pressable beside the refusal's sentence, and shows the daemon's refusal of a press under it, with nothing pushed (acceptance rows 3 and 9)", async () => {
     await openView(3, "Plain work");
-    const refusal = "The head commit holds no inspection, so the pull request does not open. The work item's pane takes the inspection through its chain.";
-    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)}`, "the control beside the refusal");
+    const refusal = "The head commit holds no inspection, so the pull request does not open.";
+    // The branch holds a build and no verdict, so the section holds the start of its first inspection too, and the sentence names no pane (W3 of #927).
+    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && document.querySelector("#pull-request-offer [data-way-back]:not([hidden]) .new-inspection:not([hidden]) button")?.textContent === "First inspection"`, "the control beside the refusal, with First inspection");
     const calls = gh.calls().length;
     await app.click('[data-pull-request-act="open"]');
     await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled`, "the daemon's refusal under the control");
