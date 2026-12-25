@@ -608,7 +608,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(merges(stood.gh)).toEqual([]);
   });
 
-  it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
+  it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it holds a decision and a step no commit held beside the mark, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
     const stood = await delegated(cleanups, { world: mergedWork });
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -642,7 +642,7 @@ describe("the pull request stage of a work item's chain", () => {
     await c.until(() => (views() >= marked + 2 ? true : undefined));
     expect([head(a.worktree), merges(stood.gh)]).toEqual([at, []]);
     committing.release();
-    // The mark's commit owes the inspection again, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
+    // The mark's commit carries the decision and the step too, which no inspector read, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
     const again = await c.until(() => {
       const chain = c.workItem(a.id)?.chain;
       return chain?.state === "rested" && chain.stages.length > ran ? chain : undefined;

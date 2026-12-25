@@ -183,8 +183,8 @@ export interface UnreadReads {
  * such step the worktree's record holds taken and the record at the head does not,
  * as while the commit of a "Mark taken" is still being made
  * (`decision-record-text.ts#owedWords`). Such a step still holds the merge:
- * its commit is still owed, and owes the inspection again
- * (`chain/step.ts#stepOwed`), so no merge goes out at the head before it.
+ * its commit is still owed, and the merge carries it, so no merge goes out
+ * at the head before it.
  * A filing step is counted neither left nor marked: the issues it files
  * change nothing of the pull request, and a mark that held the merge would
  * have the person wait for what the step left alone does not hold.

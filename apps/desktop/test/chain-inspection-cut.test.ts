@@ -1,8 +1,8 @@
 // layer: daemon
 // The commit of an inspection that the daemon's end cut or that git refused
 // (#1940): the chain's next start makes it from what the daemon kept, with the
-// verdict and the step the first inspector gave and no second inspector for
-// that run, and a `withheld` verdict then stops the chain with its own
+// verdict and the step the first inspector gave in one commit and no second
+// inspector, since that commit's step leaves the inspection standing (#1977), and a `withheld` verdict then stops the chain with its own
 // sentence. The other stages stand in `chain-stage-cut.test.ts`,
 // `chain-frame-cut.test.ts`, `chain-build-cut.test.ts` and
 // `chain-merge-cut.test.ts`, and the runs these cases take in
@@ -24,7 +24,7 @@ afterEach(async () => {
 const { upTo, cutAt } = cutStages(cleanups, ["gated"]);
 
 const INSPECTION = `${DIRECTORY}/inspection.md`;
-/** An inspection whose first run gives the verdict and what else is given, and whose later runs clear. A cleared one leaves no step here, since the record of decisions its step changes is no closing record, so another inspection follows it, cut or not. */
+/** An inspection whose first run gives the verdict and what else is given, and whose later runs clear. */
 const inspection = (verdict: string, leaves = ""): Cut => ({
   is: "inspection",
   role: "inspector",
@@ -34,11 +34,11 @@ const inspection = (verdict: string, leaves = ""): Cut => ({
   record: INSPECTION,
   then: [],
 });
-const CLEARED = inspection("cleared");
+const CLEARED = inspection("cleared", LEAVES);
 const verdicts = (worktree: string): string[] => readInspection(readsHead(worktree, INSPECTION)).verdicts.map(({ is }) => is);
 
 describe("an inspection whose commit was cut or refused", () => {
-  it("is committed once by the next start with its verdict and its refused call, listed finished, with no second inspector (S1, S13)", async () => {
+  it("is committed once by the next start with its verdict, its step and its refused call, listed finished, with no second inspector (S1, S13)", async () => {
     const { worktree, runDir, next, from } = await cutAt(CLEARED, { refusing: true });
     const kept = readsKept(runDir);
     expect(kept).toMatchObject({ stage: { kind: "inspection" }, head: from, cell: null, refused: null, then: { asks: null, stops: null } });
@@ -46,8 +46,8 @@ describe("an inspection whose commit was cut or refused", () => {
     expect(await c.startChain(1)).toBe("done");
     const chain = await ended(c);
     expect([chain.state, started()]).toEqual(["rested", CLEARED.then]);
-    expect(commitsAfterMain(worktree).filter(({ subject }) => subject === CLEARED.subject).map(({ paths, body }) => [paths, body])).toEqual([[[INSPECTION, `${DIRECTORY}/trail/refusals.md`], TRAILER]]);
-    expect([refusedCalls(worktree), existsSync(keptAt(runDir)), status(worktree)]).toEqual([1, false, []]);
+    expect(commitsAfterMain(worktree).filter(({ subject }) => subject === CLEARED.subject).map(({ paths, body }) => [paths, body])).toEqual([[[`${DIRECTORY}/decisions.md`, INSPECTION, `${DIRECTORY}/trail/refusals.md`], TRAILER]]);
+    expect([refusedCalls(worktree), steps(worktree), existsSync(keptAt(runDir)), status(worktree)]).toEqual([1, STEP(), false, []]);
     expect([verdicts(worktree), readsHead(worktree, INSPECTION)]).toEqual([["cleared"], kept.texts.find(({ path }) => path === INSPECTION)?.after]);
     expect(chain.stages.find(({ kind }) => kind === "inspection")).toMatchObject({ state: "finished", failure: null, refusals: 1 });
   });
@@ -74,6 +74,6 @@ describe("an inspection whose commit was cut or refused", () => {
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect(started.slice(before).map(({ role }) => role?.role)).toEqual(CLEARED.then);
-    expect([verdicts(worktree), status(worktree)]).toEqual([["cleared"], []]);
+    expect([verdicts(worktree), steps(worktree), status(worktree)]).toEqual([["cleared"], STEP(), []]);
   });
 });
