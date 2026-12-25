@@ -15,7 +15,8 @@
 // whose routing and step for the person's look the run commits,
 // one whose routing names a framer and whose chain stopped where its frame
 // stage failed, one whose routing names a crafter and whose chain stopped
-// where the build of its second phase failed, whose record holds the step
+// where the daemon's end cut the build of its second phase, whose line says
+// that the build wrote a file that another program runs, whose record holds the step
 // its first phase's build left and, once the look is taken, a heavy
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work,
@@ -35,7 +36,8 @@
 // typed and the issue GitHub's search found, the form with two issues picked, the
 // form with one issue picked, asking what Create does, the form with one issue
 // picked and the remembered "Nothing: Owlery builds it" in "Open", the
-// repository's settings, the Accounts dialog, the Accounts dialog while the
+// repository's settings, the settings with a setup of the person's own typed,
+// the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
 // the delete dialog of a work item with many commits, the archive dialog

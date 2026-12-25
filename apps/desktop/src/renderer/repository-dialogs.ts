@@ -1,6 +1,7 @@
 // The dialogs of a repository: its settings, with the plan that lists its
-// bases, the row that keeps a worktree ready, the box that settles its releases and the
-// part that shows its setup command and approves it, the dialog that takes its icon, the dialog of its new group, and
+// bases, the row that keeps a worktree ready, the box that settles its releases, the
+// part that shows its setup command and approves it, and the fields of the
+// person's own setup, the dialog that takes its icon, the dialog of its new group, and
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/. The settings
 // take the answer to their plan through the window's hold (./press), so a
@@ -13,7 +14,9 @@ import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
 import { keepReadyField, readyRow } from "./view/ready-worktree";
 import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
+import { OWN_COMMAND_SAYS, OWN_PATTERNS_SAYS, ownField, ownFields, type OwnFields, ownSays, repositoryPatterns } from "./view/repository-setup";
 import { approvalField, type CommandMark, type CommandRow, commandRow } from "./view/setup-approval";
+import { shownText } from "./view/shown-command";
 import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
 import type { DrawHold } from "./press";
 
@@ -28,6 +31,10 @@ const settingsReadyField = byId("settings-ready-field");
 const settingsReady = byId<HTMLInputElement>("settings-ready");
 const settingsCommandField = byId("settings-command-field");
 const settingsCommand = byId<HTMLInputElement>("settings-command");
+const settingsPatternsPart = byId("settings-patterns-part");
+const settingsOwnField = byId("settings-own-field");
+const settingsOwnCommand = byId<HTMLTextAreaElement>("settings-own-command");
+const settingsOwnPatterns = byId<HTMLTextAreaElement>("settings-own-patterns");
 const settingsSettlesField = byId("settings-settles-field");
 const settingsSettles = byId<HTMLInputElement>("settings-settles");
 const iconDialog = byId<HTMLDialogElement>("icon-dialog");
@@ -47,6 +54,8 @@ let settingsPlanRequest: number | undefined;
 let settingsPlan: PlanAnswered | null = null;
 // The command the person ticked or cleared the settings dialog's box of, or null before a press of it.
 let settingsMark: CommandMark | null = null;
+// What the fields of the person's own setup held as the settings dialog opened, or null where it draws none.
+let ownOpened: OwnFields | null = null;
 // The "Save" that approved a command, unanswered.
 let approving: number | undefined;
 let hold: DrawHold;
@@ -82,7 +91,7 @@ function showSettingsBases(value: string): void {
 function showSettingsReady(fresh: boolean): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
-  const row = readyRow(repository, settingsPlan, Date.now());
+  const row = readyRow(repository, settingsPlan, Date.now(), ownNow());
   settingsReadyField.hidden = !row.shown;
   if (fresh) settingsReady.checked = row.on;
   settingsReady.disabled = !row.enabled;
@@ -90,20 +99,36 @@ function showSettingsReady(fresh: boolean): void {
   byId("settings-ready-says").textContent = row.says;
 }
 
-/** The settings dialog's part of the repository's setup command as it stands now (./view/setup-approval, `commandRow`). */
-function settingsCommandRow(repository: Repository): CommandRow {
-  return commandRow(repository, settingsPlan, settingsMark);
+/** The fields of the person's own setup as they stand in the settings dialog, or null where it draws none. */
+function ownNow(): OwnFields | null {
+  return ownOpened === null ? null : { command: settingsOwnCommand.value, patterns: settingsOwnPatterns.value };
 }
 
-/** Draws the settings dialog's part of the repository's setup command: the command whole, the box that approves it and what it says. */
+/** The settings dialog's part of the repository's setup command as it stands now (./view/setup-approval, `commandRow`). */
+function settingsCommandRow(repository: Repository): CommandRow {
+  return commandRow(repository, settingsPlan, settingsMark, ownNow());
+}
+
+/** Draws the settings dialog's part of the repository's setup command: the command whole, the box that approves it and what it says; and, where the dialog draws the person's own setup, the patterns the repository names. */
 function showSettingsCommand(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   const row = settingsCommandRow(repository);
   settingsCommandField.hidden = !row.shown;
   settingsCommand.checked = row.ticked;
-  byId("settings-command-text").textContent = row.command.trim();
+  settingsCommand.disabled = !row.enabled;
+  byId("settings-command-length").textContent = row.length;
+  byId("settings-command-text").textContent = shownText(row.command);
   byId("settings-command-says").textContent = row.says;
+  const patterns = repositoryPatterns(settingsPlan);
+  settingsPatternsPart.hidden = ownOpened === null || patterns === null;
+  byId("settings-patterns-text").textContent = shownText(patterns ?? "");
+}
+
+/** Draws the hints under the fields of the person's own setup, for the texts the fields hold. */
+function showOwnSays(): void {
+  byId("settings-own-command-says").textContent = ownSays(OWN_COMMAND_SAYS, settingsOwnCommand.value);
+  byId("settings-own-patterns-says").textContent = ownSays(OWN_PATTERNS_SAYS, settingsOwnPatterns.value);
 }
 
 /** Draws again what the settings dialog shows of the ready worktree and of the setup command's approval, where the dialog is open, once the daemon's lists arrive. */
@@ -113,7 +138,7 @@ export function redrawSettingsReady(): void {
   showSettingsCommand();
 }
 
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, the box that settles its releases, and the part that shows the repository's setup command and approves it. */
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, the box that settles its releases, the part that shows the repository's setup command and approves it, and the fields of the person's own setup, as the daemon's list holds them. */
 export function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -123,6 +148,12 @@ export function openSettings(repositoryId: number): void {
   settingsName.placeholder = lastPart(repository.folder);
   settingsPlan = null;
   settingsMark = null;
+  const own = ownFields(repository);
+  settingsOwnField.hidden = own === null;
+  settingsOwnCommand.value = own?.command ?? "";
+  settingsOwnPatterns.value = own?.patterns ?? "";
+  // Read back from the fields, which hold every line break as one character, so a field the person leaves alone reads as unchanged.
+  ownOpened = own === null ? null : { command: settingsOwnCommand.value, patterns: settingsOwnPatterns.value };
   showSettingsBases(repository.defaultBase ?? "");
   // The account's menu is shown only where there is an account to choose, and its first choice leaves the repository to the default.
   settingsAccountField.hidden = !offersAccounts(held.accounts);
@@ -132,6 +163,7 @@ export function openSettings(repositoryId: number): void {
   settingsMergesHint.textContent = mergesHint(null);
   showSettingsReady(true);
   showSettingsCommand();
+  showOwnSays();
   const settles = settlesRow(repository);
   settingsSettlesField.hidden = !settles.shown;
   settingsSettles.checked = settles.on;
@@ -168,7 +200,7 @@ function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
-  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...approvalField(repository, settingsCommandRow(repository)), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
+  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...approvalField(repository, settingsCommandRow(repository)), ...ownField(ownOpened, ownNow()), ...keepReadyField(repository, settingsReady.checked, settingsPlan, ownNow()) };
   if (Object.keys(fields).length === 0) settingsDialog.close();
   else
     ask(SETTINGS, (requestId) => {
@@ -242,6 +274,14 @@ export function initRepositoryDialogs(draws: DrawHold): void {
     const repository = repositoryOf(settingsOf);
     if (repository) settingsMark = { repo: repository.folder, command: settingsCommandRow(repository).command, ticked: settingsCommand.checked };
   });
+  // The person's own command runs in place of the repository's, and either field can be the setup a ready worktree needs, so both parts above follow what is typed.
+  for (const field of [settingsOwnCommand, settingsOwnPatterns]) {
+    field.addEventListener("input", () => {
+      showSettingsReady(false);
+      showSettingsCommand();
+      showOwnSays();
+    });
+  }
   byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
     event.preventDefault();
     saveSettings();

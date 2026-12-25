@@ -583,7 +583,7 @@ const HANDLERS: Handlers = {
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
-    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
+    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, repositorySetup: message.repositorySetup, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
     if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
   },
   issues: takeIssues,

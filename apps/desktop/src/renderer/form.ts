@@ -14,6 +14,7 @@ import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { routeFields, routeModelsSays, routeOf } from "./view/route";
 import { approvesField, ASK_SAYS, type CommandMark, setupAsk, type SetupAsk } from "./view/setup-approval";
+import { shownText } from "./view/shown-command";
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
@@ -248,7 +249,9 @@ function showAsk(): void {
   const asked = formAsk();
   approveField.hidden = !asked.shown;
   approveBox.checked = asked.ticked;
-  if (approveCommand.textContent !== asked.command.trim()) approveCommand.textContent = asked.command.trim();
+  byId("work-item-approve-length").textContent = asked.length;
+  const command = shownText(asked.command);
+  if (approveCommand.textContent !== command) approveCommand.textContent = command;
 }
 
 /** Draws what the form holds of its plan: what the creation does of the branch, the folder, the setup and the warning of the room the worktree would take under the name, or the plan's error in their place, the menu of bases and the "Branch" menu. Where the form registers a repository alone, it shows none of the plan and both menus are off. */
