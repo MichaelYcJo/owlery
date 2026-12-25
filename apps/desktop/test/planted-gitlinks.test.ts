@@ -125,7 +125,7 @@ describe("the repositories a read names", () => {
     const w = world();
     w.plants("x");
     const at = join(w.repo, "x");
-    writeFileSync(join(w.folder, "outer.config"), '[includeIf "gitdir:/nowhere/"]\n\tpath = inner.config\n');
+    writeFileSync(join(w.folder, "outer.config"), '[INCLUDEIF "gitdir:/nowhere/"]\n\tpath = inner.config\n');
     writeFileSync(join(w.folder, "inner.config"), "");
     git(at, "config", "include.path", join(w.folder, "outer.config"));
     const before = new Map(await repositoriesIn(w.repo));
@@ -218,6 +218,8 @@ describe("what the stop says", () => {
     writeFileSync(join(w.repo, ".git", "index"), "no index");
     const of = await keeps(w.repo, run);
     writeFileSync(join(w.repo, ".git", "index"), index);
+    // A daemon that starts meanwhile says why from the file.
+    loadsStood(run, [of]);
     expect(endsStage(run, of, "The build of phase 1", await plantedNow(w.repo))).toMatch(/^Owlery does not know which repositories stood in the worktree before the chain's last stage: its read before the stage failed \(.*index.*\)\. Now `own` stands there/u);
     expect(await whyStartStops(run, of, true)).toBeNull();
     expect((await keeps(w.repo, run)) && (await plantedNow(w.repo))).toBeNull();
