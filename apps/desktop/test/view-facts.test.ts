@@ -133,6 +133,8 @@ describe("the list of the daemon's chain at the view's foot", () => {
   it("is the line of the chain's newest gate, wherever it stands among the stages", () => {
     const again = gate({ startedAt: 9000, gate: { ...RUN, command: "pnpm test" } });
     expect(gateLine(chained("running", ROUND, FAILED, again), null)).toMatchObject({ startedAt: 9000, command: "pnpm test", state: "working", stop: true });
+    // A character a person cannot see stands as its code, as in a setup's command.
+    expect(gateLine(chained("running", ROUND, gate({ gate: { ...RUN, command: "pnpm\u200b test\u202e" } })), null)?.command).toBe("pnpm⟨U+200B⟩ test⟨U+202E⟩");
     // An inspection and a ruling follow the gate that passed, and the line stays the gate's.
     expect(gateLine(chained("running", FAILED, PASSED, { ...ROUND, kind: "inspection", state: "working", endedAt: null }), null)).toMatchObject({ startedAt: 5000, state: "finished", output: true });
     expect(gateLine(chained("stopped", gate({ startedAt: 4000, state: "finished", endedAt: 4500 }), FAILED, ROUND), null)).toMatchObject({ state: "failed", text: "The command exited with code 3." });

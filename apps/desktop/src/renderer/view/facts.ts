@@ -464,7 +464,7 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
     startedAt: stage.startedAt,
     head: check === BROAD_GATE ? GATE_HEAD : check,
     named: check === BROAD_GATE ? "the broad gate" : `the check ${check}`,
-    command: run.command,
+    command: shownText(run.command),
     state,
     words: state,
     text: stage.failure === null ? "" : asSentence(stage.failure),

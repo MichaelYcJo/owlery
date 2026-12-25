@@ -1,5 +1,6 @@
 // How the window shows the text of a setup command, or of the patterns a
-// setup copies, that a file of a repository or the person gave: whole, with a
+// setup copies, that a file of a repository or the person gave, and the
+// command of a gate in a work item's view: whole, with a
 // visible sign in the place of each character a person could not see. A
 // person approves the text itself and not this showing of it, so what a
 // client sends back is always the text as the daemon gave it. Like every
@@ -20,7 +21,7 @@ function signOf(character: string): string {
   return `⟨U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
 }
 
-/** A setup's text as the window shows it: without the spaces, tabs and line breaks at its ends, and with a sign in the place of each character a person could not see (`UNSEEN`), at its ends too. */
+/** A setup's text, or a gate's command, as the window shows it: without the spaces, tabs and line breaks at its ends, and with a sign in the place of each character a person could not see (`UNSEEN`), at its ends too. */
 export function shownText(text: string): string {
   return text.replace(/^[\n\t ]+|[\n\t ]+$/gu, "").replace(UNSEEN, signOf);
 }
