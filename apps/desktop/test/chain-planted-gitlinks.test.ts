@@ -67,7 +67,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     expect([under(worktree, SUBJECT).length, made.ran(), standsIn(runDir)]).toEqual([1, false, false]);
   });
 
-  it("holds the person's act on the index until the chain continues, goes on with the entry standing once the person continued, and names it after no later stage", async () => {
+  it("holds the person's staging and push until the chain continues, goes on with the entry standing once the person continued, and names it after no later stage", async () => {
     const made = ready(cleanups);
     const { c, worktree, starts } = await upTo(once(commits(made, "vendor/x")));
     await starts();
@@ -75,6 +75,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     writeFileSync(join(worktree, "new.txt"), "new\n");
     expect(await changed(c, 1, "stage", "new.txt", null)).toContain("Owlery ran no git here, since `vendor/x` did not stand so in the worktree when the chain's stage began");
     rmSync(join(worktree, "new.txt"));
+    expect(await c.asked({ type: "pushWorkItem", requestId: 71, workItemId: 1 })).toMatchObject({ type: "error", message: expect.stringContaining("Owlery ran no git here, since `vendor/x`") });
     expect(await c.startChain(1)).toBe("done");
     expect(passesOf(await ended(c))).toEqual(["rested", 1]);
     expect(under(worktree, SUBJECT)).toHaveLength(1);
