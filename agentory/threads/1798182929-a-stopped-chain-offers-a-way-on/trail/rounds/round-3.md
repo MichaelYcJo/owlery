@@ -52,6 +52,12 @@ writeFileSync(join(made.base, "hold"), "");
 rmSync(join(made.base, "hold"));
 ```
 
+```aicd
+verdict: fixed 4eb01b30dd1527a7c4f944e489b3e8dc348fe55a
+answer: Both cases are repaired as the round gives them, with one departure. The hold is a helper of the built-app file, `holdGate`, and the gate's four seconds are gone, since a third case of the class stood in that file: the one of #66 that reads the bar's place while the gate runs and gave itself the same four seconds. With a wait of 2 s between the daemon's answer and its lists, and one of 6 s after the press in each of the two built-app cases, the cases as they stood failed, three of 16; the repaired ones pass, 16 of 16, and pass without the delays. Every other case the work adds or changes that presses, or reads a program, was read once for the class: `daemon-new-inspection.test.ts`, `daemon-new-inspection-pane.test.ts`, `chain-gate-failures.test.ts`, `open-pull-request-view.test.ts`, `records-place-checkout.test.ts` and the three files of the lists' fields. Each waits for a state only its own act brings, and the store is written before the lists are sent, so a read of the store after the window drew the state holds it.
+location: `apps/desktop/test/daemon-new-inspection.test.ts`, `apps/desktop/test/new-inspection-view.test.ts`
+```
+
 ### 2. Three sentences of the changelog say more than the tree holds
 
 ```aicd
@@ -74,6 +80,12 @@ Why it matters: the release's note takes these sentences, and a person reads the
 - **The pull request's section no longer names the pane's chain where Owlery's own chain runs or waits, or where the route takes no inspection.** While that chain runs or waits it says so on a route that takes an inspection, and on the others it says nothing of a chain.
 <!-- line 13, its first sentence -->
 - **"Retry pull request" and "Merge" stand where they did.**
+```
+
+```aicd
+verdict: fixed 4eb01b30dd1527a7c4f944e489b3e8dc348fe55a
+answer: Lines 9 and 13 stand in the round's words. Line 12 departs from them, because the code changed with it on the orchestrator's word: `wayElsewhere` now names no pane's chain where the routing names a crafter and nothing is built. A case of `apps/desktop/test/pull-request-offer.test.ts` holds it, with the running chain, the person's own session and a build beside it, and each condition of the arm was seen red on a mutant. The item lists that state with the other two. Its last sentence says that the section names no chain to go to, since under the review alone a branch with no records root still reads that no chain runs. Both nits on `user-flow.md` are taken, the first in the round's words and the second by the order of the arrows.
+location: `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/changelog.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/user-flow.md`, `apps/desktop/src/shared/pull-request-offer.ts`, `apps/desktop/test/pull-request-offer.test.ts`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/design.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/frame/plan.md`
 ```
 
 ## Confirmations
