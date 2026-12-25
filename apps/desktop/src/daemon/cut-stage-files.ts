@@ -19,7 +19,7 @@ import { join } from "node:path";
 import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import type { CommitBounds } from "./bounded-git";
 import { cutStage } from "./chain-restart";
-import { ChainStop, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageName } from "./chain/says";
+import { ChainStop, type DiffersSays, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageDiffers, stageName } from "./chain/says";
 import { worktreeHead } from "./commit-reads";
 import { isStage } from "./cut-commit";
 import { chainBranch } from "./daemon-chain-branch";
@@ -86,9 +86,10 @@ export interface CutReads {
  * was allowed to write, since saying nothing would read as nothing left. One
  * decision says it of both kinds where no kept read reads. A
  * `.env` file nothing was kept of, as where the read before the stage failed,
- * is said nothing of, as it is after a stage that ended.
+ * is said nothing of, as it is after a stage that ended. `differs` opens the
+ * sentence of what differs.
  */
-export function cutDecisions(kept: KeptReads, said: CutSaid, reads: CutReads): LocalDecision[] {
+export function cutDecisions(kept: KeptReads, said: CutSaid, reads: CutReads, differs: DiffersSays = cutDiffers(said.stage)): LocalDecision[] {
   if (!mayOwe(kept, said)) return [];
   const local = (decided: string, grounds: string, heavy: string): LocalDecision => ({ kind: "local", decided, grounds, heavy, by: OWLERY_DECIDES });
   const notRead = (which: string, why: string, allowed: readonly string[] = []): string =>
@@ -99,16 +100,17 @@ export function cutDecisions(kept: KeptReads, said: CutSaid, reads: CutReads): L
   const owed: LocalDecision[] = [];
   if (files === null) owed.push(local(notRead(runs, "its read of them before the stage failed", said.allowed), CUT_UNREAD_GROUNDS, RUN_HEAVY));
   else if ("unread" in files) owed.push(local(notRead(runs, `its read of them after the daemon's end failed: ${files.why}`, said.allowed), CUT_UNREAD_GROUNDS, RUN_HEAVY));
-  else if (files.edits.length > 0) owed.push(local(editsSaid(cutDiffers(said.stage), files.edits), CUT_RUN_GROUNDS, RUN_HEAVY));
+  else if (files.edits.length > 0) owed.push(local(editsSaid(differs, files.edits), CUT_RUN_GROUNDS, RUN_HEAVY));
   if (env !== null && "unread" in env) owed.push(local(notRead("the `.env` files", `its read of them after the daemon's end failed: ${env.unread}`), CUT_UNREAD_GROUNDS, ENV_HEAVY));
-  else if (env !== null && env.edits.length > 0) owed.push(local(envDecided(cutDiffers(said.stage), env.edits), CUT_ENV_GROUNDS, ENV_HEAVY));
+  else if (env !== null && env.edits.length > 0) owed.push(local(envDecided(differs, env.edits), CUT_ENV_GROUNDS, ENV_HEAVY));
   return owed;
 }
 
-/** The decisions of `owed` that the text of a record of decisions does not hold in the same words: a daemon that ended between the write and the removal of the kept read left them there. */
-export function untold(text: string, owed: readonly LocalDecision[]): LocalDecision[] {
+/** The decisions of `owed` that the text of a record of decisions does not hold in the same words, nor in those at their place in `ended`: a daemon that ended between the write and the removal of the kept read left them there, in the words of a stage that ended where the stage's own end wrote them. */
+export function untold(text: string, owed: readonly LocalDecision[], ended: readonly LocalDecision[] = []): LocalDecision[] {
   const { decisions } = readDecisionRecord(text);
-  return owed.filter((each) => !decisions.some(({ kind, by, decided }) => kind === each.kind && by === each.by && decided === oneLine(each.decided)));
+  const holds = (each: LocalDecision | undefined): boolean => each !== undefined && decisions.some(({ kind, by, decided }) => kind === each.kind && by === each.by && decided === oneLine(each.decided));
+  return owed.filter((each, at) => !holds(each) && !holds(ended[at]));
 }
 
 /** The blocks of a kept commit that the text of a record of decisions does not hold (`decision-record-text.ts#addedBlockIn`). The block of a batch with no question says nothing to the person and is not among them. */
@@ -226,12 +228,14 @@ export class CutStageFilesSubject {
     const commit = this.commitOf(item);
     const reads: CutReads = commit === null && kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch) } : { files: null, env: null };
     const owed = commit === null ? cutDecisions(kept, said, reads) : [];
+    // The same in the words of the stage's own end, which stand where that end wrote them and the daemon ended before their commit.
+    const ended = commit !== null || said.stage === null ? [] : cutDecisions(kept, said, reads, stageDiffers(said.stage));
     // The kept commit's blocks, with the ids the record gives them.
     let blocks = commit?.blocks ?? [];
     const record = join(directory, RECORD_FILE);
     const written = (): boolean => {
       const text = repositoryFileText(record) ?? "";
-      return untold(text, owed).length === 0 && unrecorded(text, blocks).length === 0;
+      return untold(text, owed, ended).length === 0 && unrecorded(text, blocks).length === 0;
     };
     // Blocks the worktree's record holds were told where the stage ended, since the kept read goes with their write, and their commit stays the kept one's. Where the kept read still stands the daemon ended meanwhile, so they are committed here.
     let told: Told = { is: "nothing" };
@@ -239,7 +243,7 @@ export class CutStageFilesSubject {
       try {
         // A record that holds them already, as after a daemon that ended before it let go of the kept read, is written no second time, and the commit then holds what no commit does.
         const [stood, before] = [written(), await worktreeHead(worktree)];
-        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => this.withBlocks(workItemId, commit, untold(text, owed).reduce(withDecision, text), (named) => (blocks = named)) }, [record], FAILED_STAGE_SUBJECT);
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => this.withBlocks(workItemId, commit, untold(text, owed, ended).reduce(withDecision, text), (named) => (blocks = named)) }, [record], FAILED_STAGE_SUBJECT);
         if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
       } catch (error) {
         if (this.uses.isClosed()) return closed;

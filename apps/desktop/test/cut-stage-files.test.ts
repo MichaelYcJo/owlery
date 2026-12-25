@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
-import { ENV_HEAVY } from "../src/daemon/chain/says";
+import { ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
@@ -87,6 +87,11 @@ describe("what a cut stage's chain and the reads owe (#2031)", () => {
     expect(untold(withDecision("", told!), [told!])).toEqual([]);
     expect(untold(withDecision("", { ...told!, by: "orchestrator" }), [told!])).toEqual([told]);
     expect(untold(withDecision("", { ...told!, decided: "Another." }), [told!])).toEqual([told]);
+    // The words of a stage's own end, which a daemon that ended before their commit left.
+    const reads: CutReads = { files: { edits: [{ path: ".mcp.json", is: "made", carried: "none" }] }, env: { edits: [{ path: ".env", is: "made", carried: "none" }] } };
+    const [cut, ended] = [cutDecisions(READ, SAID, reads), cutDecisions(READ, SAID, reads, stageDiffers("The build of phase 1"))];
+    expect(ended[0]?.decided).toBe("The build of phase 1 ended with `.mcp.json` made since Owlery read the worktree before it; no commit made since then changes it.");
+    expect([untold(withDecision("", ended[0]!), cut, ended), untold(withDecision("", ended[1]!), cut, ended)]).toEqual([[cut[1]], [cut[0]]]);
   });
 });
 
