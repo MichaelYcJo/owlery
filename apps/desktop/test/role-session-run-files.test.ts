@@ -103,14 +103,18 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       return { d, c: await client({ url, d }, cleanups) };
     };
     /** Makes the work item over the connection and commits the frame of the two phases, its routing changed by `routed`. */
-    const framed = async (c: Awaited<ReturnType<typeof client>>, routed: (text: string) => string = (text) => text) => {
+    const framed = async (c: Awaited<ReturnType<typeof client>>, routed: ((text: string) => string) | null = null) => {
       c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Add a task, a setting and a farewell", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
       const { workItem } = await c.message("workItemCreated", () => true, 60_000);
       const { directory } = recordBuildRun(workItem.worktree, "role:run:run-files");
       const at = (...parts: string[]): string => join(workItem.worktree, directory, ...parts);
+      if (routed !== null) {
+        writeFileSync(at("routing.md"), routed(readFileSync(at("routing.md"), "utf8")));
+        git(workItem.worktree, "commit", "--quiet", "--all", "-m", "chore: route the run through a review");
+      }
+      // A commit of its own, of the frame alone, since the daemon counts the build's commits from it (`build-stages.ts`).
       writeFileSync(at("frame", "design.md"), DESIGN);
       writeFileSync(at("frame", "plan.md"), phases(readFileSync(at("frame", "plan.md"), "utf8")));
-      writeFileSync(at("routing.md"), routed(readFileSync(at("routing.md"), "utf8")));
       git(workItem.worktree, "commit", "--quiet", "--all", "-m", "chore: frame the two phases of the run");
       return { workItem, directory, plan: at("frame", "plan.md") };
     };
@@ -216,7 +220,13 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       const { worktree, id } = workItem;
       const started = Date.now();
       await first.d.startChain(id, true);
-      await expect.poll(() => existsSync(join(worktree, TASKS)), { timeout: CUT_MS, interval: 20 }).toBe(true);
+      // A chain that ends before the file stands fails the case at once.
+      const ended = (): string | null => {
+        const chain = first.c.workItem(id)?.chain;
+        return chain?.state === "stopped" || chain?.state === "rested" ? chain.says : null;
+      };
+      await expect.poll(() => existsSync(join(worktree, TASKS)) || ended() !== null, { timeout: CUT_MS, interval: 20 }).toBe(true);
+      expect(existsSync(join(worktree, TASKS)), ended() ?? "").toBe(true);
       const working = first.c.workItem(id)?.chain?.stages.at(-1);
       await first.d.close();
       const cutAfter = Date.now() - started;
@@ -229,7 +239,10 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       const closed = git(worktree, "rev-parse", "HEAD").trim();
 
       const next = await daemon(adapter);
-      if (next.c.workItem(id)?.chain?.state !== "running") await next.d.startChain(id, true);
+      // The daemon starts a chain it cut by itself, so the start by hand may come second.
+      await next.d.startChain(id, true).catch((error: unknown) => {
+        if (!String(error).includes("already running")) throw error;
+      });
       const listed = await next.c.until(() => {
         const chain = next.c.workItem(id)?.chain;
         return chain?.stages.some(({ kind }) => kind === "round") || (chain?.state === "stopped" && !chain.says.startsWith("The daemon ended")) ? chain : undefined;
