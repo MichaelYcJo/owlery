@@ -260,7 +260,8 @@
 // ./screenshots-app.ts, and each view's way to the front in
 // ./screenshots-views.ts, but the usage panel's, which stands in
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
-// ./screenshots-held.ts, and the update's, which stand in
+// ./screenshots-held.ts, those of a merge left to the person, which stand in
+// ./screenshots-merge-left.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
 // what its shot shows, and the run then takes the shot once each pane on
@@ -279,12 +280,13 @@ import { MILESTONES_ENDPOINT, milestoneIssuesArgs } from "../src/daemon/mileston
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { drawingCases, drawingLimit, pngSize, runFolder, shots, themesAsked, type View } from "./screenshots";
-import { APP_DIR, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { APP_DIR, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, FOUND_WORD, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure, readsTheInspectionFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
+import { mergeLeftViews } from "./screenshots-merge-left";
 import { releaseHoldViews } from "./screenshots-release";
 import { takenAtRest } from "./screenshots-rest";
 import { updateViews } from "./screenshots-update";
@@ -299,8 +301,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const update = updateViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...behind.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...behind.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
@@ -359,12 +361,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     }, drawingLimit(drawn.shots.length));
   }
 
-  it("wrote a PNG file of the window's size for each view, no two alike, and had only the stand-in for gh answer, with no write to GitHub", () => {
+  it("wrote a PNG file of the window's size for each view, no two alike, and had only the stand-in for gh answer, with no write but the one merge it refuses", () => {
     const wanted = shots(asked);
     expect(written.map(({ size }) => size)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map(({ hash }) => hash)).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage until the views of a release's proposal start it and the stand-in for the CLI fails it, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, the reads of the picked issues each proposal makes, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the daemon's reads of the issues of the open release's milestone, the reads of the pull requests into an open release's branch the close lists before it fetches the branch's tip, the reads of what GitHub gives of the failed check the view `check-failed` shows and of the failed check `inspection` the views `inspection-apart` and `inspection-apart-line` show, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each but the one merge it refuses was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage until the views of a release's proposal start it and the stand-in for the CLI fails it, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, the reads of the picked issues each proposal makes, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the daemon's reads of the issues of the open release's milestone, the reads of the pull requests into an open release's branch the close lists before it fetches the branch's tip, the reads of what GitHub gives of the failed check the view `check-failed` shows and of the failed check `inspection` the views `inspection-apart` and `inspection-apart-line` show, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const TAGS_CALL = TAGS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
@@ -381,6 +383,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const UNREWRITTEN_COMMENTS_READ = ["api", "graphql", ...commentsArgs(UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER)].join(" ");
     /** The same read of the pull request of the work item whose merge waits for the closing release. */
     const BEHIND_COMMENTS_READ = ["api", "graphql", ...commentsArgs(BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER)].join(" ");
+    /** The same read of the pull request of the work item whose merge is left to the person. */
+    const LEFT_COMMENTS_READ = ["api", "graphql", ...commentsArgs(MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER)].join(" ");
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
@@ -404,13 +408,14 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter(readsTheFailure).length).toBeGreaterThan(0);
     // The views `inspection-apart` and `inspection-apart-line` have the daemon read the title of the failed check `inspection`, from the check runs of its name and the head's statuses.
     expect(calls.filter(readsTheInspectionFailure).length).toBeGreaterThan(0);
-    // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
+    // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge. The one call of `gh pr merge` is that of the work item whose merge the stand-in refuses, which Owlery asks once at its head and checks.
     expect(calls.filter(readsForTheMerge).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => call.startsWith("pr merge "))).toEqual([]);
+    const merges = calls.filter((call) => call.startsWith("pr merge "));
+    expect(merges).toEqual([expect.stringMatching(new RegExp(`^pr merge ${MERGE_LEFT_PULL_REQUEST_ADDRESS} --squash `, "u"))]);
     // The view `publish-draft` reads the draft's release again with the press's own read, the drafts' read given the draft's tag, and nothing presses "Publish", so no call of `gh release` stands.
     const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${MERGE_LEFT_PULL_REQUEST_ADDRESS} `) && !merges.includes(call) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ && call !== LEFT_COMMENTS_READ)).toEqual([]);
   });
 });

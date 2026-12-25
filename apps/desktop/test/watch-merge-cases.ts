@@ -172,17 +172,12 @@ function mergeGh(base: string) {
 }
 
 /**
- * The world's two work items, each storing an open pull request into
- * `release/x` at its branch's head, or into the base `stored` names for its
- * id, numbered by its id, and a daemon started
- * on them with the stand-in `mergeGh` after `before` wrote its files, whose
- * watch reads every pull request at its start and again only after a minute,
- * or at a `readLists`; and a client of that daemon. Where the case gives a
- * `release`, `releases.json` holds it, and the daemon runs the close of
- * releases, whose first read comes at its start, unless `closes` is false.
- * `more` gives the daemon's further options.
+ * The world's two work items on a copy, with no daemon running: each stores
+ * an open pull request into `release/x` at its branch's head, or into the
+ * base `stored` names for its id, numbered by its id, and `before` wrote the
+ * files of the stand-in `mergeGh`. `file` is the store.
  */
-export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null, closes = true, more: Partial<DaemonOptions> = {}) {
+export async function delegated(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
   const gh = mergeGh(stood.made.base);
@@ -193,15 +188,29 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
     item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  if (release !== null) writeRelease(stood.runDir, release);
   before(gh);
+  return { ...stood, gh, file };
+}
+
+/**
+ * The work items of `delegated`, and a daemon started on them, whose watch
+ * reads every pull request at its start and again only after a minute, or at
+ * a `readLists`; and a client of that daemon. Where the case gives a
+ * `release`, `releases.json` holds it, and the daemon runs the close of
+ * releases, whose first read comes at its start, unless `closes` is false.
+ * `more` gives the daemon's further options.
+ */
+export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null, closes = true, more: Partial<DaemonOptions> = {}) {
+  const stood = await delegated(before, stored);
+  const { gh } = stood;
+  if (release !== null) writeRelease(stood.runDir, release);
   const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...(release === null || !closes ? {} : { releaseClose: true }), ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
   /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
-  return { ...stood, ...started, c, gh, first, second, callsIn };
+  return { ...stood, ...started, c, first, second, callsIn };
 }
 
 /** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */

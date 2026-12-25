@@ -1,0 +1,51 @@
+// layer: logic
+// The notification of a merge left to the person (`src/shared/merge-left.ts`,
+// #1641's M12), from two lists of the daemon: one for one refusal. The words
+// of the line stand in `view-line-state.test.ts`.
+import { describe, expect, it } from "vitest";
+import { mergeLeftNotifications } from "../src/shared/merge-left";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { LOGIN, SEARCH } from "./view-fixtures";
+
+const HEAD = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
+const REFUSED = "Owlery's merge did not go through: no.";
+const PULL: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };
+const on = (fields: Partial<PullRequest>, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: { ...PULL, ...fields }, ...more });
+const OPEN = on({});
+const CALL = on({ personHold: "call", held: REFUSED });
+const BASE = on({ personHold: "base", held: "Git cannot merge main into the branch alone." });
+const CALL_SAYS = { workItemId: 1, title: "Fix the login bug", body: "GitHub did not merge the pull request" };
+const BASE_SAYS = { ...CALL_SAYS, body: "The merge of the base is yours" };
+/** The notifications of a run of lists of one work item, one entry for each list after the first, with what was told kept across them. */
+const run = (first: WorkItem, ...later: WorkItem[]) => {
+  const told = new Map<number, string>();
+  return later.map((now, place) => mergeLeftNotifications([[first, ...later][place]!], [now], undefined, told));
+};
+
+describe("the notification of a merge left to the person (#1641, M12)", () => {
+  it("is raised once, with the work item's title and its line's words, where the lists before held no such merge or held the other one, and not at a later read of the same", () => {
+    expect(run(OPEN, CALL, CALL, BASE, BASE, CALL)).toEqual([[CALL_SAYS], [], [BASE_SAYS], [], [CALL_SAYS]]);
+    // A list that adds the work item, or its first pull request, tells of it too.
+    expect(mergeLeftNotifications([SEARCH], [SEARCH, BASE], undefined, new Map())).toEqual([BASE_SAYS]);
+    expect(mergeLeftNotifications([{ ...LOGIN, pullRequest: null }], [CALL], undefined, new Map())).toEqual([CALL_SAYS]);
+  });
+
+  it("is not raised again for a refusal told already, where a read between took the hold away and a later one set it again, and is where GitHub refused for another reason or at another head", () => {
+    expect(run(OPEN, CALL, on({ checks: "pending" }), CALL)).toEqual([[CALL_SAYS], [], []]);
+    expect(run(OPEN, BASE, on({ held: "Another hold." }), { ...BASE, pullRequest: { ...BASE.pullRequest!, held: "Git cannot merge main into the branch alone. The order is another." } })).toEqual([[BASE_SAYS], [], []]);
+    expect(run(OPEN, CALL, OPEN, on({ personHold: "call", held: "Owlery's merge did not go through: another." }))).toEqual([[CALL_SAYS], [], [CALL_SAYS]]);
+    expect(run(OPEN, CALL, OPEN, on({ personHold: "call", held: REFUSED, head: "9".repeat(40) }))).toEqual([[CALL_SAYS], [], [CALL_SAYS]]);
+    // The first lists a window finds are its first `before`, so what they hold is told by none, nor is the same refusal later.
+    expect(run(CALL, CALL, OPEN, CALL)).toEqual([[], [], []]);
+  });
+
+  it("is not raised for a muted work item, for the one in front of a focused window, whose refusal then counts as told, nor for a pull request that is not open or that a daemon of an earlier build sent", () => {
+    expect(mergeLeftNotifications([OPEN], [{ ...CALL, muted: true }], undefined, new Map())).toEqual([]);
+    const told = new Map<number, string>();
+    expect(mergeLeftNotifications([OPEN], [CALL], 1, told)).toEqual([]);
+    expect(mergeLeftNotifications([OPEN], [CALL], undefined, told)).toEqual([]);
+    expect(mergeLeftNotifications([OPEN], [CALL], 2, new Map())).toEqual([CALL_SAYS]);
+    expect(run(OPEN, on({ state: "merged", personHold: "call", held: REFUSED }), OPEN, on({ held: REFUSED }))).toEqual([[], [], []]);
+  });
+});
