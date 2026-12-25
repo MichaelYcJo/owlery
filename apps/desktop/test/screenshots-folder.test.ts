@@ -205,9 +205,9 @@ describe("the hold of the screenshot run's folder", () => {
       await asker.terminate();
     });
     const line = new Promise<string>((give) => asker.once("message", give));
-    // The case's thread blocks, giving its event loop no turn, until the waiting run has read the holder's line or the bound for a state has passed. `until` would give the loop its turns, which is what the case takes away.
+    // The case's thread blocks, giving its event loop no turn, until the waiting run has read the holder's line or the bound for a state has passed. `until` would give the loop its turns, which is what the case takes away. The wait gives `not-equal` where the line was read before the wait began, which holds the same fact, since the thread gave its loop no turn since it started the waiting run (issue #705).
     const woken = Atomics.wait(new Int32Array(shared), 0, 0, STATE_MS);
-    expect(woken).toBe("ok");
+    expect(woken).not.toBe("timed-out");
     expect(JSON.parse(await line)).toEqual({ is: "screenshot-folder", pid: process.pid, folder });
   });
 
