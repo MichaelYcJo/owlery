@@ -40,7 +40,7 @@ The rows were read on 2026-12-25, before that. Of release 0.20.0, the frames of 
 
 ## Operational impact
 
-No migration, no environment variable and no dependency. This repository's pull requests are judged by the new check once this work stands on `release/next`. A connected repository gets it once its inspection workflow names a version that holds it, and a `pr.md` with a sentence of the session's own is refused there from then on. The release's version move is the settle's.
+No migration, no environment variable and no dependency. This repository's pull requests are judged by the new check once this work stands on `release/next` and `owlery-inspection.yml` names a version whose tag does not stand yet, as the marker is; under a version whose tag stands, the job takes the check of that tag. A connected repository gets it once its inspection workflow names a version that holds it, and a `pr.md` with a sentence of the session's own is refused there from then on. The release's version move is the settle's.
 
 ## Judgments of the run
 
