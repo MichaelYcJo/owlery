@@ -1,7 +1,8 @@
 // What a ready worktree is made from, read from a repository's main checkout
 // as it stands: the commit a creation that names no base and no branch starts
-// from, the texts of `.worktreeinclude` and `.worktreesetup`, and, for each
-// path the include file names, the kind, size and modification time of the
+// from, the texts of `.worktreeinclude` and `.worktreesetup`, the setup the
+// person set for the repository (`person-setup.ts`), and, for each
+// path the patterns of either name, the kind, size and modification time of the
 // path and of every entry under it, read without following a link. The
 // keeper of ready worktrees (`ready-worktree.ts`) reads it when it makes a
 // ready worktree and at each refresh, and makes the ready worktree again
@@ -11,14 +12,16 @@ import { type Stats } from "node:fs";
 import * as nodeFs from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { type PersonSetup, type StoredPersonSetup, isStoredPersonSetup, personSetupOf, samePersonSetup, storedPersonSetup } from "./person-setup";
 import { INCLUDE_FILE, SETUP_FILE, includedPaths } from "./worktree-setup";
 import { defaultStart } from "./worktrees";
 
-/** What a ready worktree was made from: the commit it stands at, the texts of the two setup files, null for a file that does not stand, and for each included path, as git names it, the digest of what it holds (`walkDigest`). */
+/** What a ready worktree was made from: the commit it stands at, the texts of the two setup files, null for a file that does not stand, the setup the person set, absent where they set none, as in a file an earlier build wrote, and for each included path, as git names it, the digest of what it holds (`walkDigest`). */
 export interface MadeFrom {
   commit: string;
   include: string | null;
   setup: string | null;
+  own?: StoredPersonSetup;
   paths: Record<string, string>;
 }
 
@@ -71,22 +74,23 @@ async function textOf(file: string): Promise<string | null> {
 
 /**
  * What the main checkout `repo` holds now of what a ready worktree is made
- * from, every part but the commit: the two setup files' texts and the
- * digest of each path the include file names
- * (`worktree-setup.ts#includedPaths`). A take compares it at the commit the
+ * from, every part but the commit: the two setup files' texts, the setup the
+ * person set, `own`, and the digest of each path the include file or the
+ * person's patterns name (`worktree-setup.ts#includedPaths`). A take compares it at the commit the
  * creation starts from (`ready-worktree.ts#ReadyKeeper.take`). It throws
  * where git cannot read the included paths.
  */
-export async function filesNow(repo: string): Promise<Omit<MadeFrom, "commit">> {
+export async function filesNow(repo: string, own: PersonSetup): Promise<Omit<MadeFrom, "commit">> {
   const [include, setup] = await Promise.all([textOf(join(repo, INCLUDE_FILE)), textOf(join(repo, SETUP_FILE))]);
   const paths: Record<string, string> = {};
-  if (include !== null) {
-    const included = await includedPaths(repo);
+  if (include !== null || own.patterns !== null) {
+    const included = await includedPaths(repo, own.patterns);
     if (included.failure !== null) throw new Error(included.failure);
     // A folder is named with a slash at its end, and stands in the checkout without it.
     for (const path of included.paths) paths[path] = await walkDigest(join(repo, path.replace(/\/$/u, "")));
   }
-  return { include, setup, paths };
+  const stored = storedPersonSetup(own);
+  return { include, setup, ...(stored === undefined ? {} : { own: stored }), paths };
 }
 
 /**
@@ -95,21 +99,21 @@ export async function filesNow(repo: string): Promise<Omit<MadeFrom, "commit">> 
  * read with no fetch, and `filesNow`. It throws where git cannot read the
  * commit or the included paths.
  */
-export async function madeFromNow(repo: string, chosenBase: (repo: string) => string | null): Promise<MadeFrom> {
-  const [{ commit }, files] = await Promise.all([defaultStart(repo, chosenBase), filesNow(repo)]);
+export async function madeFromNow(repo: string, chosenBase: (repo: string) => string | null, own: PersonSetup): Promise<MadeFrom> {
+  const [{ commit }, files] = await Promise.all([defaultStart(repo, chosenBase), filesNow(repo, own)]);
   return { commit, ...files };
 }
 
-/** Whether two readings name the same commit, the same texts and the same included paths, each with the same digest. */
+/** Whether two readings name the same commit, the same texts, the same setup of the person's and the same included paths, each with the same digest. */
 export function sameMadeFrom(a: MadeFrom, b: MadeFrom): boolean {
   const pathsOf = (made: MadeFrom): string => JSON.stringify(Object.entries(made.paths).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
-  return a.commit === b.commit && a.include === b.include && a.setup === b.setup && pathsOf(a) === pathsOf(b);
+  return a.commit === b.commit && a.include === b.include && a.setup === b.setup && samePersonSetup(personSetupOf(a.own), personSetupOf(b.own)) && pathsOf(a) === pathsOf(b);
 }
 
 /** Whether a value read from the keeper's file is a reading of what a ready worktree was made from. */
 export function isMadeFrom(value: unknown): value is MadeFrom {
   if (typeof value !== "object" || value === null) return false;
-  const { commit, include, setup, paths } = value as Record<string, unknown>;
+  const { commit, include, setup, own, paths } = value as Record<string, unknown>;
   const textOrNull = (text: unknown): boolean => text === null || typeof text === "string";
-  return typeof commit === "string" && textOrNull(include) && textOrNull(setup) && typeof paths === "object" && paths !== null && !Array.isArray(paths) && Object.values(paths).every((digest) => typeof digest === "string");
+  return typeof commit === "string" && textOrNull(include) && textOrNull(setup) && (own === undefined || isStoredPersonSetup(own)) && typeof paths === "object" && paths !== null && !Array.isArray(paths) && Object.values(paths).every((digest) => typeof digest === "string");
 }

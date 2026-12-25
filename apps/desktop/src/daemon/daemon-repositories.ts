@@ -29,6 +29,7 @@ import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from 
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
+import { changedPersonSetup, personSetupOf } from "./person-setup";
 import { refuseMovedApproval } from "./worktree-setup";
 import { planWorktree, worktreesRoot } from "./worktrees";
 
@@ -83,7 +84,7 @@ export interface RepositoriesUses {
   runningTold: WorkItemsSubject["runningTold"];
   deleteOne: WorkItemsSubject["deleteOne"];
   /** The keeper of ready worktrees: a repository's ready worktree as a client is sent it, the switch a `setRepository` turns, its refresh after an approval of the setup command, and the turn-off at a removal. */
-  ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "refresh" | "turnOff">;
+  ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "turnOff" | "refresh" | "followPerson">;
 }
 
 export class RepositoriesSubject {
@@ -160,7 +161,7 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then the switch is kept, and a refusal of either sets nothing of the message. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves, the setup of their own and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then a switch the setup does not allow, as the message leaves that setup, and a refusal of either sets nothing of the message. No other message sets the person's own setup. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     const set = async (): Promise<void> => {
       try {
@@ -169,16 +170,20 @@ export class RepositoriesSubject {
         const approving = this.store.repository(message.id);
         if (typeof settings.setupApproved === "string" && approving !== undefined) await refuseMovedApproval(approving.folder, settings.setupApproved);
         const keepReady = keepReadySetting((message as { keepReady?: unknown }).keepReady);
-        if (keepReady !== undefined) {
-          const repository = this.store.repository(message.id);
-          if (!repository) throw new Error(`no repository ${String(message.id)}`);
-          await this.ready.setKeeping(repository.folder, keepReady);
-        }
-        const changed = this.store.setRepository(message.id, settings);
-        if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
-        // An approval given lets the keeper make the ready worktree, and one taken back ends its setup and removes it.
         const repository = this.store.repository(message.id);
-        if (settings.setupApproved !== undefined && repository !== undefined) void this.ready.refresh(repository.folder);
+        if (!repository) throw new Error(`no repository ${String(message.id)}`);
+        let changed: boolean | undefined;
+        let ownBefore = personSetupOf(repository.setupOwn);
+        const write = (): void => {
+          ownBefore = personSetupOf(repository.setupOwn);
+          changed = this.store.setRepository(message.id, settings);
+          if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
+        };
+        if (keepReady === undefined) write();
+        else await this.ready.setKeeping(repository.folder, keepReady, { own: changedPersonSetup(ownBefore, settings.setupOwn), set: write });
+        // The keeper holds the command a new worktree runs once the person's is another. An approval given lets it make the ready worktree, one taken back ends its setup and removes it, and patterns of the person's that changed have it made again.
+        if (personSetupOf(repository.setupOwn).command !== ownBefore.command) this.ready.followPerson(repository.folder);
+        else if (settings.setupApproved !== undefined || settings.setupOwn !== undefined) void this.ready.refresh(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
         this.send(socket, { type: "done", requestId: message.requestId });
         if (changed) this.broadcastInbox();
@@ -334,8 +339,8 @@ export class RepositoriesSubject {
   readonly chosenBase = (repo: string): string | null => this.store.repositories().find((repository) => repository.folder === repo)?.defaultBase ?? null;
 
   /** A repository as a client is sent it: without its work items, which name it by its id, with the name a person reads, and with its account where the daemon keeps it (`daemon-accounts.ts#AccountsSubject.settingHeld`). */
-  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId: this.accountsSubject.settingHeld(accountId), personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder), setupApproved: setupApproved ?? null };
+  repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases, setupApproved, setupOwn }: StoredRepository): Repository {
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId: this.accountsSubject.settingHeld(accountId), personMerges: personMerges === null ? null : [...personMerges], settlesReleases: settlesReleases === true, ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests: hotfixPullRequests.length }), ...(hotfixMerges === undefined ? {} : { hotfixMerges: hotfixMerges.length }), ...this.drafts.shown(id), ...this.failingCases.shown(id), readyWorktree: this.ready.shown(folder), setupApproved: setupApproved ?? null, setupOwn: personSetupOf(setupOwn) };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */

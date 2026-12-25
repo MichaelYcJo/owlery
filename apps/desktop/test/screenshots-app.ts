@@ -526,7 +526,7 @@ export function startApp(): void {
       if (route !== undefined) await chooseRoute(route);
       // The setup runs only as the person approves its command, which the form asks until one creation did.
       if (setup !== null) {
-        await app.until(`!document.getElementById("work-item-approve-field").hidden || document.getElementById("work-item-setup").textContent.includes("Then runs:")`, `the form's setup of ${title}`);
+        await app.until(`!document.getElementById("work-item-approve-field").hidden || document.getElementById("work-item-setup").textContent.includes("Then runs ")`, `the form's setup of ${title}`);
         if (await app.evaluate<boolean>(`!document.getElementById("work-item-approve-field").hidden`)) await app.click("#work-item-approve");
       }
       await app.click("#work-item-create");

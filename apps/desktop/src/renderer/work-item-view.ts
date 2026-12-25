@@ -303,7 +303,7 @@ export function takeStarted(session: SessionInfo): void {
   });
 }
 
-/** Asks the daemon to run a work item's setup again, as the view's "Run setup again" does, with the command the view named, which the daemon runs only where the person approved it for the repository and `.worktreesetup` still holds it: its answer, `started`, puts the new setup pane in front, and its refusal is said in the status line. */
+/** Asks the daemon to run a work item's setup again, as the view's "Run setup again" does, with the command the view named, which the daemon runs only where it is still the one a new worktree runs, and the person approved it or set it as their own: its answer, `started`, puts the new setup pane in front, and its refusal is said in the status line. */
 function runSetup(workItemId: number, command: string | null): void {
   send({ type: "runSetup", requestId: request(), workItemId, ...startSize(), setupCommand: command });
 }
