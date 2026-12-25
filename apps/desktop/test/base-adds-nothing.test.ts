@@ -140,17 +140,62 @@ describe("what of the default branch holds a release's merge", () => {
     expect(await again.says()).toBe(said("fix"));
   });
 
-  it("says a shallow clone holds only a part of the history, where it hides the commit the two share, and is nothing once the command it gives brought the rest (S5)", async () => {
+  it("is held in a shallow clone that lacks the history of either branch above the commits it finds the two share, and is nothing once the command the sentence gives brought the rest (S5)", async () => {
+    const w = world();
+    const first = w.commit("first");
+    git(w.repo, "branch", "topic");
+    w.commit("second");
+    w.toMain("HEAD", w.toMain(first, "main", first), "HEAD");
+    w.commit("third");
+    w.commit("fourth");
+    git(w.repo, "switch", "--quiet", "topic");
+    w.commit("topic");
+    git(w.repo, "switch", "--quiet", "release/next");
+    git(w.repo, "merge", "--quiet", "--no-ff", "-m", "the topic", "topic");
+    git(w.repo, "push", "--quiet", "origin", "release/next");
+    const url = `file://${w.remote}`;
+    const cut: Record<string, (folder: string) => void> = {
+      "the head's history": (folder) => git(w.base, "clone", "--quiet", "--depth", "1", "--branch", "release/next", url, folder),
+      "the tip's history": (folder) => {
+        git(w.base, "clone", "--quiet", "--depth", "1", "--branch", "main", url, folder);
+        git(folder, "fetch", "--quiet", "origin", "release/next");
+      },
+      "both, with the remote's one branch configured": (folder) => {
+        git(w.base, "clone", "--quiet", "--depth", "1", "--branch", "main", url, folder);
+        git(folder, "fetch", "--quiet", "--depth", "1", "origin", "release/next");
+      },
+      // The topic's line reaches the first commit within the depth, and the release's own line is cut above the second, which the two share.
+      "the head's history, with an older shared commit in sight": (folder) => git(w.base, "clone", "--quiet", "--depth", "3", "--branch", "release/next", url, folder),
+    };
+    for (const [index, [what, make]] of Object.entries(cut).entries()) {
+      const folder = join(w.base, `shallow-${String(index)}`);
+      make(folder);
+      expect(await w.says({ folder }), what).toBe("The clone in the repository's folder lacks a part of the history of `main` or `release/next`, so git cannot tell what the commits of `main` that `release/next` lacks change, and Owlery does not merge the release's pull request. Run `git fetch --unshallow origin` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.");
+      git(folder, "fetch", "--quiet", "--unshallow", "origin");
+      expect(await w.says({ folder }), what).toBeNull();
+    }
+  });
+
+  it("is nothing in a clone whose cut hides nothing of what the two share: in the branch of another remote, or below the shared commit (S5)", async () => {
     const w = world();
     const first = w.commit("first");
     w.toMain(first, "main", first);
     w.commit("second");
     git(w.repo, "push", "--quiet", "origin", "release/next");
-    const folder = join(w.base, "shallow");
-    git(w.base, "clone", "--quiet", "--depth", "1", "--branch", "release/next", `file://${w.remote}`, folder);
-    expect(await w.says({ folder })).toBe("The repository's folder holds only a part of the history, so git cannot tell what the commits of `main` that `release/next` lacks change, and Owlery does not merge the release's pull request. Run `git fetch --unshallow origin` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.");
-    git(folder, "fetch", "--quiet", "--unshallow", "origin");
-    expect(await w.says({ folder })).toBeNull();
+    const shallow = (folder: string): string => git(folder, "rev-parse", "--is-shallow-repository").trim();
+    const fork = join(w.base, "fork.git");
+    git(w.base, "init", "--quiet", "--bare", fork);
+    git(w.repo, "switch", "--quiet", "-c", "topic");
+    w.commit("one");
+    w.commit("two");
+    git(w.repo, "push", "--quiet", fork, "topic");
+    git(w.repo, "switch", "--quiet", "release/next");
+    const whole = join(w.base, "whole");
+    git(w.base, "clone", "--quiet", "--branch", "release/next", w.remote, whole);
+    git(whole, "fetch", "--quiet", "--depth", "1", `file://${fork}`, "topic:refs/heads/topic");
+    const below = join(w.base, "below");
+    git(w.base, "clone", "--quiet", "--depth", "2", "--branch", "release/next", `file://${w.remote}`, below);
+    for (const folder of [whole, below]) expect([shallow(folder), await w.says({ folder }), shallow(folder)], folder).toEqual(["true", null, "true"]);
   });
 
   it("says git cannot tell what main changed where the two share no commit, and where they share two newest commits (S5)", async () => {

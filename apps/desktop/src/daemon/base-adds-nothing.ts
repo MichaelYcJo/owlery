@@ -42,11 +42,12 @@ function filesNamed(paths: readonly string[]): string {
  * the head of the pull request from the release's branch `branch`, as one
  * sentence, or null where `base` changed nothing since the one newest commit
  * the two share. The person's git runs in `folder`, the repository's, which
- * holds `head`, and each call ends where the signal of `cli` fires. The
- * merge is held in a shallow clone, with the command that brings the rest.
- * It fetches the tip of `base` from `remote`. The merge is also held where
- * that is not `tip`, the commit GitHub names as the tip of `base`, or GitHub
- * names none; where the tip's tree is not the shared commit's, with the
+ * holds `head`, and each call ends where the signal of `cli` fires. It
+ * fetches the tip of `base` from `remote`. The merge is held where that is
+ * not `tip`, the commit GitHub names as the tip of `base`, or GitHub names
+ * none; where the clone lacks a part of the history of `head` or `tip` above
+ * the commits they share in it, with the command that brings the rest; where
+ * the tip's tree is not the shared commit's, with the
  * files that differ, whether or not `head` holds the same change; where the
  * two share no commit or more than one newest commit, since no one tree then
  * says what `base` changed; and where a call of git fails or was ended, with
@@ -58,12 +59,12 @@ export async function baseChangeSays({ folder, cli }: { folder: string; cli: Git
   const git = releaseGit(folder, { ...cli, env: { ...cli.env, ...AS_MADE } });
   try {
     if (tip === undefined) return `GitHub did not name the newest commit of \`${base}\`, so Owlery cannot tell what the commits \`${branch}\` lacks change, does not merge the release's pull request, and reads it again.`;
-    // A shallow clone can hide the commits the two share, or show an older one as the newest.
-    if ((await git(["rev-parse", "--is-shallow-repository"])).trim() !== "false") return `The repository's folder holds only a part of the history, so git cannot tell what the commits of \`${base}\` that \`${branch}\` lacks change, and Owlery does not merge the release's pull request. Run \`git fetch --unshallow ${remote}\` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.`;
     const fetched = await fetchTip(git, remote, base);
     if (fetched !== tip) return `GitHub names ${tip.slice(0, 7)} as the newest commit of \`${base}\`, and the fetch from \`${remote}\` brought ${fetched.slice(0, 7)}, so Owlery cannot tell what the commits \`${branch}\` lacks change, does not merge the release's pull request, and reads it again. Where this stays, have \`${remote}\` fetch from GitHub itself, or merge the pull request on GitHub yourself.`;
     // `<head>...<tip>` prints the two and each commit `git merge-base --all` names, that one after a `^`. Where they share none it prints the two alone and exits with 0, where `merge-base` exits with 1 as at a failure.
     const shared = (await git(["rev-parse", `${head}...${tip}`])).split("\n").filter((line) => line.startsWith("^")).map((line) => line.slice(1));
+    // Every commit the two truly share is known once their history above the ones git found is whole. Git walks a commit a shallow clone cut as one with no parent, and its raw form still names its parents. A cut below the shared commits, or in the history of another branch, hides nothing here.
+    if (/^parent /mu.test(await git(["rev-list", "--max-parents=0", "--format=raw", head, tip, ...shared.map((commit) => `^${commit}`), "--"]))) return `The clone in the repository's folder lacks a part of the history of \`${base}\` or \`${branch}\`, so git cannot tell what the commits of \`${base}\` that \`${branch}\` lacks change, and Owlery does not merge the release's pull request. Run \`git fetch --unshallow ${remote}\` in that folder, and Owlery reads it again, or merge the pull request on GitHub yourself.`;
     const [from] = shared;
     if (from === undefined || shared.length > 1) return `\`${base}\` holds commits \`${branch}\` lacks, and git cannot tell what they change, since the two share ${from === undefined ? "no commit" : "more than one newest commit"}, so Owlery does not merge the release's pull request. ${ways}`;
     const [tipTree, sharedTree] = (await git(["rev-parse", `${tip}^{tree}`, `${from}^{tree}`])).trim().split("\n");
