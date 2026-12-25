@@ -6,7 +6,7 @@
 // it. A client of the case is a window, as each that says nothing of it is,
 // but for the ones that say they are none. The rules on a clock of their own
 // are `daemon-notices.test.ts`'s, and a pane's state `daemon-notices-pane.test.ts`'s.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -318,8 +318,8 @@ describe("what happens while no window is connected (#1266)", () => {
       idle = 0;
       await leaves(s.c);
       s.checks(["build", "FAILURE"]);
-      await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run as the daemon would end");
-      const program = Number(await until(() => readFileSync(join(s.folder, "pid"), "utf8") || undefined, "the program's process id"));
+      const noted = join(s.folder, "pid");
+      const program = Number(await until(() => (existsSync(noted) && readFileSync(noted, "utf8")) || undefined, "the process id of the program the daemon runs as it would end"));
       if (meanwhile === "a chain") {
         // Asked of the daemon itself, since no client is connected.
         await s.d.startChain(1, false);
