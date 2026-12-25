@@ -226,8 +226,9 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * Given `reads`, it owes the merge with the method the repository and the
  * base's rules allow (#918's H1), only where the reviews were read and no
  * request for changes stands among them (#1436's *Scope* item 1,
- * `merge-reviews.ts`), the head holds the base's tip (H4) and every newest
- * run of each workflow of GitHub's Actions at the head ended and passed
+ * `merge-reviews.ts`), the head holds the base's tip (H4) or lacks only
+ * commits of it that change nothing (`base-adds-nothing.ts`, #1696), and every
+ * newest run of each workflow of GitHub's Actions at the head ended and passed
  * (H3). Where it does not, `says` is the first that fails. A request for
  * changes is the one hold of `reads` that only a person's act on GitHub
  * ends, so it is the first of them, as in a work item's merge

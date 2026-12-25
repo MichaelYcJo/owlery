@@ -60,6 +60,7 @@ import { join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
 import { ROOT } from "../shared/protocol-repository";
+import { baseChangeSays } from "./base-adds-nothing";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -512,7 +513,10 @@ export class ReleaseCloseSubject {
    * (`merge-reviews.ts#readMergeReviews`, #1436), the method the base's
    * rules allow, the runs of GitHub's Actions at the head and whether the
    * head holds the base's tip (#918's H1, H3 and H4), the reads a work
-   * item's merge takes (`chain/pull-request.ts#MergeReads`), which
+   * item's merge takes (`chain/pull-request.ts#MergeReads`), and, where the
+   * head lacks commits of the base, whether git finds that they change
+   * nothing, as the merge commits of earlier releases do
+   * (`base-adds-nothing.ts#baseChangeSays`, #1696), which
    * `closeMergeOwed` judges; where all hold, it reads the pull request's
    * base again as its last read of GitHub, and where that base is still the
    * default branch it calls `gh pr merge` with that method and
@@ -532,7 +536,8 @@ export class ReleaseCloseSubject {
       this.keep(release.id, { says: first.says });
       return null;
     }
-    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }) });
+    const lacked = (tip: string | undefined) => baseChangeSays({ folder, cli }, { remote: release.remote, base: release.defaultBranch, branch: release.branch, head: viewed.head, tip });
+    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
     if (!end.asked) {
       this.keep(release.id, { says: end.says });
       return null;

@@ -10,7 +10,9 @@ A work item whose subject is the code states the rules it changes in its
 design's `## Rule changes` section, one item per operation; which work item
 edits the policy root directly instead is `skills/implement/SKILL.md`
 *Document layout — two roots, three lifetimes*'s. The operation's line
-comes first, then one field per line, indented two spaces:
+comes first, then one field per line, indented two spaces. The section holds
+these lines alone, with no code fence around them: a fence on this page marks
+an example, and is no part of the form.
 
 ```
 - change
@@ -78,11 +80,27 @@ comes first, then one field per line, indented two spaces:
   line.
 - A design that changes no rule writes the no-change block in place of the
   items, `- nothing` with the reason in its one field `why:`, and the block
-  is read in that one spelling. The reason is the proofer's to read, and
-  nothing refuses a block that lacks it. A first line that opens like it and
-  is not it, such as `nothing — <why>` or `- none`, is no block: the section
-  is refused at that line as the items refuse any line outside them, and the
-  reader names the line as one it did not read.
+  is read in that one spelling, in a code fence or out of one. The reason is
+  the proofer's to read, and nothing refuses a block that lacks it. A first
+  line that opens like it and is not it is no block: `- none` and
+  `nothing — <why>`, where the section holds no operation, are prose, as the
+  next item says.
+- **A section that holds no operation is not refused for holding none.**
+  Another tool writes one: the AgenticSeal plugin writes a table of `Rule` and
+  `Document`, or one sentence that no rule changes. The pull request check
+  names the section as one it did not read. The proofer reads it at review and
+  the settler after the release, each as its definition states. A section is
+  this form's where a line of it, in a code fence or out of one, is `- add`,
+  `- change`, `- remove` or `- nothing` alone, or opens with `file:`,
+  `section:`, `from:` or `to:`. Each of its lines is then held to the form. An operation written otherwise, with no such field below
+  it, is not refused: the check's notice quotes the section's first line. A
+  line that opens an HTML comment and a fence that never closes are refused in
+  any section, since either hides lines from the reader.
+- **Operations written in a code fence are read as the same operations
+  without it**, by the check and by the settler, where the fence opens at the
+  start of a line and its first line of text opens an operation. A heading in
+  such a fence does not end the section: it is a line outside the form, and is
+  refused.
 - A block that does not match whole is refused at its line, and its design
   joins no group: the settle reads it whole.
 - The section's heading is `## Rule changes`, spelt exactly so, and no
@@ -91,9 +109,10 @@ comes first, then one field per line, indented two spaces:
   the section, is another section: the reader names it, the pull request
   check prints it at its line as one it did not read and refuses nothing for
   it, and the settle reads the design whole. Such a heading below level 2
-  inside the section is a line of the section, refused as any line outside
-  an item is. Whether a named heading meant the section is the judgment of
-  whoever reads the design, the proofer at review among them.
+  inside the section is a line of the section, refused where the section holds
+  a line of the form, as any line outside an item is. Whether a named heading
+  meant the section is the judgment of whoever reads the design, the proofer at
+  review among them.
 
 The pull request check reads the section with one reader, for each work
 item whose `routing.md` it judges and, on a pull request that declares at

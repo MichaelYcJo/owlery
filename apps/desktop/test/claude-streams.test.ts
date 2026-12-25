@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
-import { claudeAdapter, eventsForLine, INITIALIZE_LINE, type OpenCalls, PERMISSION_CUT_MARK, PERMISSION_TEXT_CHARS, promptLine, roleCheck, sessionOf } from "../src/daemon/adapters/claude";
+import { claudeAdapter, eventsForLine, failedCallsOf, INITIALIZE_LINE, type OpenCalls, PERMISSION_CUT_MARK, PERMISSION_TEXT_CHARS, promptLine, roleCheck, sessionOf } from "../src/daemon/adapters/claude";
 import { agentOf } from "../src/daemon/adapters/claude-roles";
 import { composeBack, costText } from "../src/shared/inspection-sheet";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -20,6 +20,13 @@ afterEach(() => {
 describe("a permission request on the Claude adapter's streams", () => {
   /** One line the CLI prints to ask whether it may make a call. */
   const asks = (id: string, tool: string, input: unknown): string => JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name: tool, input, tool_use_id: "toolu_1" } });
+
+  it("reads which calls a line says failed: those of its results that hold an error, by the ids of the calls", () => {
+    const user = (...content: unknown[]): string => JSON.stringify({ type: "user", message: { role: "user", content } });
+    const failed = { type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "<tool_use_error>String to replace not found in file.</tool_use_error>" };
+    expect(failedCallsOf(user(failed, { type: "tool_result", tool_use_id: "toolu_2", content: "done" }, { ...failed, tool_use_id: "toolu_3" }, { ...failed, tool_use_id: 4 }, null))).toEqual(["toolu_1", "toolu_3"]);
+    expect([JSON.stringify({ type: "assistant", message: { content: [failed] } }), user(), JSON.stringify({ type: "user", message: { content: "text" } }), JSON.stringify({ type: "user" }), "no JSON"].flatMap(failedCallsOf)).toEqual([]);
+  });
 
   it("maps a request to a neutral event: the line's id, the tool's name, what the call does, the path where it names a file, and what a person reads of it", () => {
     expect(eventsForLine(asks("r1", "Edit", { file_path: "/w/src/a.ts", old_string: "a", new_string: "b" }))).toEqual([{ type: "permission", id: "r1", tool: "Edit", action: "write", path: "/w/src/a.ts", text: "/w/src/a.ts" }]);
@@ -105,7 +112,7 @@ describe("a permission request on the Claude adapter's streams", () => {
     return events;
   }
 
-  it("writes an allowance with the request's own input and a refusal with its reason, each on one line of the session's input, and nothing for an id it does not wait on", async () => {
+  it("writes an allowance with the request's own input and a refusal with its reason, each on one line of the session's input, and nothing for an id it does not wait on, and reports the request whose call the stream says failed", async () => {
     const folder = temporaryFolder();
     const edit = { file_path: `${folder}/a.ts`, old_string: "a", new_string: "b" };
     // Stands for the CLI: it reads the handshake and the prompt, asks twice and reads each answer before it goes on, then gives its result and copies the rest of its input.
@@ -118,6 +125,8 @@ describe("a permission request on the Claude adapter's streams", () => {
         `echo '${asks("r1", "Edit", edit)}'`,
         "IFS= read -r first",
         `printf '%s\\n' "$first" > '${folder}/answers'`,
+        // The result of the first call says that it failed, and the result of a call no request named says nothing.
+        `echo '${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "String to replace not found" }, { type: "tool_result", tool_use_id: "toolu_9", is_error: true, content: "no" }] } })}'`,
         `echo '${asks("r2", "Bash", { command: "ls" })}'`,
         "IFS= read -r second",
         `printf '%s\\n' "$second" >> '${folder}/answers'`,
@@ -136,6 +145,7 @@ describe("a permission request on the Claude adapter's streams", () => {
     });
     expect(events).toEqual([
       { type: "permission", id: "r1", tool: "Edit", action: "write", path: edit.file_path, text: edit.file_path },
+      { type: "call-failed", id: "r1" },
       { type: "permission", id: "r2", tool: "Bash", action: "run", path: null, text: "ls" },
       { type: "result", text: "done", isError: false, usage: { costUsd: 0, converted: true, models: [] } },
       { type: "exit", exitCode: 0, errorOutput: "" },
@@ -268,7 +278,7 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
     const events: RoleEvent[] = [];
     await new Promise<void>((resolve, reject) => {
       claudeAdapter({ SHELL: shell, HOME: folder }, { bundleDir: scratchBundle(folder), rulesDir: join(folder, "roles") })
-        .start({ prompt: "Q", cwd: folder, role: { role: "proofer", stage: "round" }, commands: { write: [folder], refuse: [], unread: [] } }, (event) => {
+        .start({ prompt: "Q", cwd: folder, role: { role: "proofer", stage: "round" }, commands: { write: [folder], refuse: [], unread: [], own: [] } }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })

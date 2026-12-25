@@ -1,5 +1,5 @@
-// The queue of the headless sessions that wait for a place under the cap on
-// agents: which of them starts next. It knows no session and no daemon, only
+// The queue of the headless sessions that wait for the machine, for a place
+// under the cap on agents or for the disk: which of them starts next. It knows no session and no daemon, only
 // what each waits as, so the order is one rule that a case reads whole and
 // that a second queue of the machine can read for its shape.
 
@@ -29,7 +29,7 @@ export function placesFree(running: number, cap: number): number {
   return Math.max(0, cap - running);
 }
 
-/** What every client was last told of the agents: how many run, and the queue in its order. */
-export function agentsKey(running: number, queue: readonly number[]): string {
-  return `${String(running)}|${queue.join(",")}`;
+/** What every client was last told of the agents: how many run, the queue in its order, and the free disk in words where the disk holds the queue, or null where it does not. */
+export function agentsKey(running: number, queue: readonly number[], heldAt: string | null): string {
+  return `${String(running)}|${queue.join(",")}|${heldAt ?? ""}`;
 }

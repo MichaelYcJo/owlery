@@ -170,7 +170,7 @@ export class SettleJudgments {
       if (this.closing.signal.aborted) return;
       worktree = await makeSettleWorktree(reach, this.uses.worktreesRoot, tip.commit);
       const prompt = judgmentPrompt({ version: release.version, branch: release.branch, worktree, tip });
-      const session = this.uses.roleSessions.beginForRepository(release.repositoryId, prompt, { role: SETTLER, folder: worktree });
+      const session = this.uses.roleSessions.beginForRepository(release.repositoryId, prompt, { role: SETTLER, folder: worktree }, release.id);
       // The daemon's close leaves the session working, so the wait ends at the subject's close too.
       await Promise.race([session.ended, firedOf(this.closing.signal)]);
       if (this.closing.signal.aborted) return;

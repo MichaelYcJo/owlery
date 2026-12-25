@@ -25,6 +25,8 @@ export type RoleEvent =
   | { type: "permission"; id: string; tool: string; action: PermissionAction; path: string | null; text: string }
   // The agent no longer waits for an answer to the request `id`.
   | { type: "permission-withdrawn"; id: string }
+  // The call the request `id` asked for failed, or was refused, as the agent's stream says it. An adapter whose agent does not say so reports none.
+  | { type: "call-failed"; id: string }
   // What the agent's stream says of the usage limit of the account the session runs under, each value null where the agent gave none: whether the limit is far (`ok`), near or reached, the part of it used as a fraction from 0 to 1, the time in milliseconds since the epoch at which it resets, and the limit's name where the agent names one.
   | { type: "limit"; status: "ok" | "near" | "reached" | null; used: number | null; resetsAt: number | null; window: string | null };
 
@@ -52,7 +54,7 @@ export interface RoleStart {
   role?: RoleStage;
   accountDir?: string;
   refresh?: true;
-  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[] };
+  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[]; own: readonly string[] };
   scratch?: string;
   model?: string | null;
   stage?: Stage;
@@ -79,12 +81,15 @@ export interface RoleAdapter {
    * transcript, and is started only for the `limit` events its stream hands
    * over. `commands`, which the daemon gives with every role and never with
    * a refresh, are the absolute folders the session's commands may write in
-   * (`write`) and are refused (`refuse`), and the folders they read no file
-   * of (`unread`): an adapter that launches a role runs its commands in the
-   * operating system's sandbox, which lets them write in the `write`
+   * (`write`) and are refused (`refuse`), the folders and files they read
+   * nothing of (`unread`), and the session's worktree and its repository's
+   * git folder (`own`): an adapter that launches a role runs its commands in
+   * the operating system's sandbox, which lets them write in the `write`
    * folders and never in the `refuse` ones, refuses them the adapter's own
-   * folders as well, and refuses them every read in the `unread` folders
-   * but in `scratch` and in what its agent itself has each command read
+   * folders as well, and refuses them every read in the `unread` places,
+   * and in those where the adapter's agent keeps the person's login, which
+   * the adapter adds, but in `scratch`, in an `own` folder that such a place
+   * holds, and in what its agent itself has each command read
    * first, such as Claude Code's snapshot of the person's shell setup in
    * the session's config folder; one that cannot, or that is given a role
    * with no `commands`, starts no session. `scratch`, which the daemon gives
