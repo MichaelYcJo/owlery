@@ -101,12 +101,12 @@ The work has no handover: it has one phase, and it changes no form of the record
   file: docs/roadmap.md
   section: Releases and the tracker
   from: names each directory that holds a `reversed` decision, an `open` question or a block it cannot read, with each row that keeps it.
-  to: names each directory that holds a `reversed` decision, an `open` question, a stage's question with no ruling or a block it cannot read, with each row that keeps it.
+  to: names each directory whose `decisions.md` holds an open row ([Records are committed to the repository](architecture.md#records-are-committed-to-the-repository)), with each such row.
 - change
   file: docs/roadmap.ko.md
   section: 릴리스와 트래커
   from: `reversed`인 결정이나 `open`인 질문, 읽지 못한 블록이 있는 작업 폴더를 그 폴더를 남긴 줄과 함께 하나하나 밝힙니다.
-  to: `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, 읽지 못한 블록이 있는 작업 폴더를 그 폴더를 남긴 줄과 함께 하나하나 밝힙니다.
+  to: `decisions.md`에 열린 줄이 있는([기록은 저장소에 커밋합니다](architecture.ko.md#기록은-저장소에-커밋합니다)) 작업 폴더를 그 줄과 함께 하나하나 밝힙니다.
 
 ## Statements of a rewritten fact
 

@@ -11,6 +11,8 @@
 - A commit of the questions that git or a hook refuses is kept no longer (S6), but for two cases: the worktree can take no commit, as on another branch or with a merge under way, and the worktree's record does not hold the question. There the next start makes it.
 - A commit that an earlier build's take-back left without the questions is completed for every stage, and not for the pass on a merge alone (`cut-commit.ts#finishCut`), since the blocks of its kept commit hold them.
 
+**A rule written otherwise than its item stated.** `docs/roadmap.md` and its Korean twin name an open row of the record and link to `docs/architecture.md` *Records are committed to the repository*, which says what one is. The items had both documents hold the whole list, which the records check of the base refuses as a repeated passage. The two items were rewritten with it.
+
 **Choices taken where the frame left them open:**
 
 - S7 holds for a build that owes questions alone. Where it also owes a mark of #469, S4's one commit is made as before this work, which takes the record as it stands.
