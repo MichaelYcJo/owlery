@@ -28,6 +28,8 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, CALL, CALL, BASE, BASE, CALL)).toEqual([[CALL_SAYS], [], [BASE_SAYS], [], [CALL_SAYS]]);
     // The same hold with another sentence, as where a required check came since, is a later read of the same.
     expect(run(OPEN, CALL, on({ personHold: "call", held: `${REFUSED} More.` }))).toEqual([[CALL_SAYS], []]);
+    // The same hold at another head is another refusal, though no list between the two dropped the hold.
+    expect(run(OPEN, CALL, on({ personHold: "call", held: REFUSED, head: "9".repeat(40) }))).toEqual([[CALL_SAYS], [CALL_SAYS]]);
     // A list that adds the work item, or its first pull request, tells of it too.
     expect(mergeLeftNotifications([SEARCH], [SEARCH, BASE], undefined, new Map())).toEqual([BASE_SAYS]);
     expect(mergeLeftNotifications([{ ...LOGIN, pullRequest: null }], [CALL], undefined, new Map())).toEqual([CALL_SAYS]);

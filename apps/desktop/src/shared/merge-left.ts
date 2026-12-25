@@ -27,8 +27,9 @@ function refusalOf(pullRequest: PullRequest | null): string | null {
  * The notifications for the merges left to the person since the lists were
  * `before`: one for each of `workItems` whose pull request leaves its merge
  * to the person now, and that `before`, the work items and the archived ones
- * those lists held, did not hold with the same `personHold`. It is titled
- * with the work item's title and says its line's words (`mergeLeftSays`).
+ * those lists held, did not hold with the same `personHold` at the same
+ * head. It is titled with the work item's title and says its line's words
+ * (`mergeLeftSays`).
  * None is given for a refusal `told` holds, which has been told: a read that
  * finds a check running again, or a release that closes, takes the hold away
  * and a later read sets it again, and that is no second refusal. None is
@@ -50,7 +51,7 @@ export function mergeLeftNotifications(before: readonly WorkItem[], workItems: r
     const body = mergeLeftSays(pullRequest);
     const refusal = refusalOf(pullRequest);
     if (body === null || refusal === null) return [];
-    const known = told.get(workItem.id) === refusal || (stood !== null && was?.personHold === pullRequest?.personHold);
+    const known = told.get(workItem.id) === refusal || (stood !== null && was?.personHold === pullRequest?.personHold && was?.head === pullRequest?.head);
     told.set(workItem.id, refusal);
     return known || workItem.muted || workItem.id === inFront ? [] : [{ workItemId: workItem.id, title: workItem.title, body }];
   });
