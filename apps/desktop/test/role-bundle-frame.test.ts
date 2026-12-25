@@ -199,6 +199,8 @@ describe("the role bundle", () => {
       "What the promise asks to be built is the build's, with its cases, as for any other promise. Where a promise asks for a run besides the act, such as a look at the deployed page on a phone, the sentences on a run give that run its party and its row.",
     ])
       expect(method, said).toContain(said);
+    // The framer fills the cell from the template, whose guidance states the same.
+    expect(read("templates/records/sdd-plan.md")).toContain("Where the promise asks for an act that leaves the machine and the person takes it for this work item, the cell names that act in place of the run and says that it is the person's, also where the person takes it after the merge.");
     expect(read("skills/implement/SKILL.md").replace(/\s+/gu, " ")).toContain("In a pane, where no step is written, a row of this kind also holds an act that leaves the machine,");
   });
 
