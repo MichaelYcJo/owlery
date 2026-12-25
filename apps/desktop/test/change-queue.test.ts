@@ -101,12 +101,14 @@ describe("the order of the daemon's changes", () => {
   it("holds back no other change by one that names nothing the store holds, or a folder whose repository git does not say, which is told why (S5)", async () => {
     const { ask, begun, said, answer, asked } = queueOver("/work/one");
     ask("held", { repository: 1 }, true);
+    // Such a change holds back no other of its kind either.
+    ask("no such work item, lasting", { workItem: 8 }, true);
     for (const [name, changed] of [["no such work item", { workItem: 9 }], ["no such repository", { repository: 9 }], ["no id", { workItem: "10" }]] as const) ask(name, changed);
     ask("no whole path", { folder: "src" });
     ask("no repository", { folder: "/elsewhere" });
     answer("/elsewhere", new Error("/elsewhere is not inside a git repository"));
     await settled();
-    expect(begun).toEqual(["held", "no such work item", "no such repository", "no id", "no whole path", "no repository"]);
+    expect(begun).toEqual(["held", "no such work item, lasting", "no such work item", "no such repository", "no id", "no whole path", "no repository"]);
     expect(said).toEqual(["no such work item ended", "no such repository ended", "no id ended", 'no whole path: the repository folder has to be a whole path from /, and "src" is not', "no repository: /elsewhere is not inside a git repository"]);
     expect(asked).toEqual(["/elsewhere"]);
   });
@@ -152,6 +154,19 @@ describe("the order of the daemon's changes", () => {
     await settled();
     expect([over, begun]).toEqual([true, ["one", "two"]]);
     expect([...said].sort()).toEqual(["after the close ended", "behind one ended", "behind the folder ended", "in a folder ended", "one ended", "two ended"]);
+  });
+
+  it("has not ended while git is still asked which repository a change's folder is in, though no change is under way (S7)", async () => {
+    const { queue, state, ask, begun, answer } = queueOver("/work/one");
+    ask("in a folder", { folder: "/work/one/src" });
+    state.closed = true;
+    let over = false;
+    void queue.ended().then(() => (over = true));
+    await settled();
+    expect(over).toBe(false);
+    answer("/work/one/src", "/work/one");
+    await settled();
+    expect([over, begun]).toEqual([true, []]);
   });
 
   it("holds back no later change by one that fails, and forgets an order whose last change has ended (S8)", async () => {

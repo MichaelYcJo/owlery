@@ -8,10 +8,12 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { DaemonOptions } from "../src/daemon/daemon";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
-import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon } from "./daemon-run";
-import { lossOf } from "./daemon-work-items-cases";
+import { FIRST_BLOCK, NONE_RUNNING, NO_GH, PORTS_FREE, SECOND_BLOCK, TOKEN, cleanups, client, daemon } from "./daemon-run";
+import { lossOf, silent } from "./daemon-work-items-cases";
 import { hangingProgram } from "./hanging-hook";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -96,7 +98,7 @@ describe("the changes of two repositories", () => {
     const [inside, bin, refused] = [join(one, "src"), join(base, "bin"), join(base, "refused.txt")];
     for (const folder of [inside, bin]) mkdirSync(folder);
     const path = process.env.PATH ?? "";
-    cleanups.push(() => (process.env.PATH = path));
+    cleanups.push(() => void (process.env.PATH = path));
     // The queue asks git twice for the folder's repository, and git answers from the third time on.
     standIn(join(bin, "git"), `case "$PWD" in */one/src) echo . >> '${refused}'; if [ "$(wc -l < '${refused}')" -le 2 ]; then exit 128; fi ;; esac\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
@@ -125,6 +127,19 @@ describe("the changes of two repositories", () => {
     expect([await hooks[0]!.ended(), await hooks[1]!.ended()]).toEqual([1, 1]);
     const next = await client((await daemon({ runDir, worktreesRoot: root })).url);
     expect((await next.message("ready")).workItems).toEqual([]);
+  });
+
+  it("begin at the start only once the archives' stores are read, whichever repository each is of (S6)", async () => {
+    const { d, one, two, runDir, creates, created } = await twoRepositories();
+    for (const repo of [one, two]) await created(creates(repo, "Kept"));
+    await d.close();
+    const next = new Daemon({ runDir, token: TOKEN, paneKinds: PANE_KINDS, commandFor: silent, roleAdapter: fakeAdapter(), gh: NO_GH, ports: PORTS_FREE });
+    cleanups.push(() => next.close());
+    const order: string[] = [];
+    // Each is asked for before the read could end, as the chains the daemon before left cut are.
+    const asked = [1, 2, 9].map((repository) => next["changes"].queue({ repository }, async () => void order.push("a change")));
+    await Promise.all([next["parts"].archive.recovered.then(() => order.push("the read")), ...asked]);
+    expect(order).toEqual(["the read", "a change", "a change", "a change"]);
   });
 
   it("wait at the start only for a removal the daemon before left in their own repository (S6)", async () => {
