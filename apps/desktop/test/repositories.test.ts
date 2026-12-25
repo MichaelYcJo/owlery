@@ -505,6 +505,23 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps the setup command the person approved for a repository, whole and with that repository alone, writes no field once it is taken back, reads a repository written before approvals as holding none, and refuses a file whose approval is no text (#1094)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    store.addRepository("/r/docs");
+    expect([store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install" })]).toEqual([true, false, true]);
+    // A field that is not given leaves the approval as it is.
+    store.setRepository(1, { name: "The project" });
+    expect(new RepositoryStore(dir).repositories().map(({ setupApproved }) => setupApproved)).toEqual(["pnpm install", undefined]);
+    expect([store.setRepository(1, { setupApproved: null }), store.setRepository(1, { setupApproved: null })]).toEqual([true, false]);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("setupApproved");
+    for (const wrong of [7, true, null, ["pnpm install"]]) {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupApproved: wrong }] }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("keeps whether Owlery settles a repository's releases, writes the field true where it is on and no field where it is off, reads a repository written before it was kept and a file's false as off, and refuses a file whose value is no boolean (H1, A3 of #239)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

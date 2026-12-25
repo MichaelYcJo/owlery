@@ -87,12 +87,12 @@ The work changes two flows a person follows. A person who creates a work item in
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: The "New work item" form names the command before the person creates the work item, and the creation runs it only where `.worktreesetup` still holds it ([State lives in three places](architecture.md#state-lives-in-three-places)).
-  to: The "New work item" form names the command before the person creates the work item, and the creation runs it only where `.worktreesetup` still holds it and, for a repository's command, the person approved it ([State lives in three places](architecture.md#state-lives-in-three-places)). Where the person has approved no command of the repository, its command does not run, the setup ends with its copies, and the line says nothing of it. Where the command changed since the person approved it, it does not run either, and the line says "Setup failed".
+  to: The "New work item" form names the command before the person creates the work item, and the creation runs it only where `.worktreesetup` still holds it and, for a repository's command, the person approved it ([State lives in three places](architecture.md#state-lives-in-three-places)). Where the person has approved no command of the repository, the command the form showed does not run, the setup ends with its copies, and the line says nothing of it. Where the command changed since the person approved it, it does not run either, and the line says "Setup failed".
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: "New work item" 양식은 사람이 작업을 만들기 전에 그 명령을 보여 주고, 작업을 만들 때는 `.worktreesetup`이 여전히 그 명령일 때에만 돌립니다([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)).
-  to: "New work item" 양식은 사람이 작업을 만들기 전에 그 명령을 보여 주고, 작업을 만들 때는 `.worktreesetup`이 여전히 그 명령이고, 저장소의 명령이면 사람이 승인했을 때에만 돌립니다([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)). 사람이 그 저장소의 명령을 하나도 승인하지 않았으면 명령은 돌지 않고, 설정은 복사만으로 끝나며, 줄은 그것에 대해 아무 말도 하지 않습니다. 사람이 승인한 뒤에 명령이 바뀌었으면 그때도 돌지 않고, 줄에는 "Setup failed"가 뜹니다.
+  to: "New work item" 양식은 사람이 작업을 만들기 전에 그 명령을 보여 주고, 작업을 만들 때는 `.worktreesetup`이 여전히 그 명령이고, 저장소의 명령이면 사람이 승인했을 때에만 돌립니다([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)). 사람이 그 저장소의 명령을 하나도 승인하지 않았으면 양식이 보여 준 명령은 돌지 않고, 설정은 복사만으로 끝나며, 줄은 그것에 대해 아무 말도 하지 않습니다. 사람이 승인한 뒤에 명령이 바뀌었으면 그때도 돌지 않고, 줄에는 "Setup failed"가 뜹니다.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call

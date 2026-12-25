@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { noBlockSaid } from "../src/daemon/worktree-ports";
 import { git } from "./repositories";
-import { FIRST_BLOCK, PORTS_FREE, SECOND_BLOCK, client, daemon, logged } from "./daemon-run";
+import { FIRST_BLOCK, PORTS_FREE, SECOND_BLOCK, approveSetup, client, daemon, logged } from "./daemon-run";
 import { silent, withWorkItem } from "./daemon-work-items-cases";
 import { PRINTS_PORTS, answerTo, archivePlanOf, filesOf, gitSays, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withPorts, withWork } from "./daemon-archive-cases";
 
@@ -24,6 +24,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
   it("archives over the daemon's WebSocket with the folder removed and the work kept in the run folder, and restores it with the command shown: each file with its bytes, its mode and its link, `git status` and `git diff --cached` as at the archive, and the setup run once", async () => {
     const made = repositoryWithSetup();
     const { c, runDir, workItem, session } = await withWorkItem(made, { now: () => 4321, setupCommandFor });
+    await approveSetup(c, "echo ran >> setup-runs.txt");
     withWork(workItem.worktree);
     const atArchive = [filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)];
 
@@ -55,6 +56,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
   it("refuses an archive that removes the folder whose stamp is not the plan's, with the pane running and nothing changed, and a restore whose plan is blocked, with the folder as it stood", async () => {
     const made = repositoryWithSetup();
     const { c, url, workItem, session } = await withWorkItem(made, { setupCommandFor });
+    await approveSetup(c, "echo ran >> setup-runs.txt");
     withWork(workItem.worktree);
     const plan = await archivePlanOf(c, workItem.id);
     const running = { panes: [session.id], headless: [] };
@@ -75,6 +77,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
   it("restores once at two restores sent at once: one answer starts the setup, the other is done, and the setup runs once", async () => {
     const made = repositoryWithSetup();
     const { c, workItem, session } = await withWorkItem(made, { setupCommandFor });
+    await approveSetup(c, "echo ran >> setup-runs.txt");
     withWork(workItem.worktree);
     const plan = await archivePlanOf(c, workItem.id);
     expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
@@ -93,6 +96,7 @@ describe("the ports a work item holds across an archive", () => {
   it("frees the block of a work item whose folder an archive removes, which a creation then takes; gives the restore a block before its setup, whose pane receives it; and keeps the block of a work item archived with its folder kept", async () => {
     const made = repositoryPrintingPorts();
     const { c, url, workItem } = await withWorkItem(made, { setupCommandFor: withPorts });
+    await approveSetup(c, PRINTS_PORTS);
     expect(workItem.ports).toEqual(FIRST_BLOCK);
     const plan = await archivePlanOf(c, workItem.id);
     expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: await runningOf(url, workItem.id), removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
@@ -123,6 +127,7 @@ describe("the ports a work item holds across an archive", () => {
     const said = logged();
     const pool = { first: 41000, last: 41000 };
     const { daemon: d, c, url, runDir, workItem } = await withWorkItem(made, { setupCommandFor: withPorts, ports: { ...PORTS_FREE, pool } });
+    await approveSetup(c, PRINTS_PORTS);
     const plan = await archivePlanOf(c, workItem.id);
     expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: await runningOf(url, workItem.id), removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
     // A second work item takes the one block the archive freed.

@@ -52,7 +52,7 @@ export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict:
 export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null, hotfix: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
-export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, settlesReleases: false, readyWorktree: null };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, settlesReleases: false, setupApproved: null, readyWorktree: null };
 export const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -134,6 +134,14 @@ export async function client(url: string, token: string | null = TOKEN) {
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Answered<K>) => boolean = () => true) =>
       waited(() => messages.find((m): m is Answered<K> & ServerMessage => m.type === type && where(m as Answered<K>)) as Answered<K> | undefined, `a message \`${type}\` that ${described(where)} takes`),
   };
+}
+
+let approvals = 9000;
+/** Approves `command` as the setup command of a repository, the first the daemon keeps where no other is named, as the repository's settings do, or takes the approval back where it is null, and waits for the answer. */
+export async function approveSetup(c: Awaited<ReturnType<typeof client>>, command: string | null, id = 1): Promise<void> {
+  const requestId = approvals++;
+  c.send({ type: "setRepository", requestId, id, setupApproved: command });
+  await c.message("done", (m) => m.requestId === requestId);
 }
 
 /**

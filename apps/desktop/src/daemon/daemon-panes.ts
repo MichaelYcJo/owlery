@@ -35,6 +35,7 @@ import { TerminalSession } from "./pty";
 import type { RepositoryStore } from "./repositories";
 import { checkSetupNotRunning, noSetupSays, setupAgainAsked } from "./setup-again";
 import { SessionLogWatch } from "./session-log";
+import { approvedIn } from "./setup-command";
 import type { TurnBounds } from "./turn-bounds";
 import { type StartTaken, startAsked } from "./work-item-start";
 import { PANE_ENDED, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
@@ -258,7 +259,7 @@ export class PanesSubject {
         if (!held) throw new Error(`no work item ${String(workItemId)}`);
         const earlier = held.item.setup;
         checkSetupNotRunning(workItemId, earlier);
-        const setup = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message));
+        const setup = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message), () => approvedIn(this.store, held.repository.folder));
         if (setup === null) throw new Error(noSetupSays(held.repository.folder));
         // An archive, a delete or a removal of the repository may have begun during the copy, and no pane starts in any of them.
         if (this.worktreeFor(socket, message.requestId, workItemId) === undefined) return;
@@ -719,7 +720,7 @@ export class PanesSubject {
    * records the setup with its pane.
    * The client that asked receives the pane's output. Where the pane cannot
    * start, the setup has failed and says why. A setup that has ended already,
-   * by its copy or because its command was not the one shown, and none at
+   * by its copy or because its command was not the one approved and shown, and none at
    * all, are recorded as they are.
    */
   startSetup(socket: WebSocket, size: { cols: number; rows: number }, workItemId: number, cwd: string, setup: WorktreeSetup | null): WorktreeSetup | null {

@@ -256,7 +256,7 @@ describe("the caps on the machine", () => {
     const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, machine, setupCommandFor, now: () => 1234 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "claude", cols: 80, rows: 24, setupCommand: "read line; exit 0" });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "claude", cols: 80, rows: 24, setupCommand: "read line; exit 0", approvesSetup: true });
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
     // A wait that measures time on purpose: a measure of the worktree would have begun within it.
     await pause(150, "no measure while the setup runs");

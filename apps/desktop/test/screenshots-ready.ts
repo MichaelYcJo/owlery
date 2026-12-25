@@ -36,7 +36,7 @@ async function heavyNow(): Promise<string> {
  */
 export async function readySettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
   await inbox();
-  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
+  await listed({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, setupApproved: SETUP_FILES[".worktreesetup"], keepReady: { setupCommand: SETUP_FILES[".worktreesetup"] } });
   await until(async () => ((await readyQueued()).some((entry) => entry.state === "waiting") ? true : undefined), "the ready worktree's setup waiting at the place ready", { poll: 100, fails: async () => `the ready worktree's setup never waited at the place ready: ${await heavyNow()}` });
   // The dialog reads whether the box is ticked from the lists the window holds as it opens, and never again, and the wait above reads the daemon's own. The refresh ends once the window holds them.
   await pressRefresh(app);

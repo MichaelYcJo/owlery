@@ -1,7 +1,7 @@
 // The settings a person sets on a repository, decided from a client's
 // `setRepository`: its name, its icon, its base, whether it is hidden, its
-// account, the branches the person merges and whether Owlery settles its
-// releases, or the first refusal. The
+// account, the branches the person merges, whether Owlery settles its
+// releases and the setup command the person approves, or the first refusal. The
 // repositories' subject (`daemon-repositories.ts#RepositoriesSubject`) calls
 // `repositorySettings` where it checked before the decision stood here, hands
 // it the read of the account as a function it calls at the point the subject
@@ -48,10 +48,21 @@ export interface SettingMessage {
   accountId?: unknown;
   personMerges?: unknown;
   settlesReleases?: unknown;
+  setupApproved?: unknown;
 }
 
 /** The sentence a `setRepository` whose `settlesReleases` is no boolean is refused with. */
 export const SETTLES_RELEASES_REFUSED = "Whether Owlery settles a repository's releases is true or false.";
+
+/** The sentence a `setRepository` whose `setupApproved` is no text, or a blank one, and no null is refused with. */
+export const SETUP_APPROVED_REFUSED = "A setup command is approved by its whole text, and the approval is taken back with null.";
+
+/** The approval a `setRepository` sets: the text whole, its white space among it, since another text is another command; null for none; absent leaves it. A blank text names no command (`worktree-setup.ts#readSetup`) and is refused, as is anything else. */
+function setupApprovedSetting(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== "string" || value.trim() === "") throw new Error(SETUP_APPROVED_REFUSED);
+  return value;
+}
 
 /** What the settings read besides the message, each where `repositorySettings` asks for it. */
 export interface SettingReads {
@@ -69,13 +80,16 @@ export interface RepositorySettings {
   personMerges: string[] | null | undefined;
   /** Whether the daemon starts the settle of the repository's releases once their work has merged (H1 of #239). */
   settlesReleases: boolean | undefined;
+  /** The setup command the person approved for the repository, whole, or null where they took the approval back (`setup-command.ts`). */
+  setupApproved: string | null | undefined;
 }
 
 /**
  * The settings a `setRepository` sets, or its first refusal, in this order:
  * a name, an icon or a base that is no text or null, and a hidden that is no
  * boolean; a `settlesReleases` that is no boolean
- * (`SETTLES_RELEASES_REFUSED`); an icon of more than one character once
+ * (`SETTLES_RELEASES_REFUSED`); a `setupApproved` that is no command and no
+ * null (`SETUP_APPROVED_REFUSED`); an icon of more than one character once
  * trimmed; the account,
  * which `reads.accountSetting` reads and may refuse, and which a refused icon
  * leaves unread; and the patterns of the branches the person merges
@@ -89,9 +103,10 @@ export function repositorySettings(message: SettingMessage, reads: SettingReads)
   }
   const { settlesReleases } = message;
   if (settlesReleases !== undefined && typeof settlesReleases !== "boolean") throw new Error(SETTLES_RELEASES_REFUSED);
+  const setupApproved = setupApprovedSetting(message.setupApproved);
   const character = trimmed(icon as string | null | undefined);
   if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
   const accountId = reads.accountSetting(message.accountId);
   const personMerges = personMergesSetting(message.personMerges);
-  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges, settlesReleases: settlesReleases as boolean | undefined };
+  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges, settlesReleases: settlesReleases as boolean | undefined, setupApproved };
 }

@@ -203,7 +203,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const go = join(made.base, "setup-go");
     const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
-    c.send({ type: "createWorkItem", requestId: 500, repo: made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route: "inspection", destination: "stop" }, setupCommand: command });
+    c.send({ type: "createWorkItem", requestId: 500, repo: made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route: "inspection", destination: "stop" }, setupCommand: command, approvesSetup: true });
     const id = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? m.workItems : [])).find((item) => item.issue?.number === ISSUE.number)?.id);
     const waits = await c.until(() => {
       const chain = c.workItem(id)?.chain;
@@ -233,6 +233,8 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const go = join(made.base, "setup-go");
     const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "setRepository", requestId: 30, id: 1, setupApproved: command });
+    await c.message("done", (m) => m.requestId === 30);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
     release();
@@ -262,6 +264,8 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const go = join(made.base, "setup-go");
     const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "setRepository", requestId: 30, id: 1, setupApproved: command });
+    await c.message("done", (m) => m.requestId === 30);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
     release();
@@ -316,6 +320,8 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const go = join(made.base, "setup-go");
     const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "setRepository", requestId: 30, id: 1, setupApproved: command });
+    await c.message("done", (m) => m.requestId === 30);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
     release();

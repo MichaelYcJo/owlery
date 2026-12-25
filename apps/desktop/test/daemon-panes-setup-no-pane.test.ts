@@ -31,12 +31,12 @@ describe("the setup of a new worktree", () => {
     return made;
   }
 
-  /** A daemon and a client, and the answer to a creation in the repository that names no kind of pane and carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan. */
+  /** A daemon and a client, and the answer to a creation in the repository that names no kind of pane and carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan, and approves it. */
   async function createdIn(made: { repo: string; root: string }, options: Partial<DaemonOptions> = {}, shown?: string | null) {
     const { url, daemon: d } = await daemon({ worktreesRoot: made.root, setupCommandFor, now: () => 1234, ...options });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown, approvesSetup: true });
     return { url, d, c, answer: await c.message("workItemCreated", (m) => m.requestId === 1) };
   }
 

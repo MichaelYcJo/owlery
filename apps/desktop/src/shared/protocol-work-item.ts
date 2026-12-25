@@ -138,7 +138,12 @@ export interface RestorePlan {
   includes: boolean;
   /** A text that differs wherever anything above differs. A restore carries the stamp of the plan the person read. */
   stamp: string;
+  /** Where `setupCommand` stands to the person's approval. It is no part of the stamp: a restore whose approval changed since the plan is not refused, and runs the command only where it is approved then. */
+  setupCommandFrom?: SetupCommandFrom;
 }
+
+/** Whether the command a plan carries, `setupCommand`, is the one the person approved for the repository (`protocol-repository.ts#Repository.setupApproved`): `approved`, which the act the plan is for would run, or `unapproved`, which it would not. It is absent where `setupCommand` is null and from a daemon of an earlier build. */
+export type SetupCommandFrom = "approved" | "unapproved";
 
 /**
  * What the daemon did to set up a work item's worktree, as the repository's
@@ -153,21 +158,23 @@ export interface WorktreeSetup {
   copiedCount: number;
   /** The paths that could not be copied, each with the error, 500 at most. Where the staging folder of a failed copy could not be removed, the error names that folder, which stays beside the path's place. */
   failedCopies: { path: string; why: string }[];
-  /** The command `.worktreesetup` held, whole, or null where it named none. */
+  /** The command `.worktreesetup` held, whole, whether or not it ran, or null where it named none. */
   command: string | null;
-  /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
+  /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands or none ran, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
   paneId: number | null;
-  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, and no copy failed, the daemon did not end the pane and `.worktreesetup` held the command shown; `failed` otherwise. A process a signal ended reports the code 0. */
+  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, or none ran for want of an approval (`unapproved`), and no copy failed, the daemon did not end the pane and `.worktreesetup` held the command shown; `failed` otherwise. A process a signal ended reports the code 0. */
   state: "running" | "succeeded" | "failed";
   /** The code the command's process exited with, or null while it runs and where no process exited. A process a signal ended reports 0, and `failure` names the signal. */
   exitCode: number | null;
-  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed after the setup was shown so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
+  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed since the person approved its command, or after the setup was shown, so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
   failure: string | null;
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
   endedAt: number | null;
   /** True on the setup of a work item whose creation took the worktree its repository kept ready (`protocol-repository.ts#Repository.readyWorktree`): the setup's other fields are that worktree's setup as it ended, with no pane and `succeeded`. Absent from every other setup, and from a daemon of an earlier build; a window of an earlier build shows the setup as one that succeeded. */
   takenReady?: true;
+  /** True where `command` did not run because the person had approved no command of the repository (`protocol-repository.ts#Repository.setupApproved`). The setup copied the included paths and has not failed for it. Absent from every other setup, one whose command differs from the approved one among them, which failed and says so in `failure`, and from a daemon of an earlier build. */
+  unapproved?: true;
 }
 
 /**

@@ -35,6 +35,7 @@ import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
+import { approveInApp } from "./approve-in-app";
 import { alive, atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { pressRefresh } from "./refresh-press";
@@ -98,6 +99,8 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.getElementById("records-dialog").open`, "the dialog of the records and the check");
     await app.click("#records-cancel");
     await app.until(`!document.getElementById("records-dialog").open`, "the dialog of the records and the check closed");
+    // The hand-overs run the setup, so the person has approved it.
+    await approveInApp(app.userData, 1, readFileSync(join(made.repo, ".worktreesetup"), "utf8"));
   }, 120_000);
 
   afterEach(atRestAfterFailure(() => app));

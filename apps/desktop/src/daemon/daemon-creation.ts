@@ -35,6 +35,7 @@ import type { RecordTimes } from "./record-times";
 import type { PortClaim, PortClaims } from "./port-claims";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
+import { approvedIn, commandFrom } from "./setup-command";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
 import { closed, git, withoutHooks } from "./worktree-git";
@@ -94,13 +95,14 @@ async function workflowOfNew(id: number, place: Worktree): Promise<WorkItemWorkf
   }
 }
 
-/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, the size of each setup pane, and the release the hand-over is made for, or null for a hand-over from the form. */
+/** What a hand-over is given: the repository's folder, the base its work items start from, as `createWorkItem` names one, the issues' numbers in order, the route, the setup command as the person was shown it, the setup command the person approved with it (`CreationSubject.approvedBy`) or null for none, which a release's opening and its take-on give, the size of each setup pane, and the release the hand-over is made for, or null for a hand-over from the form. */
 export interface HandOverGiven {
   repo: string;
   base: string | undefined;
   numbers: readonly number[];
   route: RouteChoice | null;
   setupCommand: string | null;
+  approves: string | null;
   cols: number;
   rows: number;
   release: Release | null;
@@ -139,7 +141,7 @@ export interface CreationUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   /** The choice of a block of ports, each held until its work item is stored or its making failed. */
   portClaims: Pick<PortClaims, "claim">;
-  /** The keeper of ready worktrees: its refresh after a plan, and the take of a creation from the form. A creation's fetch of its base refreshes it through the listener of `worktree-bases.ts#BaseFetches`. */
+  /** The keeper of ready worktrees: its refresh after a plan and after an approval of the setup command, and the take of a creation from the form. A creation's fetch of its base refreshes it through the listener of `worktree-bases.ts#BaseFetches`. */
   ready: Pick<ReadyKeeper, "refresh" | "take">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -256,10 +258,11 @@ export class CreationSubject {
         const { numbers, handing, route } = creationAsked(message);
         // A creation in a folder whose repository could not be read waits in no repository's order, so it makes nothing and answers with why.
         if (unread !== null) throw unread;
+        const approves = await this.approvedBy(message);
         // A route is read before anything is made, and so is the base a merge would go into.
         if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, handing ? { title: "" } : message);
         if (handing) {
-          await this.handOver(socket, message, numbers, route);
+          await this.handOver(socket, message, numbers, route, approves);
           return;
         }
         const [number] = numbers;
@@ -274,8 +277,9 @@ export class CreationSubject {
         const ports = took.taken?.ports ?? claim.ports;
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
         const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
-        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it. A taken worktree's setup ran ahead, and no pane starts for it.
-        const setup = took.taken?.setup ?? (await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message)));
+        this.keepApproval(place.repo, approves);
+        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the person approved it for the repository and the form showed it. A taken worktree's setup ran ahead, and no pane starts for it.
+        const setup = took.taken?.setup ?? (await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => approvedIn(this.store, place.repo)));
         // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
         const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest(), ports);
         if (ports === null) console.error(noBlockSaid(stored.item.id, this.options.ports?.pool));
@@ -377,7 +381,7 @@ export class CreationSubject {
         const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
         const disk = this.machine.planDisk(repo);
         // Whether the form offers a route is read from the main checkout, as a repository's chain is (`daemon-repositories.ts#RepositoriesSubject.readRecords`).
-        this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
+        this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, ...(repo === null ? {} : commandFrom(this.store, repo, named.command)), includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
         // A plan is the moment a person is about to create, so the ready worktree is read against the repository as it stands now.
         if (repo !== null) void this.ready.refresh(repo);
       } catch (error) {
@@ -441,6 +445,21 @@ export class CreationSubject {
   /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in (`creation-checks.ts#wholeFolder`). */
   private async issuesRepository(folder: unknown): Promise<string> {
     return repositoryOf(wholeFolder(folder));
+  }
+
+  /** The setup command a creation's message approves: the one its form showed, whole, where the message says that the person approved it (`approvesSetup`) and the repository's `.worktreesetup` holds that text now. Null otherwise, as where the file holds another text or could not be read, so no approval is kept of a command the repository does not name. */
+  private async approvedBy(message: Extract<ClientMessage, { type: "createWorkItem" }>): Promise<string | null> {
+    const shown = shownCommand(message);
+    if (message.approvesSetup !== true || shown === null) return null;
+    const named = await repositoryOf(message.repo).then(readSetup).catch(() => null);
+    return named?.command === shown ? shown : null;
+  }
+
+  /** Keeps the setup command the person approved with a creation, where it approved one, with its repository, which is added first where the store does not hold it, and writes the store before any setup of the creation begins. The keeper of ready worktrees then reads the approval. */
+  private keepApproval(repo: string, approves: string | null): void {
+    if (approves === null) return;
+    const { repository } = this.store.addRepository(repo);
+    if (this.store.setRepository(repository.id, { setupApproved: approves }) === true) void this.ready.refresh(repo);
   }
 
   /**
@@ -515,8 +534,8 @@ export class CreationSubject {
    * lists that hold the work items, and then starts each work item's chain
    * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
    */
-  private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
-    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), cols: message.cols, rows: message.rows, release: null });
+  private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null, approves: string | null): Promise<void> {
+    const stored = await this.handIssuesOver(socket, { repo: message.repo, base: message.base, numbers, route, setupCommand: shownCommand(message), approves, cols: message.cols, rows: message.rows, release: null });
     this.send(socket, { type: "done", requestId: message.requestId });
     // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
     for (const held of stored) this.startHandedOver(held.item.id);
@@ -590,9 +609,11 @@ export class CreationSubject {
     }
     const request = this.store.newRequest();
     const stored: Held[] = [];
+    const [first] = places;
+    if (first !== undefined) this.keepApproval(first.place.repo, given.approves);
     for (const { place, title, claim: { ports } } of places) {
-      // The included paths are copied, and the command runs only as the form showed it, as for one creation.
-      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
+      // The included paths are copied, and the command runs only as the person approved it and the form showed it, as for one creation: each work item's setup reads the file and the approval as they stand when it begins.
+      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message), () => approvedIn(this.store, place.repo));
       const held = this.store.addWorkItem({ title, ...place }, route, request, ports);
       if (ports === null) console.error(noBlockSaid(held.item.id, this.options.ports?.pool));
       this.times.drop([held.item.id]);

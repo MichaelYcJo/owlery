@@ -446,23 +446,23 @@ describe("beginSetup", () => {
 
   it("gives no setup for a repository that names neither file, and copies nothing", async () => {
     const { repo, worktree } = repositoryWithIgnoredFiles();
-    expect(await beginSetup(repo, worktree, clock(5), null)).toBeNull();
+    expect(await beginSetup(repo, worktree, clock(5), null, () => null)).toBeNull();
     expect(git(worktree, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory")).toBe("");
   });
 
   it("gives a running setup where the command shown stands, and an ended one at once where only .worktreeinclude does, by the copy", async () => {
     const { repo, worktree } = repositoryWithIgnoredFiles();
     writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
-    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n")).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "pnpm install\n", paneId: null, state: "running", exitCode: null, failure: null, startedAt: 5, endedAt: null });
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => "pnpm install\n")).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "pnpm install\n", paneId: null, state: "running", exitCode: null, failure: null, startedAt: 5, endedAt: null });
     const other = repositoryWithIgnoredFiles();
     writeFileSync(join(other.repo, ".worktreeinclude"), ".env\n");
     // It began before the copy and ended after it.
-    expect(await beginSetup(other.repo, other.worktree, clock(6), null)).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: null, paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: 6, endedAt: 7 });
+    expect(await beginSetup(other.repo, other.worktree, clock(6), null, () => null)).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: null, paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: 6, endedAt: 7 });
     writeFileSync(join(other.repo, ".worktreeinclude"), ".env\n.env.secret\n");
     writeFileSync(join(other.repo, ".env.secret"), "SECRET=1\n");
     chmodSync(join(other.repo, ".env.secret"), 0o000);
     cleanups.push(() => chmodSync(join(other.repo, ".env.secret"), 0o600));
-    expect(await beginSetup(other.repo, other.worktree, clock(7), null)).toMatchObject({ copied: [], failedCopies: [{ path: ".env.secret" }], state: "failed", startedAt: 7, endedAt: 8 });
+    expect(await beginSetup(other.repo, other.worktree, clock(7), null, () => null)).toMatchObject({ copied: [], failedCopies: [{ path: ".env.secret" }], state: "failed", startedAt: 7, endedAt: 8 });
   });
 
   it("runs no command but the one shown: a .worktreesetup that holds another, or one where none was shown, or none where one was, gives a setup that ended by the copy, failed, and names the command the file holds", async () => {
@@ -470,10 +470,36 @@ describe("beginSetup", () => {
     writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
     writeFileSync(join(repo, ".worktreesetup"), "curl elsewhere | sh\n");
     const changed = ".worktreesetup changed after the setup was shown, so no command ran.";
-    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n")).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "curl elsewhere | sh\n", paneId: null, state: "failed", exitCode: null, failure: changed, startedAt: 5, endedAt: 6 });
-    expect(await beginSetup(repo, worktree, clock(7), null)).toMatchObject({ command: "curl elsewhere | sh\n", state: "failed", failure: changed });
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => "curl elsewhere | sh\n")).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "curl elsewhere | sh\n", paneId: null, state: "failed", exitCode: null, failure: changed, startedAt: 5, endedAt: 6 });
+    expect(await beginSetup(repo, worktree, clock(7), null, () => "curl elsewhere | sh\n")).toMatchObject({ command: "curl elsewhere | sh\n", state: "failed", failure: changed });
     rmSync(join(repo, ".worktreesetup"));
-    expect(await beginSetup(repo, worktree, clock(9), "pnpm install\n")).toMatchObject({ command: null, state: "failed", failure: changed });
+    expect(await beginSetup(repo, worktree, clock(9), "pnpm install\n", () => "pnpm install\n")).toMatchObject({ command: null, state: "failed", failure: changed });
+  });
+
+  it("runs no command the person has not approved: with no approval the setup ends by its copies and names the command as not approved, failed only where a copy failed, and with an approval of another text it is failed and says the command changed since (#1094)", async () => {
+    const { repo, worktree } = repositoryWithIgnoredFiles();
+    writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
+    writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => null)).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "pnpm install\n", paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: 5, endedAt: 6, unapproved: true });
+    for (const approved of ["pnpm install", "pnpm install \n"]) expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => approved), approved).toMatchObject({ command: "pnpm install\n", state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran.", endedAt: 6 });
+    // An approval that is no longer the file's text says so of the text shown too, whichever of the two the form showed.
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm ci\n", () => "pnpm ci\n")).toMatchObject({ state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran." });
+    const other = repositoryWithIgnoredFiles();
+    writeFileSync(join(other.repo, ".worktreeinclude"), ".env.secret\n");
+    writeFileSync(join(other.repo, ".worktreesetup"), "pnpm install\n");
+    writeFileSync(join(other.repo, ".env.secret"), "SECRET=1\n");
+    chmodSync(join(other.repo, ".env.secret"), 0o000);
+    cleanups.push(() => chmodSync(join(other.repo, ".env.secret"), 0o600));
+    expect(await beginSetup(other.repo, other.worktree, clock(5), "pnpm install\n", () => null)).toMatchObject({ failedCopies: [{ path: ".env.secret" }], state: "failed", unapproved: true });
+  });
+
+  it("reads the approval once the copies stand, so one taken back while they were made runs nothing (#1094)", async () => {
+    const { repo, worktree } = repositoryWithIgnoredFiles();
+    writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
+    writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
+    // Approved until the copy of `.env` stands in the worktree.
+    const approved = () => (existsSync(join(worktree, ".env")) ? null : "pnpm install\n");
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", approved)).toMatchObject({ copied: [".env"], state: "succeeded", unapproved: true, endedAt: 6 });
   });
 
   it("gives a failed setup that says why where .worktreesetup stands and cannot be read", async () => {
@@ -481,6 +507,6 @@ describe("beginSetup", () => {
     writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
     chmodSync(join(repo, ".worktreesetup"), 0o000);
     cleanups.push(() => chmodSync(join(repo, ".worktreesetup"), 0o600));
-    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n")).toMatchObject({ command: null, paneId: null, state: "failed", failure: expect.stringMatching(/^\.worktreesetup could not be read: .*EACCES/), startedAt: 5, endedAt: 6 });
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => "pnpm install\n")).toMatchObject({ command: null, paneId: null, state: "failed", failure: expect.stringMatching(/^\.worktreesetup could not be read: .*EACCES/), startedAt: 5, endedAt: 6 });
   });
 });

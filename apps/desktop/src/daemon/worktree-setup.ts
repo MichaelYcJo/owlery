@@ -12,6 +12,7 @@ import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { execGit } from "./bounded-git";
+import { COMMAND_CHANGED_SINCE_APPROVED, approvalOf } from "./setup-command";
 
 export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";
@@ -358,17 +359,24 @@ export const COMMAND_CHANGED = ".worktreesetup changed after the setup was shown
 /**
  * Begins the setup of a worktree of the repository `repo` names: reads the
  * two files, and copies the included paths where `.worktreeinclude` stands.
- * Null where the repository names neither. Where a command stands and it is
- * `shown`, the text the person was shown before the press, whole, the setup
- * is `running` and names no pane yet: the daemon starts the pane. Where none
- * does, it has ended by the copy. Where the command the file holds is not
- * the one shown, the setup has ended by the copy too, failed with
- * `COMMAND_CHANGED`, and names the command the file holds, so the next
- * showing names it. A `.worktreesetup` that cannot be read is a setup that
- * failed, and nothing is copied. `now` is read when the setup begins, before
- * the copy, and again where it ends, after it.
+ * Null where the repository names neither. Where a command stands, it is the
+ * text the person approved for the repository, whole, and it is `shown`, the
+ * text the person was shown before the press, whole, the setup is `running`
+ * and names no pane yet: the daemon starts the pane. In each other case the
+ * setup has ended by the copy, and names the command the file holds, so the
+ * next showing names it. It succeeded where no command stands and none was
+ * shown. It failed with `COMMAND_CHANGED_SINCE_APPROVED`
+ * (`setup-command.ts`) where the person approved another command of the
+ * repository, and otherwise with `COMMAND_CHANGED` where the file's command
+ * is not the one shown. Where the person approved no command of the
+ * repository and the file's is the one shown, the setup is `unapproved` and
+ * did not fail for it. `approved` gives the text approved for the
+ * repository, and is read after the copy, so an approval taken back during
+ * the copy runs nothing. A `.worktreesetup` that cannot be read is a setup
+ * that failed, and nothing is copied. `now` is read when the setup begins,
+ * before the copy, and again where it ends, after it.
  */
-export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null): Promise<WorktreeSetup | null> {
+export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null, approved: () => string | null): Promise<WorktreeSetup | null> {
   const begun = { copied: [], copiedCount: 0, failedCopies: [], command: null, paneId: null, state: "running" as const, exitCode: null, failure: null, startedAt: now(), endedAt: null };
   let named: { include: boolean; command: string | null };
   try {
@@ -379,8 +387,11 @@ export async function beginSetup(repo: string, worktree: string, now: () => numb
   if (!named.include && named.command === null) return null;
   const copy = named.include ? await copyIncluded(repo, worktree) : { copied: [], copiedCount: 0, failed: [], failure: null };
   const setup: WorktreeSetup = { ...begun, copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: copy.failed, command: named.command, failure: copy.failure };
-  // The command runs with the person's rights, so only as they were shown it.
+  // The command runs with the person's rights, so only as they approved it and were shown it.
+  const approval = approvalOf(named.command, approved());
+  if (approval === "changed") return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED_SINCE_APPROVED }, now());
   if (named.command !== shown) return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED }, now());
+  if (approval === "unapproved") return endedSetup({ ...setup, unapproved: true }, { exitCode: null, failure: null }, now());
   return named.command === null ? endedSetup(setup, { exitCode: null, failure: null }, now()) : setup;
 }
 
@@ -416,12 +427,13 @@ export function isWorktreeSetup(value: unknown): value is WorktreeSetup {
     isTextOrNull(value.failure) &&
     typeof value.startedAt === "number" &&
     isNumberOrNull(value.endedAt) &&
-    (value.takenReady === undefined || value.takenReady === true)
+    (value.takenReady === undefined || value.takenReady === true) &&
+    (value.unapproved === undefined || value.unapproved === true)
   );
 }
 
 /** A copy of a setup with only the protocol's fields, its lists among them. */
 export function setupOf(setup: WorktreeSetup): WorktreeSetup {
-  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady } = setup;
-  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}) };
+  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady, unapproved } = setup;
+  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}), ...(unapproved === true ? { unapproved } : {}) };
 }

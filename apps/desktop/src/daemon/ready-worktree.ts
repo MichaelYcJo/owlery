@@ -7,7 +7,8 @@
 // that reason alone, never by its folder's name. It counts among the
 // worktrees that stand, and none is kept past the cap on worktrees or under
 // the disk kept free (`heldBy`). It makes the ready worktree again where what
-// it was made from moved (`ready-made-from.ts`), and at its start removes
+// it was made from moved (`ready-made-from.ts`), keeps none while the person
+// has not approved the command (`setup-command.ts`), and at its start removes
 // each one its file (`ready-worktrees-file.ts`) does not name as ready. Every
 // ready worktree it removes, by any path, its file lists as leaving before git
 // is asked, and git removes it under its lock, so a removal git refused or a
@@ -23,11 +24,12 @@ import type { ReadyWorktree } from "../shared/protocol-repository";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { QueueChange } from "./change-queue";
 import { type MadeFrom, filesNow, madeFromNow, sameMadeFrom } from "./ready-made-from";
-import { type ReadySetupEnd, type ReadyStart, runReadySetup } from "./ready-setup-run";
+import { type ReadySetupEnd, type ReadyStart, runReadySetup, startInTerminal } from "./ready-setup-run";
 import { type Keeping, ReadyFile } from "./ready-worktrees-file";
 import type { SetAside } from "./state-file";
 import type { PortClaims } from "./port-claims";
 import type { RepositoryStore } from "./repositories";
+import { approvalOf, approvedIn } from "./setup-command";
 import type { TurnGiver } from "./turn-socket";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 import { linkedAt, listedWorktrees, placeOf } from "./worktree-loss";
@@ -49,6 +51,9 @@ export function noSetupSays(repo: string): string {
 
 /** The sentence of a repository whose `.worktreesetup` holds another command than the one kept with the switch. */
 export const COMMAND_CHANGED_READY = ".worktreesetup holds another command than the one shown when keeping was turned on, so no worktree is kept ready until you turn keeping on with the command it holds now.";
+
+/** The sentence of a repository whose person has not approved the command kept with the switch, whether they approved none or another. */
+export const UNAPPROVED_READY = "You have not approved the command .worktreesetup holds, so no worktree is kept ready until you approve it in the repository's settings.";
 
 /** The sentence of a repository whose setup files were both removed since keeping was turned on. */
 export const NO_SETUP_NOW = "The main checkout holds neither .worktreeinclude nor .worktreesetup now, so no worktree is kept ready.";
@@ -126,7 +131,7 @@ export interface ReadyOptions {
 
 /** What the keeper reads of other subjects and the acts of theirs it calls, each by name. */
 export interface ReadyUses {
-  /** The repositories and their work items, whose folders a removal at the start leaves untouched. */
+  /** The repositories, each with the setup command its person approved, and their work items, whose folders a removal at the start leaves untouched. */
   store: Pick<RepositoryStore, "repositories" | "workItems" | "listAwaited">;
   /** The choice of a ready worktree's block of ports, and the hold on the one of a ready worktree a creation took. */
   portClaims: Pick<PortClaims, "claim" | "hold">;
@@ -259,8 +264,9 @@ export class ReadyKeeper {
    * (`settle`), and gives the promise of that step's end, which no caller in
    * the daemon waits for. Nothing is read for a repository whose keeping is
    * off. The daemon calls it at a plan of a work item and after each fetch
-   * of a base, a creation's and a hand-over's among them, the switch calls it
-   * at its turn-on, and the keeper at its start.
+   * of a base, a creation's and a hand-over's among them, and where the
+   * person approves a setup command of the repository or takes the approval
+   * back, the switch calls it at its turn-on, and the keeper at its start.
    */
   refresh(repo: string): Promise<void> {
     if (!this.keepings.has(repo)) return Promise.resolve();
@@ -272,7 +278,7 @@ export class ReadyKeeper {
    * `commit` and was shown the command `shown`, by moving it to `folder`, the
    * folder the creation named, and gives what the creation took; null where
    * it takes none. It takes one only where a ready worktree stands whose
-   * setup succeeded, `commit` is the commit it was made at, `shown` is the command its setup ran, and both setup files
+   * setup succeeded, `commit` is the commit it was made at, `shown` is the command its setup ran, the person's approval of that command stands, and both setup files
    * and the included paths still read as they did when it was made
    * (`ready-made-from.ts#filesNow`). A creation calls it inside the queue of
    * its repository's changes, which every step of the keeper's that adds or
@@ -291,7 +297,7 @@ export class ReadyKeeper {
     const standing = keeping.worktree;
     const setup = standing?.setup ?? null;
     const made = keeping.made;
-    if (this.closed || now === null || standing === null || setup?.state !== "succeeded" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown) return null;
+    if (this.closed || now === null || standing === null || setup?.state !== "succeeded" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown || !this.mayRun(repo, keeping.command)) return null;
     keeping.worktree = null;
     keeping.taking = { from: standing.folder, to: folder };
     this.enter(keeping, "waiting");
@@ -448,10 +454,17 @@ export class ReadyKeeper {
     return true;
   }
 
+  /** Whether the command kept with the repository's switch may run or have run: the person's approval of it stands, or there is none to run (`setup-command.ts`). */
+  private mayRun(repo: string, command: string | null): boolean {
+    const approval = approvalOf(command, approvedIn(this.uses.store, repo));
+    return approval === "approved" || approval === "none";
+  }
+
   /**
    * Decides, for a repository whose keeping is on, whether its ready worktree
    * stays: none is kept where `.worktreesetup` holds another command than
-   * the one kept, where the main checkout holds neither setup file, where
+   * the one kept, where the person has not approved that command, where the
+   * main checkout holds neither setup file, where
    * the main checkout could not be read, or where a limit holds it
    * (`heldBy`), and the state then says why. One that stands
    * and was made from what a creation would make now stays, as does a
@@ -471,6 +484,7 @@ export class ReadyKeeper {
     }
     if (!named.include && named.command === null) return this.hold(repo, keeping, NO_SETUP_NOW);
     if (named.command !== keeping.command) return this.hold(repo, keeping, COMMAND_CHANGED_READY);
+    if (!this.mayRun(repo, keeping.command)) return this.hold(repo, keeping, UNAPPROVED_READY);
     let now: MadeFrom;
     let stands: boolean;
     try {
@@ -673,7 +687,7 @@ export class ReadyKeeper {
     this.runSetup(repo, keeping, folder, ports, copied);
   }
 
-  /** Starts the ready setup's command, and keeps its run until it ends, which a step of the repository then takes (`ended`). The run tells the state it waits in and when its command starts. */
+  /** Starts the ready setup's command, and keeps its run until it ends, which a step of the repository then takes (`ended`). The run tells the state it waits in and when its command starts. The approval is asked again at each start, since the run can wait long for its turn: an approval taken back meanwhile starts nothing, and the refresh that took it back holds the ready worktree. */
   private runSetup(repo: string, keeping: Keeping, folder: string, ports: WorkItemPorts | null, copied: Copied): void {
     const command = keeping.command;
     if (command === null) return;
@@ -685,7 +699,11 @@ export class ReadyKeeper {
     // The run is kept before it starts, since it tells its first state as it asks.
     const run: Running = { stop, number, ended: Promise.resolve({ state: "stopped" }) };
     this.runs.set(repo, run);
-    const ended = runReadySetup({ repo, folder, command, ports }, { giver: this.uses.turnGiver(), start: this.options.readyStart, boundMs: this.options.readyBoundMs, now: this.options.now, told, stop: stop.signal });
+    const start: ReadyStart = (launch, cwd, base) => {
+      if (!this.mayRun(repo, command)) throw new Error("you have not approved its command.");
+      return (this.options.readyStart ?? startInTerminal)(launch, cwd, base);
+    };
+    const ended = runReadySetup({ repo, folder, command, ports }, { giver: this.uses.turnGiver(), start, boundMs: this.options.readyBoundMs, now: this.options.now, told, stop: stop.signal });
     run.ended = ended;
     void ended.then(
       (end) =>

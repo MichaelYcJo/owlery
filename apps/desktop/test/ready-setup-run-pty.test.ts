@@ -141,7 +141,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     await c.message("ready");
     c.send({ type: "addRepository", requestId: 1, folder: made.repo });
     await c.message("done", (m) => m.requestId === 1);
-    c.send({ type: "setRepository", requestId: 2, id: 1, keepReady: { setupCommand: command } });
+    c.send({ type: "setRepository", requestId: 2, id: 1, setupApproved: command, keepReady: { setupCommand: command } });
     const pid = await numberIn(out, "command.pid");
     cleanups.push(() => {
       if (stands(pid)) process.kill(pid, "SIGKILL");
