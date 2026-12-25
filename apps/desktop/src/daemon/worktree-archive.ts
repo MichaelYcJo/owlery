@@ -672,8 +672,6 @@ export async function restoreFromStore(store: string, manifest: Manifest, ended?
   for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, STORE_FILES, bare(path)), join(worktree, bare(path)));
   await restoreStaged(store, worktree, manifest.staged, head.commit.length);
   // Each entry is the path itself and no pattern (`--literal-pathspecs`), so `app/[id]/page.tsx` adds no `app/i/page.tsx`, and an entry an ignore file covers now is added as the index held it (`--force`).
-  const planted = manifest.intentToAdd.length > 0 ? await whyNoGit(worktree) : null;
-  if (planted !== null) throw new Error(planted);
   if (manifest.intentToAdd.length > 0) await git(worktree, ["--literal-pathspecs", "add", "--intent-to-add", "--force", "--", ...manifest.intentToAdd]);
   await removeStore(store);
 }

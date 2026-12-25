@@ -10,7 +10,6 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { whyNoGit } from "./planted-gitlinks-kept";
 
 /** How many snapshots this process has begun, which names each one's index file apart from another under way. */
 let begun = 0;
@@ -104,17 +103,21 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
  * hashes only the files that changed since that index was written; a
  * repository whose index git has not written yet starts from none. The copy
  * is removed once the tree is written or the write failed. It throws the
- * sentence a worktree that is gone is refused with, the one where a stage
- * planted a repository that `git add --all` could enter
- * (`planted-gitlinks-kept.ts#whyNoGit`), and git's words where git fails. Where `ended` aborts, the git under way is ended with every
+ * sentence a worktree that is gone is refused with, and git's words where
+ * git fails. Where `ended` aborts, the git under way is ended with every
  * process it started that stays in its process group (`run`), and no later
  * git starts
  * (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
+ *
+ * The tree holds each submodule at the commit the worktree's index holds, and
+ * not at the one its folder stands at. To read the second, git enters the
+ * folder and runs what its configuration names, and a snapshot is written
+ * while a stage's command can put another repository there (#470). A
+ * repository the index does not hold is taken at the commit it stands at,
+ * which git reads with no program run.
  */
 export async function snapshotWorktree(worktree: string, indexFolder: string, ended: AbortSignal = new AbortController().signal): Promise<string> {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot take a snapshot of it.`);
-  const planted = await whyNoGit(worktree);
-  if (planted !== null) throw new Error(planted);
   await mkdir(indexFolder, { recursive: true, mode: 0o700 });
   begun += 1;
   const index = join(indexFolder, `snapshot-${String(process.pid)}-${String(begun)}.index`);
@@ -123,7 +126,9 @@ export async function snapshotWorktree(worktree: string, indexFolder: string, en
     await copyFile(own, index).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     });
-    await run(worktree, ["add", "--all"], ended, index);
+    const entries = (await run(worktree, ["ls-files", "--stage", "-z"], ended, index)).split("\0");
+    const links = new Set(entries.filter((entry) => entry.startsWith("160000 ")).map((entry) => `:(exclude,literal)${entry.slice(entry.indexOf("\t") + 1)}`));
+    await run(worktree, ["add", "--all", "--", ":/", ...links], ended, index);
     return (await run(worktree, ["write-tree"], ended, index)).trim();
   } finally {
     await rm(index, { force: true });

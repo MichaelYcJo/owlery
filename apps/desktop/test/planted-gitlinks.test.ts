@@ -40,6 +40,8 @@ function world() {
     repo,
     plants: (path: string, way?: Way) => made.plants(repo, path, way),
     enters: (path: string, commit: string) => made.enters(repo, path, commit),
+    plantsIn: (worktree: string, path: string) => made.plants(worktree, path),
+    entersIn: (worktree: string, path: string, commit: string) => made.enters(worktree, path, commit),
     /** Plants one in another worktree, whose index then holds another commit than the one it stands at. */
     into: (worktree: string, path: string): void => {
       made.plants(worktree, path);
@@ -286,11 +288,10 @@ describe("the daemon's git that can enter a repository waits for the read (B4)",
     return { ...w, worktree };
   }
 
-  it("a snapshot, an archive, an act on the index, a merge of the base and the take-back of a merge are refused with the entry named, and run nothing it names", async () => {
+  it("an archive, an act on the index, a merge of the base and the take-back of a merge are refused with the entry named, and run nothing it names", async () => {
     const { worktree, repo, ran } = await planted();
     const head = git(repo, "rev-parse", "HEAD").trim();
     const bounds = { holds: whyNoGit };
-    await expect(snapshotWorktree(worktree, runFolder())).rejects.toThrow(HELD);
     await expect(changeIndex(worktree, "stage", "x", null, bounds)).rejects.toThrow(HELD);
     await expect(mergeBase(worktree, "work", { name: "main", commit: head }, ["AICD-Routing: a"], bounds)).rejects.toThrow(HELD);
     expect(await takeMergeBack(worktree, null)).toEqual({ failed: expect.stringMatching(HELD), copies: [] });
@@ -299,7 +300,24 @@ describe("the daemon's git that can enter a repository waits for the read (B4)",
     // The person's word lets each run again.
     dropsStood(undefined, 1);
     await expect(changeIndex(worktree, "stage", "x", null, bounds)).resolves.toBeUndefined();
-    await snapshotWorktree(worktree, runFolder());
+    git(worktree, "add", "--all");
+    expect(ran()).toBe(true);
+  });
+
+  it("a snapshot of a turn reads no worktree first and enters no submodule: with a planted one in its place it runs nothing, holds it at the commit the index holds, and holds every other change and a new repository (#470)", async () => {
+    // Git enters the one that stands at the commit the index holds, `at`. The one that stands at another, `x`, says what the tree holds of it.
+    const { worktree, repo, ran, plantsIn, entersIn } = await planted();
+    const at = plantsIn(worktree, "at");
+    entersIn(worktree, "at", at);
+    const made = plantsIn(worktree, "new/y");
+    writeFileSync(join(worktree, "new.txt"), "new\n");
+    const tree = await snapshotWorktree(worktree, runFolder());
+    expect(ran()).toBe(false);
+    const holds = (path: string): string => git(repo, "ls-tree", "--format=%(objectname)", tree, path).trim();
+    expect(["at", "x", "new/y"].map(holds)).toEqual([at, git(repo, "rev-parse", "HEAD").trim(), made]);
+    expect(git(repo, "show", `${tree}:new.txt`)).toBe("new\n");
+    // The same adding of every path with none left out enters the submodule, so the case could fail.
+    git(worktree, "add", "--all");
     expect(ran()).toBe(true);
   });
 

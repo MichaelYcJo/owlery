@@ -34,7 +34,9 @@
 //   commands that enter a submodule and take no such option: `add` of a
 //   submodule's path or of all, `rm` of one, and `merge`, which starts a
 //   `git stash create`. Their callers ask `planted-gitlinks-kept.ts#whyNoGit`
-//   before them, by `CommitBounds.holds` or by themselves.
+//   before them, by `CommitBounds.holds` or by themselves. The snapshot of a
+//   turn asks nothing, since its `add` leaves each gitlink out
+//   (`worktree-snapshot.ts`).
 //
 // `--ignore-submodules` stands directly after the command's name, and
 // `--submodule` after the command's other options and revisions, before `--`.
