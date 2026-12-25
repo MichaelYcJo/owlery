@@ -93,11 +93,19 @@ The user is the person who runs a work item's chain. The flow the work changes i
 - add
   file: docs/architecture.md
   section: Agent adapters
-  to: A new bold rule, in the voice of the section's rules, stating the three layers: the daemon's git that reads a worktree a role session may write enters no submodule, so the Changes tab and the badges name a submodule only where its commit moved, and not one whose files alone changed; a role session's command grant refuses the git-control places of *Scope* item 2, a submodule's among them; and after each writing stage, and before its own git that enters a submodule, the daemon reads the gitlinks and the nested repositories of the worktree and stops the chain, naming the entry, where its record does not hold one. The rule says what was run and on which versions, and no more: that the refusals and the planted-gitlink case were run under the sandbox of Claude Code 2.1.341 with git 2.54.0 on macOS 26.6, and that before this change a command under that sandbox brought a submodule in by a write, a move, a symbolic link or a committed gitlink and the daemon's `git status` ran what its configuration named. The rule carries a `check:` line naming the cases that hold it.
+  to: A bold rule of the first layer: a read the daemon makes of a worktree's changes enters no submodule, so it runs nothing a submodule's configuration names. It says why a git that looks inside a submodule runs that configuration, and with which git it was measured; that the Changes tab, the Files tab and the badges name a submodule where its commit moved, whatever git's settings hide, and not where its files alone changed; and what still looks inside: the list of what a deletion would lose, an archive, a `git add` of a submodule and a merge of the base. It carries a `check:` line naming its cases.
+- add
+  file: docs/architecture.md
+  section: Agent adapters
+  to: A bold rule of the second layer: a crafter's command grant refuses the git-control places of *Scope* item 2, a submodule's among them. It says that the refusals were run under the sandbox of Claude Code 2.1.341 with git 2.54.0 on macOS 26.6, and no more. It carries a `check:` line naming its cases.
+- add
+  file: docs/architecture.md
+  section: Agent adapters
+  to: A bold rule of the third layer: after each writing stage, and before its own git that enters a submodule, the daemon reads the gitlinks and the nested repositories of the worktree and stops the chain, naming the entry, where its record does not hold one. It says that before this change a command under that sandbox brought a submodule in by a write, a move, a symbolic link or a committed gitlink, and the daemon's `git status` ran what its configuration named. It carries a `check:` line naming its cases.
 - add
   file: docs/architecture.ko.md
   section: 에이전트 어댑터
-  to: The Korean edition of the same rule, carrying the same `check:` line.
+  to: The Korean edition of the same three rules, each carrying the same `check:` line.
 
 ## Statements of a rewritten fact
 
