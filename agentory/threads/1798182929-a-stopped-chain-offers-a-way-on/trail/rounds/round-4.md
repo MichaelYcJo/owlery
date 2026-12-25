@@ -33,6 +33,12 @@ OWLERY_SCREENSHOTS=1 OWLERY_SCREENSHOT_THEMES=night-watch OWLERY_SCREENSHOT_DIR=
 | `batch` | No button, and the section names no pane, since the routing names a crafter and nothing is built |
 ```
 
+```aicd
+verdict: fixed 8d2453eaba2d6253843110836296cda0aa23a8ba
+answer: the screenshot run was taken once more, exit 0, and the two shots of `batch` are committed and in the phase record's table. Both were opened: the section says that the head commit holds no inspection and names no pane
+location: `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/trail/phases/phase-2.md`, `agentory/threads/1798182929-a-stopped-chain-offers-a-way-on/screenshots/`
+```
+
 ## Confirmations
 
 ```aicd
