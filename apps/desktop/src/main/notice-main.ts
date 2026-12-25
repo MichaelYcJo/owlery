@@ -8,9 +8,6 @@ import { join } from "node:path";
 import { startsInBackground } from "./background";
 import { showNotices } from "./notice-process";
 
-// Set before the app is ready, so the process takes no place in the Dock and no focus.
-if (process.platform === "darwin") app.setActivationPolicy("accessory");
-
 /** Opens the packaged app as a process of its own: `open` alone would hand the open to this one again. A person opens no app of a checkout by its bundle, so there it opens none. */
 function openApp(): void {
   if (!app.isPackaged) return;
@@ -24,6 +21,9 @@ function openApp(): void {
 process.stdout.on("error", () => undefined);
 void showNotices(process.stdin, {
   background: startsInBackground(process.env),
+  staysOut: () => {
+    if (process.platform === "darwin") app.setActivationPolicy("accessory");
+  },
   ready: () => app.whenReady(),
   make: (notice) => new Notification(notice),
   onOpen: (heard) => app.on("activate", heard),

@@ -35,6 +35,7 @@ async function run({ notices = [], background = false, input, macos = (heard) =>
   const acts: string[] = [];
   const system: NoticeSystem = {
     background,
+    staysOut: () => void acts.push("out"),
     ready: async () => void acts.push("ready"),
     make: (notice) => {
       acts.push(`make ${JSON.stringify(notice)}`);
@@ -67,9 +68,9 @@ const TWO: HandedNotice = { id: "owlery:0:2:work-item/2", title: "Two", body: "F
 const made = (notice: HandedNotice): string => `make ${JSON.stringify(notice)}`;
 
 describe("showNotices", () => {
-  it("hands macOS each notice's text as it came, says what macOS answered for each and then ends (P1, P4)", async () => {
+  it("stays out of the Dock from before Electron is ready, hands macOS each notice's text as it came, says what macOS answered for each and then ends (P1, P2, P4)", async () => {
     const acts = await run({ notices: [ONE, TWO], macos: (heard, { id }) => (id === ONE.id ? heard.show?.() : heard.failed?.({}, "not\nallowed ")) });
-    expect(acts).toEqual(["ready", made(ONE), made(TWO), `say shown ${ONE.id}\nfailed ${TWO.id} not allowed\n`, "end"]);
+    expect(acts).toEqual(["out", "ready", made(ONE), made(TWO), `say shown ${ONE.id}\nfailed ${TWO.id} not allowed\n`, "end"]);
   });
 
   it("answers for a notice macOS refused as an error too", async () => {
@@ -89,23 +90,23 @@ describe("showNotices", () => {
   });
 
   it("ends by itself where its input never ends, and where nobody takes its answers", async () => {
-    expect(await run({ input: neverEnds(JSON.stringify({ notices: [ONE] })), limitMs: 50 })).toEqual(["say ", "end"]);
+    expect(await run({ input: neverEnds(JSON.stringify({ notices: [ONE] })), limitMs: 50 })).toEqual(["out", "say ", "end"]);
     expect((await run({ notices: [ONE], said: new Promise(() => undefined) })).at(-1)).toBe("end");
     expect((await run({ notices: [ONE], said: Promise.reject(new Error("EPIPE")) })).at(-1)).toBe("end");
   });
 
   it("shows nothing of an input it cannot read", async () => {
-    for (const text of ["", "null", "{}", '{"notices":[null]}', '{"notices":[{"id":"a","title":"t"}]}', '{"notices":7}']) expect(await run({ input: given(text) })).toEqual(["say ", "end"]);
+    for (const text of ["", "null", "{}", '{"notices":[null]}', '{"notices":[{"id":"a","title":"t"}]}', '{"notices":7}']) expect(await run({ input: given(text) })).toEqual(["out", "say ", "end"]);
   });
 
   it("hands macOS nothing in the background and answers that it kept each (P6)", async () => {
-    expect(await run({ notices: [ONE, TWO], background: true })).toEqual([`say kept ${ONE.id}\nkept ${TWO.id}\n`, "end"]);
+    expect(await run({ notices: [ONE, TWO], background: true })).toEqual(["out", `say kept ${ONE.id}\nkept ${TWO.id}\n`, "end"]);
   });
 
   it.each([
     ["a person opens Owlery", (open: () => void) => open()],
     ["a person clicks one of them", (_open: () => void, click?: () => void) => click?.()],
-  ])("opens the app once where %s meanwhile, and ends once macOS has the notices (P3)", async (_way, way) => {
+  ])("opens the app once where %s meanwhile, stays out of the Dock at each such open, and ends once macOS has the notices (P2, P3)", async (_way, way) => {
     let open: () => void = () => undefined;
     const acts = await run({
       notices: [ONE, TWO],
@@ -115,6 +116,6 @@ describe("showNotices", () => {
         heard.show?.();
       },
     });
-    expect(acts).toEqual(["ready", made(ONE), "open", made(TWO), `say shown ${ONE.id}\nshown ${TWO.id}\n`, "end"]);
+    expect(acts).toEqual(["out", "ready", made(ONE), "out", "open", made(TWO), "out", `say shown ${ONE.id}\nshown ${TWO.id}\n`, "end"]);
   });
 });

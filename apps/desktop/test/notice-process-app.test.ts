@@ -77,7 +77,7 @@ describe("the app's own program that shows notices, beside the app", () => {
     }
   }, 60_000);
 
-  it("runs beside the app with no window, no lock, no daemon and no file among the app's own, and keeps each notice in the background (P2, P6)", async () => {
+  it("runs beside the app with no window, no place in the Dock, no lock, no daemon and no file among the app's own, and keeps each notice in the background (P2, P6)", async () => {
     await app.evaluateMain("(globalThis.opens = 0, electron.app.on('second-instance', () => (globalThis.opens += 1)), true)");
     const daemon = app.daemonPid();
     const lock = readlinkSync(join(app.userData, "SingletonLock"));
@@ -98,6 +98,8 @@ describe("the app's own program that shows notices, beside the app", () => {
     // A wait that measures time on purpose: a start that went on as the app would make its window, its lock and its daemon in it, and nothing says that it will not.
     await new Promise((resolve) => setTimeout(resolve, 2000));
     expect(((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string }[]).filter(({ type }) => type === "page")).toEqual([]);
+    // What macOS holds the process as: `UIElement` has no place in the Dock and takes no focus by itself, where a start that sets nothing is `Foreground`. The app leaves that to the process itself, whether or not it started in the background.
+    expect(execFileSync("/usr/bin/lsappinfo", ["info", "-only", "ApplicationType", String(shows.pid)], { encoding: "utf8" })).toBe('"ApplicationType"="UIElement"\n');
     expect(existsSync(join(folder, "SingletonLock"))).toBe(false);
     expect(existsSync(join(folder, "run"))).toBe(false);
 

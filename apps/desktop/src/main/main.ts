@@ -124,8 +124,8 @@ const held = chooseClipboard(background, {
 const pastedFolder = join(tmpdir(), "owlery-pasted");
 // From Electron's `before-quit` on, a close of the window closes it, so Quit ends the app, and lets the lock go, so an app opened on the same folder meanwhile is not refused by this one. A restart into an update closes the windows before `before-quit`, so Electron's updater says it first, in `before-quit-for-update`, and the window that would hide at its close closes then too.
 app.on("before-quit", () => instance.quits());
-// Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
-if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
+// Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar. A start that shows notices sets this itself, in the background or not (./notice-process, `showNotices`).
+if (background && !showsNotices && process.platform === "darwin") app.setActivationPolicy("accessory");
 
 // What ./openers reads the Mac through: the bundles on its disk, `open` run with arguments and no shell, and Finder.
 const openers: Openers = {

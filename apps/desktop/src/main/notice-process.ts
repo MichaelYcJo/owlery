@@ -62,6 +62,8 @@ export interface ShownNotice {
 export interface NoticeSystem {
   /** Whether it was started in the background. It then shows nothing. */
   background: boolean;
+  /** Keeps the process out of the Dock and without the focus. */
+  staysOut(): void;
   /** Settles once Electron is ready. */
   ready(): Promise<unknown>;
   make(notice: HandedNotice): ShownNotice;
@@ -117,7 +119,11 @@ export async function showNotices(input: AsyncIterable<Uint8Array>, system: Noti
   const answers = new Map<string, string>();
   let notices: HandedNotice[] = [];
   let opened = false;
+  // Called before anything is awaited, so before Electron is ready, and the start then takes no place in the Dock.
+  system.staysOut();
   const open = (): void => {
+    // macOS gives a process it hands an open to a place in the Dock.
+    system.staysOut();
     if (opened) return;
     opened = true;
     system.openApp();
