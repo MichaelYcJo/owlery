@@ -466,7 +466,8 @@ describe("the decisions and the questions in the built app", () => {
       expect(drawn.runsEllipsis).toBe(true);
     }
     expect(issueRuns.runsWhole).toBeGreaterThan(0);
-    expect(Math.abs(issueRuns.runs - issueRuns.runsWhole)).toBeLessThan(0.5);
+    // An ellipsis takes the end of words whose box is any part of a pixel too narrow, so whole is whole to the last 1/64 of one.
+    expect(Math.abs(issueRuns.runs - issueRuns.runsWhole)).toBeLessThan(1 / 64);
     expect(issueRuns.decided).toBeLessThan(issueRuns.decidedWhole);
     expect(issueBoth.runs).toBeLessThan(issueBoth.runsWhole);
     for (const drawn of [issue, crowded, issueOver, crowdedOver, scene, issueRuns, issueBoth]) {
