@@ -2,21 +2,24 @@
 // What the daemon's chain tells of a role's unsigned commits where git's
 // settings sign commits (#2008): one heavy decision on the work item, in the
 // record commit of the first stage that leaves such a commit, whether the
-// stage finished, failed or was cut by the daemon's end, and none where there
-// is nothing to tell. Which commits count, and what a record that holds the
-// decision already comes to, are `role-signing.test.ts`'s. Each case runs a
+// stage finished, failed or was cut by the daemon's end, or in the next
+// stage's where the first one stopped on a repository it left in the
+// worktree (#470). Which commits count, when there is nothing to tell, and
+// what a record that holds the decision already comes to, are
+// `role-signing.test.ts`'s. Each case runs a
 // fix pass of a crafter on the fake adapter in a temporary repository with
 // real git, whose own config signs with an SSH key the case made. The
 // crafter's git takes the settings a role's launch gives. No case starts an
 // agent.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { UNSIGNED_DECIDED, UNSIGNED_GROUNDS, UNSIGNED_HEAVY, signingOff } from "../src/daemon/role-signing";
 import { type CrafterWork, closesBlock, fixes, givenFix, linedRecord, roundRecord } from "./chain-roles";
 import { type Cleanups, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./cut-stages";
+import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { withEnvironment } from "./with-environment";
@@ -63,9 +66,9 @@ const twoRounds = (given: { round: number; heading: string; target: string }): s
 describe("a role's unsigned commits in a repository whose settings sign (#2008)", () => {
   it("are told in one heavy decision of the first such stage's own commit, which git signs, and the next stage's commit tells them no more (S7, S8, S10)", async () => {
     const { c, worktree, runDir, made: { base }, starts } = await upTo(passes((cwd, prompt) => asRole(() => fixes(cwd, prompt)), { proofer: twoRounds }), { before: signs });
-    // What Owlery read before the first such stage is kept until the commit that tells of it stands, so an end of the daemon before that loses nothing.
+    // The head Owlery read before the first such stage is kept until the commit that tells of it stands, so an end of the daemon before that loses nothing.
     const kept = join(base, "kept-at-the-commit");
-    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qx "${PASS}"; then ls '${join(runDir, "run-files")}' > '${kept}'; fi\nexit 0`);
+    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qx "${PASS}"; then ls '${join(runDir, "unsigned-since")}' > '${kept}'; fi\nexit 0`);
     await starts();
     expect((await ended(c)).state).toBe("rested");
     const [first = ""] = under(worktree, PASS);
@@ -73,8 +76,10 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     const made = under(worktree, "fix: end the greeting");
     expect([made.length, made.map((commit) => signed(worktree, commit)), [first, second].map((commit) => signed(worktree, commit))]).toEqual([2, [false, false], [true, true]]);
     expect([holdsRecord(worktree, first), readFileSync(kept, "utf8")]).toEqual([true, "1.json\n"]);
+    // The second stage owes nothing, and leaves no head either.
+    expect(existsSync(join(runDir, "unsigned-since", "1.json"))).toBe(false);
     expect(told(worktree)).toEqual([expect.objectContaining({ kind: "local", by: "owlery", heavy: UNSIGNED_HEAVY, grounds: UNSIGNED_GROUNDS, state: { is: "decided" } })]);
-    expect(`${UNSIGNED_DECIDED} ${UNSIGNED_HEAVY}`).toBe("The commits a role session makes on this branch are not signed, though git's settings here sign commits. Owlery's own commits on it are signed by your git. No later commit adds a signature to one of these, and a rule that requires signed commits refuses them.");
+    expect(`${UNSIGNED_DECIDED} ${UNSIGNED_HEAVY}`).toBe("The commits the agents make on this branch are not signed, though git is set to sign commits here. The commits Owlery itself makes are signed by your git. No later commit adds a signature to one of these, and a rule that requires signed commits refuses them. Reversing this decision signs none of them, since no agent holds your key. Where such a rule stands, signing them yourself, which gives each a new id, or changing the rule is up to you.");
     expect(await c.until(() => c.workItem(1)?.decisions?.find(({ says }) => says === UNSIGNED_DECIDED))).toMatchObject({ kind: "local", heavy: UNSIGNED_HEAVY });
   });
 
@@ -121,28 +126,34 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     expect([ran, under(worktree, "fix: end the greeting").length, told(worktree).length, status(worktree)]).toEqual([2, 1, 1, []]);
   });
 
-  it.each([
-    ["the settings do not sign", () => undefined, fixes],
-    ["the stage's session made no commit", signs, (_cwd: string, prompt: string) => givenFix(prompt).open.map((finding) => closesBlock(finding, "rejected")).join("\n")],
-  ] as const)("are not told where %s, and the stage finishes (S9)", async (_why, before, work) => {
-    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => asRole(() => work(cwd, prompt))), { before });
-    await starts();
-    expect((await ended(c)).state).toBe("rested");
-    expect([under(worktree, PASS).length, locals(worktree)]).toEqual([1, []]);
-  });
-
-  it("are not told where git cannot read the setting, and the stage finishes (S9)", async () => {
-    const { c, worktree, made, starts } = await upTo(passes((cwd, prompt) => asRole(() => fixes(cwd, prompt))), { before: signs });
-    const bin = join(made.base, "failing-bin");
-    const asked = join(made.base, "asked");
+  it("are not read where the stage left a repository Owlery has no record of, and are told by the next stage once the person continued, a round that commits nothing itself (#470)", async () => {
+    const planted = ready(cleanups);
+    let ran = 0;
+    const crafter: CrafterWork = (cwd, prompt) =>
+      asRole(() => {
+        ran += 1;
+        const answer = fixes(cwd, prompt);
+        planted.enters(cwd, "vendor/x", planted.plants(cwd, "vendor/x"));
+        git(cwd, "commit", "--quiet", "-m", "chore: a library");
+        return answer;
+      });
+    const { c, worktree, runDir, made: { base }, starts } = await upTo(passes(crafter), { before: signs });
+    // Notes each git that asks whether commits are signed, or reads their headers.
+    const [bin, asked, path] = [join(base, "noting-bin"), join(base, "asked"), process.env.PATH ?? ""];
     mkdirSync(bin);
-    const path = process.env.PATH ?? "";
-    standIn(join(bin, "git"), `case "$*" in "config --type=bool "*commit.gpgsign) echo asked > '${asked}'; echo "fatal: the config does not read" >&2; exit 128;; esac\nPATH='${path}' exec git "$@"`);
+    standIn(join(bin, "git"), `case "$*" in *commit.gpgsign|*--format=raw*) echo asked >> '${asked}';; esac\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     await starts();
-    expect((await ended(c)).state).toBe("rested");
-    rmSync(asked);
-    expect([under(worktree, PASS).length, locals(worktree)]).toEqual([1, []]);
+    expect((await c.chain(1, "stopped")).says).toContain("`vendor/x` in the worktree");
+    expect([under(worktree, PASS), existsSync(asked), existsSync(join(runDir, "unsigned-since", "1.json"))]).toEqual([[], false, true]);
+    rmSync(join(worktree, "vendor"), { recursive: true });
+    git(worktree, "update-index", "--force-remove", "vendor/x");
+    git(worktree, "commit", "--quiet", "-m", "chore: no library");
+    expect(await c.startChain(1)).toBe("done");
+    await c.chain(1, "rested");
+    const [pass = "", round = ""] = [under(worktree, PASS)[0], under(worktree, "chore: record review round 2")[0]];
+    expect([ran, holdsRecord(worktree, pass), holdsRecord(worktree, round), told(worktree).length]).toEqual([1, false, true, 1]);
+    expect(existsSync(join(runDir, "unsigned-since", "1.json"))).toBe(false);
   });
 });

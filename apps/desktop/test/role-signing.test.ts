@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
-import { SIGNING_SETTINGS, UNSIGNED_DECIDED, signingOff, unsignedDecision } from "../src/daemon/role-signing";
+import { SIGNING_SETTINGS, UNSIGNED_DECIDED, dropStart, keepStart, keptStart, signingOff, unsignedDecision } from "../src/daemon/role-signing";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { withEnvironment } from "./with-environment";
@@ -168,6 +168,46 @@ describe("what the daemon reads of a role's commits", () => {
     expect(await owes(after)).toBeNull();
   });
 
+  it.each([
+    ["the settings do not sign", (at: Signing) => { unsigned(at, "a role's"); passes(at, "config", "commit.gpgsign", "false"); }],
+    ["no commit was made since the start", () => undefined],
+    ["git cannot read the setting, which it does not throw", (at: Signing) => { unsigned(at, "a role's"); passes(at, "config", "commit.gpgsign", "neither"); }],
+    ["a signed merge brought unsigned commits of another branch", (at: Signing) => passes(at, "merge", "--quiet", "--no-ff", "-m", "the base", "side")],
+  ] as const)("owes none where %s (S9 of #2008)", async (_why, before) => {
+    const at = await signing();
+    before(at);
+    expect(await under(at, () => unsignedDecision(at.repo, at.from, null, "owlery"))).toBeNull();
+  });
+
+  it("reads the signature of a commit in a repository whose objects are SHA-256 (#2008)", async () => {
+    const own = await signing();
+    const at = { ...own, repo: join(own.base, "sha256") };
+    mkdirSync(at.repo);
+    passes(at, "init", "--quiet", "--object-format=sha256");
+    passes(at, "commit", "--quiet", "--allow-empty", "-m", "first");
+    const from = passes(at, "rev-parse", "HEAD").trim();
+    const owes = () => under(at, () => unsignedDecision(at.repo, from, null, "owlery"));
+    passes(at, "commit", "--quiet", "--allow-empty", "-m", "the person's");
+    expect(await owes()).toBeNull();
+    unsigned(at, "a role's");
+    expect(await owes()).not.toBeNull();
+  });
+
+  it("keeps the head a read starts from until it is let go, for that work item alone, and gives none where the file does not read (#2008)", async () => {
+    const { base } = await built.copy(cleanups);
+    const of = { id: 7, createdAt: 5, worktree: "/w" };
+    keepStart(base, of, "a".repeat(40));
+    expect([of, { ...of, id: 8 }, { ...of, createdAt: 6 }, { ...of, worktree: "/x" }].map((each) => keptStart(base, each))).toEqual(["a".repeat(40), null, null, null]);
+    const file = join(base, "unsigned-since", "7.json");
+    for (const text of [JSON.stringify({ createdAt: 5, worktree: "/w", head: 1 }), "{"]) {
+      writeFileSync(file, text);
+      expect(keptStart(base, of)).toBeNull();
+    }
+    keepStart(base, of, "b".repeat(40));
+    dropStart(base, 7);
+    expect([existsSync(file), keptStart(undefined, of)]).toEqual([false, null]);
+  });
+
   it("owes none where the record in the worktree holds the decision, whatever its state, and owes it beside another decision of the kind (S8 of #2008)", async () => {
     const at = await signing();
     unsigned(at, "a role's");
@@ -197,8 +237,8 @@ describe("the rule of both editions of `docs/architecture.md`", () => {
 
   it("says in both that the first stage whose session commits where the settings sign is marked heavy once for the work item (#2008)", () => {
     for (const [file, says] of [
-      ["docs/architecture.md", "The first stage of a work item whose session commits where the person's git settings sign commits is marked heavy too, once for the work item: its decision says that the commits a role session makes on the branch are not signed"],
-      ["docs/architecture.ko.md", "사람의 git 설정이 커밋에 서명하게 하는 곳에서 세션이 커밋한 첫 단계도 작업마다 한 번 무거운 결정으로 표시합니다. 그 결정은 그 브랜치에서 역할 세션이 만드는 커밋에 서명이 없다고 말하며"],
+      ["docs/architecture.md", "The first stage of a work item whose session commits where the person's git settings sign commits is marked heavy too, once for the work item: its decision says that the commits a role session makes on the branch are not signed, and no later commit adds a signature to one ([Agent adapters](#agent-adapters)). A stage that stops on a repository it left in the worktree leaves this to the next stage."],
+      ["docs/architecture.ko.md", "사람의 git 설정이 커밋에 서명하게 하는 곳에서 세션이 커밋한 첫 단계도 작업마다 한 번 무거운 결정으로 표시합니다. 그 결정은 그 브랜치에서 역할 세션이 만드는 커밋에 서명이 없다고 말하며, 나중의 어떤 커밋도 그런 커밋에 서명을 더하지 못합니다([에이전트 어댑터](#에이전트-어댑터)). 워크트리에 남긴 저장소 때문에 멈춘 단계는 이 결정을 다음 단계에 넘깁니다."],
     ] as const) expect(readFileSync(ownPath(file, __filename), "utf8").includes(says), file).toBe(true);
   });
 });
