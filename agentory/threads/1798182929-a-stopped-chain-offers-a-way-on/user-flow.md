@@ -14,13 +14,13 @@ flowchart TD
     records -->|"Yes"| only{"Is the inspection cleared, and did the pull request stage fail?"}
     only -->|"Yes"| retry["'Retry pull request' stands, and runs that stage alone"]
     only -->|"No"| route{"Is the route the review alone, or a direct one whose records owe nothing more?"}
-    route -->|"Yes"| review{"Did the chain stop? Or, where the route is the review alone, do its rounds not cover a build, or does a frame wait for the crafter?"}
+    route -->|"Yes"| review{"Did the chain stop? Or, where the route is the review alone, do its rounds not cover a build, or does a committed frame with a phase still to build wait for the crafter?"}
     route -->|"No"| state{"What holds of the branch and its chain? The first of these"}
     state -->|"The inspection is cleared, and the chain did not stop"| section["The way on is in the pull request section: 'Open pull request' or 'Merge'"]
     state -->|"The inspection lapsed or the newest verdict clears nothing"| new["'New inspection' stands"]
     state -->|"The chain stopped at any other point"| chain["'Continue chain' stands"]
-    state -->|"No verdict stands, and the pull request is open or the branch holds a build on a route that takes an inspection. A merge of the base is no build"| first["'First inspection' stands"]
-    state -->|"The chain rested for your commit, and the commit came: a build after the route was judged direct, or a frame for the crafter"| chain
+    state -->|"No verdict stands, and the pull request is open or the branch holds a build on a route that takes an inspection. A merge of the base is no build while the base branch stands"| first["'First inspection' stands"]
+    state -->|"The chain rested for your commit, and the commit came: a build after the route was judged direct, or a frame with a phase still to build, for the crafter"| chain
     state -->|"None of these"| rests["No button stands. The foot says what the chain rests for, where it ran"]
     rests -->|"You commit what it rests for"| view
     review -->|"Yes"| chain
