@@ -481,9 +481,9 @@ describe("beginSetup", () => {
     writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
     writeFileSync(join(repo, ".worktreesetup"), "pnpm install\n");
     expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => null)).toEqual({ copied: [".env"], copiedCount: 1, failedCopies: [], command: "pnpm install\n", paneId: null, state: "succeeded", exitCode: null, failure: null, startedAt: 5, endedAt: 6, unapproved: true });
-    for (const approved of ["pnpm install", "pnpm install \n"]) expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => approved), approved).toMatchObject({ command: "pnpm install\n", state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran.", endedAt: 6 });
+    for (const approved of ["pnpm install", "pnpm install \n"]) expect(await beginSetup(repo, worktree, clock(5), "pnpm install\n", () => approved), approved).toMatchObject({ command: "pnpm install\n", state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran. Approve the command it holds now in the repository's settings, then run the setup again.", endedAt: 6 });
     // An approval that is no longer the file's text says so of the text shown too, whichever of the two the form showed.
-    expect(await beginSetup(repo, worktree, clock(5), "pnpm ci\n", () => "pnpm ci\n")).toMatchObject({ state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran." });
+    expect(await beginSetup(repo, worktree, clock(5), "pnpm ci\n", () => "pnpm ci\n")).toMatchObject({ state: "failed", failure: ".worktreesetup changed since you approved its command, so no command ran. Approve the command it holds now in the repository's settings, then run the setup again." });
     const other = repositoryWithIgnoredFiles();
     writeFileSync(join(other.repo, ".worktreeinclude"), ".env.secret\n");
     writeFileSync(join(other.repo, ".worktreesetup"), "pnpm install\n");
