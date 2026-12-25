@@ -39,6 +39,11 @@ const asked = (): boolean => newest?.kind === "build" && directory !== undefined
 if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
 ```
 
+```aicd
+verdict: fixed c998df66b
+answer: A start passes over loose files after a finished build whose phase is still open in the worktree's plan and which has a question with no ruling. The round's fix is not taken as written: it would also have let a start over a person's own change after a build that asked and closed its phase, whose record was committed over a clean tree. That start stays refused, with a case. The cases hold the start itself, the next daemon after the end of the last one, and "Start now" past the usage hold (Q20). A person's own change made while the phase is open and its question unruled cannot be told from the build's draft, so the start passes over it, as it does after a failed build today.
+```
+
 ### 2. A build that asks again only what was ruled on already is built again without end
 
 ```aicd
@@ -65,6 +70,11 @@ if (text === null && asks.length > 0) {
   }
   return { asks };
 }
+```
+
+```aicd
+verdict: fixed 1bd3e7299
+answer: The cause was the prompt: the ruling reached the next build only as the path of `decisions.md`, and nothing said that an earlier build of the phase had asked. The prompt now gives each such question with its ruling, and the person's words where they reversed it. A build that still leaves no phase record and asks only what its phase was ruled on, in the same words, fails, and the chain stops with a sentence that names the questions and where the rulings stand (Q21). The round's fix is not taken as written: it ends a repeat only where the grounds are the same too, so with finding 3 fixed a build that rewords its grounds would loop on. `184b3b0c5` removes a filter whose mutant survived.
 ```
 
 ### 3. A question of one pass is dropped without a word where another pass entered under the same round asked in the same words
@@ -100,6 +110,11 @@ export function withStageQuestions(text: string, questions: readonly NewStageQue
     return held ? next : withStageQuestion(next, question);
   }, text);
 }
+```
+
+```aicd
+verdict: fixed 8866abe62
+answer: The round's comparison is taken: words, stage, grounds, options and default, each as the record writes and reads it. The same question on other line breaks is held, another stage or number is another question, and a question given twice adds one block, each with a case. Q9 and both of its cases are rewritten. `trail/phases/phase-3.md` keeps the old rule as the record of its run.
 ```
 
 ## Confirmations
