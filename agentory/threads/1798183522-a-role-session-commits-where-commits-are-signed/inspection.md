@@ -17,7 +17,8 @@
 | The seam in the chain's stage: the decision left out, the start of a cut stage left out, the kept read let go early, the record not read | `trail/phases/phase-2.md` *What was seen red* | `<run chain-role-signing>` with each break of `apps/desktop/src/daemon/daemon-chain-stage.ts` | holds: red four times: 5, 1, 1 and 2 of the 6 cases |
 | The case of the person's own commit after a stop can fail | `trail/rounds/round-2.md` finding 1, `answer:` | `<run chain-role-signing>` with the kept read never let go | holds: red, that case alone, with the decision told |
 | No case the change adds acts before its state, ends by a deadline of its own, or leaves a path in the tree | `trail/rounds/round-3.md` *Confirmations* | read of `apps/desktop/test/chain-role-signing.test.ts` with `cut-stages.ts` and `chain-run.ts`; the clone's status | holds: each wait takes the suite's `STATE_MS`, each git act or read follows a chain read as stopped or rested, or the session's own word that it committed, and no path was left |
-| `round-3#1`: where the chain stopped before Owlery could commit what the stage recorded, the decision comes when the person continues the chain, and without that it does not come and no merge waits for it | `changelog.md:6`; `trail/rounds/round-3.md` finding 1, `answer:` | a probe on the harness of `apps/desktop/test/chain-role-signing.test.ts`: a fix pass commits unsigned, and the key is out of reach when Owlery commits the stage's record; the chain is read once stopped, then the key is put back and the chain continued | does not hold: at the stop, before anything was continued, no commit of the pass stood, `decisions.md` stood written in the worktree and the work item listed the heavy decision. Continued, the pass's one commit told once |
+| `round-3#1`: where the chain stopped before Owlery could commit what the stage recorded, the decision comes when the person continues the chain, and without that it does not come and no merge waits for it | `changelog.md:6`; `trail/rounds/round-3.md` finding 1, `answer:` | a probe on the harness of `apps/desktop/test/chain-role-signing.test.ts`: a fix pass commits unsigned, and the key is out of reach when Owlery commits the stage's record; the chain is read once stopped, then the key is put back and the chain continued | does not hold: at the stop, before anything was continued, no commit of the pass stood, `decisions.md` stood written in the worktree and the work item listed the heavy decision. Continued, the pass's one commit told once. This row is of `ff282c535` |
+| `round-3#1` at `d04ca44f1`: over a repository the stage left, the decision comes when the person continues the chain, and without that it does not come; where git refused Owlery's own commit, it is on the work item already | `changelog.md:6`; `trail/rounds/round-3.md` finding 1, `answer:` | the same probe at `d04ca44f1`, and one whose stage commits a planted repository, which the person then takes out and commits after, with no start of the chain for 4 s | holds: with the key out of reach the stopped chain's work item listed the heavy decision 2 s after the stop, with no commit of the pass; over the repository it listed none and no `decisions.md` stood. Each told once when continued |
 
 ## The change against the issue
 
@@ -28,17 +29,20 @@
 | *Done when* 3: the documents say whether a role's commits are signed and by whom, and the person can see it | `docs/architecture.md` *Agent adapters* and *Code runs the order, the orchestrator judges*, both editions; the decision of `unsignedDecision`, which the first chain case reads from the work item a client is sent | holds |
 | *Done when* 4: what a GPG signature does there is run and written down | the S2, S3 and S4 cases with a stand-in program; `docs/architecture.md` and `changelog.md`, which say `gpg` itself was not run | holds as the owner narrowed it on 2026-12-25 to the stand-in's run (`frame/questions.md` Q2) |
 | The documents no longer name `commit.gpgsign false` as the way out | `git grep -c 'commit.gpgsign false' -- docs apps/desktop/src apps/desktop/role-bundle README.md` | holds: nothing found |
-| The release note | `changelog.md`, sentence by sentence, against HEAD and the issue | does not hold for the last two sentences of its second bullet, as the last row of *Claims re-run* gives; the others hold |
+| The release note | `changelog.md`, sentence by sentence, against HEAD and the issue | does not hold for the last two sentences of its second bullet, as the row of *Claims re-run* on `ff282c535` gives; the others hold |
+| The release note at `d04ca44f1` | the sentences of `changelog.md` changed since, against the row of *Claims re-run* on `d04ca44f1` and `apps/desktop/src/daemon/stage-commit.ts#commitRecords` | holds |
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `frame/plan.md` *Operational impact*: "Where the chain stopped before that commit, the decision comes when the person continues the chain, and a person who finishes the work in a pane instead is not told" | The same as the release note's: where git refused Owlery's commit, the decision is on the work item at the stop |
-| `user-flow.md`, the way from "No, since it cannot reach your key" | It draws the decision as added only after the key is reachable and the chain was started again. HEAD lists it on the work item at the stop already |
-| `trail/rounds/round-2.md` *Not judged*, on the runs of the real CLI after the merge with #470 | No record of the work item says that they were taken. The outputs the orchestrator's session holds show `role:refusal:crafter:build` and `role:refusal:crafter` passed at 04:39 on 2026-12-26, after the merge `e48687650`, and nothing they start under `apps/desktop/src/daemon/adapters` changed since |
+No note.
 
 ```aicd
 target: ff282c535a411f7be387203ebaa853d8b259c52d against fc2890d8a1d418f678ae67f723b1e73880e5a4b0
 Verdict: withheld reason: the close of round-3#1 does not hold: `changelog.md:6` says that where the chain stopped before Owlery could commit what the stage recorded, the decision comes only when the person continues the chain, and that otherwise it does not come and no merge waits for it. HEAD does so where a repository was left in the worktree. Where git refuses Owlery's own commit, as while the person's key is out of reach, `apps/desktop/src/daemon/stage-commit.ts#commitRecords` has written the record already, and the work item lists the heavy decision at the stop, which a merge given to Owlery counts
+```
+
+```aicd
+target: d04ca44f16ac66965370d13d8760529c677541a9 against fc2890d8a1d418f678ae67f723b1e73880e5a4b0
+confirms: round-3#1
+Verdict: cleared
 ```
