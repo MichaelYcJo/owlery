@@ -49,6 +49,26 @@ The work hands nothing over: one phase builds it, and no other program reads the
   section: Components and their states
   from: or the stage's prompt as the daemon shows it, with "Stop" while the gate's command or the session runs and "Show output" where the daemon kept what the gate printed.
   to: or the session's name, as in "Proofer, round 1", with "Stop" while the gate's command or the session runs, "Show output" where the daemon kept what the gate printed, and "Show prompt" on a session's line. A session with no role has its prompt for a name, cut with an ellipsis where it does not fit on one line. A press of "Show prompt" shows the whole prompt under the line, in the form of the gate's output, and the button then reads "Hide prompt" and takes it away.
+- change
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  from: 버튼을 떼면 클릭이 눌렀던 요소에 간 뒤에 그 부분마다 한 번씩 그립니다.
+  to: 버튼을 떼면 클릭이 눌렀던 요소에 간 뒤에 그 부분마다 한 번씩 그립니다. 세션 하나를 알리는 메시지도 바로 받고, 그 메시지가 데몬 체인의 줄들과 사용량 패널에서 바꾼 것은 버튼을 뗀 뒤에 그립니다(#2004).
+- change
+  file: docs/architecture.ko.md
+  section: 화면 프레임워크: Electron
+  from: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts apps/desktop/test/held-answers.test.ts
+  to: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts apps/desktop/test/held-answers.test.ts apps/desktop/test/gate-line-view.test.ts
+- change
+  file: docs/architecture.md
+  section: Screen framework: Electron
+  from: It then draws each of them once, after the click has reached the element that was pressed.
+  to: It then draws each of them once, after the click has reached the element that was pressed. The message of one session is taken at once too, and what it changes in the lines of the daemon's chain and in the usage panel is drawn after the release (#2004).
+- change
+  file: docs/architecture.md
+  section: Screen framework: Electron
+  from: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts apps/desktop/test/held-answers.test.ts
+  to: check: apps/desktop/test/press.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/usage-panel.test.ts apps/desktop/test/draft-releases-view.test.ts apps/desktop/test/held-answers.test.ts apps/desktop/test/gate-line-view.test.ts
 
 ## Statements of a rewritten fact
 

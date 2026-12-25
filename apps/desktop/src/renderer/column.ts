@@ -10,6 +10,7 @@
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
+import { draws } from "./draws";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, type HeadlessLine, PROMPT_HIDES, PROMPT_SHOWS, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
@@ -469,16 +470,16 @@ export function takeAnswers(requestId: number, refusal: string | null): boolean 
   return true;
 }
 
-/** Takes a headless session the daemon sent into the window's sessions and the list of the daemon's chain. */
+/** Takes a headless session the daemon sent into the window's sessions, and draws the list of the daemon's chain, once a press held in the window ended (./draws). */
 export function takeHeadless(headless: HeadlessInfo): void {
   held.headless = withHeadless(held.headless, headless);
-  showChainList();
+  draws.draw(showChainList);
 }
 
-/** Takes a headless session the daemon took off its list, as its bound keeps the sessions that ended last, out of the window's sessions and the list of the daemon's chain. */
+/** Takes a headless session the daemon took off its list, as its bound keeps the sessions that ended last, out of the window's sessions, and draws the list of the daemon's chain, once a press held in the window ended (./draws). */
 export function dropHeadless(id: number): void {
   held.headless = withoutHeadless(held.headless, id);
-  showChainList();
+  draws.draw(showChainList);
 }
 
 /** Takes the daemon's refusal of a request: where it was a press of "Show output", no answer is waited for. */

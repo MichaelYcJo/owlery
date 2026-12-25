@@ -205,4 +205,28 @@ describe("the gate's line in the built app, under a module whose checks are the 
     expect(await drawnSession()).toEqual({ ...base, buttons: ["Show prompt"], under: [["answer", "It greets the page."]], keyboard: true });
     await told({ type: "headlessDropped", id: session().id });
   });
+
+  it("opens the prompt at a press of Show prompt that a session's message, or the dropping of another session, arrives under, and draws what the message changed after the release (#2004)", async () => {
+    const line = `#view-chain li:has(button[data-keyboard="stop-session 1000"])`;
+    const show = `${line} button[data-keyboard^="session-prompt "]`;
+    const ended = session({ id: 999, state: "finished" });
+    /** The words of the prompt's button and what stands under the session's line, and how many sessions' lines stand. */
+    const read = (): Promise<unknown> => app.evaluate(`(() => { const item = document.querySelector(${JSON.stringify(line)}); return [item.querySelector(${JSON.stringify(`button[data-keyboard^="session-prompt "]`)}).textContent, [...item.children].slice(1).map((part) => part.textContent), document.querySelectorAll("#view-chain li:not(.gate)").length]; })()`);
+    await told({ type: "headless", headless: ended });
+    await told({ type: "headless", headless: session() });
+
+    const opens = await app.press(show);
+    await told({ type: "headless", headless: session({ answer: "It greets." }) });
+    expect(await read()).toEqual(["Show prompt", [""], 2]);
+    await opens.release();
+    await app.until(`document.querySelector(${JSON.stringify(show)}).textContent === "Hide prompt" && document.querySelector(${JSON.stringify(`${line} .answer`)}).textContent === "It greets."`, "the prompt open and the answer drawn after the release");
+    expect(await read()).toEqual(["Hide prompt", ["Read the greeting", "It greets."], 2]);
+
+    const hides = await app.press(show);
+    await told({ type: "headlessDropped", id: ended.id });
+    expect(await read()).toEqual(["Hide prompt", ["Read the greeting", "It greets."], 2]);
+    await hides.release();
+    await app.until(`document.querySelector(${JSON.stringify(show)}).textContent === "Show prompt" && document.querySelectorAll("#view-chain li:not(.gate)").length === 1`, "the prompt taken away and the dropped session's line gone after the release");
+    await told({ type: "headlessDropped", id: session().id });
+  });
 });
