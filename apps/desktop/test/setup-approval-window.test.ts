@@ -174,6 +174,14 @@ describe("a repository's setup in the built app", () => {
     await openSettings();
     await says(SHOWN, [true, FIRST, false], "the repository's command, not run");
     expect(await value<string[]>(FIELDS)).toEqual([OWN, "local.key"]);
+    // A text typed and not saved is gone at the next opening.
+    await type("settings-own-command", "echo unsaved");
+    await type("settings-own-patterns", "other.key");
+    await app.click("#settings-cancel");
+    await closed("settings-dialog");
+    await openSettings();
+    await says(SHOWN, [true, FIRST, false], "the settings opened again");
+    expect(await value<string[]>(FIELDS)).toEqual([OWN, "local.key"]);
     await type("settings-own-command", "");
     await says(SHOWN, [true, FIRST, true], "the repository's command, its approval standing");
     await app.click("#settings-submit");
