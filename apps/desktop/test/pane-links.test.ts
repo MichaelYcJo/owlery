@@ -505,7 +505,7 @@ describe("a terminal pane's basics in the built app", () => {
       "the new pane's output and its replay in the notes",
       { poll: 100 },
     );
-    expect(says).toMatch(/ ms the card showed; at \d+ ms the card went; at \d+ ms the page became visible, 2 times until \d+ ms; at \d+ ms a move of the pointer to \d+, \d+, which the case made in the page; /);
+    expect(says).toMatch(/ ms the card showed; at \d+ ms a press of the key Escape; at \d+ ms the card went; at \d+ ms the page became visible, 2 times until \d+ ms; at \d+ ms a move of the pointer to \d+, \d+, which the case made in the page; /);
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");

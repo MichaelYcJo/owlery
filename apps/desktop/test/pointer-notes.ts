@@ -3,11 +3,14 @@
 // the clause that a missed read of a link, of its card or of the opener ends
 // with. Such a miss said that the card did not come and not why, and what can
 // take a link or a card from a resting pointer each leaves another mark in
-// the page (issue #1681): a move, the pointer leaving, a change of a size,
-// the page hidden, or output. The notes stand in the page and note each of
-// them as it arrives there, and no code of the app knows of them. A page that
-// loads again loses them, and the next time the harness takes the pointer off
-// the links it puts them into the page that stands. The cases stand in
+// the page (issue #1681): a move, the pointer leaving, a press of a key or of
+// the mouse, a change of a size, the page hidden, or output. The notes stand
+// in the page and note each of them as it arrives there, and no code of the
+// app knows of them. They do not hold what the main process answered for a
+// row's paths, since the page cannot put a note in its bridge to that process.
+// A page that loads again loses them, and the next time the
+// harness takes the pointer off the links it puts them into the page that
+// stands. The cases stand in `apps/desktop/test/pointer-notes.test.ts` and
 // `apps/desktop/test/pane-links.test.ts`.
 import type { Point } from "./built-app-presses";
 
@@ -52,6 +55,8 @@ const KEEP = `(() => {
   };
   window.addEventListener("mousemove", (event) => note("a move of the pointer", { x: event.clientX, y: event.clientY, inPage: !event.isTrusted }), true);
   window.addEventListener("mouseout", (event) => { if (event.relatedTarget === null) note("the pointer left the page"); }, true);
+  window.addEventListener("keydown", (event) => note("a press of the key " + event.key), true);
+  window.addEventListener("mousedown", () => note("a press of the mouse"), true);
   document.addEventListener("visibilitychange", () => note("the page became " + document.visibilityState), true);
   let size = innerWidth + " by " + innerHeight;
   window.addEventListener("resize", () => {
@@ -93,9 +98,9 @@ const KEEP = `(() => {
   });
 })()`;
 
-/** Has the page begin its notes anew, as the harness begins to take the pointer off every link where `leaving`, and otherwise once it is off. The last point the harness sent counts among those sent since, as the pointer rests there. */
+/** Has the page begin its notes anew, as the harness begins to take the pointer off every link where `leaving`, and otherwise once it is off. The harness waits for the page's answer to each move, so the moves it sent before have reached the page, and one that comes later to the place the pointer rests at is not the harness's. */
 export async function beginNotes(app: Noted, leaving: boolean): Promise<void> {
-  const begun = { leaving, sent: Math.max(0, app.pointerSent.length - 1), list: [] };
+  const begun = { leaving, sent: app.pointerSent.length, list: [] };
   await app.evaluate(`(${KEEP}, void Object.assign(${NOTES}, ${JSON.stringify(begun)}, { began: performance.now() }))`);
 }
 
