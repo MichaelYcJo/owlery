@@ -276,7 +276,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(listed).toMatchObject({ archivedAt: 55, folderRemoved: 55 });
     expect(await answerTo(lc, { type: "restoreWorkItem", id: workItem.id })).toMatchObject({ type: "done" });
     const restored = await lc.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id));
-    expect(restored.workItems.find((w) => w.id === workItem.id)).toMatchObject({ folderRemoved: null, setup: { state: "failed", command: "echo ran >> setup-runs.txt", failure: ".worktreesetup changed after the setup was shown, so no command ran." } });
+    expect(restored.workItems.find((w) => w.id === workItem.id)).toMatchObject({ folderRemoved: null, setup: { state: "failed", command: "echo ran >> setup-runs.txt", failure: "The setup's command changed after the setup was shown, so no command ran." } });
     expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
   });
 

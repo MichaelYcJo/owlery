@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { PersonSetupChange } from "../src/daemon/person-setup";
 import { RepositoryStore } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -110,6 +111,15 @@ describe("RepositoryStore", () => {
     const { setup: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
     writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [before] }] }));
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, setup: null });
+  });
+
+  it("reads back a setup that ran no command for want of an approval, its mark kept (#1094)", () => {
+    const dir = runDir();
+    const setup: WorktreeSetup = { ...SETUP, failedCopies: [], paneId: null, state: "succeeded", exitCode: null, unapproved: true };
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    store.setWorkItem(item.id, { setup });
+    expect(new RepositoryStore(dir).workItems()[0]?.item.setup).toEqual(setup);
   });
 
   it("keeps the size of a work item's worktree in kilobytes with the time it was measured, writes it, and reads a work item written before sizes were kept with none (scenario 13)", () => {
@@ -503,6 +513,47 @@ describe("RepositoryStore", () => {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, personMerges: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
+  });
+
+  it("keeps the setup command the person approved for a repository, whole and with that repository alone, writes no field once it is taken back, reads a repository written before approvals as holding none, and refuses a file whose approval is no text (#1094)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    store.addRepository("/r/docs");
+    expect([store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install\n" }), store.setRepository(1, { setupApproved: "pnpm install" })]).toEqual([true, false, true]);
+    // A field that is not given leaves the approval as it is.
+    store.setRepository(1, { name: "The project" });
+    expect(new RepositoryStore(dir).repositories().map(({ setupApproved }) => setupApproved)).toEqual(["pnpm install", undefined]);
+    expect([store.setRepository(1, { setupApproved: null }), store.setRepository(1, { setupApproved: null })]).toEqual([true, false]);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("setupApproved");
+    for (const wrong of [7, true, null, ["pnpm install"]]) {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupApproved: wrong }] }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
+  it("keeps the setup the person set for a repository, each text whole and with that repository alone, writes no key once it is cleared and no field once both are, reads a store of an earlier build and a text of white space as none, and refuses a file of another form (#1094)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    store.addRepository("/r/docs");
+    const set = (setupOwn: PersonSetupChange) => store.setRepository(1, { setupOwn });
+    const held = () => (file(dir) as { setupOwn?: unknown }[]).map(({ setupOwn }) => setupOwn);
+    expect([set({ command: " make\n" }), set({ command: " make\n" }), set({ command: undefined, patterns: ".env\n" })]).toEqual([true, false, true]);
+    // A field that is not given leaves the person's setup as it is.
+    store.setRepository(1, { name: "The project", setupApproved: "pnpm install" });
+    expect([held(), new RepositoryStore(dir).repositories().map(({ setupOwn }) => setupOwn)]).toEqual([[{ command: " make\n", patterns: ".env\n" }, undefined], [{ command: " make\n", patterns: ".env\n" }, undefined]]);
+    expect([set({ command: " \n" }), held()[0], set({ patterns: null }), set({ patterns: "" })]).toEqual([true, { patterns: ".env\n" }, true, false]);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("setupOwn");
+    const read = (setupOwn: unknown) => {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [], setupOwn }] }));
+      return new RepositoryStore(dir);
+    };
+    expect(read({ command: "\n", patterns: ".env" }).repository(1)?.setupOwn).toEqual({ patterns: ".env" });
+    for (const wrong of [7, null, "make", ["make"], { command: null }, { patterns: [".env"] }]) expect(read(wrong).repositories(), JSON.stringify(wrong)).toEqual([]);
+    // What a later build keeps inside it is written back while the person changes neither text.
+    read({ command: "make", shell: "fish" }).setRepository(1, { name: "Renamed" });
+    expect(held()).toEqual([{ command: "make", shell: "fish" }]);
   });
 
   it("keeps whether Owlery settles a repository's releases, writes the field true where it is on and no field where it is off, reads a repository written before it was kept and a file's false as off, and refuses a file whose value is no boolean (H1, A3 of #239)", () => {

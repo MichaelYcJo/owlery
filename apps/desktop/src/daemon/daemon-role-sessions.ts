@@ -181,6 +181,10 @@ export interface HeadlessSession {
   calls: Usage | null;
   /** What the session's model calls said of its context and of its cache, kept as each call ended (`stage-kept.ts#withCache`), or null until one ended, from which its entry of the ledger takes `kept`. */
   cache: SessionCache | null;
+  /** Told the request's id and the path of each file tool's write the role's rule allows, before the daemon answers the call: a stage of the daemon's chain names there the files another program runs (`daemon-chain-stage.ts#ChainStageSubject.runStage`). Null for every other session. */
+  allowsWrite: ((id: string, path: string) => void) | null;
+  /** Told the request's id of each call the daemon answered that the agent then says failed. Null where `allowsWrite` is. */
+  callFailed: ((id: string) => void) | null;
   /** The conversation the session goes on with, which the adapter is given and its entry of the ledger names in `resumed`, or null for a session on a new conversation (`session-resume.ts#resumeOf`, and `startAnewWhereTaken` as the session starts). */
   resumed: ResumedConversation | null;
   /** The prompt the session has where it starts on a new conversation, as `info.prompt` and as `prompt`. */
@@ -481,11 +485,18 @@ export class RoleSessionsSubject {
       if (event.type === "permission") {
         // The adapter reports no event before its run is held (`RoleAdapter.start`), so the answer has a run to go to.
         const verdict = verdictOn(session.role, event, cwd, session.writable);
-        if (verdict.answer === "allow") session.run?.answer(event.id, { allow: true });
-        else {
+        if (verdict.answer === "allow") {
+          // The write is made once the daemon has answered, so what names it comes first.
+          if (event.action === "write" && event.path !== null) session.allowsWrite?.(event.id, event.path);
+          session.run?.answer(event.id, { allow: true });
+        } else {
           session.refusals.push({ tool: event.tool, action: event.action, rule: verdict.rule });
           session.run?.answer(event.id, { allow: false, reason: verdict.reason });
         }
+        return;
+      }
+      if (event.type === "call-failed") {
+        session.callFailed?.(event.id);
         return;
       }
       // Each request was answered by the grant as it arrived, so its withdrawal leaves nothing to take back.
@@ -657,6 +668,8 @@ export class RoleSessionsSubject {
       hold: hold.cap,
       calls: null,
       cache: null,
+      allowsWrite: null,
+      callFailed: null,
       resumed,
       anew: prompt,
       resulted: false,
