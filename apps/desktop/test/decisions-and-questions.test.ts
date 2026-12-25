@@ -19,17 +19,19 @@
 // inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
 // that names no CLI, and the case opens no pane. The second case archives the
-// second work item as a second client of the daemon. The case before the
-// last sets the words of the first work item's line to the issue's, then to
+// second work item as a second client of the daemon. A later case
+// sets the words of the first work item's line to the issue's, then to
 // the widest its second row's rule bounds, each without and then with the
 // words of a spend expected past a budget, then to the shape of the
 // screenshot scene's line whose setup failed with those words, and measures
 // the row each time.
-// The case before the last writes a step left for the person into the
+// Another writes a step left for the person into the
 // third work item's record, as a judgment of direct leaves it, and presses
-// its "Mark taken" in the work item's view. The last commits a routing in
+// its "Mark taken" in the work item's view. The one after it commits a routing in
 // the fourth's worktree whose route the orchestrator judged, with the models
-// its judgment applied without asking, and reads them in its view.
+// its judgment applied without asking, and reads them in its view. The last
+// parks the third work item twice, once with its view in front and once with
+// the inbox, and reads the notifications the page kept.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -493,5 +495,27 @@ describe("the decisions and the questions in the built app", () => {
     const at = facts.findIndex(({ term }) => term === "Route");
     expect(facts.slice(at, at + 2).map(({ term }) => term)).toEqual(["Route", "Models"]);
     expect(facts[at + 1]?.value).toBe(MODELS);
+  });
+
+  it("raises nothing for a work item parked while its view is in front of the focused window, and one notification for a park while the inbox is in front, whose press opens its view (#1266)", async () => {
+    // Run alone, the case meets the first case's hold on the fourth's inspection, as the case on the step does.
+    heldInspection.release();
+    const record = join(directoryOf("gamma"), RECORD_FILE);
+    const told = (): Promise<{ title: string; body: string }[]> => app.evaluate(`window.__notifications.filter((kept) => kept.title === "Gamma").map(({ title, body }) => ({ title, body }))`);
+    const [first, second] = QUESTIONS;
+    const saysOf = `document.querySelector('#inbox-lines button[data-work-item="3"] .second .says')?.textContent`;
+    await openView(3, "Gamma");
+    writeFileSync(record, withQuestion(readFileSync(record, "utf8"), first!));
+    await app.until(`!document.getElementById("questions").hidden && document.getElementById("questions").textContent.includes(${JSON.stringify(first!.asks)})`, "the question in the view in front");
+    expect(await told()).toEqual([]);
+
+    writeFileSync(record, withAnswer(readFileSync(record, "utf8"), recordOf("gamma").questions.find(({ asks }) => asks === first!.asks)!.id, "main"));
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden && ${saysOf} !== ${JSON.stringify(first!.asks)}`, "the line of the work item once its question is answered");
+    writeFileSync(record, withQuestion(readFileSync(record, "utf8"), second!));
+    await app.until(`${saysOf} === ${JSON.stringify(second!.asks)}`, "the second question in the work item's line");
+    expect(await told()).toEqual([{ title: "Gamma", body: "Waiting for your answer" }]);
+    await app.evaluate(`window.__notifications.find((kept) => kept.title === "Gamma").onclick()`);
+    expect(await app.evaluate(`[document.getElementById("work-item-view").hidden, document.getElementById("view-title").textContent]`)).toEqual([false, "Gamma"]);
   });
 });

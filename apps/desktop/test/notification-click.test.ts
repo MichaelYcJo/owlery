@@ -127,6 +127,20 @@ describe("a click on a notification in the built app", () => {
     expect(await app.evaluate<boolean>(`window.owlery.comeForward()`)).toBe(false);
   });
 
+  it("raises nothing for a turn that ends in the pane in front of the focused window", async () => {
+    // The click of the case before put the agent's pane in front of Alpha's view.
+    expect(await activeTab()).toBe("Claude Code");
+    const strip = (state: string): string => `document.getElementById("strip-state").classList.contains(${JSON.stringify(state)})`;
+    feed("UserPromptSubmit");
+    await app.until(strip("working"), "Alpha as working");
+    feed("Stop");
+    await app.until(strip("finished"), "Alpha as finished");
+    expect(await recorded()).toHaveLength(1);
+    // The turn the next case ends.
+    feed("UserPromptSubmit");
+    await app.until(strip("working"), "Alpha as working again");
+  });
+
   it("opens the view from the inbox screen behind the open form, and leaves the form with what it holds", async () => {
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox screen");
