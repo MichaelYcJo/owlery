@@ -35,6 +35,11 @@ The two buttons the fix names are the ones the work item's view shows, "Reverse"
 The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}. Press Reverse on a decision that does not fit, or take the step left for you and press Mark taken, and start the chain again`
 ```
 
+```aicd
+verdict: fixed a2dcd7ef0
+answer: The next build is told `which the person has taken` for a step marked taken, as the round's fix has it. The sentence of the stop goes further: where the step is already taken and the build asks again, neither of its two buttons is left to press, so it also names committing to the branch what the build lacks. Both cases that pin the sentence, the case of a taken step beside one still left, and Q21 go with it.
+```
+
 ### 2. A file the person changed after a build asked is handed to the next build as the agent's own draft, to keep or undo, and nothing tells the person
 
 ```aicd
@@ -54,6 +59,11 @@ The start is still right to go on, for the reason round 1 gave, and a start afte
 
 ```md
 - **A question asked halfway through a build goes on from the build's draft.** Where the agent left files that no commit holds, the chain starts over them, has the question decided and builds the same part again from there. Owlery cannot tell your own changes in that worktree from the agent's: until the part is built, the next agent may commit a file you changed there or undo it. Commit what you want to keep before you start the chain.
+```
+
+```aicd
+verdict: fixed ffd6c5330
+answer: The crafter is told that a loose file may be an earlier stage's or the person's. It keeps what belongs to its work, undoes only what is plainly an earlier stage's draft, leaves any other as it stands and names each it left in its final message. The build, the fix pass and the passes on line comments and on a failed check take this one wording from `prompts.ts#draftLines`, and `crafter.md` says the same. No record of a stage is committed over a file left outside the work item's directory, so the chain stops on it for the person. The changelog tells the person to commit a change of their own first. The rule in both editions of `docs/architecture` is rewritten with its items of `## Rule changes`.
 ```
 
 ### 3. No case holds that the commit of a repeated question keeps its stop, or takes the worktree's turn
@@ -80,6 +90,11 @@ The fix pass owes two cases in `apps/desktop/test/chain-stage-questions.test.ts`
 //    stops with the Q21 sentence, the build listed as failed and the tree clean.
 // 2. recordBuild with a place whose `left` changes the record, and as its last argument an `inTurn`
 //    that notes the act and runs it. The act is noted once, and the head stands where it was before it ran.
+```
+
+```aicd
+verdict: fixed a213b275d
+answer: Two cases, each red against its mutant. In the daemon, git refuses the commit of the repeated question once; the next start makes it, starts no session, and stops with the Q21 sentence, the build listed as failed and the tree clean. In `recordBuild`, the commit is asked for once through the turn given, and the head has not moved when the turn comes.
 ```
 
 ## Confirmations
