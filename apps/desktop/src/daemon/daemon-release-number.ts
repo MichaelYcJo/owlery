@@ -377,7 +377,7 @@ export class ReleaseNumberSubject {
   private begin(release: NumberRelease, given: Given): { session: HeadlessSession } | { says: string } {
     if (given.changes.length === 0) return { says: NUMBER_SAYS.noChange(release.version) };
     try {
-      return { session: this.uses.roleSessions.beginForRepository(release.repositoryId, given.prompt) };
+      return { session: this.uses.roleSessions.beginForRepository(release.repositoryId, given.prompt, null, release.id) };
     } catch (error) {
       return { says: NUMBER_SAYS.sessionEnded({ error: wordsOf(error), stopped: null }, false, release.version) };
     }
