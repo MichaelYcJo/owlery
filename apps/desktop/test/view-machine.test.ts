@@ -165,7 +165,8 @@ describe("the queue of the agents", () => {
 
   it("says for a session of a release what the foot says for a stage, to the ask or the release it was begun for alone, and nothing where it works, where the cap alone holds it, and of a daemon of an earlier build (D11 of #1258)", () => {
     const begun = (id: number, releaseId: number | null, state: HeadlessInfo["state"] = "queued") => headless(id, { workItemId: NO_WORK_ITEM, state, begunFor: { repositoryId: 1, releaseId } });
-    const sessions = [begun(7, null), begun(8, 4), begun(9, 5, "working"), headless(3, { workItemId: NO_WORK_ITEM, state: "queued" })];
+    // An earlier ask of the same repository ended, and is listed first.
+    const sessions = [begun(6, null, "finished"), begun(7, null), begun(8, 4), begun(9, 5, "working"), headless(3, { workItemId: NO_WORK_ITEM, state: "queued" })];
     const held: Machine = { ...QUEUED, reading: { ...QUEUED.reading, disk: { freeBytes: 8.2e9, totalBytes: 494_384_795_648 } }, agents: { ...QUEUED.agents, queue: [3, 8, 7] }, diskKeptFree: { proposed: 10, set: null, holds: true } };
     const says = (repositoryId: number, releaseId: number | null, machine: Machine | null = held) => stageDiskSays({ repositoryId, releaseId }, machine, sessions);
     const words = stageDiskSays(CHAINED, held)?.replace("the stage starts", "the session starts");
