@@ -11,5 +11,6 @@ state: open
 
 ## Not done
 
-- A settle's commits of a release stay unsigned where the person's settings sign, since `git commit-tree` reads no such setting. They were so before this work, and *Scope* leaves Owlery's own commits as they are.
-- The suite's launcher keeps the names of H1 where a role session runs the suite. Phase 2 meets it first, in a case that signs, and `trail/phases/phase-1.md` says what that case does.
+- A settle's commits of a release stay unsigned where the person's settings sign, since `git commit-tree` reads no such setting. They were so before this work, and *Scope* leaves Owlery's own commits as they are. It is a line of #2006.
+- The suite's launcher keeps the names of H1 where a role session runs the suite, so a case whose daemon signs takes them out itself, as `apps/desktop/test/chain-role-signing.test.ts` does.
+- The window heads the decision on the unsigned commits "Changed on the machine", as it heads every heavy decision of the kind `local`, and a failed stage's commit that holds it alone keeps the subject of such commits, "chore: record what a failed stage changed on the machine". The sentence of the decision itself says what was decided. Another head is a change of the window, which the frame leaves out.
