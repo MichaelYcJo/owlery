@@ -42,12 +42,24 @@ describe("a delegated merge GitHub did not make, in the built app", () => {
     await app.until(`document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(SAYS)}`, "the line that says GitHub did not merge the pull request");
     expect(await app.evaluate(`[document.querySelector('${LINE}').closest("ul").previousElementSibling?.querySelector(".word")?.textContent, document.querySelector('${LINE} .state-icon').getAttribute("aria-label")]`)).toEqual(["Needs you", "Needs you"]);
     expect(await raised()).toEqual([{ title: "First work", body: SAYS }]);
-    // The same refusal read again tells nothing more.
-    const reads = () => gh.calls().filter((line) => line.includes(` pr view ${urlOf(1)} `)).length;
-    const read = reads();
-    await app.click("#refresh-lists");
-    await until(() => (reads() > read ? true : undefined), "the daemon's read of the pull request again", { read: () => gh.calls() });
-    await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === null`, "the lists read again");
+    // The same refusal read again tells nothing more, nor does it once a read that found the check running took the hold away and the next set it again.
+    const line = (says: boolean) => `(document.querySelector('${LINE} .says')?.textContent === ${JSON.stringify(SAYS)}) === ${String(says)}`;
+    const readAgain = async (): Promise<void> => {
+      const reads = () => gh.calls().filter((call) => call.includes(` pr view ${urlOf(1)} `)).length;
+      const read = reads();
+      await app.click("#refresh-lists");
+      await until(() => (reads() > read ? true : undefined), "the daemon's read of the pull request again", { read: () => gh.calls() });
+      // The button takes no press while its reads run.
+      await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === null`, "the lists read again");
+    };
+    await readAgain();
+    gh.set("running-1");
+    await readAgain();
+    await app.until(line(false), "the line of a pull request whose check runs");
+    gh.unset("running-1");
+    await readAgain();
+    await app.until(line(true), "the line that says the refusal again");
+    expect(await raised()).toHaveLength(1);
     await app.evaluate("window.__notifications.find(({ title }) => title === 'First work').onclick()");
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "First work"`, "the work item's view");
     expect(await app.evaluate(`[document.getElementById("pull-request-held").textContent, document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled]`)).toEqual([HELD, "Merge", false]);
