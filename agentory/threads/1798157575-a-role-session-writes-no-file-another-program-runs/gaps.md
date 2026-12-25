@@ -37,7 +37,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `9d5eb392
 unverified: 5
 item: The run on the real path of row 2, again over the fix pass of round 3: the read before and after a stage takes a path git lists only where it stands below its folder
 answerer: before the preflight: the orchestrator, with `pnpm --filter @owlery/desktop run role:run:run-files` from the repository's top, bound 30 minutes; the run puts no such path in an index, which cases on real git repositories hold
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:run-files` at `4acd7e9f7`: passed on 2026-12-25, with real sessions on the person's login. The file tool's write was named on the working stage and in the phase's decision, and the phase that wrote no such file named nothing
 ```
 
 ## Not done

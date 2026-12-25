@@ -46,6 +46,12 @@ async function standsBelow(folder: string, path: string): Promise<boolean> { // 
 
 What the lines it changes handle, each kept: a listed path that is itself a link of the class still reaches `follows`, since only the folders above the entry are held; a path of `stood` below a link the earlier read followed is skipped here and is read through that link, which git still lists; a path whose folder is gone is left to `visits`, which holds nothing for it. Such an entry of the index is still named as `staged` by its path, which reads no file. Owed with it: a case of `apps/desktop/test/run-files.test.ts` for the entry past a link, made with `git update-index --add --cacheinfo`, in the worktree and in a checkout below `.claude/worktrees/`, which expects the link alone in the read and no edit once the file behind it changed. The path with `..` needs an index written by hand; the round's probe file holds one.
 
+```aicd
+verdict: fixed 4acd7e9f7
+answer: `standsBelow` stands as the round wrote it, before both places where a listed path reaches `visits`, and before the paths an earlier read held. Of those, one whose folder became a link that leads outside was read through that link before, and is now named as removed. The other two ways to `visits`, a folder's own entries and what stands behind a link the read follows, take names a folder gives and go through `follows`. An index entry that leaves its folder is named `staged` by its path alone, in the worktree's own index. Cases hold the path with `..` and the path past a link, each in the worktree and in a checkout below `.claude/worktrees/`, and the folder that became a link. Each reads with a bound the file outside would pass, so a read that opened it would fail, and expects no edit once that file changed; each was seen red with the check removed. With the same commit: `GIT_ALLOW_PROTOCOL` with no transport stops the fetch where git does not read `GIT_NO_LAZY_FETCH`, which a case holds; N8 of `frame/design.md` says so in place of the nit's words; and a commit that changed a file's mode alone is no longer said to change the file.
+location: `apps/desktop/src/daemon/run-files.ts`, `apps/desktop/test/run-files.test.ts`, `agentory/threads/1798157575-a-role-session-writes-no-file-another-program-runs/frame/design.md`
+```
+
 ## Confirmations
 
 ```aicd
