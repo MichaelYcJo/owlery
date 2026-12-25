@@ -7,7 +7,7 @@
 // view with why under its pull request, over "Merge", and `merge-left-line`
 // is the inbox with its line picked among the lines that wait.
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
-import { app, MERGE_LEFT_ID } from "./screenshots-app";
+import { app, MERGE_LEFT_ID, openLine } from "./screenshots-app";
 import { MERGE_LEFT } from "./screenshots-scene";
 
 /** The views this file draws. */
@@ -19,7 +19,7 @@ const HELD = `Owlery's merge did not go through: gh pr merge exited with code 1:
 
 /** Opens the work item's view, once it says why the merge did not go through over a "Merge" a person can press. */
 async function open(): Promise<void> {
-  await app.click(`#repositories button[data-work-item="${String(MERGE_LEFT_ID)}"]`);
+  await openLine(MERGE_LEFT_ID);
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGE_LEFT)} && document.getElementById("pull-request-held").textContent === ${JSON.stringify(HELD)} && document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, `the view of ${MERGE_LEFT}, which says why GitHub did not merge its pull request, over "Merge"`);
 }
 

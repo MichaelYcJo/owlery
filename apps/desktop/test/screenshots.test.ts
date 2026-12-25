@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-seven work items, one in each state a work item has, one
+// repository with twenty-eight work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -20,7 +20,8 @@
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work,
 // one cleared whose merge the person gave Owlery and which waits for the
-// scene's closing release, so its line names that release, and
+// scene's closing release, so its line names that release, one cleared whose
+// merge the stand-in for `gh` refuses, so its line waits and says so, and
 // two handed over together from two invented issues as one request, whose
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
@@ -51,7 +52,9 @@
 // text shown under that check's row (./screenshots-check.ts), and once other
 // people and a bot wrote on its pull request, with their texts shown
 // (./screenshots-comments.ts), each taken
-// back after its shot, once GitHub reads the work item's check `inspection`
+// back after its shot, the view of the one whose merge the stand-in refuses
+// and the inbox with its line picked (./screenshots-merge-left.ts),
+// once GitHub reads the work item's check `inspection`
 // failed at its cleared head, its view and the inbox with its line picked
 // (./screenshots-check.ts), each taken back after its shot, the inbox with the line of the work item cleared with
 // no pull request on its way back from a failed check it handed, and that
@@ -210,7 +213,7 @@
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
 // daemon resumes waits for the machine until the views of a release's
-// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-seven
+// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-eight
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held

@@ -56,6 +56,12 @@ export let held: Held;
 export const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
 export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
 export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
+/** Clicks a work item's line in the sidebar. The scene's work items run the sidebar's list past the status line, so the line is first scrolled into sight, which moves nothing where it stands there. */
+export async function openLine(id: number): Promise<void> {
+  const line = `#repositories button[data-work-item="${String(id)}"]`;
+  await app.evaluate(`document.querySelector('${line}').scrollIntoView({ block: "nearest" })`);
+  await app.click(line);
+}
 /** The folder of the account the run hands over, once the run's temporary folders stand. */
 let handedFolder = "";
 /** The folder of the second account the run hands over, once the run's temporary folders stand. */
