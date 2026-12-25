@@ -26,11 +26,12 @@ The kinds the window notifies of today, read from `apps/desktop/src/renderer/vie
 | a person wrote on a pull request | who wrote, and how many | the work item |
 | a pull request made the line finish: it opened, its checks passed, it merged or it closed | the heading of the state | the work item |
 | a way back ended | the inspection cleared again, and what came back | the work item |
+| a merge the person gave Owlery is left to them, which #1641 added | "GitHub did not merge the pull request", or "The merge of the base is yours" | the work item |
 | a draft of the repository Owlery updates from was published | whether installed apps are offered it | the window |
 
 Out, with why:
 
-- **An event the window notifies of in no state today**: a chain that rests at the usage limit, a run held for its prerequisites that starts, a refused delegated merge. Each is a new kind, and with one comparison it is added once for both. #1641 takes the last.
+- **An event the window notifies of in no state today**: a chain that rests at the usage limit, a run held for its prerequisites that starts. Each is a new kind, and with one comparison it is added once for both.
 - **What happens while the daemon does not run.** The daemon ends a minute after it has nothing left to do and no client. It then reads nothing, so it stores no event.
 - **A closed window.** It is hidden and connected, and its page notifies as today.
 - **The person's phone, and a setting of the notifications beyond "Mute".**
@@ -45,7 +46,7 @@ In N1 to N12 the notice process is a program that stands in for it (H3) and writ
 | N2 each other kind | Given two lists between which a kind of the table in *Scope* happens, then the window and the daemon are given the same title and body, by the one comparison. A pane that begins to wait and a chain that stops with no window each hand on one notice | cases of the comparison for each kind, and a daemon case for each of the two |
 | N3 a window that connects later | Given N1, when a window connects, then it raises none for that event, at its first list and at each later one that still holds it | a daemon case, and a case in the built app |
 | N4 an event told before the window left | Given a window that was sent an event, when it leaves, then the daemon hands on none for it | a daemon case |
-| N5 a way back's end | Given a way back whose end one of the two told, when the other sees the line come from the cleared inspection again at the same cleared commit, then neither tells it again | a daemon case each way |
+| N5 a way back's end, and a merge left to the person | Given a way back whose end one of the two told, when the other sees the line come from the cleared inspection again at the same cleared commit, then neither tells it again. Nor does either tell a merge left to the person again that one of the two told, where a read took its hold away and a later one set the same one again | a daemon case each way |
 | N6 muted | Given a muted work item, then none of its events is handed on. A request is told of while one of its work items is not muted, as today. An archived work item is told of by none | cases of the comparison and one daemon case |
 | N7 the first lists | Given a daemon that just started, then what its first lists hold is told by none, as a window's first lists are | a daemon case |
 | N8 a burst | Given notices that come within 5 s of the first, then they are handed on together. Up to three are each a notification. More are one for each work item, titled by it, that says its first notice's words and how many more came, and opens that work item. A notice that tells of no single work item stays alone. Where more than three are left, one titled "Owlery" goes in their place, which says how many things happened and in how many work items, and opens the window. After notices were handed on, the next go 60 s later at the soonest | daemon cases with a clock of their own |
@@ -74,12 +75,12 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The comparison** of `apps/desktop/src/shared/notices.ts`. It is given the lists before, the lists now, what is in front of a focused window or nothing, the ends of ways back told so far, and the kinds of the panes, which the title of a session without a work item and the line's state need. It gives the notices in the window's order of today: sessions, parks, stopped chains, lapses, pull requests, batches, publishes. A notice is `{ title, body, opens }`. | phases 2 and 3; #1641 for a new kind |
+| H1 | **The comparison** of `apps/desktop/src/shared/notices.ts`. It is given the lists before, the lists now, what is in front of a focused window or nothing, the ends of ways back and the merges left to the person told so far, and the kinds of the panes, which the title of a session without a work item and the line's state need. It gives the notices in the window's order of today: sessions, parks, stopped chains, lapses, pull requests, merges left to the person, batches, publishes. A notice is `{ title, body, opens }`. | phases 2 and 3 |
 | H2 | **`opens`** is one of `window`, `work-item/<id>`, `work-item/<id>/pane/<session id>` and `request/<id>`, the ids in decimal. Any other text is read as `window`. | phases 2 and 3 |
 | H3 | **`OWLERY_NOTIFIER`** in the daemon's environment: a JSON object `{ "command": [<program>, <argument>…], "needs": <absolute path> }`. The daemon takes it out of the environment as it starts, so no pane and no session sees it, and starts the command only while a file stands at `needs`. It starts it with no shell, without `ELECTRON_RUN_AS_NODE`, and detached. The app passes on the value its own environment holds, and takes it out there. Otherwise a person's start on macOS gives the app's own program and `notices.js`, and any other start gives none. | the daemon (phase 2); phase 3, which gives the app's own; the cases' stand-in |
 | H4 | **What the notice process reads and answers.** On its standard input, in UTF-8 up to its end: `{ "notices": [{ "id", "title", "body" }] }`. On its standard output one line for each notice: `shown <id>`, `kept <id>` or `failed <id> <why on one line>`. Its exit code says nothing. The texts are on no command line, since other users of the Mac can read those. | the daemon and the notice process |
 | H5 | **A notification's identifier**: `owlery:<folder>:<unique>:<opens>`. `<folder>` is the first 12 hexadecimal digits of the SHA-256 of the run folder's path as `OWLERY_RUN_DIR` gives it. `<unique>` holds no colon and is given to no other notice of that folder, after a restart of the daemon either, since macOS replaces a notification by one with its identifier. | the notice process, macOS, and the app at a click |
-| H6 | **The protocol gains three optional fields.** `hello.window`: `false` from a client that only asks whether the daemon answers (`apps/desktop/src/daemon/discovery.ts`); absent, the client is a window. `ready.notices`: the notices the window is to raise, of H1's form; absent, none. `ready.wayBacksTold`: `{ workItemId, commit }` for each way back's end already told; absent, none known. A window of an earlier build passes over the last two, so it raises no gathered notice. | the window and the daemon |
+| H6 | **The protocol gains four optional fields.** `hello.window`: `false` from a client that only asks whether the daemon answers (`apps/desktop/src/daemon/discovery.ts`); absent, the client is a window. `ready.notices`: the notices the window is to raise, of H1's form; absent, none. `ready.wayBacksTold`: `{ workItemId, commit }` for each way back's end already told; absent, none known. `ready.mergesLeftTold`: `{ workItemId, refusal }` for the last merge left to the person found for each work item, `refusal` being the text `apps/desktop/src/shared/merge-left.ts` keeps of it; absent, none known. A window of an earlier build passes over the last three, so it raises no gathered notice. | the window and the daemon |
 
 ## Rule changes
 
@@ -113,6 +114,26 @@ The work changes a flow of the person who runs Owlery: they quit the app, a noti
   section: 검수
   from: 창이 연결될 때 이미 있던 실패는 알리지 않고 줄이 말합니다.
   to: 창이 연결되기 전에 알린 실패는 그 창이 다시 알리지 않고 줄이 말합니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: While a window is connected, one notification comes each time a merge the person delegated is newly left to the person and says the line's words, but for a work item whose notifications are muted or whose view is in front of a focused window. A merge that the window finds left to the person as it connects raises none.
+  to: One notification comes each time a merge the person delegated is newly left to the person, whether or not a window is connected, and says the line's words, but for a work item whose notifications are muted or whose view is in front of a focused window. A merge told before a window connects raises none in that window.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 창이 연결되어 있는 동안에는 사람이 맡긴 머지가 새로 사람의 몫으로 남을 때마다 줄과 같은 말을 하는 알림이 하나 오고, 알림을 끈 작업과 화면이 초점을 가진 창의 앞에 있는 작업에는 오지 않습니다. 창이 연결될 때 이미 사람의 몫으로 남아 있던 머지는 알리지 않습니다.
+  to: 사람이 맡긴 머지가 새로 사람의 몫으로 남을 때마다, 창이 연결되어 있든 없든, 줄과 같은 말을 하는 알림이 하나 오고, 알림을 끈 작업과 화면이 초점을 가진 창의 앞에 있는 작업에는 오지 않습니다. 창이 연결되기 전에 알린 머지는 그 창이 다시 알리지 않습니다.
+- change
+  file: docs/product.md
+  section: The inspection
+  from: While a window is connected, one notification comes for each failure of the check that Owlery reads and says the same words,
+  to: Whether or not a window is connected, one notification comes for each failure of the check that Owlery reads and says the same words,
+- change
+  file: docs/product.ko.md
+  section: 검수
+  from: 창이 연결되어 있는 동안에는 Owlery가 검사의 실패를 읽을 때마다
+  to: 창이 연결되어 있든 없든 Owlery가 검사의 실패를 읽을 때마다
 
 ## Statements of a rewritten fact
 

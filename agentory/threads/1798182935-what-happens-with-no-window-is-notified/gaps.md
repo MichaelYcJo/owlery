@@ -18,7 +18,7 @@ state: open
 
 ```aicd
 unverified: 3
-item: The test files that read a file phase 2 changed and that the phase did not run
+item: The test files that read a file that phase 2, or the commits that join the base's notification of a merge left to the person to it, changed, and that neither ran
 answerer: the broad run: the whole suite
 state: open
 ```
