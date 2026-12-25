@@ -177,7 +177,7 @@ function saveSettings(): void {
     });
 }
 
-/** Reads the settings dialog's plan again at the daemon's refusal of a "Save" that approved a command, since it refuses one the file no longer holds: the dialog then shows the command it holds now, its box as the approval has it. */
+/** Reads the settings dialog's plan again at the daemon's refusal of a "Save" that approved a command, since it refuses one the file no longer holds: the dialog then shows the command it holds now, if any, its box as the approval has it. */
 export function settingsRefused(requestId: number): void {
   if (requestId !== approving) return;
   approving = undefined;

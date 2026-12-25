@@ -21,7 +21,12 @@ describe("the form's question", () => {
     expect(approvesField(asked)).toEqual({});
     expect(approvesField(setupAsk(FORM, "/r/project", TICKED))).toEqual({ approvesSetup: true });
     expect(approvesField(setupAsk(FORM, "/r/project", { ...TICKED, ticked: false }))).toEqual({});
-    expect(ASK_SAYS).toContain("the command does not run");
+  });
+
+  it("says when the command runs, what an approval does not cover, and what a clear box leaves, for one work item or several", () => {
+    expect(ASK_SAYS).toBe(
+      'This repository names this command. With the box ticked, it runs with your rights in each new worktree of the repository until its text changes. Your approval is of this text, and not of what the command runs from the worktree, such as a script or a package\'s install step that a later commit changes. With the box clear, the work is made and the command does not run: you can approve it later in the repository\'s settings, then press "Run setup again" in a work item\'s view.',
+    );
   });
 
   it("clears the box where the plan names another command, by one character too, or the field names another repository", () => {
@@ -41,14 +46,14 @@ describe("the form's question", () => {
 describe("the settings' part", () => {
   const at = (setupApproved: string | null | undefined) => ({ folder: "/r/project", setupApproved });
 
-  it("shows the command whole, its box ticked while that text is the approved one, and says that a command changed since its approval does not run", () => {
+  it("shows the command whole, its box ticked while that text is the approved one, and says that it runs while the box is ticked and that a command changed since its approval does not run", () => {
     expect(commandRow(at(COMMAND), PLAN, null)).toMatchObject({ shown: true, command: COMMAND, ticked: true });
     const none = commandRow(at(null), PLAN, null);
     expect(none).toMatchObject({ ticked: false });
-    expect(none.says).not.toContain("changed");
+    expect(none.says).toBe("This repository names this command. While the box is ticked, it runs with your rights in each new worktree.");
     const changed = commandRow(at("pnpm install"), PLAN, null);
     expect(changed.ticked).toBe(false);
-    expect(changed.says).toContain("It changed since you approved it, so it does not run until you approve it again.");
+    expect(changed.says).toBe("This repository names this command. While the box is ticked, it runs with your rights in each new worktree. It changed since you approved it, so it does not run until you approve it again.");
   });
 
   it("approves the text shown at a Save with the box ticked, takes an approval back with it clear, and sends nothing where the approval stands as the box has it", () => {

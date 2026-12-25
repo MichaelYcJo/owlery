@@ -223,7 +223,8 @@ describe("the person's approval of a repository's setup command", () => {
     const save = () => answerTo(c, { type: "setRepository", id: 1, name: "Renamed", setupApproved: "pnpm ci\n" });
     expect(await save()).toMatchObject({ type: "error", message: APPROVAL_MOVED });
     rmSync(join(repo.repo, ".worktreesetup"));
-    expect(await save()).toMatchObject({ type: "error", message: APPROVAL_MOVED });
+    // The sentence is true where the file holds another command and where it holds none.
+    expect(await save()).toMatchObject({ type: "error", message: ".worktreesetup no longer holds the command shown to you, so nothing was approved. If it holds another command now, read that one and choose again." });
     const [kept] = (await (await client(url)).message("ready")).repositories;
     expect([kept?.customName, kept?.setupApproved]).toEqual([null, COMMAND]);
     // An approval is taken back whatever the file holds.

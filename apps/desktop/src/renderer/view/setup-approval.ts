@@ -19,7 +19,7 @@ export interface CommandMark {
 }
 
 /** What the form says under the command it asks about. */
-export const ASK_SAYS = 'This repository names this command, and it runs with your rights in each new worktree. With the box clear, "Create" makes the work item and the command does not run: you can approve it later in the repository\'s settings, then press "Run setup again" in the work item\'s view.';
+export const ASK_SAYS = 'This repository names this command. With the box ticked, it runs with your rights in each new worktree of the repository until its text changes. Your approval is of this text, and not of what the command runs from the worktree, such as a script or a package\'s install step that a later commit changes. With the box clear, the work is made and the command does not run: you can approve it later in the repository\'s settings, then press "Run setup again" in a work item\'s view.';
 
 /** The form's question about the repository's setup command: whether it stands, the command whole, and whether its box is ticked. */
 export interface SetupAsk {
@@ -55,7 +55,7 @@ export interface CommandRow {
   says: string;
 }
 
-const COMMAND_SAYS = "This repository names this command, and it runs with your rights in each new worktree.";
+const COMMAND_SAYS = "This repository names this command. While the box is ticked, it runs with your rights in each new worktree.";
 
 /**
  * The settings' part of the repository's setup command, for the plan the

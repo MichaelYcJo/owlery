@@ -447,7 +447,7 @@ export class CreationSubject {
     return repositoryOf(wholeFolder(folder));
   }
 
-  /** The setup command a creation's message approves: the one its form showed, whole, where the message says that the person approved it (`approvesSetup`), and null otherwise. A text the repository's `.worktreesetup` does not hold now refuses the creation before anything is made (`worktree-setup.ts#refuseMovedApproval`), and the form then shows the text it holds. */
+  /** The setup command a creation's message approves: the one its form showed, whole, where the message says that the person approved it (`approvesSetup`), and null otherwise. A text the repository's `.worktreesetup` does not hold now refuses the creation before anything is made (`worktree-setup.ts#refuseMovedApproval`), and the form then shows the text it holds, if any. */
   private async approvedBy(message: Extract<ClientMessage, { type: "createWorkItem" }>): Promise<string | null> {
     const shown = shownCommand(message);
     if (message.approvesSetup !== true || shown === null) return null;

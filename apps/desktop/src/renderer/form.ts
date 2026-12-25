@@ -512,7 +512,7 @@ export function takeFormRefusal(message: { requestId: number }, said: string): b
     formRequest = undefined;
     formError.textContent = said;
     createButton.disabled = false;
-    // An approval is refused where the command changed after the form showed it, so the form reads and shows the command the file holds now, its box clear.
+    // An approval is refused where the command changed after the form showed it, so the form reads and shows the command the file holds now, if any, its box clear.
     if (approveBox.checked) askPlan();
     return true;
   }
