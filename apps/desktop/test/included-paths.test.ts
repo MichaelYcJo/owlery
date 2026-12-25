@@ -108,8 +108,9 @@ describe("includedPaths", () => {
   });
 
   it("gives a folder that is copied whole as one path, whatever else names a path in it (S11)", async () => {
-    const own = "config/dev.env\nconfig/deep/\nconfig/\n";
-    expect([await pathsOf("config/\nconfig/prod.env\n", null), await pathsOf("config/\n", own), await pathsOf(null, own)]).toEqual([["config/"], ["config/"], ["config/"]]);
+    expect([await pathsOf("config/\n", "config/dev.env\n"), await pathsOf("config/dev.env\n", "config/\n")]).toEqual([["config/"], ["config/"]]);
+    // Git's listing names a folder all of whose files match beside those files.
+    expect(await pathsOf("config/deep/*.txt\n", null)).toEqual([DEEP]);
   });
 
   it("gives a folder of ignored paths alone, which git ignores by them and not itself, by those paths", async () => {
