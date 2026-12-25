@@ -225,6 +225,13 @@ A write not named here is a write you do not make.
     grounds: A publication leaves the machine.
     ```
 
+    That step is the one record of the act, as `skills/implement/framing.md`
+    *A phase is verified by its suites, and each promise by a run on the real
+    path* states: write no row of `gaps.md` for the act, except in a pane,
+    where no step is written and a row whose `answerer:` opens with
+    `the person` holds it. A run that step 7 has you give as a `leaves:` block
+    is no such act, and keeps its row beside its step.
+
     A pass that leaves a
     finding open and asks nothing stops the work item's chain. The pass
     that follows a decided or an answered question on the same round record

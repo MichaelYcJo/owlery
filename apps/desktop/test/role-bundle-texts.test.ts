@@ -865,6 +865,8 @@ describe("the role bundle", () => {
     expect(crafter).not.toContain("one that only the person can answer goes to the person");
     expect(crafter).toContain("Each question is then decided from the code and the policy, and none waits for the person.");
     expect(crafter).toContain("An action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, you do not take: you prepare it and give it in your answer as one `aicd` block: `leaves:` what the action is, `how:` the command or the instructions that take it, and `grounds:` why it is the person's.");
+    // S6 of #1995: the act has one record, and a run left as a block keeps the row step 7 gives it.
+    expect(crafter).toContain("That step is the one record of the act, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: write no row of `gaps.md` for the act, except in a pane, where no step is written and a row whose `answerer:` opens with `the person` holds it. A run that step 7 has you give as a `leaves:` block is no such act, and keeps its row beside its step.");
     expect(flat("agents/framer.md")).toContain("Those rows are the work item's batch, the one time the person is asked: no question reaches the person after it.");
     const core = flat("skills/core/SKILL.md");
     expect(core).toContain("**A role session takes no action that leaves the machine.**");
