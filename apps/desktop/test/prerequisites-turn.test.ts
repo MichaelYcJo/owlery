@@ -9,8 +9,8 @@
 // waits. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { basename, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangeQueue } from "../src/daemon/change-queue";
 import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
 import type { Held } from "../src/daemon/repositories";
@@ -151,6 +151,23 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     held.release();
     await turned;
     expect(started).toEqual([12, 2]);
+  });
+
+  it("writes and starts in the order of its repository's changes, behind one asked for while the turn read git (#1981, S2)", async () => {
+    const { base, repo, set, started, changes, settled } = holding(2);
+    await settled();
+    const held = heldGit(cleanups, base, "[ \"$1 $4\" = 'rev-parse refs/heads/main^{commit}' ]");
+    set(1, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "merged", mergeCommit: git(repo, "rev-parse", "main").trim() } as PullRequest });
+    await until(() => (held.waiting() ? true : undefined), "the turn's read of git");
+    let end = (): void => {};
+    void changes.queue({ repository: 1 }, () => new Promise<void>((resolve) => (end = resolve)));
+    const placed = vi.spyOn(changes as unknown as { inOrder: (order: string | null) => Promise<void> }, "inOrder");
+    held.release();
+    await until(() => (placed.mock.calls.length === 1 ? true : undefined), "the place of the step that starts the chain");
+    expect([placed.mock.calls[0]?.[0], started]).toEqual([basename(repo).toUpperCase(), []]);
+    end();
+    await settled();
+    expect(started).toEqual([2]);
   });
 
   it("starts a repository's chain while a change of another does not end, whose own chain starts once that change ended (#1981, C2)", async () => {
