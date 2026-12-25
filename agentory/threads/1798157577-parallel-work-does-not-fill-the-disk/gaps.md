@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: C1 where the launch also refuses the places of the person's credentials (#285): a role session's shared clone reads the repository's objects there
 answerer: before the preflight: the orchestrator, once #285's squash has come in by a merge of the base, with role:refusal, role:refusal:inspector and role:refusal:framer, at skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal` at `de194b95c`: with role:refusal:inspector and role:refusal:framer beside it, at the merge that brought in #285; each passed on Claude Code 2.1.341, in 22 seconds of a bound of 20 minutes for the three. In each session the places of the credentials were refused, a shared clone in its scratch folder stood at the worktree's head with no object of its own, and the clone took a commit
 ```
 
 ```aicd
