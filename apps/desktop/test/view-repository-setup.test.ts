@@ -11,7 +11,7 @@ import { planLine } from "../src/renderer/view/form";
 import type { PlanAnswered } from "../src/renderer/view/plan";
 import { keepReadyField, READY_NO_SETUP_SAYS, READY_OFF_SAYS, readyRow } from "../src/renderer/view/ready-worktree";
 import { handOverSays, OPENED, planSays } from "../src/renderer/view/release";
-import { OWN_COMMAND_SAYS, ownField, ownFields, ownSays, repositoryCommand, repositoryPatterns } from "../src/renderer/view/repository-setup";
+import { OWN_COMMAND_SAYS, OWN_PATTERNS_SAYS, ownField, ownFields, ownSays, repositoryCommand, repositoryPatterns } from "../src/renderer/view/repository-setup";
 import { restoreDialog, restoreRequest } from "../src/renderer/view/restore";
 import { approvalField, approvesField, commandRow, setupAsk } from "../src/renderer/view/setup-approval";
 import { holdsUnseen, shownText } from "../src/renderer/view/shown-command";
@@ -103,6 +103,10 @@ describe("the repository's setup in its settings", () => {
     expect(ownField(opened, { ...opened, command: "pnpm ci" })).toEqual({ setupOwn: { command: "pnpm ci" } });
     expect(ownField(opened, { command: " \n", patterns: ".env\n.npmrc" })).toEqual({ setupOwn: { command: null, patterns: ".env\n.npmrc" } });
     expect(ownField(EMPTY, { command: " ", patterns: "\n" })).toEqual({});
+  });
+
+  it("says that a line opening with ! keeps a file or a folder from being copied whoever named it, and that a later one takes it in again (#2033)", () => {
+    expect(OWN_PATTERNS_SAYS).toBe("One pattern a line, in the syntax of .gitignore: each ignored file they match is copied beside the repository's. One that starts with ! keeps a file, or a folder with all it holds, from being copied, also where the repository names the folder it stands in, and a later pattern of yours takes one in again. Owlery keeps your command and your patterns on this Mac and writes neither into the repository.");
   });
 
   it("shows the characters a person cannot see of what a field holds under its hint, and the hint alone where it holds none (S11)", () => {

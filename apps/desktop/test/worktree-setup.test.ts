@@ -9,8 +9,9 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSyn
 import { link, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { includedPaths } from "../src/daemon/included-paths";
 import type { PersonSetup } from "../src/daemon/person-setup";
-import { beginSetup, copyIncluded, includedPaths, readSetup } from "../src/daemon/worktree-setup";
+import { beginSetup, copyIncluded, readSetup } from "../src/daemon/worktree-setup";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -422,7 +423,7 @@ describe("copyIncluded", () => {
     expect(existsSync(join(other, ".env"))).toBe(false);
   });
 
-  it("reads the person's patterns after the repository's as one list in git's own syntax, lists no path git does not ignore, and leaves nothing of them in the repository (#1094)", async () => {
+  it("copies what the person's patterns add to the repository's, and not what one of theirs leaves out, in git's own syntax, lists no path git does not ignore, and leaves nothing of them in the repository (#1094)", async () => {
     const { repo, worktree } = repositoryWithIgnoredFiles();
     writeFileSync(join(repo, ".worktreeinclude"), ".env\nnode_modules/\n");
     const before = git(repo, "status", "--porcelain", "--ignored");
@@ -433,6 +434,25 @@ describe("copyIncluded", () => {
     expect(await copyIncluded(repo, worktree, undefined, ".env")).toEqual({ copied: [".env"], copiedCount: 1, failed: [], failure: null });
     writeFileSync(join(repo, ".worktreeinclude"), ".env\nnode_modules/\n");
     expect(git(repo, "status", "--porcelain", "--ignored")).toBe(before);
+  });
+
+  it("copies a folder by its parts where the person leaves out something in it, writes the left-out file nowhere in the worktree at any moment, and closes the folder it makes to whom the main checkout's is closed (#2033)", async () => {
+    const { repo, worktree, base } = repositoryWithIgnoredFiles();
+    writeFileSync(join(repo, "node_modules", "secret.key"), "SECRET=1\n");
+    writeFileSync(join(repo, "node_modules", "pkg", "secret.key"), "SECRET=2\n");
+    mkdirSync(join(repo, "node_modules", "whole"));
+    writeFileSync(join(repo, "node_modules", "whole", "index.js"), "whole\n");
+    chmodSync(join(repo, "node_modules"), 0o750);
+    chmodSync(join(repo, "node_modules", "pkg"), 0o500);
+    removableAfter(base);
+    writeFileSync(join(repo, ".worktreeinclude"), "node_modules/\n");
+    // What stands in the worktree once each clone has written its copy, the staging folders among it.
+    const seen = join(base, "seen.log");
+    const clone = clonedBy(base, `/bin/cp "$@" && find "${worktree}" -name node_modules -prune -o -type f -print >> "${seen}" && find "${worktree}" -name secret.key >> "${seen}"`);
+    expect(await copyIncluded(repo, worktree, clone.program, "!secret.key\n")).toEqual({ copied: ["node_modules/pkg/index.js", "node_modules/whole/"], copiedCount: 2, failed: [], failure: null });
+    expect(readFileSync(seen, "utf8")).not.toContain("secret.key");
+    expect(readdirSync(join(worktree, "node_modules"), { recursive: true }).sort()).toEqual(["pkg", "pkg/index.js", "whole", "whole/index.js"]);
+    expect(["node_modules", "node_modules/pkg"].map((folder) => statSync(join(worktree, folder)).mode & 0o777)).toEqual([0o750, 0o700]);
   });
 
   it("gives the failure of git's command as the copy's, and copies nothing", async () => {
@@ -448,6 +468,16 @@ describe("copyIncluded", () => {
     // A repository whose .worktreeinclude is gone: git's listing refuses the file it was given.
     const { repo } = repositoryWithIgnoredFiles();
     expect((await copyIncluded(repo, worktree)).failure).toMatch(/\.worktreeinclude/);
+    // A git that answers for the repository's patterns and not for the line that leaves out.
+    const bin = join(base, "bin");
+    mkdirSync(bin);
+    const path = process.env.PATH ?? "";
+    standIn(join(bin, "git"), `case "$*" in *core.excludesFile=*) echo "fatal: no answer here" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
+    writeFileSync(join(repo, ".worktreeinclude"), ".env\nnode_modules/\n");
+    vi.stubEnv("PATH", `${bin}:${path}`);
+    cleanups.push(() => void vi.unstubAllEnvs());
+    expect(await copyIncluded(repo, worktree, undefined, "!.env\n")).toEqual({ copied: [], copiedCount: 0, failed: [], failure: "fatal: no answer here" });
+    expect(readdirSync(worktree).sort()).toEqual([".env.example", ".git", ".gitignore", "README.md"]);
   });
 });
 

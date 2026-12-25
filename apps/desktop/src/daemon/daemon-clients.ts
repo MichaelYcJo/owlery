@@ -35,6 +35,7 @@ import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
+import type { HeldTold } from "./held-told";
 import type { HoldAwake } from "./keep-awake";
 import type { LastLook } from "./last-look";
 import type { RepositoryStore } from "./repositories";
@@ -87,6 +88,8 @@ export interface ClientsUses {
   expectedSpend: Pick<ExpectedSpendSubject, "withExpected">;
   repositories: Pick<RepositoriesSubject, "repositoryOf">;
   workItems: Pick<WorkItemsSubject, "workItemOf">;
+  /** What the clients were told of why a person's hand act is held in each work item, which each send of the lists keeps. */
+  heldTold: Pick<HeldTold, "toEvery" | "toOne">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
   resume: Pick<ResumeSubject, "offerOf">;
@@ -136,6 +139,7 @@ export class ClientsSubject {
   private readonly expectedSpend: ClientsUses["expectedSpend"];
   private readonly repositories: ClientsUses["repositories"];
   private readonly workItems: ClientsUses["workItems"];
+  private readonly heldTold: ClientsUses["heldTold"];
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
   private readonly resume: ClientsUses["resume"];
@@ -165,6 +169,7 @@ export class ClientsSubject {
     this.expectedSpend = uses.expectedSpend;
     this.repositories = uses.repositories;
     this.workItems = uses.workItems;
+    this.heldTold = uses.heldTold;
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
     this.resume = uses.resume;
@@ -286,6 +291,7 @@ export class ClientsSubject {
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
     const lists = this.takenLists();
+    this.heldTold.toOne(lists.workItems);
     const untold = isWindow ? this.notices.forWindow() : {};
     if (isWindow) this.windows.add(socket);
     this.send(socket, { type: "ready", ...lists, ...untold, paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
@@ -319,7 +325,9 @@ export class ClientsSubject {
       clearTimeout(waitTimer);
     }
     if (this.closed || !this.clients.has(socket)) return;
-    this.send(socket, { type: "inbox", ...this.takenLists() });
+    const lists = this.takenLists();
+    this.heldTold.toOne(lists.workItems);
+    this.send(socket, { type: "inbox", ...lists });
     this.send(socket, { type: "done", requestId });
   }
 
@@ -392,7 +400,9 @@ export class ClientsSubject {
 
   /** Sends every client the whole of the lists, after one of them changed, and arranges the watch's next turn from the work items they now hold. */
   broadcastInbox(): void {
-    this.broadcast({ type: "inbox", ...this.takenLists() });
+    const lists = this.takenLists();
+    this.heldTold.toEvery(lists.workItems);
+    this.broadcast({ type: "inbox", ...lists });
     // Every change of a pane's `alive` or `state` ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
