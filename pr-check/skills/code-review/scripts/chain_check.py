@@ -1894,9 +1894,10 @@ def rule_changes_read(reader, root, item, notices=None, sources=None):
     """[(path, line, problem)] for the work item's `frame/design.md` whose
     `## Rule changes` section `rule_changes.parse`, the one reader `settle`
     groups by, refuses, with `releases` after an error of an operation and
-    not after one of the Markdown (`rule_changes.of_the_markdown`), or, where it parses, for each check line inside an
-    `add` or `change` `to` that `rules.py` refuses (`check_lines_in`); []
-    where git carries no design. Each line the parser names as one it did
+    not after one of the Markdown (`rule_changes.of_the_markdown`), or, where
+    it parses, for each check line inside an `add` or `change` `to` that
+    `rules.py` refuses (`check_lines_in`); [] where git carries no design.
+    Each line the parser names as one it did
     not read, and each line of a `to` `rules.py` names so, goes to NOTICES
     (`RULE_CHANGES_UNREAD`), and so does each test pin and copy of its
     operations (`pins_and_copies_in`), read into SOURCES. The reader is

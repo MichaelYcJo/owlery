@@ -15,10 +15,10 @@ import { world } from "./worlds";
 const PR_CHECK = ownPath("pr-check", __filename);
 runsTheCheck(__filename);
 
-type Parsed = { ops: [string, string, string | null, string | null, string | null, number][] | null; errors: [number, string][]; unread: [number, string][] };
+type Parsed = { ops: [string, string, string | null, string | null, string | null, number][] | null; errors: [number, string][]; unread: [number, string][]; markdown: boolean[] };
 
 const HEAD = ["# Design: x", "", "## Rule changes", ""];
-const FOOT = ["", "## Removes", "", "- nothing", ""];
+const FOOT = ["", "## Removes", "", "Nothing.", ""];
 /** The design's line of `## Rule changes`, and of the first line after it that is not blank. */
 const [HEADING, FIRST] = [3, 5];
 
@@ -31,7 +31,7 @@ function parsed(sections: string[][]): Parsed[] {
     "def said(text):",
     "    found = rule_changes.parse(text, 'docs')",
     "    ops = found.ops and [[op.kind, op.file, op.section, op.old, op.new, op.line, op.lines] for op in found.ops]",
-    "    return {'ops': ops, 'errors': found.errors, 'unread': found.unread}",
+    "    return {'ops': ops, 'errors': found.errors, 'unread': found.unread, 'markdown': [rule_changes.of_the_markdown(why) for _, why in found.errors]}",
     "json.dump([said(text) for text in json.load(sys.stdin)], sys.stdout)",
   ].join("\n");
   const input = JSON.stringify(sections.map((lines) => [...HEAD, ...lines, ...FOOT].join("\n")));
@@ -56,7 +56,7 @@ afterEach(async () => {
 describe("a `## Rule changes` that holds no operation", () => {
   it("is named once at its heading and refused for nothing: the plugin's table, its sentence, `nothing — <why>`, a table in a fence, prose whose code span crosses lines, a list, and a section left empty (F1, F2, F4)", () => {
     const none = [TABLE, ["No rule changes."], ["nothing — the work moves a file."], ["```", ...TABLE, "```"], ["The span `opens here", "and closes` here."], ["- The gate reads one record."], []];
-    for (const [index, found] of parsed(none).entries()) expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]] });
+    for (const [index, found] of parsed(none).entries()) expect(found, String(none[index])).toEqual({ ops: [], errors: [], unread: [[HEADING, NO_OPERATION]], markdown: [] });
   });
 
   it("is refused for nothing by the whole check, which names it as not read, and a cleared work item passes (F1)", async () => {
@@ -66,19 +66,22 @@ describe("a `## Rule changes` that holds no operation", () => {
     expect(ran.exit, ran.output).toBe(0);
   });
 
-  it("keeps each refusal where one line opens an operation or a line hides others: prose above an item, `- none`, a fence whose first line is prose, a comment line, and a fence that never closes (F3, F4)", () => {
-    const rows: [string[], [number, unknown]][] = [
+  it("keeps each refusal where one line opens an operation or a line hides others: prose above an item, `- none`, a fence whose first line is prose, a comment line, a fence that never closes, a code span that hides an item and a second section; and the last four are errors of the Markdown, which name no release (F3, F4, V5)", () => {
+    const rows: [string[], [number, unknown], markdown?: true][] = [
       [["The rule moves.", "- nothing"], [FIRST, "a line outside an item"]],
       [["- none"], [FIRST, "`none` is not one of add, change, remove, nothing"]],
       [["```", "The rule moves.", "- nothing", "```"], [FIRST, "a line outside an item"]],
       [["   ```", "- nothing", "   ```"], [FIRST, "a line outside an item"]],
       [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, "a line that is not a field of the item above"]],
-      [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")]],
-      [["No rule changes.", "```", "x"], [FIRST + 1, expect.stringContaining("a fence opened here never closes")]],
-      [["```", "- nothing"], [FIRST, expect.stringContaining("a fence opened here never closes")]],
+      [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")], true],
+      [["No rule changes.", "```", "x"], [FIRST + 1, expect.stringContaining("a fence opened here never closes")], true],
+      [["```", "- nothing"], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
+      [["The span `opens here", "- nothing", "and closes` here."], [FIRST + 1, expect.stringContaining("this line begins inside a code span")], true],
+      [["- nothing", "", "## Rule changes", "", "- nothing"], [FIRST + 2, "a second `## Rule changes`"], true],
     ];
     parsed(rows.map(([lines]) => lines)).forEach((found, index) => {
       expect(found.errors, String(rows[index]?.[0])).toEqual([rows[index]?.[1]]);
+      expect(found.markdown, String(rows[index]?.[0])).toEqual([rows[index]?.[2] ?? false]);
       expect(found.unread.filter(([, why]) => why.includes("holds no operation"))).toEqual([]);
     });
   });

@@ -80,11 +80,11 @@ an example, and is no part of the form.
   line.
 - A design that changes no rule writes the no-change block in place of the
   items, `- nothing` with the reason in its one field `why:`, and the block
-  is read in that one spelling. The reason is the proofer's to read, and
-  nothing refuses a block that lacks it. A first line that opens like it and
-  is not it is no block: `- none` is refused as an operation the form does
-  not hold, and `nothing — <why>`, where the section holds no operation, is
-  prose, as the next item says.
+  is read in that one spelling, in a code fence or out of one. The reason is
+  the proofer's to read, and nothing refuses a block that lacks it. A first
+  line that opens like it and is not it is no block: `- none` is refused as
+  an operation the form does not hold, and `nothing — <why>`, where the
+  section holds no operation, is prose, as the next item says.
 - **A section that holds no operation is refused for nothing.** Another tool
   writes one: the AgenticSeal plugin writes a table of `Rule` and `Document`,
   or one sentence that no rule changes. The pull request check names the
