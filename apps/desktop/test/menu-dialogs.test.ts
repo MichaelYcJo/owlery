@@ -29,7 +29,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
-import { READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
+import { READY_NO_SETUP_SAYS, READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
 import { SETTLES_SAYS } from "../src/renderer/view/settings";
 import {
   aside,
@@ -251,6 +251,38 @@ describe("the menus in the built app", () => {
     } finally {
       rmSync(join(second.repo, ".worktreesetup"), { force: true });
     }
+  });
+
+  /** Types a setup command of the person's own into the open settings, or empties the field. */
+  const typeOwn = (command: string): Promise<void> => value(`(() => { const field = document.getElementById("settings-own-command"); field.value = ${JSON.stringify(command)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  /** Whether the box that keeps a worktree ready stands off, and what the row says. */
+  const READY_ROW = `[document.getElementById("settings-ready").disabled, document.getElementById("settings-ready-says").textContent]`;
+
+  it("lets the box that keeps a worktree ready take a tick while a setup of the person's own is typed, in a repository that names none", async () => {
+    await openSettings();
+    expect(await value<unknown[]>(READY_ROW)).toEqual([true, READY_NO_SETUP_SAYS]);
+    await typeOwn("make mine");
+    expect(await value<unknown[]>(READY_ROW)).toEqual([false, READY_OFF_SAYS]);
+    await typeOwn("");
+    expect(await value<unknown[]>(READY_ROW)).toEqual([true, READY_NO_SETUP_SAYS]);
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+  });
+
+  it("sets a setup of the person's own and turns keeping on in one Save, and both off in another", async () => {
+    await openSettings();
+    await typeOwn("make mine");
+    await app.click("#settings-ready");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    await openSettings();
+    await app.until(`document.getElementById("settings-ready").checked && document.getElementById("settings-own-command").value === "make mine" && document.getElementById("settings-ready-command").textContent === "Your setup command: make mine"`, "the setup kept and keeping on");
+    await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
+    await typeOwn("");
+    await app.click("#settings-ready");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed");
   });
 
   it("settles a repository's releases from its settings: the box stands clear with its sentence, a Save with it ticked keeps the setting on in the daemon's store and the dialog opened again stands ticked, and a Save with it cleared takes the setting out of the store (A1 of #239)", async () => {
