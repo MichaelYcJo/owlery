@@ -10,9 +10,10 @@ import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
-import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "./came-back";
-import { APART_LINE, inspectionApart } from "./inspection-apart";
-import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
+import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "../../shared/came-back";
+import { APART_LINE, inspectionApart } from "../../shared/inspection-apart";
+import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
+import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
@@ -43,11 +44,6 @@ export interface InboxLine {
   since: number | null;
   /** How many commits the branch gained, or empty where it gained none or none were read. */
   commits: string;
-}
-
-/** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. Where the check is `inspection` and the two answers stand apart (`inspection-apart.ts#inspectionApart`), both say `APART_LINE` in their place. */
-export function checkFailedSays(name: string): string {
-  return `Check failed: ${name}`;
 }
 
 /**
@@ -200,12 +196,6 @@ export function inboxSummary(lines: readonly Pick<InboxLine, "state">[]): string
     .filter(({ count }) => count > 0)
     .map(({ state, count }) => stateCounted(state, count))
     .join(", ");
-}
-
-/** A line's state in words: the heading of its group in the inbox, which the preview and a view say as well, with the state's age. */
-export function stateHeading(state: LineIs | null): string {
-  if (state === null) return "Asleep";
-  return { waiting: "Needs you", lapsed: INSPECTION_LAPSED, working: "Working", cleared: CLEARED_LINE, finished: "Finished" }[state];
 }
 
 export interface InboxGroup<Entry> {

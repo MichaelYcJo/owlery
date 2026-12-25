@@ -88,7 +88,7 @@ function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, wai
  * checks passed, or that has none, finishes, `pull-request`. The window's
  * words for each stand in `view/line.ts#pullRequestSays`, and those of a
  * check `inspection` that failed at an open pull request's cleared head in
- * `view/inspection-apart.ts#APART_LINE`. A pull request's notification
+ * `inspection-apart.ts#APART_LINE`. A pull request's notification
  * compares what two readings give.
  */
 export function pullRequestRow(pullRequest: PullRequest): { is: LineIs; why: LineWhy } {

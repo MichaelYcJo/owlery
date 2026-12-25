@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { DRAFT_OPENS, FAILED_TAG_OPENS } from "../src/renderer/view/drafts";
-import { OFFER_SAYS } from "../src/renderer/view/notifications";
+import { OFFER_SAYS } from "../src/shared/notices";
 import { PUBLISH_OPENS } from "../src/renderer/view/publish-draft";
 import { RELEASE_DRAFT_OPENS, RELEASE_DRAFT_SAYS } from "../src/renderer/view/release";
 import { MARKER } from "../src/shared/protocol-repository";

@@ -32,8 +32,9 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
+import { noticesBetween } from "../shared/notices";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { AgentState, HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
@@ -57,7 +58,7 @@ import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
-import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
+import { noticeOpens } from "./view/notice-opens";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
@@ -333,16 +334,20 @@ function takeRepositories(message: { repositories?: Repository[]; archived?: Wor
 }
 
 /**
- * Answers a person's click on the notification of a session: the window asks
- * the main process to bring it forward, and puts the session's work item's
- * view in front, with the session's pane in front of it, as the lists stand
- * at the click (./view/notifications, `notificationOpens`). Where the click opens no view
- * the screen in front stays. The "New work item" form stays open over it.
+ * Answers a person's click on a notification whose notice opens `opens`: the
+ * window asks the main process to bring it forward, and puts in front what
+ * the notice opens as the lists stand at the click (./view/notice-opens,
+ * `noticeOpens`): a work item's view, where its questions are answered and
+ * its chain is started again, or the question screen at a request. Where the
+ * click opens neither, the screen in front stays. The "New work item" form
+ * stays open over it.
  */
-function onNotificationClick(session: Pick<SessionInfo, "id" | "workItemId">): void {
+function onNoticeClick(opens: string): void {
   void window.owlery.comeForward();
-  const opens = notificationOpens(session, held.workItems, held.sessions);
-  if (opens) openView(opens.workItemId, opens.pane ?? undefined);
+  const shown = noticeOpens(opens, held.workItems, held.sessions);
+  if (shown === null) return;
+  if ("request" in shown) openQuestions(shown.request);
+  else openView(shown.workItemId, shown.pane ?? undefined);
 }
 
 /**
@@ -388,42 +393,19 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: raises a notification that answers a click for each notice of what changed since the lists before (../shared/notices, `noticesBetween`), drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
-  const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
-  const heldBefore = [...held.workItems, ...held.archived];
-  const repositoriesBefore = held.repositories;
+  const before = { sessions: held.sessions, workItems: held.workItems, archived: held.archived, repositories: held.repositories };
   held.sessions = next.sessions;
   held.workItems = next.workItems;
   forgetEdits(held.workItems);
   // An inspection the daemon read after `ready` joins the changed set once, where it cleared or lapsed since the look. No other change after `ready` joins it.
   if (held.lastLook) held.changed = changedSetAfter(held.lastLook, held.changed, held.workItems);
   takeRepositories(next);
-  for (const session of held.sessions) {
-    // A pane on the stage of a focused window is one the person is looking at, whether or not it has the keyboard.
-    const inFront = onStage(session.id) && document.hasFocus();
-    const notification = notificationFor(before.get(session.id) ?? null, session, inFront, held.workItems, held.paneKinds, held.archived);
-    if (!notification) continue;
-    notifier.raise(notification.title, notification.body).onclick = () => onNotificationClick(session);
-  }
-  // A work item whose view is in front of a focused window is one the person is looking at. A click on a park's notification, on a stopped chain's, on a lapsed inspection's or on a pull request's brings the window forward and opens the work item's view, where its questions are answered and its chain is started again, where the lists still hold it.
-  const looking = front === "view" && document.hasFocus() ? held.viewing : undefined;
-  for (const told of [...parkNotifications(heldBefore, held.workItems, looking), ...chainNotifications(heldBefore, held.workItems, looking), ...lapseNotifications(heldBefore, held.workItems, looking), ...pullRequestNotifications(heldBefore, held.workItems, held.sessions, held.paneKinds, looking, held.wayBacksTold)]) {
-    notifier.raise(told.title, told.body).onclick = () => {
-      void window.owlery.comeForward();
-      if (held.workItems.some((workItem) => workItem.id === told.workItemId)) openView(told.workItemId);
-    };
-  }
-  // A request that became ready raises one notification for all its work items, and a click on it opens the question screen at that request.
-  for (const told of batchNotifications(heldBefore, held.workItems)) {
-    notifier.raise(told.title, told.body).onclick = () => {
-      void window.owlery.comeForward();
-      openQuestions(told.request);
-    };
-  }
-  // A draft of the repository a signed Owlery updates from that a read found published says once whether installed signed apps are offered it, and a click brings the window forward.
-  for (const told of publishNotifications(repositoriesBefore, held.repositories)) {
-    notifier.raise(told.title, told.body).onclick = () => void window.owlery.comeForward();
+  // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
+  const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
+  for (const { title, body, opens } of noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold })) {
+    notifier.raise(title, body).onclick = () => onNoticeClick(opens);
   }
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);

@@ -20,12 +20,12 @@ import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_S
 import { codeParts, litBy, placeShown } from "./view/inspection";
 import { type InspectionShown, inspectionShown } from "./view/inspection-words";
 import { tookUnmerged } from "../shared/line-state";
-import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
+import { choiceNote, lineMarks, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
 import { OPEN_FILE } from "./view/files";
-import { SETUP_HEAD } from "./view/words";
+import { SETUP_HEAD, stateHeading } from "../shared/words";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -70,7 +70,7 @@ export const held = {
   heavyRan: [] as HeavyRan[],
   /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
-  /** The cleared commit of the last way back's end the window found for each work item, by its id, so a way back's end is told once (./view/notifications, `pullRequestNotifications`). It is kept nowhere else, so a load starts with none. */
+  /** The cleared commit of the last way back's end the window found for each work item, by its id, so a way back's end is told once (../shared/notices, `pullRequestNotifications`). It is kept nowhere else, so a load starts with none. */
   wayBacksTold: new Map<number, string>(),
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,

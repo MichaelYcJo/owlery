@@ -19,7 +19,7 @@ import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
 import { initPullRequestRetry, showPullRequestRetry } from "./pull-request-retry";
-import { inspectionApartSays } from "./view/inspection-apart";
+import { inspectionApartSays } from "../shared/inspection-apart";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
@@ -306,7 +306,7 @@ function sendAnswers(): void {
  * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
  * sentence under its head where the inspection lapsed, or the sentence of
  * GitHub's check `inspection` that failed at the cleared head of the open
- * pull request (./view/inspection-apart, `inspectionApartSays`), and the sentence of the
+ * pull request (../shared/inspection-apart, `inspectionApartSays`), and the sentence of the
  * work item's chain (./view/facts, `chainSays`) under them, then, after
  * those words, "New inspection" or "First inspection" where the work item
  * offers one, with the refusal of its last press under it (./new-inspection),

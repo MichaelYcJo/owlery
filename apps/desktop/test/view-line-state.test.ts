@@ -7,9 +7,10 @@
 // the notification of a person's writing on a pull request.
 // The rule itself stands in `line-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { inboxGroups, inboxLine, inboxSummary, lineText, stateHeading, workItemEntries } from "../src/renderer/view/line";
+import { inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from "../src/renderer/view/line";
 import { BELL_CHOICE, filterChoices, filterMark, historyLines, matchWorkItems } from "../src/renderer/view/lists";
-import { pullRequestNotifications } from "../src/renderer/view/notifications";
+import { pullRequestNotifications } from "../src/shared/notices";
+import { stateHeading } from "../src/shared/words";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, NOW, session } from "./view-fixtures";

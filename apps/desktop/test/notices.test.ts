@@ -1,0 +1,107 @@
+// layer: logic
+// The comparison of two lists of the daemon (`src/shared/notices.ts`, #1266
+// H1 and H2): the notice of each kind with what a click on it opens, the order
+// of the notices, what is in front of a focused window, and the text of a
+// target. When each kind is told and when it is not is held by the cases of
+// its own function, in `view-notifications.test.ts`, `view-line.test.ts`,
+// `view-line-state.test.ts`, `view-questions.test.ts`,
+// `view-inspection.test.ts` and `inspection-apart.test.ts`.
+import { describe, expect, it } from "vitest";
+import { type Compared, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { Question } from "../src/shared/protocol-decisions";
+import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
+
+const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
+const of = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
+const lists = (fields: Partial<NoticeLists>): NoticeLists => ({ sessions: [], workItems: [], archived: [], repositories: [], ...fields });
+const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), ...fields });
+
+const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "inspector", options: [], default: null, answer: null, since: 5 };
+const CHAIN: Chain = { state: "running", says: "", since: 5, stages: [] };
+const PULL_REQUEST: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "pending", list: [], listCount: 0, readAt: 10, failure: null, failedChecks: [], comments: [] };
+const WROTE: CommentEvent = { kind: "conversation", id: 1, author: "dana", bot: false, review: null, place: null, url: "https://github.com/o/r/pull/12#issuecomment-1", written: "2026-12-25T00:00:00Z", since: 5, words: true, taken: null };
+const CLEARED: WorkItem["inspection"] = { state: "cleared", commit: HEAD, why: null };
+const CAME_BACK: WorkItem["cameBack"] = { events: [{ kind: "check", name: "records", batch: 1, close: "fixed" }], cleared: HEAD };
+
+/** Each kind of the frame's table: the fields of its work item before and now, and what its notice says and opens. */
+const WORK_ITEM_KINDS: [string, Partial<WorkItem>, Partial<WorkItem>, string][] = [
+  ["a work item parked with a question", {}, { questions: [PARKS] }, "Waiting for your answer"],
+  ["a chain that stopped", { chain: CHAIN }, { chain: { ...CHAIN, state: "stopped" } }, "Needs you"],
+  ["an inspection that lapsed", { inspection: CLEARED }, { inspection: { state: "lapsed", commit: HEAD, why: "A commit after it." } }, "Inspection lapsed"],
+  ["a check that failed", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, failedChecks: [{ name: "lint", head: HEAD, since: 5, link: null, output: "none" }] } }, "Check failed: lint"],
+  ["a person's writing on a pull request", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, comments: [WROTE] } }, "dana wrote on the pull request"],
+  ["a pull request that made the line finish", { pullRequest: PULL_REQUEST }, { pullRequest: { ...PULL_REQUEST, checks: "passed" } }, "Finished"],
+  ["a way back that ended", { inspection: CLEARED, cameBack: CAME_BACK, pullRequest: PULL_REQUEST }, { inspection: CLEARED, cameBack: CAME_BACK, pullRequest: { ...PULL_REQUEST, checks: "passed" } }, "Inspection cleared again after check records came back"],
+];
+
+describe("the comparison of two lists (#1266, N2)", () => {
+  it.each(WORK_ITEM_KINDS)("tells of %s once, and a click opens the work item", (_kind, before, now, body) => {
+    const then = lists({ workItems: [of(1, before)] });
+    const since = lists({ workItems: [of(1, now)] });
+    expect(told(then, since)).toEqual([{ title: "Work item 1", body, opens: "work-item/1" }]);
+    expect(told(since, since)).toEqual([]);
+    expect(told(then, lists({ workItems: [of(1, { ...now, muted: true })] }))).toEqual([]);
+    // The archived ones of the lists before are held too, so a work item restored tells of nothing it held.
+    expect(told(lists({ archived: [of(1, now)] }), since)).toEqual([]);
+  });
+
+  it("tells of a session that began to wait or finished, and a click opens its work item with its pane in front, and the window alone for a session without a work item", () => {
+    const before = lists({ workItems: [of(1)], sessions: [session(3, { state: "working" }), session(4, { state: "working" }), session(5, { workItemId: null, state: "working" })] });
+    const now = lists({ workItems: [of(1)], sessions: [session(3, { state: "waiting" }), session(4, { state: "finished" }), session(5, { workItemId: null, state: "waiting" })] });
+    expect(told(before, now)).toEqual([
+      { title: "Work item 1", body: "Needs you", opens: "work-item/1/pane/3" },
+      { title: "Work item 1", body: "Finished", opens: "work-item/1/pane/4" },
+      { title: "Claude Code", body: "Needs you", opens: "window" },
+    ]);
+    expect(told(now, now)).toEqual([]);
+    expect(told(before, { ...now, workItems: [], archived: [of(1)] })).toEqual([{ title: "Claude Code", body: "Needs you", opens: "window" }]);
+  });
+
+  it("tells of a request whose batch became ready, and a click opens the question screen at the request, and of a published draft, and a click opens the window alone", () => {
+    const framing = lists({ workItems: [of(1, { request: 7 })], repositories: [PROJECT] });
+    const ready = lists({ workItems: [of(1, { request: 7, questions: [{ ...PARKS, asked: "batch" }] })], repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "Owlery 0.13.0", offer: "offered" }] }] });
+    expect(told(framing, ready)).toEqual([
+      { title: "Work item 1", body: "Waiting for answers", opens: "request/7" },
+      { title: "Owlery 0.13.0 is published", body: "Installed signed apps are offered this version.", opens: "window" },
+    ]);
+    expect(told(ready, ready)).toEqual([]);
+  });
+
+  it("gives the notices of one change in the window's order: sessions, parks, stopped chains, lapses, pull requests, requests, publishes", () => {
+    const changing: [Partial<WorkItem>, Partial<WorkItem>][] = [
+      [{ request: 7 }, { request: 7, questions: [{ ...PARKS, asked: "batch" }] }],
+      ...[3, 2, 1, 0].map((at): [Partial<WorkItem>, Partial<WorkItem>] => [WORK_ITEM_KINDS[at]![1], WORK_ITEM_KINDS[at]![2]]),
+    ];
+    const before = lists({ workItems: changing.map(([then], at) => of(at + 1, then)), sessions: [session(9, { state: "working" })], repositories: [PROJECT] });
+    const now = lists({ workItems: changing.map(([, since], at) => of(at + 1, since)), sessions: [session(9, { state: "waiting" })], repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "", offer: "offered" }] }] });
+    expect(told(before, now).map(({ opens }) => opens)).toEqual(["work-item/1/pane/9", "work-item/5", "work-item/4", "work-item/3", "work-item/2", "request/7", "window"]);
+  });
+
+  it("tells of nothing that is in front of a focused window: not of the work item whose view is in front, nor of a pane on the stage", () => {
+    const before = lists({ workItems: [of(1), of(2)], sessions: [session(3, { state: "working" }), session(4, { state: "working" })] });
+    const now = lists({ workItems: [of(1, { questions: [PARKS] }), of(2, { questions: [PARKS] })], sessions: [session(3, { state: "waiting" }), session(4, { state: "waiting" })] });
+    expect(told(before, now, { inFront: { workItem: 1, panes: new Set([3]) } }).map(({ opens }) => opens)).toEqual(["work-item/1/pane/4", "work-item/2"]);
+    expect(told(before, now, { inFront: { workItem: undefined, panes: new Set() } })).toHaveLength(4);
+  });
+
+  it("keeps the end of a way back it found in the ends told, and tells of none that they already name", () => {
+    const [, before, now] = WORK_ITEM_KINDS[6]!;
+    const endsTold = new Map<number, string>();
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toHaveLength(1);
+    expect(endsTold).toEqual(new Map([[1, HEAD]]));
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { endsTold })).toEqual([]);
+  });
+});
+
+describe("the text of what a click opens (#1266, H2)", () => {
+  it.each(["window", "work-item/12", "work-item/12/pane/345", "request/7"])("reads %s back as what it was written from", (text) => {
+    expect(opensText(readOpens(text))).toBe(text);
+  });
+
+  it("reads any other text as the window", () => {
+    for (const text of ["", "window/1", "work-item/", "work-item/x", "work-item/1/pane/", "work-item/1/pane/2/3", "work-item/-1", "request/", "request/1\n", " request/1", "Request/1"]) expect(readOpens(text)).toEqual({ at: "window" });
+  });
+});

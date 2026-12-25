@@ -3,7 +3,7 @@
 // Files tab, the dialog that asks before a close of panes that are working,
 // and the dialogs that change a pane's account and rename its tab, with their
 // waits on the daemon's answer.
-// What a tab and its menu say is ./view/stage and ./view/words, and what
+// What a tab and its menu say is ./view/stage and ../shared/words, and what
 // a close and a change of account say is ./view/pane and ./view/accounts.
 import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol-sessions";
 import { openMenu as openItemMenu } from "./menu";
@@ -12,7 +12,7 @@ import { paneAccountChange, tabAccount } from "./view/accounts";
 import { BACK_TAB } from "./view/inspection";
 import { closeAsks, closeSays } from "./view/pane";
 import { tabMenu, tabSays } from "./view/stage";
-import { tabLabel } from "./view/words";
+import { tabLabel } from "../shared/words";
 import { paneTabs } from "./view/work-item";
 import { front, viewed, screenOf, broughtToFront, putInFront, showView, type Place } from "./screens";
 import { CHANGES_TAB } from "./view/diff";
@@ -125,7 +125,7 @@ function openPaneName(session: SessionInfo): void {
 /**
  * Sends the name the dialog holds, which the daemon trims. An empty name
  * takes the pane's name off, and so does the label the pane's kind gives it
- * among its tabs (./view/words, `tabLabel` of the pane with no name), which the
+ * among its tabs (../shared/words, `tabLabel` of the pane with no name), which the
  * field holds at the opening of a pane with no name: a Save of the
  * untouched field would otherwise keep that label as a name, and the number
  * in it would stay when a pane before it closes. One request per answer:

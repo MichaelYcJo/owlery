@@ -1,6 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ageOf, lastHere, tabLabel } from "../src/renderer/view/words";
+import { ageOf, lastHere } from "../src/renderer/view/words";
+import { tabLabel } from "../src/shared/words";
 import type { PaneKindInfo } from "../src/shared/protocol-sessions";
 import { HOUR, KINDS, MINUTE, NOW, session } from "./view-fixtures";
 

@@ -2,14 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
 import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
 import { matchWorkItems } from "../src/renderer/view/lists";
-import { chainNotifications, notificationFor, pullRequestNotifications } from "../src/renderer/view/notifications";
+import { chainNotifications, notificationFor, pullRequestNotifications } from "../src/shared/notices";
+import { stateHeading } from "../src/shared/words";
 import { changesSince } from "../src/renderer/view/summary";
 import type { Look } from "../src/shared/protocol";
 import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";

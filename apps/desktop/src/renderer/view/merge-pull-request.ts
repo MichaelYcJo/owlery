@@ -14,7 +14,7 @@ import { authorsSaid, changesRequested } from "../../shared/changes-requested";
 import { type GitHubSays, mergeOffer } from "../../shared/merge-offer";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
-import { mergeApartSays } from "./inspection-apart";
+import { mergeApartSays } from "../../shared/inspection-apart";
 
 /** What the button does at a press: merge the pull request, or open the archive as the work item's menu's "Archive" does. */
 export type MergeAct = "merge" | "archive";
