@@ -552,7 +552,7 @@ No theme changes a word. The window speaks as a clerk's note does: it says what 
 
 - **A whole sentence that names the thing.** "A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists." A label of a part is a noun, and a button is the act it does: "Open the work item", and never "OK" or "Yes".
 - **What will be lost is said before it is lost, and so is what will not be.** "Nothing on a remote is removed."
-- **A fact of the inspection is said as a fact.** "An inspection binds to one commit and lapses if another lands after it."
+- **A fact of the inspection is said as a fact.** "An inspection binds to one commit and lapses if a later one changes more than the closing records."
 - **A key is named in a sentence.** "J K move through the inbox."
 - **A state is two words at most.** The six states are "Needs you", "Inspection lapsed", "Working", "Cleared", "Finished" and "Asleep", in that order, and the window names a state by those words wherever it names one. Where a sentence counts the work items in a state, the words follow the count: "1 needs you, 2 working". The sidebar's status line reports the daemon: "Daemon running, 2 agents".
 - **Sentence case.** A heading, a label and a button begin with one capital. No label is set in capitals with its letters spaced apart.

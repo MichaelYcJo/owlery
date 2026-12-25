@@ -1,8 +1,8 @@
 """The one reader and the one spelling of the `aicd` blocks a work item's
 records hold their fields in.
 
-A field a script reads in a round record, in `inspection.md` or in
-`trail/gate.md` stands inside an `aicd` block and nowhere else. A block is a
+A field a script reads in a round record, in `inspection.md`, in
+`trail/gate.md` or in a step of `decisions.md` stands inside an `aicd` block and nowhere else. A block is a
 fenced code block, by `lib/blocks.py#walk`, outside every other fence
 and every HTML comment block, whose opener is a line of three backticks then
 `iadd` or then `aicd` (the method's new name, AICD), with nothing before it
@@ -111,6 +111,12 @@ ON_BASE = "on-base:"
 ON_BASE_BY_HAND = "on-base-by-hand:"
 PLUGIN = "plugin:"
 CHECK = "check:"
+STEP = "step:"
+DOES = "does:"
+HOW = "how:"
+GROUNDS = "grounds:"
+BY = "by:"
+STATE = "state:"
 
 # The inspector's three verdict words.
 CLEARED = "cleared"
@@ -390,10 +396,37 @@ RUN_BLOCK = Kind(
     },
 )
 
+# A step left for the person, as Owlery's daemon writes one into
+# `decisions.md` (`apps/desktop/src/daemon/record-blocks.ts#STEP_BLOCK`).
+# `lib/left_steps.py` reads it. The other blocks of that file are the
+# daemon's, and a reader that is given this kind alone refuses each of them
+# at its first line.
+TEXT = r"\S.*"
+TEXT_SAYS = (
+    "it is text after the key, opening with a character that is no white space"
+)
+STEP_BLOCK = Kind(
+    "step",
+    {
+        STEP: Spec(
+            r"(?P<id>[1-9][0-9]{0,14})",
+            ONE,
+            "it is the id, a whole number from 1 with no leading zero and at "
+            "most 15 digits",
+        ),
+        DOES: Spec(TEXT, ONE, TEXT_SAYS),
+        HOW: Spec(TEXT, ONE, TEXT_SAYS),
+        GROUNDS: Spec(TEXT, ONE, TEXT_SAYS),
+        BY: Spec(TEXT, AT_MOST_ONE, TEXT_SAYS),
+        STATE: Spec("left|taken", ONE, "a step's state is `left` or `taken`"),
+    },
+)
+
 # The kinds each record holds; within one record, a first key names one kind.
 ROUND_RECORD = (ROUND_BLOCK, FINDING_BLOCK, CLOSE_BLOCK, CONFIRMATION_BLOCK)
 INSPECTION = (VERDICT_BLOCK,)
 GATE = (RUN_BLOCK,)
+STEPS = (STEP_BLOCK,)
 
 # What each refusal and notice says.
 UNCLOSED = (

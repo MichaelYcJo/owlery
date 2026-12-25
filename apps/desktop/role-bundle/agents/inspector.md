@@ -518,7 +518,9 @@ after.** A commit after it owes a new run, and the gate first where Owlery
 runs it on the machine and the commit changes a path of the gate's input (`docs/forms/the-inspection.md` *The
 inspection*), except a commit touching only the closing records,
 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each
-`pr.<lang>.md` directly in the work item's directory, and a merge of the
+`pr.<lang>.md` directly in the work item's directory, and `decisions.md`
+where all the commit does there is to add the steps you left, beside your
+verdict, or to mark steps taken, and a merge of the
 base whose resolution git made, which owes no new run unless it brings the
 name of a check in `Test runner` to a branch that changes a workflow or an
 action. Work of the base that the inspected commit had taken back owes the

@@ -36,10 +36,11 @@ import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN, type Workflow, WorkflowRefusal } from "./workflow";
 import { type WorkflowReader, workflowChoiceAt, workflowReader } from "./workflow-choice";
 import { jsonOrNull, workflowFileOf } from "./workflow-repository";
-import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
+import { type LapsedPath, commitNamed, fileAt, holdsCommit } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE, readBaseWord } from "./inspection-records";
 import { moduleNamedIn } from "./inspector-repository";
+import { lapsesSince } from "./left-steps";
 import { type RecordPlace, worktreePlace } from "./record-source";
 import { routeRows, routedModelsOf } from "./routing-declaration";
 
@@ -176,7 +177,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
     const standing = await standingOf(worktree, directory, head, base, "head", stored);
     step = await stepAt(workflowOf, worktree, directory, head, standing);
     read = standing.directory;
-    since = standing.sinceCleared ?? (await pathsSinceCleared(worktree, whole, head, standing.base, read, readBaseWord(standing.verdicts.at(-1)?.base ?? "").commit, standing.baseHead));
+    since = standing.sinceCleared ?? (await lapsesSince(worktree, whole, head, standing.base, read, readBaseWord(standing.verdicts.at(-1)?.base ?? "").commit, standing.baseHead));
     const last = standing.rounds.at(-1);
     if (step.is === "round" && last !== undefined) unconfirmed = unconfirmedBy(standing, confirmationsOwed(last, standing.recordsOnly));
   } catch (error) {
