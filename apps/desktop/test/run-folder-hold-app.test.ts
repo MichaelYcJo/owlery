@@ -3,12 +3,13 @@
 // two starts of the app's `ensureDaemon` at once, a start on a folder another
 // daemon holds and what it leaves there, a start whose lock the system
 // refuses, a daemon that stands still past the app's first wait, and a daemon
-// killed under the built app while a pane's process lives on. Each daemon is started on a run folder of the case's own,
+// killed under the built app while a pane's process lives on, and the scratch
+// folders a killed daemon left. Each daemon is started on a run folder of the case's own,
 // and SHELL is a stand-in, so nothing of the person's starts where a daemon
 // looks for a shell. The hold itself stands in `run-folder-hold.test.ts`, and
 // the app's waits with stand-in daemons in `daemon-client.test.ts`.
 import { execFileSync, spawn } from "node:child_process";
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -131,6 +132,25 @@ describe("two starts of the built daemon on one run folder", () => {
     expect(await again).toEqual(first);
     expect(alive(first.pid)).toBe(true);
     expect(logLines(runDir, " listening on ")).toHaveLength(1);
+  });
+
+  it("removes at its start each scratch folder a killed daemon left, and keeps the one a living process names (L1 and L2 of #1258)", async () => {
+    const runDir = runFolder();
+    const killed = await ensured(runDir);
+    // Each name ends with characters of the run, since a shell of the machine whose command line holds this file's text would name a fixed one.
+    mkdirSync(join(runDir, "scratch"));
+    const [free, held] = [mkdtempSync(join(runDir, "scratch", "1-")), mkdtempSync(join(runDir, "scratch", "2-"))];
+    for (const folder of [free, held]) mkdirSync(join(folder, "clone"));
+    const outlived = spawn("/bin/sh", ["-c", "read held", held], { stdio: ["pipe", "ignore", "ignore"] });
+    pids.push(outlived.pid as number);
+    process.kill(killed.pid, "SIGKILL");
+    expect(await untilGone([killed.pid], STATE_MS)).toEqual([]);
+    const next = await ensured(runDir);
+    expect(next.pid).not.toBe(killed.pid);
+    const says = `the scratch folder ${free}, which no session has any more, was removed`;
+    await until(() => logLines(runDir, says)[0], "the line of the removed folder");
+    expect([existsSync(free), existsSync(held)]).toEqual([false, true]);
+    expect(logLines(runDir, "the scratch folder")).toHaveLength(1);
   });
 });
 

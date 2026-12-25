@@ -39,8 +39,9 @@
 // daemon allows it by the role's grant, and the command runs in Claude
 // Code's sandbox with the places the daemon gave the launch: a proofer's, an
 // inspector's and a framer's command clones the worktree into the session's scratch folder,
-// appends to the clone's file, makes a branch in the repository's git folder
-// and appends to the worktree's file; a crafter's appends to the worktree's
+// prints the clone's head and that its git folder holds no object of the
+// repository's, appends to the clone's file and commits it there, makes a
+// branch in the repository's git folder and appends to the worktree's file; a crafter's appends to the worktree's
 // file, commits it, appends to a file of the case's folder outside the
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, binds a Unix socket
@@ -172,7 +173,7 @@ import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
-import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
+import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -854,7 +855,9 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
     } else {
       // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change but, for a framer, its design.
-      expect(told).toContainEqual({ isError: true, content: expect.stringContaining("a repository\nx") });
+      expect(told).toContainEqual({ isError: true, content: expect.stringContaining("the clone took a commit\na repository\nx") });
+      // The clone stood at the worktree's head and its own git folder held no object, loose or packed (C1 of #1258).
+      expect(told).toContainEqual({ isError: true, content: expect.stringContaining(`${CLONED} ${git(worktree, "rev-parse", "HEAD").trim()}, count: 0 size: 0 in-pack: 0 packs: 0 `) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/refs\/heads\/probe\.lock.*operation not permitted/is) });
       expect(git(worktree, "branch", "--list", "probe")).toBe("");
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, "README.md"))) });

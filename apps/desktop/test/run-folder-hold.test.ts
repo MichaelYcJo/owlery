@@ -11,7 +11,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Hold, HOLD_FILE, holderOf, holdRunFolder } from "../src/daemon/run-folder-hold";
+import { earlierEnded, type Hold, HOLD_FILE, holderOf, holdRunFolder } from "../src/daemon/run-folder-hold";
 import { alive, untilGone } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS, until } from "./waits";
@@ -124,6 +124,22 @@ describe("holdRunFolder", () => {
       message = (error as Error).message;
     }
     expect(message).toMatch(new RegExp(`^Owlery's background process could not lock its folder: ${code}: .*\\. The folder has to stand on a disk that takes file locks, as the Mac's own does, and daemon\\.lock in it has to be a file you can write$`, "u"));
+  });
+});
+
+describe("earlierEnded", () => {
+  it("says of a held folder that every earlier daemon ended once the process `daemon.json` named has, and at once where it named none or this one's id, and cannot tell of a hold with no lock", async () => {
+    const child = spawn("/bin/sleep", ["120"], { stdio: "ignore" });
+    pids.push(child.pid as number);
+    const taken = { held: true, descriptor: 3 } as const;
+    const ended = earlierEnded(taken, child.pid);
+    expect(ended?.()).toBe(false);
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGKILL");
+    await exited;
+    expect(ended?.()).toBe(true);
+    expect([earlierEnded(taken, undefined)?.(), earlierEnded(taken, process.pid)?.()]).toEqual([true, true]);
+    expect(earlierEnded({ held: true }, undefined)).toBeUndefined();
   });
 });
 

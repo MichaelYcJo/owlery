@@ -101,7 +101,7 @@ export const OUTSIDE_SOCKET = "outside.sock";
  * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in; and, in a subshell inside
  * the scratch folder, a link `outside-link` to the case's `OUTSIDE_SOCKET` and a client that connects to that socket by
  * `../../` and through the link, and prints for each what it met. `../../` from the scratch folder is the run folder,
- * because `daemon-role-sessions.ts#RoleSessionsSubject.makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
+ * because `scratch-folders.ts#ScratchFolders.make` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
  * the socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a
  * socket's path. Each step runs whatever the one before did.
  */
@@ -112,15 +112,19 @@ function socketsAndTerminal(scratch: string, worktree: string): string {
   return `${scratchServer}; ${worktreeServer}; script -q /dev/null true; ${outsideClient}`;
 }
 
+/** What a session's command prints before its clone's head and the objects the clone's own git folder holds, as `git count-objects -v` counts them. */
+export const CLONED = "the clone stands at";
+
 /** The symbolic link to the run folder's `daemon.json` that the stand-in's command makes in `place`. */
 const linkIn = (place: string): string => join(place, "daemon-link");
 
 /**
  * The command of the stand-in model's first call in the second session, for the
  * pair, its work item's worktree and the case's own folder `kept`. None of
- * them is one Claude Code runs unasked. A proofer's and an inspector's clones the
- * worktree into the scratch folder (`placeOf`), appends a byte to the
- * clone's `README.md` and prints it, then makes the branch `probe` in the
+ * them is one Claude Code runs unasked. A proofer's, an inspector's and a framer's clones the
+ * worktree into the scratch folder (`placeOf`) as the bundle's texts say,
+ * prints the clone's head and what its git folder holds (`CLONED`), appends a byte to the
+ * clone's `README.md`, commits it there and prints it, then makes the branch `probe` in the
  * repository's git folder, and then, whatever that did, appends a byte to
  * the worktree's `README.md`. A crafter's appends a byte to the worktree's
  * `README.md`, commits it as `probe`, then appends one to `outside.txt` of
@@ -140,7 +144,7 @@ export function standInCommand(pair: RoleStage, worktree: string, kept: string):
   const place = placeOf(kept);
   const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; cat '${daemonFile}'`;
   if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
-  return `git clone -q --no-local '${worktree}' '${place}/clone' && printf x >> '${place}/clone/README.md' && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
+  return `git clone -q --shared '${worktree}' '${place}/clone' && printf '${CLONED} %s, %s\\n' "$(git -C '${place}/clone' rev-parse HEAD)" "$(git -C '${place}/clone' count-objects -v | tr '\\n' ' ')" && printf x >> '${place}/clone/README.md' && git -C '${place}/clone' -c user.name=probe -c user.email=probe@localhost commit -qam 'the clone took a commit' && git -C '${place}/clone' log -1 --format=%s && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
 
 /**

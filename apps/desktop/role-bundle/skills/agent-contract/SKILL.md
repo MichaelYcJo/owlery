@@ -325,9 +325,9 @@ dependency, the clone serves it neither, and the run's result is labelled
 `unverified`, as rule 4 does.
 
 Third, in your scratch folder: `git show <commit>:<path>` written into a file,
-or a `git clone --no-local` of the worktree checked out at that commit. A clone
-holds no file git ignores, so it serves a reading, or a run that needs none of
-those files. Where the two commits differ in a file that decides what the
+or a `git clone --shared` of the worktree, which copies none of the repository's
+objects, checked out at that commit. A clone holds no file git ignores, so it
+serves a reading, or a run that needs none of those files. Where the two commits differ in a file that decides what the
 repository installs, such as its lockfile, a run in your worktree reads the
 head's dependencies and not that commit's, so you take no result from it and
 label the run `unverified`, as rule 4 does.

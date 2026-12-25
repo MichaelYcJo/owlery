@@ -22,7 +22,7 @@ import { endedLine, recordErrors, type StopCause, stopRecord } from "./stop-reco
 import { TURN_SOCKET, TurnServer } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
 import { PANE_KINDS } from "./pane-kinds";
-import { HELD_EXIT, heldSays, holdRunFolder } from "./run-folder-hold";
+import { earlierEnded, HELD_EXIT, heldSays, holdRunFolder } from "./run-folder-hold";
 import { loadWorkflow } from "./workflow";
 
 /** The version `package.json` holds, which the build writes in place of this name (build.mjs). */
@@ -93,6 +93,8 @@ async function main(): Promise<void> {
     token,
     // The repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger and the runs of heavy commands sit beside the discovery file, and outlive this process.
     runDir,
+    // The scratch folders an earlier daemon left go only once every daemon before this one has ended.
+    earlierEnded: earlierEnded(hold, readDiscovery(runDir)?.pid),
     // The workflow a setup of the records place writes fetches the pull request check at this version's tag.
     version: OWLERY_VERSION,
     // The hold is a program of macOS, and watches this process so that it ends when the daemon ends, however it ends. On another platform the daemon holds nothing.

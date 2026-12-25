@@ -225,9 +225,6 @@ describe("headless sessions", () => {
     mkdirSync(join(runs, "run"));
     symlinkSync(join(runs, "run"), join(runs, "via"));
     const runDir = join(runs, "via");
-    // An earlier daemon's session 1, whose ids counted from 1 as this daemon's do, left its folder, which a session that outlived that daemon may still write.
-    mkdirSync(join(runDir, "scratch", "1-before"), { recursive: true });
-    writeFileSync(join(runDir, "scratch", "1-before", "clone.txt"), "left");
     // The worktrees are made through a link, so the worktree's path is not its real one, and outside the run folder, as the daemon's are.
     const roots = mkdtempSync(join(tmpdir(), "owlery-scratch-roots-"));
     cleanups.push(() => removeFolder(roots));
@@ -266,9 +263,8 @@ describe("headless sessions", () => {
     expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
     // The settler edits the documents through its tools, and its commands write in its scratch folder alone.
     expect(byPair.get("settler at settle")).toEqual({ prompt: withScratch("Q", settlers), cwd: workItem.worktree, role: { role: "settler", stage: "settle" }, commands: { write: [settlers], refuse: [worktree, common], unread }, scratch: settlers });
-    // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors), basename(settlers)].sort());
-    expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
+    // A scratch folder for each session that writes in one, and for none other, each empty.
+    expect(readdirSync(scratches).sort()).toEqual([basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors), basename(settlers)].sort());
     for (const folder of [framers, builders, proofers, crafters, inspectors, settlers]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
@@ -291,7 +287,7 @@ describe("headless sessions", () => {
       const scratch = given.get(role)?.scratch ?? "";
       expect(scratch, role).toContain(" ");
       expect(given.get(role)?.prompt, role).toBe(
-        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${scratch}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Clone the repository with \`git clone --shared\`, which copies none of its objects. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${scratch}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
       );
     }
     // The crafter's two pairs, the build and the fix pass, are given the paragraph of a grant that writes the worktree (scenario 5 of #54).

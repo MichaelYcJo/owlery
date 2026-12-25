@@ -1,16 +1,13 @@
 // The role sessions, one subject of the daemon: a headless session's start,
 // for a work item or for a repository and no work item, its time limit, its
-// budget and its stop, its scratch folder and the folder its file
-// tools may write in, the queue for a place under the cap on agents, and the
-// session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
+// budget and its stop, when its scratch folder is made and removed
+// (`scratch-folders.ts`), the folder its file tools may write in, the queue
+// for a place under the cap on agents, and the session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
 // once, and passes it by name the state it reads that other subjects share
 // and the acts of other subjects it calls (`RoleSessionsUses`). What it alone
 // reads and writes stands here.
 import type { WebSocket } from "ws";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { noBudget } from "../shared/budgets";
 import type { ModelChoice } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -34,6 +31,7 @@ import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
+import { ScratchFolders, type ScratchOptions } from "./scratch-folders";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import { usageOnceEnded } from "./stopped-usage";
 import type { StageRangesStore } from "./stage-ranges";
@@ -54,16 +52,15 @@ export const HEADLESS_LIMIT_MS = 60 * 60_000;
 /** How many of the headless sessions that ended the daemon keeps, where the options name no number. */
 export const HEADLESS_KEPT = 50;
 
-/** The folder of the run folder that holds a scratch folder for each headless session whose commands write in one, named by the session's id. */
-const SCRATCH_FOLDER = "scratch";
-
 /**
  * The prompt the adapter is given for a session whose commands write in the
  * scratch folder `folder`: the session's own, then one paragraph that names
  * the folder and says, by the place the role's grant gives its commands,
  * what goes there: for `scratch`, that the system refuses a write to the
- * worktree, and for `worktree`, that the commands also write the worktree
- * and its repository's git folder. The paragraph then says that a command
+ * worktree, and that the repository is cloned with `git clone --shared`,
+ * since each session's clone would otherwise hold its whole history again,
+ * and for `worktree`, that the commands also write the worktree and its
+ * repository's git folder. The paragraph then says that a command
  * binds a Unix socket in that folder alone, and that a test that binds one
  * runs with `TMPDIR` set to it, quoted for a POSIX shell
  * (`hooks.ts#shellQuote`), because Claude Code sets each command's
@@ -73,14 +70,13 @@ const SCRATCH_FOLDER = "scratch";
  * session starts, after the prompt was built.
  */
 function withScratch(prompt: string, folder: string, place: "worktree" | "scratch"): string {
-  const what = place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree.";
+  const what = place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Clone the repository with `git clone --shared`, which copies none of its objects.";
   return `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${what} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 }
 
 /** The options of the daemon the role sessions read, each as `daemon.ts#DaemonOptions` states it. */
-export interface RoleSessionsOptions {
+export interface RoleSessionsOptions extends ScratchOptions {
   roleAdapter: RoleAdapter;
-  runDir?: string;
   now?: () => number;
   headlessLimitMs?: number;
   endWaitMs?: number;
@@ -228,6 +224,8 @@ export class RoleSessionsSubject {
   private readonly checkIdle: () => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
   private readonly workflowOf: WorkflowReader;
+  /** The sessions' scratch folders, and the look for those an earlier daemon left (`scratch-folders.ts`). */
+  readonly scratchFolders: ScratchFolders;
 
   constructor(private readonly options: RoleSessionsOptions, uses: RoleSessionsUses) {
     this.store = uses.store;
@@ -247,6 +245,7 @@ export class RoleSessionsSubject {
     this.checkIdle = uses.checkIdle;
     this.whyNoRun = uses.whyNoRun;
     this.workflowOf = uses.workflowOf;
+    this.scratchFolders = new ScratchFolders(options, uses.isClosed);
   }
 
   /** Whether the daemon closed (`RoleSessionsUses.isClosed`). */
@@ -424,33 +423,15 @@ export class RoleSessionsSubject {
       throw new Error(noGitFolderSays(session.role, error));
     }
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
-    return commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.makeScratch(session.info.id)));
+    return commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
   }
 
-  /**
-   * Makes a new, empty scratch folder for the headless session `id`,
-   * readable by the person alone, and gives its real path: a folder of
-   * `scratch/` of the run folder whose name opens with the id, or one under
-   * the system's temporary folder where the daemon has no run folder. Its
-   * name ends with characters of its own, because the ids count from 1 in
-   * each daemon process and a folder an earlier one left may still be
-   * written by a session that outlived it.
-   */
-  private makeScratch(id: number): string {
-    const { runDir } = this.options;
-    if (runDir === undefined) return realpathSync.native(mkdtempSync(join(tmpdir(), "owlery-scratch-")));
-    mkdirSync(join(runDir, SCRATCH_FOLDER), { recursive: true, mode: 0o700 });
-    return realpathSync.native(mkdtempSync(join(runDir, SCRATCH_FOLDER, `${String(id)}-`)));
-  }
-
-  /** Removes the session's scratch folder, once: the session's process has ended, or never started. A folder that cannot be removed is named in the daemon's log. */
-  private dropScratch(session: HeadlessSession): Promise<void> {
+  /** Removes the session's scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
+  private async dropScratch(session: HeadlessSession): Promise<void> {
     const { scratch } = session;
-    if (scratch === null) return Promise.resolve();
     session.scratch = null;
-    return rm(scratch, { recursive: true, force: true }).catch((error: unknown) => {
-      console.error(`the scratch folder ${scratch} was not removed: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    if (scratch !== null) await this.scratchFolders.drop(scratch);
+    void this.scratchFolders.look();
   }
 
   /** Starts a headless session's run through the adapter, under the account's folder where one is given, with the places its commands write in and a prompt that names its scratch folder where it has one, and keeps what its events say of it. */

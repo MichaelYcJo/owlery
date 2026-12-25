@@ -52,6 +52,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   roleAdapter: RoleAdapter;
   /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, each work item's unsaved edit of a file, in `unsaved-edits/`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, the releases the daemon opened with the person's answers and the close of each, in `releases.json` (`releases.ts`), each work item that cleared with the model it ran under, in `model-outcomes.jsonl`, the measures of the agents' resident memory, in `agent-memory.json`, which repositories keep a ready worktree and the one each holds, in `ready-worktrees.json`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it what the stores named up to `check-output/` keep is in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
+  /** Whether every daemon that ran on `runDir` before this one has ended, which each look for the scratch folders one of them left asks (`scratch-folders.ts#ScratchFolders.look`). A daemon given none removes no such folder. */
+  earlierEnded?: () => boolean;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
   /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load. */
@@ -122,7 +124,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gateLimitMs?: number;
   /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
-  /** How the daemon reads the machine's processes once each run of a check's command has ended, and again before it signals one that run or an earlier one left (`leftover-ends.ts#endRunLeftovers`); `gate-leftovers.ts#readProcesses`, which runs `/bin/ps`, when absent. */
+  /** How the daemon reads the machine's processes once each run of a check's command has ended, and again before it signals one that run or an earlier one left (`leftover-ends.ts#endRunLeftovers`), and before it removes a scratch folder an earlier daemon left (`scratch-folders.ts#ScratchFolders.look`); `gate-leftovers.ts#readProcesses`, which runs `/bin/ps`, when absent. */
   readProcesses?: ReadProcesses;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
@@ -279,6 +281,8 @@ export class Daemon {
     void this.parts.ready.start();
     // The folders of checks' and heavy commands' runs whose maker, a daemon before this one, a chain command or the runner, ended before their removal go in the background, and no client waits for them.
     void removeLeftFolders(this.options.gateFolderParent);
+    // The scratch folders an earlier daemon left go the same way.
+    void this.parts.roleSessions.scratchFolders.look();
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.parts.clientsSubject.accept(socket));
