@@ -28,4 +28,5 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` at `9c6e45
 ## Not done
 
 - A command that goes on in the background after its session ended could plant a repository once the read after the stage passed. The read holds what stands at that moment, and nothing here ends such a process.
-- A program that a repository's own files hold, such as a script a hook of its configuration calls, is not compared, as those of the worktree itself are not (`docs/architecture.md` *Agent adapters*).
+- A program that a repository's own files hold is not compared, as those of the worktree itself are not (`docs/architecture.md` *Agent adapters*): a script a hook calls, and a hook file itself in a repository whose own configuration keeps its hooks in its tree. #314 holds that way.
+- The list of what a deletion would lose and the archive's plan look inside each submodule, and a person can ask for either while a stage's session works. A repository a command brings in between their read and the git after it is entered.
