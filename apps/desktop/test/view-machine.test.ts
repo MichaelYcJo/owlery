@@ -152,7 +152,7 @@ describe("the queue of the agents", () => {
     expect(machineAhead({ ...LOGIN, machineWait: { name: "test", since: 1, ahead: 2 } }, HEADLESS.map((info) => ({ ...info, queuedAt: 5 })), held)).toBe("disk");
     expect(queueLabel(held)).toBe("Waiting for disk space");
     // The free disk is rounded down, so the foot never says that what is kept free is free.
-    const says = 'Waiting for disk space: 9.9 GB of the worktrees\' disk is free, and 10 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.';
+    const says = 'Waiting for disk space: 9.9 GB of the worktrees\' disk is free, not counting what macOS can clear by itself, and 10 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.';
     expect(chainSays(CHAINED, stageAhead(CHAINED, held), stageDiskSays(CHAINED, held))).toBe(says);
     for (const machine of [low, { ...low, diskKeptFree: { proposed: 10, set: null, holds: false } }]) {
       expect([queuedAhead(1, HEADLESS, machine), queueLabel(machine), stageDiskSays(CHAINED, machine)]).toEqual([1, "Waiting for the machine", null]);

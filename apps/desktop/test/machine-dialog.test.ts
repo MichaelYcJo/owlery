@@ -26,7 +26,7 @@ const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
-const DISK_KEPT_FREE_SAYS = "The default is 10 GB. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.";
+const DISK_KEPT_FREE_SAYS = "The default is 10 GB. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. Space that macOS can clear by itself does not count as free here, so macOS may show more as available. 0 holds nothing back.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
 /** A window's height, in points, under the Machine dialog's height with its seven limits, so the dialog scrolls. */
 const SHORT_HEIGHT = 560;
@@ -580,7 +580,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
       await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
     };
     await keep("30", "Waiting for disk space");
-    await says("Waiting for disk space", 'Waiting for disk space: 25 GB of the worktrees\' disk is free, and 30 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.');
+    await says("Waiting for disk space", 'Waiting for disk space: 25 GB of the worktrees\' disk is free, not counting what macOS can clear by itself, and 30 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.');
     await keep("5", "Waiting for the machine");
     await says("Waiting for the machine", "Waiting for the machine");
   });

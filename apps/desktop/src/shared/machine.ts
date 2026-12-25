@@ -76,9 +76,9 @@ export function usageHoldSays(): string {
   return `The default is ${String(USAGE_HOLD_DEFAULT)}%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.`;
 }
 
-/** The sentence under the row of the disk kept free: its default, what waits for it, and what counts with it. */
+/** The sentence under the row of the disk kept free: its default, what waits for it, what counts with it, and what the free disk leaves out. */
 export function diskKeptFreeSays(): string {
-  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. 0 holds nothing back.`;
+  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. Space that macOS can clear by itself does not count as free here, so macOS may show more as available. 0 holds nothing back.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */
@@ -171,9 +171,9 @@ export function freeWords(bytes: number): string {
   return `${String(Math.floor(bytes / 1e8) / 10)} GB`;
 }
 
-/** What the window says where the disk holds back a session a person waits on, the foot of a work item's view and the dialog "Open a release" alike: what is free, what is kept free, and the two ways on. `starts` names what starts then: a chain's stage, or a session of a release. */
+/** What the window says where the disk holds back a session a person waits on, the foot of a work item's view and the dialog "Open a release" alike: what is free, what that figure leaves out, what is kept free, and the two ways on. `starts` names what starts then: a chain's stage, or a session of a release. */
 export function diskHoldSays(freeBytes: number, keepFreeBytes: number, starts: "stage" | "session" = "stage"): string {
-  return `Waiting for disk space: ${freeWords(freeBytes)} of the worktrees' disk is free, and ${diskWords(keepFreeBytes)} is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the ${starts} starts with no other press.`;
+  return `Waiting for disk space: ${freeWords(freeBytes)} of the worktrees' disk is free, not counting what macOS can clear by itself, and ${diskWords(keepFreeBytes)} is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the ${starts} starts with no other press.`;
 }
 
 /** A number to one place, without a place that is 0. */

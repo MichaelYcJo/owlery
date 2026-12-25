@@ -10,6 +10,7 @@ Issue #1258: work items that run side by side could fill a Mac's disk through Ow
 ## What to know
 
 - On a Mac with less than 10 GB free, the next stage of each chain that runs an agent waits from this version's first start, until you free space or lower "Disk kept free".
+- Space that macOS can clear by itself does not count as free, so macOS may show more as available than Owlery does.
 - An agent that already runs is not stopped when the disk falls, and can still fill it. Panes you open, work items you create and heavy commands do not wait for the disk either.
 - The disk Owlery reads is the one your worktrees stand on. Where it cannot be read, nothing waits for it.
 - "Start now" on a chain that waits for a usage limit does not pass the disk: the stage then waits for disk space.
