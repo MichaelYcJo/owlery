@@ -112,6 +112,40 @@ function realLocation(path: string): string | null {
 }
 
 /**
+ * A part of a path as the rule compares it with a name. Unicode's
+ * default-ignorable code points are dropped, since HFS+ reads a `.git` with a
+ * zero-width non-joiner in it as `.git`. Then case is folded by upper case and
+ * then lower. On this Mac's APFS volume, which reads `.GIT` as `.git` and a
+ * long s (U+017F) as `s`, the fold gives one text for both, and a lower case
+ * alone keeps the long s, since it is lower case already (round 1 of #460,
+ * finding 1). The fold also reads a dotless i (U+0131) as `i`, which that
+ * volume keeps apart and git tracks, so a name such as `.g` U+0131 `t` reads
+ * as `.git` too (round 2 of #460, finding 1). Nothing else is folded: a port
+ * of the daemon to a system whose git reads another name as `.git`, such as
+ * NTFS's `.git.` or `git~1`, widens the fold here.
+ */
+export function foldedPart(part: string): string {
+  return part.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toUpperCase().toLowerCase();
+}
+
+/** The two readings of a path's text from the worktree: as the system reads it, a `..` after a link taken from where the link points, and with each `..` settled in the text first. */
+function readingsOf(text: string, worktree: string): string[] {
+  return [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)];
+}
+
+/**
+ * The places a call's path names, each from `folder`, a folder of the
+ * worktree: for the path as it is written and without the white space around
+ * it, which an agent may drop, the place its text settles to, and each place
+ * its readings really land in (`realLocation`), so a link is followed too. A
+ * place outside the folder opens with `..`.
+ */
+export function placesOf(path: string, worktree: string, folder: string): string[] {
+  const root = realLocation(folder);
+  return [path, path.trim()].flatMap((text) => [relative(folder, resolve(worktree, text)), ...readingsOf(text, worktree).map(realLocation).flatMap((real) => (root === null || real === null ? [] : [relative(root, real)]))]);
+}
+
+/**
  * Whether a path is inside `folder`, the worktree or a folder in it, by
  * where both really are. The folder need not stand yet, since a write makes
  * it, and it holds no write where a link on its path from the worktree leads
@@ -142,7 +176,7 @@ function insideFolder(path: string, worktree: string, folder: string): boolean {
   const root = realLocation(folder);
   if (root === null || root !== join(top, relative(worktree, folder))) return false;
   return [path, trimmed].every((text) =>
-    [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)].every((reading) => {
+    readingsOf(text, worktree).every((reading) => {
       const real = realLocation(reading);
       if (real === null) return false;
       const from = relative(root, real);
@@ -179,20 +213,9 @@ export function verdictOn(role: RoleStage, request: { action: PermissionAction; 
       // Each grant that writes has its own test of a part of a path inside its folder, and a later value of `RoleGrant.writes` that writes names its own here.
       // Under `frame`, a part whose name opens with `.git` is git's own: a `.git` makes git read the folder as a repository of its own, whose config runs a command for every git run there, outside the sandbox, and a `.gitignore` or a `.gitattributes` sets git's rules there, which can hide the frame's own files from its commit. A frame holds none of them.
       // Under `worktree`, a part named `.git` or `.gitattributes` is refused, and git's other files, `.gitignore`, `.gitmodules` and `.github/` among them, are files the work may change. A `.git` is read by git as a repository's own, whose config runs a command for every git run there, outside the sandbox, and git tracks no such path. A `.gitattributes` chooses which driver of the person's git config the daemon's git runs on a file, outside the sandbox, before any round reads it.
-      // Each reading of the path that `insideFolder` placed is read, by its text and by where it really lands, so a link inside the folder is followed too. Unicode's default-ignorable code points are dropped, since HFS+ reads a `.git` with a zero-width non-joiner in it as `.git`. Then case is folded by upper case and then lower. On this Mac's APFS volume, which reads `.GIT` as `.git` and a long s (U+017F) as `s`, the fold refuses both, and a lower case alone keeps the long s, since it is lower case already (round 1 of #460, finding 1). The fold also reads a dotless i (U+0131) as `i`, which that volume keeps apart and git tracks, so a name such as `.g` U+0131 `t` is refused too, and a crafter refused one names the step in its report (round 2 of #460, finding 1). Both grants' tests read the part after this one fold. Nothing else is folded: a port of the daemon to a system whose git reads another name as `.git`, such as NTFS's `.git.` or `git~1`, widens the test here.
+      // Each reading of the path that `insideFolder` placed is read (`placesOf`), and both grants' tests read each part after one fold (`foldedPart`). The fold refuses a name the volume keeps apart from `.git` too, and a crafter refused one names the step in its report.
       const refusedName = grant.writes === "frame" ? (name: string): boolean => name.startsWith(".git") : (name: string): boolean => name === ".git" || name === ".gitattributes";
-      const gitOwn = (from: string): boolean => from.split(sep).some((part) => refusedName(part.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toUpperCase().toLowerCase()));
-      const root = realLocation(writable);
-      const gits = [request.path, request.path.trim()].some((text) => {
-        const readings = [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)];
-        return (
-          gitOwn(relative(writable, resolve(worktree, text))) ||
-          readings.some((reading) => {
-            const real = realLocation(reading);
-            return root !== null && real !== null && gitOwn(relative(root, real));
-          })
-        );
-      });
+      const gits = placesOf(request.path, worktree, writable).some((place) => place.split(sep).some((part) => refusedName(foldedPart(part))));
       if (gits)
         return grant.writes === "frame"
           ? refuse("outside-frame", `Owlery lets the ${role.role} write no file of git's in the frame/ folder of the work item's directory, ${writable}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${request.path} holds one.`, "the write")

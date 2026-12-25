@@ -1,0 +1,240 @@
+// layer: process
+// The files of a worktree that another program runs without being asked to run
+// the repository's code (`src/daemon/run-files.ts`, #469): which paths are of
+// the class, which of them a file tool's call names, what differs between a
+// read before a stage and one after it, and the decision that names it. The
+// stage that takes the two reads is `chain-run-files.test.ts`'s, and the
+// grant's rule, whose readings of a path the call's names share, is
+// `role-grants.test.ts`'s. Each case that reads a worktree runs git in a
+// temporary repository.
+import { appendFileSync, chmodSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall } from "../src/daemon/run-files";
+import { git } from "./repositories";
+import { cleanups, repository } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** Writes each file under the folder, its folders made first. */
+function writes(folder: string, files: Record<string, string>): void {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+}
+
+/** Commits everything the folder holds. */
+function commits(folder: string, message = "keep the files"): void {
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "-m", message);
+}
+
+/** What the module names of a stage that does `stage` in a repository that held `stood`, each file committed, after `before` changed it with no commit. */
+async function staged(stood: Record<string, string>, before: (repo: string) => void, stage: (repo: string) => void): Promise<RunEdit[]> {
+  const { repo } = repository();
+  writes(repo, stood);
+  commits(repo);
+  before(repo);
+  const read = await readRunFiles(repo);
+  stage(repo);
+  return runFileEdits(repo, read, await readRunFiles(repo, read.files.keys()));
+}
+
+const nothing = (): void => {};
+const short = (edits: readonly RunEdit[]): string[] => edits.map(({ path, is, carried }) => `${path} ${is} ${carried}`);
+
+describe("which paths are of the class (#469, H1)", () => {
+  it("takes a path one of whose parts is a name of the class, a folder's or a file's, at the top or nested, in any letter case and with a code point that draws nothing in it, and no other (N3, N4)", () => {
+    expect(RUN_NAMES.filter((name) => !isRunFile(name) || !isRunFile(`packages/x/${name}/file`))).toEqual([]);
+    expect([".VSCODE/tasks.json", ".Mcp.JSON", ".vs‌code/tasks.json", ".bſHrc".replace("ſ", "aſ")].filter((path) => !isRunFile(path))).toEqual([]);
+    expect(["package.json", ".husky/pre-commit", ".github/workflows/check.yml", "CLAUDE.md", ".envrc", "src/.vscode.ts", "vscode/tasks.json", ".claude.json"].filter(isRunFile)).toEqual([]);
+  });
+});
+
+describe("the files of the class a file tool's call names (#469, L2)", () => {
+  it("names the path from the worktree's top by its text and by where it lands, once for one file: an absolute path, one with white space around it, one whose `..` its text settles, one through a link to a folder of the class and one through a link of the class", () => {
+    const { repo } = repository();
+    writes(repo, { ".vscode/settings.json": "{}\n", "tools/servers.json": "{}\n", "src/a.ts": "a\n" });
+    symlinkSync(".vscode", join(repo, "editor"));
+    symlinkSync("tools", join(repo, ".claude"));
+    const named = (path: string): string[] => runFilesOfCall(path, repo);
+    expect([named(".vscode/tasks.json"), named(join(repo, ".vscode/tasks.json")), named("src/../.vscode/tasks.json"), named("editor/tasks.json")]).toEqual(Array.from({ length: 4 }, () => [".vscode/tasks.json"]));
+    expect(named(" .mcp.json")).toEqual([".mcp.json"]);
+    expect(named(".claude/servers.json")).toEqual([".claude/servers.json"]);
+    // The volume may read the two spellings as one file, which is then named once.
+    expect(named(".VSCODE/tasks.json")).toEqual([".VSCODE/tasks.json"]);
+    expect([named("src/a.ts"), named("package.json"), named("../.vscode/tasks.json"), named(join(dirname(repo), ".claude", "settings.json"))]).toEqual([[], [], [], []]);
+  });
+});
+
+describe("what a stage did to the files of the class (#469)", () => {
+  it("names a file made, changed or removed, nested and in another letter case too, in the order of the paths, with whether a commit made since changes it (N1, N3, N4, M1)", async () => {
+    const edits = await staged({ ".mcp.json": "{}\n", ".zshrc": "a\n", ".idea/run.xml": "run\n", "src/a.ts": "a\n" }, nothing, (repo) => {
+      writes(repo, { "packages/x/.claude/settings.json": "{}\n", ".VSCODE/tasks.json": "{}\n", "src/a.ts": "b\n", ".mcp.json": '{"a": 1}\n' });
+      commits(repo);
+      rmSync(join(repo, ".zshrc"));
+      writes(repo, { ".idea/run.xml": "run it\n" });
+    });
+    expect(short(edits)).toEqual([".VSCODE/tasks.json made commit", ".idea/run.xml changed none", ".mcp.json changed commit", ".zshrc removed none", "packages/x/.claude/settings.json made commit"]);
+  });
+
+  it("names nothing where the stage left each file as it found it: the person's own, committed or not, one git ignores, one another program made before the stage, one written with the bytes it had, one changed and put back, and an empty folder made below a name of the class (N9)", async () => {
+    const edits = await staged(
+      { ".gitignore": ".claude/settings.local.json\n", ".vscode/settings.json": "{}\n", ".idea/run.xml": "run\n" },
+      (repo) => writes(repo, { ".vscode/settings.json": '{"mine": true}\n', ".claude/settings.local.json": "{}\n", ".mcp.json": "{}\n" }),
+      (repo) => {
+        writes(repo, { ".mcp.json": "{}\n", "src/part.ts": "part\n", ".idea/run.xml": "other\n" });
+        writes(repo, { ".idea/run.xml": "run\n" });
+        mkdirSync(join(repo, ".claude", ".cc-writes"));
+        git(repo, "add", "src/part.ts");
+        git(repo, "commit", "--quiet", "-m", "build the part");
+      },
+    );
+    expect(edits).toEqual([]);
+  });
+
+  it("names a link the stage makes under a name of the class, and a file or a folder's file that a link of the class leads to by its path there, where the stage changes its bytes alone (N5, N6)", async () => {
+    expect(short(await staged({ "servers.json": "{}\n" }, nothing, (repo) => symlinkSync("servers.json", join(repo, ".mcp.json"))))).toEqual([".mcp.json made none"]);
+    const linked = await staged(
+      { "conf/servers.json": "{}\n", "conf/editor/tasks.json": "{}\n", "conf/editor/kept.json": "{}\n" },
+      (repo) => {
+        symlinkSync("conf/servers.json", join(repo, ".mcp.json"));
+        symlinkSync("conf/editor", join(repo, ".vscode"));
+        commits(repo);
+      },
+      (repo) => {
+        writes(repo, { "conf/servers.json": '{"a": 1}\n' });
+        commits(repo);
+        writes(repo, { "conf/editor/tasks.json": '{"b": 1}\n' });
+      },
+    );
+    expect(short(linked)).toEqual([".mcp.json changed commit", ".vscode/tasks.json changed none"]);
+  });
+
+  it("reads a link by its text alone where it leads outside the worktree, to nothing or to a folder that holds it, and ends on links that lead to each other's folders", async () => {
+    const { base, repo } = repository();
+    writes(base, { "outside/tasks.json": "{}\n" });
+    writes(repo, { ".claude/a.json": "{}\n", "shared/b.json": "{}\n" });
+    for (const [text, path] of [[join(base, "outside"), ".vscode"], ["nowhere", ".zshrc"], ["..", ".claude/top"], ["../shared", ".claude/shared"], ["../.claude", "shared/back"]] as const) symlinkSync(text, join(repo, path));
+    const before = await readRunFiles(repo);
+    expect([...before.files.keys()].sort()).toEqual([".claude/a.json", ".claude/shared", ".claude/shared/b.json", ".claude/shared/back", ".claude/top", ".vscode", ".zshrc"]);
+    writes(base, { "outside/tasks.json": "moved\n" });
+    expect(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys()))).toEqual([]);
+  });
+
+  it("names a file moved to a name of the class as made, each file of a folder of the class moved away as removed, and does not say where a file stands that git cannot say it of (N7)", async () => {
+    const edits = await staged({ "tasks.json": "{}\n", ".idea/a.xml": "a\n", ".idea/b/c.xml": "c\n" }, nothing, (repo) => {
+      mkdirSync(join(repo, ".vscode"));
+      renameSync(join(repo, "tasks.json"), join(repo, ".vscode", "tasks.json"));
+      renameSync(join(repo, ".idea"), join(repo, "idea"));
+    });
+    expect(short(edits)).toEqual([".idea/a.xml removed none", ".idea/b/c.xml removed none", ".vscode/tasks.json made none"]);
+    // `.idea/a.xml` stands below a link after the stage, where git says of no path whether it is ignored.
+    const beyond = await staged({ "other/keep.xml": "k\n" }, (repo) => writes(repo, { ".idea/a.xml": "a\n" }), (repo) => {
+      rmSync(join(repo, ".idea"), { recursive: true });
+      symlinkSync("other", join(repo, ".idea"));
+    });
+    expect(short(beyond)).toEqual([".idea made none", ".idea/a.xml removed unsaid", ".idea/keep.xml made none"]);
+  });
+
+  it("names a file below a folder of the class that git ignores whole, wherever it stands, and none below a folder git ignores whole under another name (N8)", async () => {
+    const edits = await staged({ ".gitignore": ".vscode/\nnode_modules/\n.mcp.json\n" }, nothing, (repo) => writes(repo, { ".vscode/deep/tasks.json": "{}\n", "web/.vscode/tasks.json": "{}\n", ".mcp.json": "{}\n", "node_modules/pkg/.vscode/tasks.json": "{}\n" }));
+    expect(short(edits)).toEqual([".mcp.json made ignored", ".vscode/deep/tasks.json made ignored", "web/.vscode/tasks.json made ignored"]);
+  });
+
+  it("says of a file git tracks though a rule ignores it that no commit made since changes it, and not that no commit carries it", async () => {
+    const edits = await staged({ ".mcp.json": "{}\n", ".gitignore": "" }, (repo) => appendFileSync(join(repo, ".gitignore"), ".mcp.json\n"), (repo) => writes(repo, { ".mcp.json": "changed\n" }));
+    expect(short(edits)).toEqual([".mcp.json changed none"]);
+  });
+
+  it("names a file a commit alone changes, whose worktree copy kept its bytes, as committed, also one that a commit gives and the worktree never held, and none whose commit a later one took back (M2)", async () => {
+    const edits = await staged({ ".zshrc": "a\n", ".idea/run.xml": "run\n" }, (repo) => writes(repo, { ".mcp.json": "{}\n" }), (repo) => {
+      git(repo, "add", ".mcp.json");
+      git(repo, "commit", "--quiet", "-m", "keep the servers");
+      writes(repo, { ".zshrc": "b\n", ".vscode/tasks.json": "{}\n", ".idea/run.xml": "other\n" });
+      commits(repo, "change them");
+      git(repo, "rm", "--quiet", "--cached", ".vscode/tasks.json");
+      git(repo, "checkout", "--quiet", "HEAD~1", "--", ".idea/run.xml");
+      git(repo, "commit", "--quiet", "-m", "take two back");
+      writes(repo, { ".zshrc": "a\n" });
+      rmSync(join(repo, ".vscode"), { recursive: true });
+    });
+    expect(short(edits)).toEqual([".mcp.json committed commit", ".zshrc committed commit"]);
+  });
+
+  it("names none of the files a merge under way before the stage brought from its other side, once the stage concludes it, and the one whose conflict it resolved", async () => {
+    const { repo } = repository();
+    writes(repo, { ".zshrc": "a\n" });
+    commits(repo);
+    git(repo, "checkout", "--quiet", "-b", "work");
+    writes(repo, { ".zshrc": "ours\n" });
+    commits(repo, "ours");
+    git(repo, "checkout", "--quiet", "main");
+    writes(repo, { ".zshrc": "theirs\n", ".vscode/tasks.json": "{}\n" });
+    commits(repo, "theirs");
+    git(repo, "checkout", "--quiet", "work");
+    expect(() => git(repo, "merge", "--quiet", "main")).toThrow();
+    const before = await readRunFiles(repo);
+    writes(repo, { ".zshrc": "ours and theirs\n" });
+    commits(repo, "merge");
+    expect(short(await runFileEdits(repo, before, await readRunFiles(repo, before.files.keys())))).toEqual([".zshrc changed commit"]);
+  });
+
+  it("names a folder of the class that the stage makes a repository of its own as changed and its files as none, and still reads a file of an earlier read whose folder the stage made one", async () => {
+    const made = await staged({ "src/a.ts": "a\n" }, (repo) => writes(repo, { ".claude/settings.json": "{}\n", "web/.vscode/tasks.json": "{}\n" }), (repo) => {
+      git(join(repo, ".claude"), "init", "--quiet");
+      git(join(repo, "web"), "init", "--quiet");
+      writes(repo, { "web/.vscode/tasks.json": "changed\n" });
+    });
+    expect(made.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude changed", "web/.vscode/tasks.json changed"]);
+    const opened = await staged({ "src/a.ts": "a\n" }, (repo) => {
+      writes(repo, { ".claude/settings.json": "{}\n" });
+      git(join(repo, ".claude"), "init", "--quiet");
+    }, (repo) => rmSync(join(repo, ".claude", ".git"), { recursive: true }));
+    expect(opened.map(({ path, is }) => `${path} ${is}`)).toEqual([".claude changed"]);
+  });
+
+  it("holds a file whose bytes cannot be read as itself, so one the stage closes is changed and one closed before is none, and throws git's words where git lists nothing and its own past the bound", async () => {
+    const edits = await staged({ ".zshrc": "a\n", ".profile": "p\n" }, (repo) => chmodSync(join(repo, ".profile"), 0), (repo) => chmodSync(join(repo, ".zshrc"), 0));
+    expect(edits.map(({ path, is }) => `${path} ${is}`)).toEqual([".zshrc changed"]);
+    const { repo } = repository();
+    writes(repo, { ".vscode/a": "12345\n", ".vscode/b": "12345\n" });
+    await expect(readRunFiles(repo, [], { entries: 1, bytes: 100 })).rejects.toThrow("holds more such files than Owlery reads");
+    await expect(readRunFiles(repo, [], { entries: 9, bytes: 7 })).rejects.toThrow("holds more such files than Owlery reads");
+    writeFileSync(join(repo, ".git", "index"), "no index\n");
+    await expect(readRunFiles(repo)).rejects.toThrow(/index/u);
+  });
+});
+
+describe("the decision that names them (#469, H2)", () => {
+  const decided = (edits: RunEdit[]): string | undefined => runFilesDecision({ edits }, "build", 1, "owlery")?.decided;
+
+  it("names the stage, each file with what became of it since the read before the stage and where it stands, is heavy, and says on its grounds that the reads name no writer", () => {
+    expect(runFilesDecision({ edits: [{ path: ".mcp.json", is: "made", carried: "none" }] }, "fix-pass", 2, "owlery")).toEqual({
+      kind: "local",
+      decided: "The fix pass of round 2 ended with `.mcp.json` made since Owlery read the worktree before it; no commit made since then changes it.",
+      grounds: RUN_GROUNDS,
+      heavy: RUN_HEAVY,
+      by: "owlery",
+    });
+    expect(RUN_GROUNDS).toContain("do not say who wrote a file: the stage, the person or another program");
+    expect(
+      decided([
+        { path: ".claude/a", is: "changed", carried: "ignored" },
+        { path: ".claude/b", is: "made", carried: "ignored" },
+        { path: ".idea/a", is: "removed", carried: "unsaid" },
+        { path: ".mcp.json", is: "committed", carried: "commit" },
+      ]),
+    ).toBe("The build of phase 1 ended with `.claude/a` changed, `.claude/b` made, `.idea/a` removed and `.mcp.json` committed since Owlery read the worktree before it; the commits made since then change `.mcp.json`; git ignores `.claude/a` and `.claude/b`, so no commit carries them.");
+    // A path that would close the line and open another reads as one string.
+    expect(decided([{ path: ".claude/x\nheavy: no", is: "made", carried: "ignored" }])).toBe('The build of phase 1 ended with `".claude/x\\nheavy: no"` made since Owlery read the worktree before it; git ignores it, so no commit carries it.');
+  });
+
+  it("is none where nothing differs and where nothing was to be read, and says which read failed, with why, where one did (M5)", () => {
+    expect([runFilesDecision({ edits: [] }, "build", 1, "owlery"), runFilesDecision(null, "build", 1, "owlery")]).toEqual([null, null]);
+    expect(runFilesDecision({ unread: "before", why: "fatal: index file corrupt." }, "build", 1, "owlery")).toMatchObject({ kind: "local", heavy: RUN_HEAVY, decided: "The build of phase 1 ended, and Owlery names no edit of a file that another program runs, since its read of those files before the stage failed: fatal: index file corrupt." });
+  });
+});
