@@ -34,7 +34,7 @@ block, in the keys of the closing memo's form
 out a row whose `answerer:` opens with `the broad run` or `the broad gate`:
 `chain_check.py#broad_gate`, or the check on GitHub that `Test runner` names,
 answers that one itself, and a notice of it would stand on nearly every pull
-request.
+request. `issue_line` finds the line a notice on the rows stands at.
 
 When the three are read is `chain_check.py#first_part`'s.
 
@@ -55,6 +55,7 @@ _REFERENCE = r"(?:[Cc]loses|[Pp]art of) #[1-9][0-9]*"
 _BETWEEN = r"[ \t.,]+(?:and[ \t.,]+)?"
 ISSUES = re.compile(rf"{_REFERENCE}(?:{_BETWEEN}{_REFERENCE})*\.?")
 CLOSES = re.compile(r"[Cc]loses #")
+PART_OF = re.compile(r"[Pp]art of #")
 QUOTE = re.compile(r'- ".+" \(`[^`]+`.*\)')
 ATTRIBUTIONS = re.compile(
     r"[\W_]*(?:"
@@ -130,11 +131,11 @@ def outside(text, routing):
     ]
 
 
-def closes(text):
+def issue_line(text, reference):
     """The 1-based number of the first line of TEXT, a `pr.md`, that is a line
-    of issues and holds a `Closes`, or None."""
+    of issues and holds REFERENCE, `CLOSES` or `PART_OF`, or None."""
     for number, line in enumerate(blocks.gfm_lines(text), 1):
-        if ISSUES.fullmatch(line.rstrip()) and CLOSES.search(line):
+        if ISSUES.fullmatch(line.rstrip()) and reference.search(line):
             return number
     return None
 

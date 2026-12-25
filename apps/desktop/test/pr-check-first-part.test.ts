@@ -37,6 +37,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+/** What the notice of a `Part of` says where the memo holds no open row. */
+const NO_OPEN_ROW = "no open row of `gaps.md`, the broad gate's own aside, stands beside this `Part of`.";
+
 /** The files of the work item that follow the verdict, so that the inspection stands. */
 const CLOSING = ["pr.md", "inspection.md"];
 
@@ -124,7 +127,8 @@ describe("the lines of a `pr.md` the AgenticSeal plugin wrote", () => {
       "https://claude.ai/code/session_1",
     ];
     const ran = checked(made, { "pr.md": lines.join("\n"), "frame/plan.md": plan(ROW), "gaps.md": memo(closedRow(1)) });
-    expect(ran.output).not.toContain("pr.md");
+    // The memo holds no open row, so the first `Part of` has its notice (P4).
+    expect(ran.said("pr.md")).toEqual([expect.stringContaining(`pr.md:3  ${NO_OPEN_ROW}`)]);
     expect(ran.exit, ran.output).toBe(0);
   });
 });
@@ -151,8 +155,8 @@ describe("the reason for the title's prefix in the plan", () => {
   });
 });
 
-describe("the open rows of the closing memo beside a `Closes`", () => {
-  it("names each open row but the broad gate's own by its number, its item and its answerer at the first `Closes` line and refuses nothing, and names none beside a `Part of` alone (P4)", async () => {
+describe("the open rows of the closing memo beside a `Closes` or a `Part of`", () => {
+  it("names each open row but the broad gate's own by its number, its item and its answerer at the first `Closes` line and refuses nothing, and says nothing beside a `Part of` alone (P4)", async () => {
     const made = await underThePlugin.copy(cleanups);
     const files = { "frame/plan.md": plan(ROW), "gaps.md": memo(openRow(1, "a run of the app", "before the preflight: the orchestrator"), closedRow(2), openRow(4, "a run on Windows", "the person"), openRow(5, "the whole suite", "the broad run: the machine's"), openRow(6, "the whole suite", "the broad gate")) };
     const ran = checked(made, { ...files, "pr.md": "Part of #3.\n\nPart of #4, closes #1.\nCloses #2.\n" });
@@ -164,6 +168,23 @@ describe("the open rows of the closing memo beside a `Closes`", () => {
     const part = checked(made, { "pr.md": "Part of #3.\n" });
     expect(part.said("pr.md")).toEqual([]);
     expect(part.exit, part.output).toBe(0);
+  });
+
+  it("says at the first `Part of` line that no such row stands, where the memo holds none, closed rows and the broad gate's own alone, or stands nowhere, beside a `Closes` too, names there what of the memo does not read, and refuses nothing (P4)", async () => {
+    const made = await underThePlugin.copy(cleanups);
+    const files = { "frame/plan.md": plan(ROW), "pr.md": "Closes #1.\n\nPart of #3.\nPart of #4.\n" };
+    const without = checked(made, files);
+    const none = [[closedRow(1)], [openRow(1, "the whole suite", "the broad run: the machine's")], [["unverified: none", "grounds: every run was taken"]]].map((blocks) => checked(made, { ...files, "gaps.md": memo(...blocks) }));
+    for (const ran of [without, ...none]) {
+      expect(ran.said("pr.md")).toEqual([expect.stringContaining(`pr.md:3  ${NO_OPEN_ROW}`)]);
+      expect(ran.exit, ran.output).toBe(0);
+    }
+    const old = checked(made, { "gaps.md": "# Closing memo: 1-x\n", "pr.md": "Part of #3.\n" });
+    expect(old.said("pr.md")).toEqual([expect.stringContaining("pr.md:1  not read: `gaps.md`, so an open row of it beside this `Part of` may be missing here: it holds no block")]);
+    expect(old.exit, old.output).toBe(0);
+    // Beside a `Closes` too, what does not read is named once, and a row that reads supports the `Part of`.
+    expect(checked(made, { "pr.md": files["pr.md"] }).said("pr.md")).toEqual([expect.stringContaining("pr.md:1  not read: `gaps.md`, so an open row of it beside this `Closes`")]);
+    expect(checked(made, { "pr.md": "Part of #3.\n", "gaps.md": memo(["unverified: 1", "item: x", "state: open"], openRow(2, "a run", "the person")) }).said("pr.md")).toEqual([]);
   });
 
   it("names what of the memo does not read, beside the open rows that do, and refuses nothing for it (P4)", async () => {

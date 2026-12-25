@@ -154,10 +154,12 @@ not judged (`carried_by`). The arms are eleven:
                 (`lib/first_part.py`), `frame/plan.md`, where git carries one,
                 holds a row under `## Judgments of the run` whose `Judgment`
                 cell opens with `Which prefix the pull request's title takes`,
-                and beside a `Closes` line each open row of `gaps.md` but one
-                the broad gate's run answers, and what of that memo does not
-                read, is a notice at that line and refuses nothing
-                (`first_part`)
+                and the open rows of `gaps.md`, but one the broad gate's run
+                answers, are read against its issues: beside a `Closes` line
+                each such row, and what of that memo does not read, is a notice
+                at that line, and beside a `Part of` line one notice says that
+                no such row stands, or what does not read where none is found;
+                none of them refuses anything (`first_part`)
   body          where the event payload holds `pull_request.body` with one
                 inspection section, the lines between one
                 `<!-- owlery:inspection -->` line and one
@@ -2785,9 +2787,14 @@ OPEN_ROW = (
     "(who answers: {answerer}). Whether it keeps the issue open is a judgment, "
     "and the check refuses nothing for it"
 )
+NO_OPEN_ROW = (
+    f"no open row of `{MEMO_FILE}`, the broad gate's own aside, stands beside this "
+    "`Part of`. Whether something else keeps the issue open is a judgment, and "
+    "the check refuses nothing for it"
+)
 MEMO_UNREAD = (
     f"not read: `{MEMO_FILE}`{{where}}, so an open row of it beside this "
-    "`Closes` may be missing here: {why}"
+    "`{beside}` may be missing here: {why}"
 )
 
 
@@ -2809,18 +2816,32 @@ def first_part(root, item, routing):
     plan = read_record(root, f"{item}/{PLAN_FILE}")
     if plan is not None and not FIRST_PART.prefix_row(plan):
         problems.append((f"{item}/{PLAN_FILE}", 0, NO_PREFIX_ROW))
-    at = FIRST_PART.closes(text)
-    memo = read_record(root, f"{item}/{MEMO_FILE}") if at is not None else None
-    if memo is None:
-        return problems, []
-    rows, unread = FIRST_PART.open_rows(memo)
-    notices = [
-        (rel, at, OPEN_ROW.format(number=number, item=what, answerer=who))
-        for number, what, who in rows
-    ] + [
-        (rel, at, MEMO_UNREAD.format(where=f" line {line}" if line else "", why=why))
-        for line, why in unread
-    ]
+    closes = FIRST_PART.issue_line(text, FIRST_PART.CLOSES)
+    part = FIRST_PART.issue_line(text, FIRST_PART.PART_OF)
+    memo = read_record(root, f"{item}/{MEMO_FILE}")
+    rows, unread = FIRST_PART.open_rows(memo) if memo is not None else ([], [])
+    notices = []
+    if closes is not None:
+        notices += [
+            (rel, closes, OPEN_ROW.format(number=number, item=what, answerer=who))
+            for number, what, who in rows
+        ]
+    # What does not read is named once, beside a `Closes` where one stands, and
+    # beside a `Part of` alone only where no row that reads supports it.
+    if closes is not None or (part is not None and not rows):
+        at, beside = (closes, "Closes") if closes is not None else (part, "Part of")
+        notices += [
+            (
+                rel,
+                at,
+                MEMO_UNREAD.format(
+                    where=f" line {line}" if line else "", beside=beside, why=why
+                ),
+            )
+            for line, why in unread
+        ]
+    if part is not None and not rows and not unread:
+        notices.append((rel, part, NO_OPEN_ROW))
     return problems, notices
 
 
