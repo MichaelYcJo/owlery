@@ -36,6 +36,12 @@ A builder who reads the block takes a gone base for a build, which is the defect
  * built where none does. The batches of the person's line comments in
 ```
 
+```aicd
+verdict: deferred the orchestrator's report
+answer: a comment alone says it, no person who uses the app meets it, and a chain of findings stands at its third, so this pass fixes the open `must` findings alone. The code and both editions of the policy say what holds
+location: `apps/desktop/src/daemon/chain/standing.ts:301`
+```
+
 ## Confirmations
 
 ```aicd
