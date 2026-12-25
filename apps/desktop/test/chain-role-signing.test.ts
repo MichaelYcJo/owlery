@@ -119,7 +119,7 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     let before = false;
     const crafter: CrafterWork = async (cwd, prompt) => {
       ran += 1;
-      if (ran > 1) before = tells(cwd, FAILED);
+      if (ran > 1) before = under(cwd, FAILED).length === 1 && tells(cwd, FAILED);
       if (ran > 1) return givenFix(prompt).open.map((finding) => closesBlock(finding, "rejected")).join("\n");
       asRole(() => fixes(cwd, prompt));
       made();

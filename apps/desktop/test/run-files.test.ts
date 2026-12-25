@@ -89,7 +89,7 @@ describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, 
     const { base } = repository();
     for (const read of [{ files, env }, { files, env: null }, { files: null, env }]) {
       keepRunFiles(base, of, read);
-      expect(keptRunFiles(base, of)).toEqual({ is: "read", ...read });
+      expect(keptRunFiles(base, of)).toEqual({ is: "read", ...read, ended: null });
     }
     // An earlier build reads a file with none of its own fields as none.
     expect(Object.keys(JSON.parse(readFileSync(join(base, "run-files", "7.json"), "utf8")) as object)).toEqual(["form", "createdAt", "worktree", "env"]);
@@ -107,7 +107,7 @@ describe("the reads kept for a stage the daemon's end may cut (#469, M8; #2031, 
     const { env: held, names, ...earlier } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     expect([held, names]).toEqual([{ head: "a".repeat(40), hashes: [["api/.env", "c".repeat(64)]] }, [...RUN_NAMES]]);
     writeFileSync(file, JSON.stringify(earlier));
-    expect(keptRunFiles(base, of)).toEqual({ is: "read", files: { ...files, names: OF_0_20_0 }, env: null });
+    expect(keptRunFiles(base, of)).toEqual({ is: "read", files: { ...files, names: OF_0_20_0 }, env: null, ended: null });
     for (const wrong of [{ form: 2 }, { names: null }, { names: [1] }, { head: null }, { head: undefined }, { merging: 1 }, { files: {} }, { files: [[".mcp.json", { is: "x" }]] }, { files: [[".mcp.json", { is: "x", at: [1] }]] }, { staged: undefined }, { staged: [[".zshrc", 1]] }, { env: null }, { env: { head: "a" } }, { env: { head: "a", hashes: [["a"]] } }, { head: undefined, merging: undefined, files: undefined, staged: undefined }]) {
       writeFileSync(file, JSON.stringify({ ...earlier, ...wrong }));
       expect(keptRunFiles(base, of), JSON.stringify(wrong)).toEqual({ is: "unread" });
