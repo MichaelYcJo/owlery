@@ -144,12 +144,12 @@ describe("the reason for the title's prefix in the plan", () => {
 });
 
 describe("the open rows of the closing memo beside a `Closes`", () => {
-  it("names each open row by its number, its item and its answerer at the first `Closes` line and refuses nothing, and names none beside a `Part of` alone (P4)", async () => {
+  it("names each open row but the broad gate's own by its number, its item and its answerer at the first `Closes` line and refuses nothing, and names none beside a `Part of` alone (P4)", async () => {
     const made = await underThePlugin.copy(cleanups);
-    const files = { "frame/plan.md": plan(ROW), "gaps.md": memo(openRow(1, "the whole suite", "the broad run"), closedRow(2), openRow(4, "a run on Windows", "the person")) };
+    const files = { "frame/plan.md": plan(ROW), "gaps.md": memo(openRow(1, "a run of the app", "before the preflight: the orchestrator"), closedRow(2), openRow(4, "a run on Windows", "the person"), openRow(5, "the whole suite", "the broad run: the machine's"), openRow(6, "the whole suite", "the broad gate")) };
     const ran = checked(made, { ...files, "pr.md": "Part of #3.\n\nPart of #4, closes #1.\nCloses #2.\n" });
     expect(ran.said("pr.md")).toEqual([
-      expect.stringMatching(/pr\.md:3 {2}row 1 of `gaps\.md` is open beside this `Closes`: the whole suite \(who answers: the broad run\)\./u),
+      expect.stringMatching(/pr\.md:3 {2}row 1 of `gaps\.md` is open beside this `Closes`: a run of the app \(who answers: before the preflight: the orchestrator\)\./u),
       expect.stringMatching(/pr\.md:3 {2}row 4 of `gaps\.md` is open beside this `Closes`: a run on Windows \(who answers: the person\)\./u),
     ]);
     expect(ran.exit, ran.output).toBe(0);

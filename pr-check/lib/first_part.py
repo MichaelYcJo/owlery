@@ -29,7 +29,11 @@ record its path names is not read here.
 `Judgment` cell opens with `PREFIX_OPEN`, which AgenticSeal quotes in the
 body. `open_rows` reads the rows of `gaps.md` that are open, each an `aicd`
 block, in the keys of the closing memo's form
-(`apps/desktop/src/daemon/closing-memo.ts` is the daemon's reader).
+(`apps/desktop/src/daemon/closing-memo.ts` is the daemon's reader). It leaves
+out a row whose `answerer:` opens with the broad gate's run (`BROAD_RUN`):
+`chain_check.py#broad_gate`, or the check on GitHub that `Test runner` names,
+answers that one itself, and a notice of it would stand on nearly every pull
+request.
 
 When the three are read is `chain_check.py#first_part`'s.
 
@@ -83,6 +87,7 @@ STATE = "state:"
 CLOSURE = "closure:"
 GROUNDS = "grounds:"
 OPEN = "open"
+BROAD_RUN = re.compile(r"the broad (?:run|gate)\b")
 NOTHING = "none"
 _TEXT = fields.Spec(r"\S.*", fields.AT_MOST_ONE, "it takes text")
 MEMO_BLOCK = fields.Kind(
@@ -157,7 +162,8 @@ def prefix_row(plan):
 
 def open_rows(memo):
     """`(rows, unread)` of MEMO, the text of a `gaps.md`: `(number, item,
-    answerer)` of each open row that reads, in order, and `(line, why)` for
+    answerer)` of each open row that reads and that the broad gate's run does
+    not answer, in order, and `(line, why)` for
     each thing of the memo that does not read, a memo with no block among
     them at line 0."""
     found = fields.read(memo, (MEMO_BLOCK,))
@@ -173,6 +179,6 @@ def open_rows(memo):
         lacks = next((k for k in (ITEM, ANSWERER, STATE) if k not in said), None)
         if lacks is not None:
             unread.append((block.line, LACKS.format(number=number, key=lacks)))
-        elif said[STATE] == OPEN:
+        elif said[STATE] == OPEN and not BROAD_RUN.match(said[ANSWERER]):
             rows.append((number, said[ITEM], said[ANSWERER]))
     return rows, sorted(unread)

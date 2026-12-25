@@ -14,7 +14,7 @@ Of a design's `## Rule changes` the check reads the operations of the role bundl
 
 - It refuses each line that is none of the form's, which the refusal lists. It reads a quote's form and does not look for the quoted words in the record the quote names.
 - It refuses a `frame/plan.md` with no row under *Judgments of the run* whose `Judgment` cell opens with `Which prefix the pull request's title takes`. A work item with no `frame/plan.md` is refused nothing for the row.
-- It prints each open row of `gaps.md` as a notice at the first `Closes` line, and says there what of that memo it could not read. Neither refuses anything.
+- It prints each open row of `gaps.md` as a notice at the first `Closes` line, but one that the broad gate's run answers, since the check holds that run itself or leaves it to the check `Test runner` names, and says there what of that memo it could not read. Neither refuses anything.
 
 ## Where the files come from
 

@@ -52,7 +52,7 @@ Each refusal below stands on its record and its line, as every refusal of the ch
 | P1 a line outside the form | Given a work item H2 has the check read, whose `pr.md` holds a line that is none of H2's, when the check runs, then it refuses each such line, naming the file, the line and the lines the form takes, and says to take the line out | a case with a sentence alone, a sentence after `Closes #1.` on one line, a heading and a table |
 | P2 the form passes | Given a `pr.md` that holds each kind of line H2 names, then nothing is refused for it | a case |
 | P3 no prefix row | Given a work item H2 has the check read, whose `frame/plan.md` holds no row under *Judgments of the run* whose `Judgment` cell opens with `Which prefix the pull request's title takes`, whatever follows, then the check refuses it at that file and says to write the row and to have the branch inspected again. With no `frame/plan.md` it refuses nothing for the row | a case for each, and a row in the words releases before 0.53.0 wrote |
-| P4 an open row beside a `Closes` | Given a `pr.md` with a `Closes` line and a `gaps.md` with open rows, then the check names each open row by its number, its item and its answerer as a notice at the `Closes` line, and refuses nothing for it. A `Part of` alone gives no notice. A memo that does not read is named as not read | a case for each |
+| P4 an open row beside a `Closes` | Given a `pr.md` with a `Closes` line and a `gaps.md` with open rows, then the check names each open row by its number, its item and its answerer as a notice at the `Closes` line, and refuses nothing for it. It names no row whose answerer opens with `the broad run` or `the broad gate`: the check's own arm refuses a pull request where that run does not stand, or the check `Test runner` names runs it, and the notice would stand on nearly every pull request. A `Part of` alone gives no notice. A memo that does not read is named as not read | a case for each |
 | P5 a person's `pr.md` | Given a work item whose newest verdict block holds a `rules:` line, which Owlery's daemon wrote, and a `pr.md` of any text, then the check reads neither P1, P3 nor P4 | a case |
 | P6 no verdict yet | Given no verdict block that reads, then the check reads none of P1, P3 and P4, since the plugin writes `pr.md` after the verdict and the missing verdict is refused itself | a row of P5's case |
 | P7 what the plugin writes today | Given the `pr.md` and the `frame/plan.md` of a work item merged under release 0.69.2, then P1 and P3 refuse nothing | the crafter's run over this repository's history |
@@ -83,12 +83,12 @@ The work changes no flow a user follows. A person who opens a refused check read
 - add
   file: docs/aicd.md
   section: A work item's directory
-  to: **A `pr.md` that a run under the AgenticSeal plugin wrote holds the lines of the plugin's form alone, and the pull request check refuses any other.** No party clears the file, so a sentence of its own would reach the pull request's body unread. The check also refuses such a work item where its `frame/plan.md` holds no row that says why the title takes its prefix. Beside a `Closes` line it names each open row of `gaps.md` and refuses nothing for it, because whether the row keeps the issue open is a judgment (#703).
+  to: **A `pr.md` that a run under the AgenticSeal plugin wrote holds the lines of the plugin's form alone, and the pull request check refuses any other.** No party clears the file, so a sentence of its own would reach the pull request's body unread. The check also refuses such a work item where its `frame/plan.md` holds no row that says why the title takes its prefix. Beside a `Closes` line it names each open row of `gaps.md` but one the broad gate's run answers, and refuses nothing for it, because whether the row keeps the issue open is a judgment (#703).
     check: apps/desktop/test/pr-check-first-part.test.ts
 - add
   file: docs/aicd.ko.md
   section: 작업의 디렉터리
-  to: **AgenticSeal 플러그인 아래의 실행이 쓴 `pr.md`에는 플러그인의 형식에 있는 줄만 있고, PR의 검사는 다른 줄을 거절합니다.** 이 파일은 어느 쪽도 검수하지 않으므로, 따로 적은 문장은 아무도 읽지 않은 채 PR 본문에 실립니다. 그런 작업의 `frame/plan.md`에 제목의 접두어를 고른 까닭을 말하는 행이 없을 때도 거절합니다. `Closes` 줄이 있으면 `gaps.md`의 열린 행을 하나씩 알리되 그것으로 거절하지는 않습니다. 그 행 때문에 이슈를 열어 두어야 하는지는 판단할 일이기 때문입니다(#703).
+  to: **AgenticSeal 플러그인 아래의 실행이 쓴 `pr.md`에는 플러그인의 형식에 있는 줄만 있고, PR의 검사는 다른 줄을 거절합니다.** 이 파일은 어느 쪽도 검수하지 않으므로, 따로 적은 문장은 아무도 읽지 않은 채 PR 본문에 실립니다. 그런 작업의 `frame/plan.md`에 제목의 접두어를 고른 까닭을 말하는 행이 없을 때도 거절합니다. `Closes` 줄이 있으면 `gaps.md`의 열린 행을, 전체 검사의 실행이 답하는 행만 빼고, 하나씩 알리되 그것으로 거절하지는 않습니다. 그 행 때문에 이슈를 열어 두어야 하는지는 판단할 일이기 때문입니다(#703).
     check: apps/desktop/test/pr-check-first-part.test.ts
 
 ## Statements of a rewritten fact
