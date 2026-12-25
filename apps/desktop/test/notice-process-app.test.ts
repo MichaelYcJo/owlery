@@ -5,8 +5,8 @@
 // process answers that it kept each notice, and a click is what Electron would
 // hand the main process, said to it here. What macOS shows, and its own click,
 // are the owner's run on the signed app.
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, readlinkSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { noticeId, notifierOf } from "../src/daemon/notifier";
@@ -86,27 +86,33 @@ describe("the app's own program that shows notices, beside the app", () => {
     const [program, ...words] = own.command;
     const env: NodeJS.ProcessEnv = { ...process.env, OWLERY_BACKGROUND: "1" };
     delete env.ELECTRON_RUN_AS_NODE;
-    const shows = spawn(program, [...words, "--remote-debugging-port=0"], { env, detached: true, stdio: ["pipe", "pipe", "ignore"] });
-    pids.push(shows.pid as number);
-    let said = "";
-    shows.stdout.setEncoding("utf8").on("data", (text: string) => (said += text));
-    let end: unknown;
-    shows.once("close", (code, signal) => (end = { code, signal }));
-
     const folder = join(runDir, "notices");
-    const port = await until(() => (existsSync(join(folder, "DevToolsActivePort")) ? readFileSync(join(folder, "DevToolsActivePort"), "utf8").split("\n")[0] || undefined : undefined), "the debugging port of the process that shows notices");
-    // A wait that measures time on purpose: a start that went on as the app would make its window, its lock and its daemon in it, and nothing says that it will not.
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    expect(((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string }[]).filter(({ type }) => type === "page")).toEqual([]);
-    // What macOS holds the process as: `UIElement` has no place in the Dock and takes no focus by itself, where a start that sets nothing is `Foreground`. The app leaves that to the process itself, whether or not it started in the background.
-    expect(execFileSync("/usr/bin/lsappinfo", ["info", "-only", "ApplicationType", String(shows.pid)], { encoding: "utf8" })).toBe('"ApplicationType"="UIElement"\n');
-    expect(existsSync(join(folder, "SingletonLock"))).toBe(false);
-    expect(existsSync(join(folder, "run"))).toBe(false);
-
+    const noted = join(folder, "DevToolsActivePort");
     const ids = [noticeId(runDir, "work-item/1"), noticeId(runDir, "window")];
-    shows.stdin.end(JSON.stringify({ notices: ids.map((id) => ({ id, title: "Alpha", body: "Needs you" })) }));
-    expect(await until(() => end, "the end of the process that shows notices")).toEqual({ code: null, signal: "SIGKILL" });
-    expect(said).toBe(ids.map((id) => `kept ${id}\n`).join(""));
+    const kept = ids.map((id) => `kept ${id}\n`).join("");
+    /** Starts the process, reads it, hands it the notices, and gives what was read once it ended. The process ends itself 12 s after its start, so one that ended before it was handed them answers for none, and its reads give nothing. */
+    const reads = async () => {
+      rmSync(noted, { force: true });
+      const shows = spawn(program, [...words, "--remote-debugging-port=0"], { env, detached: true, stdio: ["pipe", "pipe", "ignore"] });
+      pids.push(shows.pid as number);
+      let said = "";
+      shows.stdout.setEncoding("utf8").on("data", (text: string) => (said += text));
+      shows.stdin.on("error", () => undefined);
+      let end: unknown;
+      shows.once("close", (code, signal) => (end = { code, signal }));
+      const port = await until(() => (end !== undefined ? "" : existsSync(noted) ? readFileSync(noted, "utf8").split("\n")[0] || undefined : undefined), "the debugging port of the process that shows notices");
+      // A wait that measures time on purpose: a start that went on as the app would make its window, its lock and its daemon in it, and nothing says that it will not.
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then(async (answer) => ((await answer.json()) as { type: string }[]).filter(({ type }) => type === "page"), () => undefined);
+      const type = spawnSync("/usr/bin/lsappinfo", ["info", "-only", "ApplicationType", String(shows.pid)], { encoding: "utf8" }).stdout;
+      const files = ["SingletonLock", "run"].filter((name) => existsSync(join(folder, name)));
+      shows.stdin.end(JSON.stringify({ notices: ids.map((id) => ({ id, title: "Alpha", body: "Needs you" })) }));
+      await until(() => end, "the end of the process that shows notices");
+      return said === "" ? undefined : { pages, type, files, end, said };
+    };
+    // On a slow machine a process may end before its reads are done, and another is started then.
+    // What macOS holds the process as: `UIElement` has no place in the Dock and takes no focus by itself, where a start that sets nothing is `Foreground`. The app leaves that to the process itself, whether or not it started in the background.
+    expect(await until(reads, "a process that answered once it was read")).toEqual({ pages: [], type: '"ApplicationType"="UIElement"\n', files: [], end: { code: null, signal: "SIGKILL" }, said: kept });
     expect(readlinkSync(join(app.userData, "SingletonLock"))).toBe(lock);
     expect(await app.evaluateMain("globalThis.opens")).toBe(0);
     expect(app.daemonPid()).toBe(daemon);

@@ -17,7 +17,7 @@ import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery"
 import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
-import { pause, until } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 const dirs: string[] = [];
 const pids: number[] = [];
@@ -82,7 +82,7 @@ describe("ensureDaemon", () => {
     try {
       for (const given of [undefined, '{"command":["/a"],"needs":"/a"}']) {
         const dir = scratch();
-        await refusal(dir, script(dir, `require("node:fs").writeFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "saw"), process.env.OWLERY_NOTIFIER ?? "unset"); process.exit(3);`), 5000, given);
+        await refusal(dir, script(dir, `require("node:fs").writeFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "saw"), process.env.OWLERY_NOTIFIER ?? "unset"); process.exit(3);`), STATE_MS, given);
         expect(readFileSync(join(dir, "saw"), "utf8")).toBe(given ?? "unset");
       }
     } finally {

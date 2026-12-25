@@ -26,6 +26,7 @@ import { client, PULL_REQUEST_URL, stageWorld, standing, type StandingWorld, TOK
 import { type Cleanups, commitAll, DIRECTORY, head, NAME, TODAY, write } from "./chain-work-item";
 import { answersEach, noticeStandIn } from "./notice-stand-in";
 import { writeStore } from "./repositories";
+import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -143,6 +144,17 @@ async function noWindow(url: string): Promise<Extract<ServerMessage, { type: "re
   });
 }
 
+/** Has the window leave and then the check `build` fail, while a client that is no window keeps the daemon until its turn has read the failure. That client then leaves, so the daemon's wait to exit begins with the notice gathered, however long the read took. */
+async function failsKept(s: Awaited<ReturnType<typeof stood>>): Promise<void> {
+  const keeper = await client(s.url, cleanups, false);
+  await keeper.message("ready");
+  await leaves(s.c);
+  s.checks(["build", "FAILURE"]);
+  await s.read("failed");
+  await readAgain(keeper);
+  await leaves(keeper);
+}
+
 describe("what happens while no window is connected (#1266)", () => {
   it("is handed to the program once, a check that failed here, beside a client that says it is no window, and a window that connects later is handed none of it, at its `ready` and at each later list", async () => {
     const s = await stood(openWork);
@@ -191,7 +203,7 @@ describe("what happens while no window is connected (#1266)", () => {
     await s.read("failed");
     // The app's own question whether the daemon answers, and a client that says the same and stays.
     const { hostname: _host, port } = new URL(s.url);
-    expect(await readyOf({ port: Number(port), token: TOKEN, pid: 0 }, 10_000)).not.toHaveProperty("notices");
+    expect(await readyOf({ port: Number(port), token: TOKEN, pid: 0 }, CASE_MS)).not.toHaveProperty("notices");
     expect((await noWindow(s.url)).notices).toBeUndefined();
     const window = await client(s.url, cleanups);
     expect((await window.message("ready")).notices).toEqual([{ ...FAILED("build"), opens: "work-item/1" }]);
@@ -348,26 +360,26 @@ describe("what happens while no window is connected (#1266)", () => {
   });
 
   it("is handed on before the daemon asks to exit with nothing left to do, which waits for the program's answer, and waits anew where a window connected and left meanwhile", async () => {
-    let idle = 0;
-    const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++ }, HELD);
+    const idleExitMs = 1_500;
+    /** When the daemon asked to exit, each time. */
+    const idles: number[] = [];
+    const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs, onIdle: () => idles.push(Date.now()) }, HELD);
     s.checks(["build", null]);
     await s.read("pending");
     await readAgain(s.c);
-    idle = 0;
-    await leaves(s.c);
-    s.checks(["build", "FAILURE"]);
+    idles.length = 0;
+    await failsKept(s);
     await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run as the daemon would end");
     expect(s.program.said()).toEqual([[FAILED("build")]]);
-    expect(idle).toBe(0);
+    expect(idles).toEqual([]);
     const window = await client(s.url, cleanups);
     await window.message("ready");
-    // The window that left has the daemon wait anew, whatever the program answers.
+    // The window that left has the daemon wait anew, whatever the program answers: an exit the answer alone asked for would come before that wait is over.
+    const left = Date.now();
     await leaves(window);
     writeFileSync(join(s.folder, "shown"), "");
-    // A wait that measures time on purpose: the exit the program's answer alone would have asked for would have come within it.
-    await pause(NO_HAND, "no exit at the program's answer");
-    expect(idle).toBe(0);
-    await until(() => (idle > 0 ? true : undefined), "the daemon's own request to exit");
+    const asked = await until(() => idles[0], "the daemon's own request to exit");
+    expect(asked - left).toBeGreaterThanOrEqual(leastSpan(idleExitMs));
     expect(s.program.runs()).toHaveLength(1);
   });
 
@@ -379,8 +391,7 @@ describe("what happens while no window is connected (#1266)", () => {
       await s.read("pending");
       await readAgain(s.c);
       idle = 0;
-      await leaves(s.c);
-      s.checks(["build", "FAILURE"]);
+      await failsKept(s);
       const noted = join(s.folder, "pid");
       const program = Number(await until(() => (existsSync(noted) && readFileSync(noted, "utf8")) || undefined, "the process id of the program the daemon runs as it would end"));
       if (meanwhile === "a chain") {

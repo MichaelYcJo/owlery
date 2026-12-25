@@ -69,17 +69,30 @@ describe("the run of the program that shows notices (#1266)", () => {
   });
 
   it("ends a program that does not answer in time, with what it started, and one its caller ends", async () => {
-    for (const byCaller of [false, true]) {
+    /** Runs a program that notes its process id and its child's, and answers nothing. */
+    const starts = (limitMs: number) => {
       const at = folder();
       const program = noticeStandIn(at, `sleep 600 & printf '%s %s' "$$" "$!" > '${join(at, "pids.partial")}'; mv '${join(at, "pids.partial")}' '${join(at, "pids")}'; wait`);
-      const run = runNotifier(program.notifier, NOTICES, byCaller ? LONG_MS : 1_500);
-      const pids = (await until(() => (existsSync(join(at, "pids")) ? readFileSync(join(at, "pids"), "utf8") : undefined), "the program and its child")).split(" ").map(Number);
-      if (byCaller) run.end();
-      expect(await run.ended).toBe(byCaller ? "2 of 2: its program ended with no answer (SIGKILL)" : "2 of 2: no answer within 1.5 s");
-      await until(() => (pids.some(alive) ? undefined : true), "the end of the program and its child");
-      // An end after the run is over signals nothing.
-      run.end();
+      const pids = (): number[] | undefined => (existsSync(join(at, "pids")) ? readFileSync(join(at, "pids"), "utf8").split(" ").map(Number) : undefined);
+      return { ...runNotifier(program.notifier, NOTICES, limitMs), pids };
+    };
+    const bothEnd = (pids: number[]) => until(() => (pids.some(alive) ? undefined : true), "the end of the program and its child");
+
+    // A limit that ran out before the program had started its child ended no child, so the program is run again with twice the limit.
+    for (let limitMs = 1_500, ended: number[] | undefined; ended === undefined; limitMs *= 2) {
+      const late = starts(limitMs);
+      expect(await late.ended).toBe(`2 of 2: no answer within ${String(limitMs / 1000)} s`);
+      ended = late.pids();
+      if (ended !== undefined) await bothEnd(ended);
     }
+
+    const run = starts(LONG_MS);
+    const pids = await until(run.pids, "the program and its child");
+    run.end();
+    expect(await run.ended).toBe("2 of 2: its program ended with no answer (SIGKILL)");
+    await bothEnd(pids);
+    // An end after the run is over signals nothing.
+    run.end();
   });
 });
 
