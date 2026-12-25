@@ -41,6 +41,11 @@ The grep above lists the statements of the fact, and is a sample, since other wo
 - `frame/design.md` S5: "Given a shallow clone that holds only a part of the history of the head or of the tip" in place of "Given a shallow clone, which can hide the commits the two share"
 - `changelog.md`: "If the repository's folder holds only a part of the two branches' history, as a shallow clone does, the row gives the command that brings the rest." in place of its last sentence on a shallow clone
 
+```aicd
+verdict: fixed 26823d077
+answer: The question about the whole repository is gone. The judgment asks whether the history of the head and the tip above the commits git finds them to share holds a cut commit, which git walks with no parent and whose raw form names its parents. Where it holds none, every commit the two share is known. The round's form is narrowed by the shared commits, since a cut below them hides nothing either. The case "is held in a shallow clone that lacks the history of either branch" keeps four cuts held: in the head's history, in the tip's, in both, and one that leaves an older shared commit in sight. In each it runs the command the sentence gives, and the next read lets the release go. The case "is nothing in a clone whose cut hides nothing" holds the finding's state and a cut below the shared commit, and is red against `e57c725bb`. `agentic mutate` turned 5 of 5 breaks red. The sentence now says that the clone lacks a part of the history of the two branches.
+```
+
 ## Confirmations
 
 ```aicd
